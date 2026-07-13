@@ -267,6 +267,10 @@ class BtnetSaleman extends Model {
         if (!customerIds.length) return map;
         const Customer = this.db.getModel('wh.customer');
         const rows = await Customer.search([['id', 'IN', customerIds]], { includes: ['address'], fields: ['*', 'address.lat', 'address.lng'] });
+        // Toạ độ per-KH (rt_customer_ext) phủ lên address (today_route App đọc address_lat).
+        try {
+            await this.db.getModel('rt.customer.ext').overlay_coords(rows);
+        } catch (e) { /* thiếu model → dùng address */ }
         for (const c of rows) map[c.id] = c;
         return map;
     }
@@ -429,13 +433,12 @@ class BtnetSaleman extends Model {
         if (dup) throw new Error(`Số điện thoại đã tồn tại ở KH: ${dup.code} - ${dup.name}`);
         if (!arg.ward_id) throw new Error('Thiếu phường/xã (ward_id) — theo core, KH phải gắn địa chỉ hành chính');
 
-        // Dựng/khớp địa chỉ chuẩn từ ward_id (tự suy tỉnh/huyện) + lưu toạ độ TRÊN res.address.
+        // Dựng/khớp địa chỉ chuẩn từ ward_id (tự suy tỉnh/huyện). KHÔNG ghi lat/lng vào res_address:
+        // find_or_create TÁI SỬ DỤNG bản ghi (nhiều KH cùng ward+line1 dùng chung 1 res_address)
+        // → ghi vào đó là ĐÈ toạ độ của mọi KH cùng địa chỉ. Toạ độ per-KH nằm ở rt_customer_ext.
         const coords = await this._resolve_customer_coords(arg);
         const Address = this.db.getModel('res.address');
         const addr = await Address.find_or_create({ ward_id: arg.ward_id, line1: arg.line1 || arg.address_raw || '' });
-        if (coords.lat != null && coords.lng != null) {
-            await Address.write({ id: addr.id, lat: coords.lat, lng: coords.lng });
-        }
 
         const rec = await Customer.write({
             name: arg.name,
@@ -446,6 +449,22 @@ class BtnetSaleman extends Model {
             created_by_saleman: this.user.id,
         });
         const full = rec.code ? rec : await Customer.findById(rec.id);
+
+        // Toạ độ cửa hàng → rt_customer_ext (nguồn sale_gps). Best-effort: lỗi không chặn tạo KH.
+        if (coords.lat != null && coords.lng != null) {
+            try {
+                const Ext = this.db.getModel('rt.customer.ext');
+                const existed = await Ext.first([['customer', '=', full.id]]);
+                const data = {
+                    customer: full.id, lat: coords.lat, lng: coords.lng,
+                    coords_updated_at: new Date(), coords_updated_by: this.user.id, coords_source: 'sale_gps',
+                };
+                if (existed) data.id = existed.id;
+                await Ext.write(data);
+            } catch (e) {
+                this.log.warn({ err: e.message }, 'create_customer ghi toạ độ ext soft-fail');
+            }
+        }
         return { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng };
     }
 
@@ -540,7 +559,10 @@ class BtnetSaleman extends Model {
             const rows = await Customer.search([['id', '=', customerId]], { includes: ['address'], fields: ['*', 'address.lat', 'address.lng'] });
             const c = rows[0];
             if (!c) return null;
-            // Toạ độ KH lấy từ res.address (lat/lng không còn trực tiếp trên wh_customer).
+            // Toạ độ per-KH (rt_customer_ext) ưu tiên, fallback res.address (dữ liệu cũ).
+            try {
+                await this.db.getModel('rt.customer.ext').overlay_coords(rows);
+            } catch (e) { /* thiếu model → dùng address */ }
             const clat = c.address_lat != null ? c.address_lat : null;
             const clng = c.address_lng != null ? c.address_lng : null;
             return haversineMeters(lat, lng, clat, clng);

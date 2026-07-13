@@ -98,11 +98,17 @@ describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
         const stepStore = { rows: steps.slice() };
         const checkinStore = { rows: [] };
         const addressStore = { writes: [] };
+        const extStore = { writes: [] };
         const models = {
             'res.setting': { search: async () => settingRows }, // [] = default radius 100; truyền row để override
             'wh.customer': { search: async () => (customer ? [customer] : []) },
-            // Pha thu thập toạ độ: rt.visit.open ghi lat/lng mới vào res.address của điểm bán.
+            // res_address DÙNG CHUNG nhiều KH — pha thu thập KHÔNG được ghi vào đây nữa.
             'res.address': { write: async (a) => { addressStore.writes.push(a); return a; } },
+            // Pha thu thập toạ độ: ghi vào rt_customer_ext (per-KH).
+            'rt.customer.ext': {
+                first: async () => null,
+                write: async (a) => { extStore.writes.push(a); return Object.assign({ id: 1 }, a); },
+            },
             'rt.visit.step': {
                 first: async (d) => stepStore.rows.find((s) => s.step === d.find((x) => x[0] === 'step')[2]) || null,
                 search: async () => stepStore.rows,
@@ -123,6 +129,7 @@ describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
         m._stepStore = stepStore;
         m._checkinStore = checkinStore;
         m._addressStore = addressStore;
+        m._extStore = extStore;
         return m;
     }
 
@@ -169,31 +176,38 @@ describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
         assert.ok(r.distance_m > 100); // vẫn ghi lại khoảng cách thực
     });
 
-    it('pha thu thập (unlimited) → ghi vị trí check-in thành toạ độ mới của KH (res.address)', async () => {
+    it('pha thu thập (unlimited) → ghi vị trí check-in vào rt_customer_ext (per-KH), KHÔNG đụng res_address', async () => {
         const m = makeVisit({
-            customer: { id: 115, address: 900, address_lat: 21.0376, address_lng: 105.7825 }, // KH có bản ghi địa chỉ #900
+            customer: { id: 115, address: 900, address_lat: 21.0376, address_lng: 105.7825 },
             settingRows: [{ id: 'route.checkin_radius_m', _value: '0' }], // 0 = không giới hạn
         });
         const r = await m.open(Object.assign({ client_uuid: 'vcap', customer: 115, lat: 21.0399, lng: 105.7900, at: '2026-06-01T02:00:00Z' }, PHOTO));
         assert.equal(r.location_captured, true);
-        assert.equal(m._addressStore.writes.length, 1);
-        assert.deepEqual(m._addressStore.writes[0], { id: 900, lat: 21.0399, lng: 105.79 });
+        // res_address dùng chung nhiều KH → TUYỆT ĐỐI không ghi
+        assert.equal(m._addressStore.writes.length, 0);
+        assert.equal(m._extStore.writes.length, 1);
+        assert.equal(m._extStore.writes[0].customer, 115);
+        assert.equal(m._extStore.writes[0].lat, 21.0399);
+        assert.equal(m._extStore.writes[0].lng, 105.79);
+        assert.equal(m._extStore.writes[0].coords_source, 'sale_gps');
     });
 
     it('có giới hạn (đã khoá) → KHÔNG cập nhật toạ độ KH', async () => {
         const m = makeVisit({ customer: { id: 115, address: 900, address_lat: 21.0376, address_lng: 105.7825 } }); // default radius 100
         const r = await m.open(Object.assign({ client_uuid: 'vnocap', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO));
         assert.equal(r.location_captured, false);
+        assert.equal(m._extStore.writes.length, 0);
         assert.equal(m._addressStore.writes.length, 0);
     });
 
-    it('unlimited nhưng KH chưa có bản ghi địa chỉ (address=null) → bỏ qua, không lỗi, visit vẫn tạo', async () => {
+    it('unlimited + KH CHƯA có bản ghi địa chỉ → ext per-KH vẫn ghi được toạ độ (không còn phụ thuộc res_address)', async () => {
         const m = makeVisit({
             customer: { id: 115, address: null, address_lat: null, address_lng: null },
             settingRows: [{ id: 'route.checkin_radius_m', _value: '0' }],
         });
         const r = await m.open(Object.assign({ client_uuid: 'vcapnull', customer: 115, lat: 21.0399, lng: 105.7900, at: '2026-06-01T02:00:00Z' }, PHOTO));
-        assert.equal(r.location_captured, false);
+        assert.equal(r.location_captured, true); // trước đây fail vì cần res_address — nay ghi ext
+        assert.equal(m._extStore.writes.length, 1);
         assert.equal(m._addressStore.writes.length, 0);
         assert.equal(m._written.length, 1); // visit vẫn được tạo
     });

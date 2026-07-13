@@ -68,28 +68,38 @@ class RtVisit extends Model {
         });
         const c = rows[0];
         if (!c) return { lat: null, lng: null };
-        // Toạ độ KH lấy từ res.address (lat/lng không còn trực tiếp trên wh_customer).
+        // Toạ độ per-KH (rt_customer_ext) ưu tiên, fallback res.address (dữ liệu cũ).
+        try {
+            await this.db.getModel('rt.customer.ext').overlay_coords(rows);
+        } catch (e) { /* thiếu model → dùng address */ }
         return { lat: c.address_lat ?? null, lng: c.address_lng ?? null };
     }
 
     /**
-     * Ghi vị trí check-in của sale thành TOẠ ĐỘ MỚI của điểm bán (res.address.lat/lng).
+     * Ghi vị trí check-in của sale thành TOẠ ĐỘ MỚI của điểm bán — vào rt_customer_ext (per-KH).
+     * KHÔNG ghi res_address: find_or_create tái sử dụng bản ghi địa chỉ (nhiều KH cùng ward+line1
+     * dùng chung 1 res_address) → ghi vào đó là đè toạ độ cả loạt KH khác.
      * Dùng ở "pha thu thập toạ độ" (bán kính = không giới hạn): sale đi 1 vòng, check-in để lấy/hiệu
      * chỉnh toạ độ, sau đó admin đặt lại bán kính để khoá. Ghi THẲNG (không qua duyệt) vì GPS thực địa.
-     * Best-effort: thiếu GPS hoặc KH chưa có bản ghi địa chỉ (address=null, không thể tạo res.address chỉ
-     * với lat/lng do tỉnh/huyện/xã bắt buộc) → bỏ qua, trả { updated:false, reason }.
+     * Best-effort: thiếu GPS → bỏ qua, trả { updated:false, reason }.
      */
     async _capture_customer_latlng(customerId, lat, lng) {
         if (lat == null || lng == null || Number.isNaN(Number(lat)) || Number.isNaN(Number(lng))) {
             return { updated: false, reason: 'no_gps' };
         }
-        const rows = await this.db.getModel('wh.customer').search([['id', '=', customerId]], { fields: ['id', 'address'] });
-        const c = rows[0];
-        if (!c || c.address == null) {
-            return { updated: false, reason: 'no_address' };
-        }
-        await this.db.getModel('res.address').write({ id: c.address, lat: Number(lat), lng: Number(lng) });
-        return { updated: true, address: c.address };
+        const Ext = this.db.getModel('rt.customer.ext');
+        const existed = await Ext.first([['customer', '=', customerId]]);
+        const data = {
+            customer: customerId,
+            lat: Number(lat),
+            lng: Number(lng),
+            coords_updated_at: new Date(),
+            coords_updated_by: this.user ? this.user.id : null,
+            coords_source: 'sale_gps',
+        };
+        if (existed) data.id = existed.id;
+        await Ext.write(data);
+        return { updated: true, customer: customerId };
     }
 
     async _by_uuid(clientUuid) {

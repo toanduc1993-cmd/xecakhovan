@@ -87,6 +87,11 @@ function makeSaleman(fx = {}) {
             find_or_create: async (a) => { fx._addr = a; return { id: 99 }; },
             write: async (a) => { fx._addrWrite = a; return a; },
         },
+        'rt.customer.ext': {
+            first: async () => fx.extExisting || null,
+            write: async (a) => { fx._extWrite = a; return Object.assign({ id: 1 }, a); },
+            search: async () => fx.extRows || [],
+        },
     };
     const db = {
         pool: {}, app: { logger },
@@ -190,6 +195,17 @@ describe('R-BE-4 · bt.saleman.create_customer', () => {
         assert.equal(m._fx._addr.ward_id, 4567);             // dựng địa chỉ từ ward_id
         assert.ok(!('nhom_member' in m._fx._written));        // realign: KHÔNG còn set nhom_member
         assert.ok(!('lat' in m._fx._written));                // toạ độ ở res.address, không ở customer
+    });
+    it('toạ độ GPS ghi vào rt_customer_ext (per-KH, nguồn sale_gps), TUYỆT ĐỐI không ghi res_address', async () => {
+        const m = makeSaleman({ newCode: 'KH001850' });
+        const r = await m.create_customer({ name: 'A', contact_number: '0912', ward_id: 4567, address_raw: 'X', lat: 21.5, lng: 105.5 });
+        assert.equal(r.lat, 21.5);
+        // res_address DÙNG CHUNG nhiều KH — ghi lat/lng vào đây là đè toạ độ cả loạt KH khác
+        assert.equal(m._fx._addrWrite, undefined);
+        assert.equal(m._fx._extWrite.customer, 1850);
+        assert.equal(m._fx._extWrite.lat, 21.5);
+        assert.equal(m._fx._extWrite.lng, 105.5);
+        assert.equal(m._fx._extWrite.coords_source, 'sale_gps');
     });
     it('thiếu ward_id → lỗi (theo core res.address)', async () => {
         const m = makeSaleman({});
