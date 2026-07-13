@@ -9,6 +9,21 @@ const { dowOf, dowLabel, classifyTier } = require('../lib/pilot');
 const { BUCKET_KEYS, OTHER_KEY, parseSegments, splitRefs, allBucketRefs, bucketCatalog, resolveSegmentGroup, applySegmentGroup } = require('../lib/segments');
 const { splitCustomerFields, normalizeCustomerFields } = require('../../route/lib/points');
 const { customersOfSaleman, isCustomerInSalemanRoute } = require('../../route/lib/route_membership');
+const kpiResults = require('../../kpi/lib/results');
+
+/* 44A — my_kpi: cache ngắn theo (saleman, period) — KPI auto chạy SQL tổng hợp từng chỉ tiêu,
+ * App mở màn liên tục sẽ nặng. TTL 90s (giữa 60–120s theo spec); refresh:true bỏ cache. */
+const MY_KPI_TTL_MS = 90 * 1000;
+const MY_KPI_CACHE = new Map(); // `${saleman}|${period}` → { at, data }
+
+/* Nhãn CÁCH TÍNH per-KPI — sale không hiểu "thực thu" sẽ tưởng hệ thống sai
+ * (chốt đơn 10tr mà doanh số không nhảy — vì tính theo NGÀY THU TIỀN). */
+const KPI_BASIS = {
+    REVENUE_COLLECTED: { basis: 'collected', basis_label: 'Tính theo tiền ĐÃ THU của khách (ngày thu tiền) — đơn vừa chốt chưa cộng ngay, tới khi khách thanh toán' },
+    CHANNEL_REVENUE: { basis: 'collected', basis_label: 'Tính theo tiền ĐÃ THU toàn kênh (ngày thu tiền)' },
+    COMBO_KEY: { basis: 'confirmed_paid', basis_label: 'Tính theo đơn đã xác nhận và đã thanh toán ít nhất một phần' },
+    CUST_REPEAT: { basis: 'confirmed_paid', basis_label: 'Tính theo đơn đã xác nhận và đã thanh toán ít nhất một phần' },
+};
 
 const auth = require('../auth');
 // Quyền App đi tuyến dùng CHUNG của module route (route là chủ sở hữu dài hạn).
@@ -52,6 +67,7 @@ class BtnetSaleman extends Model {
             create_customer: rtauth.MOBILE,
             segments_for_create: rtauth.MOBILE,
             kpi_report: rtauth.MOBILE,
+            my_kpi: rtauth.MOBILE,
             // App CVKD — chấm công ca (alias → rt.attendance)
             attendance_check_in: rtauth.MOBILE,
             attendance_check_out: rtauth.MOBILE,
@@ -409,6 +425,46 @@ class BtnetSaleman extends Model {
             orders_today: orderStats.count,
             orders_value_today: orderStats.value,
         };
+    }
+
+    /**
+     * 44A — KPI THẬT (module KPI) cho App Sale: chỉ tiêu (kpi.assignment) + thực đạt realtime
+     * (auto_metrics) — TÁI DÙNG NGUYÊN results.saleman_scorecard, không viết lại logic tính.
+     * CHỈ ĐỌC. KHÁC BẢN CHẤT với kpi_report (K1–K5 vận hành ngày) — App hiển thị tách riêng.
+     * body { period?: 'YYYY-MM', refresh?: true } → { period, saleman, saleman_name, role,
+     *   computed_at, message?, items: [{ code, kpi, unit, target, actual, revenue, pct,
+     *   missing, source, live, owner, owner_name, lines, basis, basis_label }] }
+     */
+    async my_kpi(arg) {
+        arg = arg || {};
+        // GUARD BẢO MẬT: sale CHỈ xem KPI của CHÍNH MÌNH — mọi `saleman` App gửi đều bị bỏ qua.
+        const saleman = this.user.id;
+        const nowPeriod = moment().format('YYYY-MM'); // giờ VN (TZ toàn hệ thống = Asia/Ho_Chi_Minh)
+        const period = arg.period ? String(arg.period).trim() : nowPeriod;
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
+            throw new Error('Kỳ không hợp lệ — định dạng YYYY-MM (vd 2026-07)');
+        }
+        if (period > nowPeriod) {
+            throw new Error('Không xem được KPI của kỳ tương lai');
+        }
+        const key = `${saleman}|${period}`;
+        const hit = MY_KPI_CACHE.get(key);
+        if (arg.refresh !== true && hit && (Date.now() - hit.at) < MY_KPI_TTL_MS) {
+            return hit.data;
+        }
+        const data = await kpiResults.saleman_scorecard(this.db, { period, saleman });
+        const out = {
+            period: data.period,
+            saleman: data.saleman,
+            saleman_name: data.saleman_name,
+            role: data.role,
+            computed_at: new Date().toISOString(),
+            items: (data.items || []).map((it) => Object.assign({}, it, KPI_BASIS[it.code] || { basis: null, basis_label: null })),
+        };
+        // Chưa được gán KPI → thông điệp thân thiện, KHÔNG ném lỗi (App hiện empty-state).
+        if (!out.items.length) out.message = 'Bạn chưa được gán KPI cho kỳ này';
+        MY_KPI_CACHE.set(key, { at: Date.now(), data: out });
+        return out;
     }
 
     /**
