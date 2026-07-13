@@ -38,8 +38,17 @@ class RtRouteLine extends Model {
         }
         if (args.route && args.customer) {
             const existing = await this.search([['route', '=', args.route]]);
-            if (hasDuplicateCustomerInRoute(existing, args.customer, args.id)) {
+            // Trùng KH chỉ tính dòng ĐANG ACTIVE — dòng active=false (KH từng ngừng hoạt động,
+            // bị gỡ khỏi tuyến bằng cờ) không được chặn việc gán lại.
+            const activeLines = existing.filter((l) => l.active !== false);
+            if (hasDuplicateCustomerInRoute(activeLines, args.customer, args.id)) {
                 throw new Error('Điểm bán đã tồn tại trong tuyến này');
+            }
+            // Thêm lại KH có dòng inactive nằm lại trong tuyến → TÁI DÙNG dòng cũ (bật active),
+            // tránh 2 dòng cùng KH trong 1 tuyến.
+            if (!args.id) {
+                const dead = existing.find((l) => l.active === false && Number(l.customer) === Number(args.customer));
+                if (dead) args = Object.assign({}, args, { id: dead.id, active: true });
             }
         }
         // Core _write chưa serialize JSONB → mảng JS bị pg gửi dạng Postgres array '{2}'

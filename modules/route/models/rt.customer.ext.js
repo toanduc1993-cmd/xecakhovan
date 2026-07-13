@@ -33,6 +33,7 @@ class RtCustomerExt extends Model {
             save: auth.MANAGE,
             save_full: auth.MANAGE,
             create_full: auth.MANAGE,
+            set_status: auth.MANAGE,
             points: auth.VIEW,
             detail: auth.VIEW,
             history: auth.VIEW,
@@ -331,6 +332,46 @@ class RtCustomerExt extends Model {
     }
 
     /**
+     * set_status({ customer, status }) — Ngừng hoạt động / Kích hoạt lại điểm bán (quyền MANAGE).
+     * KHÔNG có xóa cứng KH — wh.customer bị 15+ bảng tham chiếu (công nợ/đơn/loyalty/báo cáo...).
+     * - inactive: TỰ GỠ KHỎI TUYẾN bằng CỜ rt_route_line.active=false (không xóa cứng dòng tuyến)
+     *   + ghi rt_tombstone để App gỡ điểm qua sync_delta.deleted (App hiện xử lý gỡ qua tombstone;
+     *   delta cũng đẩy kèm line active=false cho client đọc cờ). Bridge bt_saleman_route rebuild
+     *   qua rt.route.line.write(route). today_route lọc active=true → KH biến khỏi App ngay.
+     * - active: KHÔNG tự bật lại dòng tuyến cũ (tránh KH bất ngờ hiện lại trong tuyến của sale)
+     *   — admin gán lại thủ công; thêm lại tuyến cũ sẽ TÁI DÙNG dòng inactive (rt.route.line.write).
+     * sys_log tự audit qua this.write (đổi trường status).
+     */
+    async set_status(arg) {
+        arg = arg || {};
+        const customer = parseInt(arg.customer, 10);
+        if (!customer) throw new Error('Thiếu điểm bán');
+        const status = arg.status;
+        if (status !== 'active' && status !== 'inactive') {
+            throw new Error('Trạng thái không hợp lệ (chỉ nhận active | inactive)');
+        }
+        const existing = await this.first([['customer', '=', customer]]);
+        const data = { customer, status };
+        if (existing) data.id = existing.id;
+        await this.write(data);
+
+        let lines_deactivated = 0;
+        if (status === 'inactive') {
+            const Line = this.db.getModel('rt.route.line');
+            const Tomb = this.db.getModel('rt.tombstone');
+            const at = new Date();
+            const lines = await Line.search([['customer', '=', customer], ['active', '=', true]]);
+            for (const l of lines) {
+                // route truyền kèm để rt.route.line.write rebuild bridge bt_saleman_route.
+                await Line.write({ id: l.id, route: l.route, active: false });
+                await Tomb.write({ model: 'rt.route.line', ref_id: l.id, route: l.route, at });
+                lines_deactivated += 1;
+            }
+        }
+        return { customer, status, lines_deactivated };
+    }
+
+    /**
      * history({ customer }) — tab Lịch sử: đọc sys_log của wh.customer (objectid=customer) +
      * rt_customer_ext (objectid=ext.id), tái dựng cũ→mới qua chuỗi snapshot. Làm giàu: nếu thay đổi
      * đến từ yêu cầu sửa của sale (approved rt.customer.draft, license_data.edit_for=customer) → kèm người gửi.
@@ -440,6 +481,17 @@ class RtCustomerExt extends Model {
             const q = `%${String(arg.q).trim()}%`;
             domains.push('|', ['code', 'ILIKE', q], ['name', 'ILIKE', q]);
         }
+        // Lọc trạng thái hoạt động — MẶC ĐỊNH chỉ hiện đang hoạt động (KH không có ext = active).
+        const status = (arg.status === 'all' || arg.status === 'inactive') ? arg.status : 'active';
+        if (status !== 'all') {
+            const inactiveIds = await this._inactive_customer_ids();
+            if (status === 'inactive') {
+                if (!inactiveIds.length) return { rows: [], total: 0, limit, offset };
+                domains.push(['id', 'IN', inactiveIds]);
+            } else if (inactiveIds.length) {
+                domains.push('!', ['id', 'IN', inactiveIds]);
+            }
+        }
         // #6 — lọc theo tình trạng gán tuyến (all|assigned|unassigned) ở mức truy vấn (trước phân trang).
         const routeStatus = (arg.route_status === 'assigned' || arg.route_status === 'unassigned') ? arg.route_status : 'all';
         if (routeStatus !== 'all') {
@@ -505,6 +557,12 @@ class RtCustomerExt extends Model {
         const Line = this.db.getModel('rt.route.line');
         const rows = await Line.search([], { fields: ['customer'], limit: 100000 });
         return [...new Set(rows.map((l) => l.customer).filter((x) => x != null))];
+    }
+
+    /** Tập customer id có hồ sơ ext status='inactive' (KH không có ext = active mặc định). */
+    async _inactive_customer_ids() {
+        const rows = await this.search([['status', '=', 'inactive']], { fields: ['customer'], limit: 100000 });
+        return [...new Set(rows.map((r) => r.customer).filter((x) => x != null))];
     }
 
     /** {customerId: ext record} cho trang hiện tại. */

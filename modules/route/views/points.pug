@@ -11,6 +11,10 @@ block subheader
         option(value="all") Tất cả
         option(value="assigned") Đã gán tuyến
         option(value="unassigned") Chưa gán tuyến
+      select.form-control.mr-2(v-model="filter.status", @change="search", style="max-width:180px;")
+        option(value="active") Đang hoạt động
+        option(value="inactive") Ngừng hoạt động
+        option(value="all") Tất cả trạng thái
       button.btn.btn-brand.mr-2(@click="search") Tìm
       if is_manager
         button.btn.btn-label-success.btn-bold.mr-2(@click="openCreate") Thêm điểm bán
@@ -237,6 +241,9 @@ block main
           .modal-footer
             template(v-if="tab==='general'")
               button.btn.btn-primary(v-if="!editing", type="button", @click="startEdit") Sửa
+              //- CHỈ ngừng hoạt động (soft) — TUYỆT ĐỐI không có nút xóa cứng KH.
+              button.btn.btn-warning(v-if="!editing && detail.ext.status !== 'inactive'", type="button", @click="deactivatePoint") Ngừng hoạt động
+              button.btn.btn-success(v-if="!editing && detail.ext.status === 'inactive'", type="button", @click="reactivatePoint", title="Không tự gán lại tuyến cũ — cần gán tuyến thủ công") Kích hoạt lại
               button.btn.btn-success(v-if="editing", type="button", @click="saveFull") Lưu lại
               button.btn.btn-default(v-if="editing", type="button", @click="cancelEdit") Hủy
             button.btn.btn-secondary(type="button", @click="closeDetail") Đóng
@@ -346,7 +353,7 @@ block script
     var app = new Vue({
       el: '#vueapp',
       data: {
-        filter: { q: '', route_status: 'all' }, rows: [], total: 0, limit: 50, offset: 0,
+        filter: { q: '', route_status: 'all', status: 'active' }, rows: [], total: 0, limit: 50, offset: 0,
         columns: ['Mã KH','Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật'],
         detail: null, tab: 'general', editing: false, form: {},
         history: [], historyLoaded: false, historyLoading: false,
@@ -388,7 +395,7 @@ block script
         },
         load: function(){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'points', args: [{ q: this.filter.q, route_status: this.filter.route_status, limit: this.limit, offset: this.offset }] }).then(function(res){
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'points', args: [{ q: this.filter.q, route_status: this.filter.route_status, status: this.filter.status, limit: this.limit, offset: this.offset }] }).then(function(res){
             var r = (res.body && res.body.result) || {};
             vm.rows = r.rows || []; vm.total = r.total || 0;
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách điểm bán'); });
@@ -484,6 +491,26 @@ block script
           this.editing = true;
         },
         cancelEdit: function(){ this.editing = false; },
+        deactivatePoint: function(){
+          if (!this.detail) return;
+          var c = this.detail.customer;
+          if (!window.confirm('Ngừng hoạt động điểm bán "' + (c.code || '') + ' — ' + (c.name || '') + '"?\n\nKH sẽ bị gỡ khỏi tất cả tuyến và biến mất khỏi App. Lịch sử/đơn/công nợ giữ nguyên.')) return;
+          this._setStatus('inactive', 'Đã ngừng hoạt động — điểm bán đã được gỡ khỏi tất cả tuyến');
+        },
+        reactivatePoint: function(){
+          if (!this.detail) return;
+          if (!window.confirm('Kích hoạt lại điểm bán này?\n\nLưu ý: KHÔNG tự gán lại tuyến cũ — cần gán tuyến thủ công ở màn "Điểm bán trong tuyến".')) return;
+          this._setStatus('active', 'Đã kích hoạt lại (chưa gán tuyến — gán thủ công nếu cần)');
+        },
+        _setStatus: function(status, okMsg){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'set_status', args: [{ customer: this.detail.customer.id, status: status }] }).then(function(){
+            toastr.success(okMsg);
+            vm.detail.ext.status = status;
+            vm.historyLoaded = false;
+            vm.load();
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Đổi trạng thái thất bại'); });
+        },
         saveFull: function(){
           var vm = this;
           var payload = { customer: this.detail.customer.id };

@@ -134,3 +134,155 @@ describe('điểm bán · lib/geocode.resolveCoords (tái dùng cơ chế bt.sal
         assert.equal(r.lat, null);
     });
 });
+
+/* ===================== PHẦN 2 — set_status (ngừng hoạt động) ===================== */
+
+describe('điểm bán · rt.customer.ext.set_status', () => {
+    function makeStatus(fx) {
+        const spy = { extWrites: [], lineWrites: [], tombWrites: [] };
+        const m = makeExt({
+            'rt.route.line': {
+                search: async (d) => { spy.lineSearch = d; return fx.lines || []; },
+                write: async (a) => { spy.lineWrites.push(a); return a; },
+            },
+            'rt.tombstone': { write: async (a) => { spy.tombWrites.push(a); return a; } },
+        });
+        m.first = async () => fx.ext || null;
+        m.write = async (a) => { spy.extWrites.push(a); return { id: a.id || 1 }; };
+        m._spy = spy;
+        return m;
+    }
+
+    it('inactive → ghi status + gỡ MỌI dòng tuyến bằng CỜ active=false + tombstone (không xóa cứng)', async () => {
+        const m = makeStatus({
+            ext: { id: 4, customer: 5, status: 'active' },
+            lines: [{ id: 101, route: 12, customer: 5, active: true }, { id: 102, route: 13, customer: 5, active: true }],
+        });
+        const r = await m.set_status({ customer: 5, status: 'inactive' });
+        assert.deepEqual(r, { customer: 5, status: 'inactive', lines_deactivated: 2 });
+        assert.equal(m._spy.extWrites[0].status, 'inactive');
+        assert.equal(m._spy.extWrites[0].id, 4); // upsert vào ext đã có
+        // Cờ active=false từng dòng (kèm route để bridge syncBtRoute chạy), KHÔNG remove
+        assert.deepEqual(m._spy.lineWrites, [
+            { id: 101, route: 12, active: false },
+            { id: 102, route: 13, active: false },
+        ]);
+        // Tombstone để App gỡ điểm khi sync_delta (App hiện gỡ điểm qua deleted.route_lines)
+        assert.equal(m._spy.tombWrites.length, 2);
+        assert.equal(m._spy.tombWrites[0].model, 'rt.route.line');
+        assert.equal(m._spy.tombWrites[0].ref_id, 101);
+        assert.equal(m._spy.tombWrites[0].route, 12);
+        // Chỉ gỡ dòng ĐANG active
+        assert.ok(JSON.stringify(m._spy.lineSearch).includes('"active","=",true'));
+    });
+
+    it('active trở lại → KHÔNG tự bật lại dòng tuyến cũ', async () => {
+        const m = makeStatus({ ext: { id: 4, customer: 5, status: 'inactive' } });
+        const r = await m.set_status({ customer: 5, status: 'active' });
+        assert.deepEqual(r, { customer: 5, status: 'active', lines_deactivated: 0 });
+        assert.equal(m._spy.lineWrites.length, 0);
+        assert.equal(m._spy.tombWrites.length, 0);
+    });
+
+    it('chưa có hồ sơ ext → tạo mới với status gửi lên', async () => {
+        const m = makeStatus({ ext: null });
+        await m.set_status({ customer: 5, status: 'inactive' });
+        assert.equal(m._spy.extWrites[0].customer, 5);
+        assert.ok(!('id' in m._spy.extWrites[0]));
+    });
+
+    it('thiếu customer / status lạ → lỗi', async () => {
+        const m = makeStatus({});
+        await assert.rejects(() => m.set_status({ status: 'active' }), /Thiếu điểm bán/);
+        await assert.rejects(() => m.set_status({ customer: 5, status: 'deleted' }), /không hợp lệ/);
+    });
+
+    it('quyền MANAGE + KHÔNG có method xóa cứng KH nào được phơi thêm', () => {
+        const m = makeExt({});
+        const auth = require('../auth');
+        const perms = m.permissions();
+        assert.equal(perms.set_status, auth.MANAGE);
+        assert.ok(!('delete' in perms) && !('remove' in perms) && !('destroy' in perms), 'không phơi đường xóa cứng');
+    });
+});
+
+/* ===================== PHẦN 2 — points({status}) lọc trạng thái ===================== */
+
+describe('điểm bán · rt.customer.ext.points lọc theo trạng thái', () => {
+    function makePoints(fx) {
+        const spy = {};
+        const m = makeExt({
+            'wh.customer': {
+                search: async (d) => { spy.domains = d; return fx.customers || []; },
+                count: async () => (fx.customers || []).length,
+            },
+            'sale.customer.group.member': { search: async () => [] },
+            'rt.route.line': { search: async () => [] },
+            'bt.saleman.checkin': { search: async () => [] },
+        });
+        // this.search: domain status → danh sách ext inactive; domain customer → ext theo trang
+        m.search = async (d) => (d[0][0] === 'status' ? (fx.inactiveExt || []) : (fx.extRows || []));
+        m._spy = spy;
+        return m;
+    }
+
+    it('mặc định (không truyền status) → CHỈ đang hoạt động: loại KH inactive bằng ! IN', async () => {
+        const m = makePoints({ inactiveExt: [{ customer: 7 }, { customer: 8 }], customers: [{ id: 5, code: 'K5' }] });
+        await m.points({});
+        const s = JSON.stringify(m._spy.domains);
+        assert.ok(s.includes('"!"'), 'phải có phủ định NOT IN');
+        assert.ok(s.includes('[7,8]'), 'loại đúng các KH inactive');
+    });
+
+    it('status=inactive → chỉ trả KH ngừng hoạt động; không có ai → rỗng ngay', async () => {
+        const m = makePoints({ inactiveExt: [{ customer: 7 }], customers: [{ id: 7, code: 'K7' }] });
+        await m.points({ status: 'inactive' });
+        assert.ok(JSON.stringify(m._spy.domains).includes('"id","IN",[7]'));
+
+        const m2 = makePoints({ inactiveExt: [] });
+        const r2 = await m2.points({ status: 'inactive' });
+        assert.deepEqual(r2.rows, []);
+        assert.equal(r2.total, 0);
+    });
+
+    it('status=all → không thêm domain trạng thái', async () => {
+        const m = makePoints({ inactiveExt: [{ customer: 7 }], customers: [] });
+        await m.points({ status: 'all' });
+        assert.ok(!JSON.stringify(m._spy.domains || []).includes('[7]'));
+    });
+});
+
+/* ===================== PHẦN 2 — rt.route.line: trùng KH chỉ tính dòng active ===================== */
+
+describe('tuyến · rt.route.line.write — dòng inactive không chặn thêm lại', () => {
+    function makeLine(fx) {
+        const spy = { writes: [], synced: [] };
+        const m = new RtRouteLine(baseDb({}));
+        m.context = { user: { id: 7 } };
+        m.search = async () => fx.existing || [];
+        m._write = async (a) => { spy.writes.push(a); return Object.assign({}, a); };
+        m.syncBtRoute = async (rid) => { spy.synced.push(rid); return 0; };
+        m._spy = spy;
+        return m;
+    }
+
+    it('KH có dòng ACTIVE trong tuyến → vẫn chặn trùng', async () => {
+        const m = makeLine({ existing: [{ id: 1, route: 12, customer: 5, active: true }] });
+        await assert.rejects(() => m.write({ route: 12, customer: 5 }), /đã tồn tại trong tuyến/);
+    });
+
+    it('KH chỉ còn dòng INACTIVE (bị gỡ do ngừng hoạt động) → thêm lại TÁI DÙNG dòng cũ, bật active', async () => {
+        const m = makeLine({ existing: [{ id: 9, route: 12, customer: 5, active: false }] });
+        await m.write({ route: 12, customer: 5, sequence: 3 });
+        assert.equal(m._spy.writes.length, 1);
+        assert.equal(m._spy.writes[0].id, 9); // ghi đè dòng cũ, không tạo dòng thứ 2
+        assert.equal(m._spy.writes[0].active, true);
+        assert.equal(m._spy.writes[0].sequence, 3);
+    });
+
+    it('sửa dòng khác của chính nó không bị chặn (excludeId)', async () => {
+        const m = makeLine({ existing: [{ id: 1, route: 12, customer: 5, active: true }] });
+        await m.write({ id: 1, route: 12, customer: 5, sequence: 9 });
+        assert.equal(m._spy.writes[0].id, 1);
+    });
+});
