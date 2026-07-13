@@ -123,7 +123,13 @@ block script
           if (!text) return [];
           return String(text).split(/[ ,;]+/).filter(Boolean).map(function(s){ return parseInt(s, 10); }).filter(function(n){ return !isNaN(n); });
         },
-        onRoute: function(){ this.domains = this.routeFilter ? [['route','=', this.routeFilter]] : []; this._read(); },
+        // Lọc theo tuyến — CHỈ đổi domains, KHÔNG gọi _read() ngay: datasource có watcher deep
+        // trên prop domains tự read() SAU khi prop cập nhật (nextTick). Gọi read() ngay sẽ bắn
+        // request với domains CŨ (stale prop) và đặt busy=true → lần read đúng của watcher bị
+        // guard `if (this.busy) return` NUỐT mất → bộ lọc không bao giờ ăn.
+        // Dùng giá trị v từ sự kiện input (model-select emit) thay vì this.routeFilter để không
+        // phụ thuộc thứ tự cập nhật v-model.
+        onRoute: function(v){ this.domains = v ? [['route','=', v]] : []; },
         remove: function(){ this.$refs.datasource.remove(); },
         // Bỏ 1 điểm bán khỏi tuyến: xoá dòng rt_route_line (điểm bán + tuyến vẫn còn).
         // Xoá chuẩn qua common-model-delete → model ghi tombstone → App tự gỡ điểm khi đồng bộ.
