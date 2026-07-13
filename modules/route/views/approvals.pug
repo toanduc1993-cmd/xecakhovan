@@ -13,7 +13,8 @@ block main
           .kt-portlet__head-label
             h3.kt-portlet__head-title Đi ngoại tuyến (chờ duyệt)
         .kt-portlet__body
-          datasource(model="rt.offroute", :domains="[['status','=',0]]", ref="offDs", :read-on-mount="true")
+          //- Không hiện id thô — join user (saleman) + wh.customer lấy tên hiển thị.
+          datasource(model="rt.offroute", :domains="[['status','=',0]]", ref="offDs", :read-on-mount="true", :options="{includes: ['saleman', 'customer'], fields: ['*', 'saleman.name', 'customer.name', 'customer.code']}")
             template(v-slot:default="data")
               table.table.table-striped
                 thead: tr
@@ -23,8 +24,8 @@ block main
                   th
                 tbody
                   tr(v-for="item in data.items")
-                    td {{item.saleman}}
-                    td {{item.customer}}
+                    td {{item.saleman_name || item.saleman}}
+                    td {{item.customer_code}} {{item.customer_name ? '— ' + item.customer_name : ''}}
                     td {{item.reason}}
                     td.text-right
                       button.btn.btn-sm.btn-success(@click="act('rt.offroute','approve',item,'offDs')") Duyệt

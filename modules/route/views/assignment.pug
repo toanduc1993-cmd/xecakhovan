@@ -21,15 +21,14 @@ block main
                       tr.heading(role='row')
                         th Tuyến
                         th Nhân viên
-                        th Tên nhân viên
                         th Ca
                         th Từ ngày
                         th Đến ngày
                     tbody
                       tr(v-for="item in data.items")
-                        td(@click="edit(item)").cursor-pointer {{item.route}}
-                        td(@click="edit(item)").cursor-pointer {{item.saleman}}
-                        td(@click="edit(item)").cursor-pointer {{item.saleman_name}}
+                        //- Không hiện id thô — join rt.route + user (saleman) lấy mã/tên hiển thị.
+                        td(@click="edit(item)").cursor-pointer {{item.route_code}} {{item.route_name ? '— ' + item.route_name : ''}}
+                        td(@click="edit(item)").cursor-pointer {{item.saleman_name || item.saleman}}
                         td(@click="edit(item)").cursor-pointer {{item.shift}}
                         td(@click="edit(item)").cursor-pointer {{item.from_date | date}}
                         td(@click="edit(item)").cursor-pointer {{item.to_date | date}}
@@ -69,7 +68,7 @@ block script
     var app = new Vue({
       el: '#vueapp',
       data: {
-        busy: false, options: { includes: ['saleman'], fields: ['*', 'saleman.name'] }, domains: [],
+        busy: false, options: { includes: ['saleman', 'route'], fields: ['*', 'saleman.name', 'route.name', 'route.code'] }, domains: [],
         search_fields: ['saleman.name'],
         modelId: '#{modelId}',
         modal: { title: "", form: Object.assign({}, templateModel) }
