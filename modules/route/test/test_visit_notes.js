@@ -1,0 +1,88 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+
+const { noteText, notesByVisit, notesByClientUuid } = require('../lib/visit_notes');
+
+const logger = { info() {}, debug() {}, warn() {}, error() {} };
+function baseDb(models = {}) {
+    return {
+        pool: {}, app: { logger, getContext: () => ({}) },
+        log: async () => {}, publish: () => {},
+        getModel: (n) => { if (!models[n]) throw new Error('no ' + n); const mm = models[n]; if (!mm.columns) mm.columns = []; if (!mm.tableName) mm.tableName = n.replace(/\./g, '_'); return mm; },
+    };
+}
+
+/* ===================== BE-1 · lib/visit_notes ===================== */
+describe('Ghi chú viếng thăm · noteText (parse an toàn)', () => {
+    it('payload OBJECT → lấy text; CHUỖI JSON → parse rồi lấy text', () => {
+        assert.equal(noteText({ text: 'KH muốn thêm kệ' }), 'KH muốn thêm kệ');
+        assert.equal(noteText('{"text":"Gửi báo giá","competitor_price":[{"product":"X","price":12000}]}'), 'Gửi báo giá');
+    });
+    it('CHỈ lấy text — bỏ qua competitor_price', () => {
+        assert.equal(noteText({ competitor_price: [{ product: 'X', price: 1 }] }), '');
+    });
+    it('payload hỏng/rỗng/kiểu lạ → "" và KHÔNG ném lỗi', () => {
+        assert.equal(noteText('{"text": hỏng json'), '');
+        assert.equal(noteText(null), '');
+        assert.equal(noteText(undefined), '');
+        assert.equal(noteText(42), '');
+        assert.equal(noteText({ text: 123 }), '123');
+        assert.equal(noteText({ text: '  cắt khoảng trắng  ' }), 'cắt khoảng trắng');
+    });
+});
+
+describe('Ghi chú viếng thăm · notesByVisit (BE-1)', () => {
+    function makeDb(steps, counter) {
+        return baseDb({
+            'rt.visit.step': { search: async (dom) => { counter.n += 1; counter.dom = dom; return steps; } },
+        });
+    }
+    it('gom đúng theo visit — payload chuỗi lẫn object đều đọc được', async () => {
+        const counter = { n: 0 };
+        const db = makeDb([
+            { visit: 1, step: 'note', payload: '{"text":"note một"}' },
+            { visit: 2, step: 'note', payload: { text: 'note hai' } },
+            { visit: 3, step: 'note', payload: 'hỏng {json' },
+        ], counter);
+        const map = await notesByVisit(db, [1, 2, 3, 4]);
+        assert.equal(map[1], 'note một');
+        assert.equal(map[2], 'note hai');
+        assert.equal(map[3], '');
+        assert.equal(map[4], undefined);
+    });
+    it('100 visit → ĐÚNG 1 truy vấn (không N+1), lọc step=note', async () => {
+        const counter = { n: 0 };
+        const db = makeDb([], counter);
+        const ids = Array.from({ length: 100 }, (_, i) => i + 1);
+        await notesByVisit(db, ids);
+        assert.equal(counter.n, 1);
+        assert.ok(JSON.stringify(counter.dom).includes('"note"'));
+    });
+    it('danh sách rỗng → {} không query; lỗi DB → {} không ném', async () => {
+        const counter = { n: 0 };
+        assert.deepEqual(await notesByVisit(makeDb([], counter), []), {});
+        assert.equal(counter.n, 0);
+        const dbErr = baseDb({ 'rt.visit.step': { search: async () => { throw new Error('DB chết'); } } });
+        assert.deepEqual(await notesByVisit(dbErr, [1]), {});
+    });
+});
+
+describe('Ghi chú viếng thăm · notesByClientUuid (map check-in → visit)', () => {
+    it('resolve visit theo client_uuid rồi trả {uuid: note} — 2 truy vấn tổng', async () => {
+        let q = 0;
+        const db = baseDb({
+            'rt.visit': { search: async () => { q += 1; return [{ id: 10, client_uuid: 'u1' }, { id: 11, client_uuid: 'u2' }]; } },
+            'rt.visit.step': { search: async () => { q += 1; return [{ visit: 10, payload: { text: 'ghi chú u1' } }]; } },
+        });
+        const map = await notesByClientUuid(db, ['u1', 'u2', 'u3']);
+        assert.equal(map.u1, 'ghi chú u1');
+        assert.equal(map.u2, '');
+        assert.equal(map.u3, undefined);
+        assert.equal(q, 2);
+    });
+    it('không uuid nào → {}; lỗi → {} không ném', async () => {
+        assert.deepEqual(await notesByClientUuid(baseDb({}), []), {});
+        const dbErr = baseDb({ 'rt.visit': { search: async () => { throw new Error('x'); } } });
+        assert.deepEqual(await notesByClientUuid(dbErr, ['u1']), {});
+    });
+});
