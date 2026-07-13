@@ -124,10 +124,10 @@ block script
         trieu: trieu,
         loadBoard: function(){
           var vm = this;
-          Vue.http.post(EXEC, { model: 'rt.dashboard', method: 'monitor_board', args: [{}] }).then(function(res){
+          callApi(Vue.http, EXEC, { model: 'rt.dashboard', method: 'monitor_board', args: [{}] }).then(function(res){
             vm.board = (res.body && res.body.result) || vm.board;
             vm.drawStaff();
-          });
+          }).catch(function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải bảng giám sát'); });
         },
         drawStaff: function(){
           if (!map) return;
@@ -149,14 +149,14 @@ block script
         },
         loadCheckins: function(){
           if (!mapReady) return;
-          Vue.http.post(EXEC, { model: 'rt.dashboard', method: 'checkin_points', args: [{}] }).then(function(res){
+          callApi(Vue.http, EXEC, { model: 'rt.dashboard', method: 'checkin_points', args: [{}] }).then(function(res){
             var pts = (res.body && res.body.result) || [];
             var fc = { type: 'FeatureCollection', features: pts.map(function(p){
               return { type: 'Feature', geometry: { type: 'Point', coordinates: [p.lng, p.lat] }, properties: { customer: p.customer, name: p.name, at: p.at, checkin_type: p.checkin_type } };
             }) };
             var src = map.getSource('checkins');
             if (src) src.setData(fc);
-          });
+          }).catch(function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải điểm check-in'); });
         }
       },
       mounted: function(){

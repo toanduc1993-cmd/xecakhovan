@@ -153,7 +153,7 @@ block script
           if (!n) return;
           if (!window.confirm('Bỏ ' + n + ' điểm bán đã chọn khỏi tuyến?\nĐiểm bán và tuyến vẫn giữ nguyên, chỉ gỡ khỏi tuyến.')) return;
           var vm = this;
-          this.$http.post('#{url("common-model-delete")}', { model: this.modelId, ids: this.selected }).then(function(){
+          callApi(this.$http, '#{url("common-model-delete")}', { model: this.modelId, ids: this.selected }).then(function(){
             toastr.success('Đã bỏ ' + n + ' điểm bán khỏi tuyến');
             vm.selected = [];
             vm._read();
@@ -166,24 +166,24 @@ block script
           var vm = this;
           var label = (item.customer_code || item.customer) + (item.customer_name ? ' — ' + item.customer_name : '');
           if (!window.confirm('Bỏ điểm bán "' + label + '" khỏi tuyến này?\nĐiểm bán và tuyến vẫn giữ nguyên, chỉ gỡ điểm khỏi tuyến.')) return;
-          this.$http.post('#{url("common-model-delete")}', { model: this.modelId, ids: [item.id] }).then(function(){
+          callApi(this.$http, '#{url("common-model-delete")}', { model: this.modelId, ids: [item.id] }).then(function(){
             toastr.success('Đã bỏ điểm bán khỏi tuyến'); vm._read();
           }, function(res){ toastr.error((res.body && res.body.message) || 'Không bỏ được điểm bán khỏi tuyến'); });
         },
         edit: function(item){
           var vm = this;
-          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
+          callApi(this.$http, '#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
             vm.modal.form = res.body.data;
             vm.modal.weekdaysText = (Array.isArray(vm.modal.form.weekdays) ? vm.modal.form.weekdays : []).join(',');
             vm.modal.title = "Cập nhật điểm bán";
             $('#form_modal').modal('show');
-          });
+          }).catch(function(res){ toastr.error((res.body && res.body.message) || 'Không đọc được dòng tuyến'); });
         },
         save: function(){
           if (this.busy) return;
           var vm = this; this.busy = true;
           vm.modal.form.weekdays = vm.parseWeekdays(vm.modal.weekdaysText);
-          this.$http.post('#{url("common-model-write")}', { model: vm.modelId, args: vm.modal.form }).then(function(res){
+          callApi(this.$http, '#{url("common-model-write")}', { model: vm.modelId, args: vm.modal.form }).then(function(res){
             vm.busy = false; $('#form_modal').modal('hide'); toastr.success(res.body.message); vm._read();
           }, function(res){ vm.busy = false; toastr.error(res.body.message || "failed"); });
         },

@@ -1,3 +1,19 @@
+/**
+ * callApi — gọi API model dùng CHUNG cho các view, CHUẨN HOÁ báo lỗi:
+ * BE trả lỗi nghiệp vụ dạng HTTP 200 + {ok:false, message} (common.js execute) → trước đây
+ * frontend chỉ kiểm mã HTTP nên lệnh THẤT BẠI vẫn hiện toast xanh (báo thành công GIẢ).
+ * Helper reject với CHÍNH object res (cùng shape nhánh lỗi HTTP) khi ok === false
+ * → error-callback sẵn có `(res.body && res.body.message)` chạy đúng, không sót chỗ nào.
+ * Dùng: callApi(this.$http, url, payload).then(onOk, onFail)
+ */
+function callApi(http, url, payload) {
+  return http.post(url, payload).then(function (res) {
+    if (!res.body || res.body.ok === false) { return Promise.reject(res); }
+    return res;
+  });
+}
+window.callApi = callApi;
+
 //vue common components
 //Cache?
 Vue.component('search-box', {

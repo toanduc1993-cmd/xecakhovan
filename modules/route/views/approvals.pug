@@ -73,7 +73,7 @@ block script
       methods: {
         loadDrafts: function(){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.draft', method: 'pending', args: [] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.draft', method: 'pending', args: [] }).then(function(res){
             vm.drafts = (res.body && res.body.result) || [];
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải hàng đợi duyệt KH'); });
         },
@@ -83,7 +83,7 @@ block script
         },
         act: function(model, method, item, ref){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: model, method: method, args: [{ id: item.id }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: model, method: method, args: [{ id: item.id }] }).then(function(res){
             toastr.success('Đã ' + (method === 'approve' ? 'duyệt' : 'xử lý'));
             vm.reload(ref);
           }, function(res){ toastr.error((res.body && res.body.message) || 'failed'); });
@@ -92,7 +92,7 @@ block script
           var reason = prompt('Lý do từ chối:');
           if (reason === null) return;
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: model, method: 'reject', args: [{ id: item.id, reason: reason }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: model, method: 'reject', args: [{ id: item.id, reason: reason }] }).then(function(res){
             toastr.success('Đã từ chối'); vm.reload(ref);
           }, function(res){ toastr.error((res.body && res.body.message) || 'failed'); });
         }

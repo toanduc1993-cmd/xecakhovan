@@ -71,12 +71,13 @@ block script
         fmt: function(n, money){ n = Number(n) || 0; return money ? n.toLocaleString('vi-VN') : n; },
         deltaClass: function(blk, card){ var p = this.val(blk, card, 'pct'); return p > 0 ? 'kt-font-success' : (p < 0 ? 'kt-font-danger' : 'kt-font-muted'); },
         arrow: function(blk, card){ var p = this.val(blk, card, 'pct'); return p > 0 ? '▲' : (p < 0 ? '▼' : '–'); },
-        exec: function(method){ return this.$http.post('#{url("common-model-execute")}', { model: 'rt.dashboard', method: method, args: [{}] }); },
+        exec: function(method){ return callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.dashboard', method: method, args: [{}] }); },
         reload: function(){
           var vm = this;
-          this.exec('summary').then(function(r){ if (r.body && r.body.result) vm.summary = r.body.result; });
-          this.exec('order_locations').then(function(r){ if (r.body && r.body.result){ vm.orders = r.body.result; vm.drawOrders(); } });
-          this.exec('staff_locations').then(function(r){ if (r.body && r.body.result){ vm.staff = r.body.result; vm.drawStaff(); } });
+          var fail = function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải dashboard'); };
+          this.exec('summary').then(function(r){ if (r.body && r.body.result) vm.summary = r.body.result; }).catch(fail);
+          this.exec('order_locations').then(function(r){ if (r.body && r.body.result){ vm.orders = r.body.result; vm.drawOrders(); } }).catch(fail);
+          this.exec('staff_locations').then(function(r){ if (r.body && r.body.result){ vm.staff = r.body.result; vm.drawStaff(); } }).catch(fail);
         },
         drawOrders: function(){
           if (!this.mapO) return;

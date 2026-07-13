@@ -150,7 +150,7 @@ block script
       methods: {
         load: function(){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'coords_audit', args: [] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'coords_audit', args: [] }).then(function(res){
             vm.audit = (res.body && res.body.result) || null;
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải báo cáo'); });
         },
@@ -158,7 +158,7 @@ block script
         startCleanup: function(){
           if (this.cleaning) return;
           var vm = this; this.cleaning = true;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'coords_cleanup', args: [{ dryRun: true }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'coords_cleanup', args: [{ dryRun: true }] }).then(function(res){
             vm.cleaning = false;
             vm.dry = (res.body && res.body.result) || null;
             if (!vm.dry) return toastr.error('Không lấy được số liệu xem trước');
@@ -168,7 +168,7 @@ block script
         confirmCleanup: function(){
           if (this.cleaning) return;
           var vm = this; this.cleaning = true;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'coords_cleanup', args: [{}] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'coords_cleanup', args: [{}] }).then(function(res){
             vm.cleaning = false;
             $('#cleanup_modal').modal('hide');
             vm.cleanupResult = (res.body && res.body.result) || null;

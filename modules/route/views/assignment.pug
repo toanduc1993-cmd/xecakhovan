@@ -78,7 +78,7 @@ block script
         remove: function(){ this.$refs.datasource.remove(); },
         edit: function(item){
           var vm = this;
-          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
+          callApi(this.$http, '#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
             vm.modal.form = res.body.data; vm.modal.title = "Cập nhật phân công";
             $('#form_modal').modal('show');
           });
@@ -86,7 +86,7 @@ block script
         save: function(){
           if (this.busy) return;
           var vm = this; this.busy = true;
-          this.$http.post('#{url("common-model-write")}', { model: vm.modelId, args: vm.modal.form }).then(function(res){
+          callApi(this.$http, '#{url("common-model-write")}', { model: vm.modelId, args: vm.modal.form }).then(function(res){
             vm.busy = false; $('#form_modal').modal('hide'); toastr.success(res.body.message); vm._read();
           }, function(res){ vm.busy = false; toastr.error(res.body.message || "failed"); });
         },
