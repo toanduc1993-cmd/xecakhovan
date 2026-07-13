@@ -13,6 +13,7 @@ const auth = require('../auth');
 const { INVOICE_STATUS } = require('./sale.common');
 const { SALE_PRICE_UPDATE_PRICE, SALE_PRICE_OPT_EXCLUSIVE, PROMO_STATUS } = require('./const');
 const { findTransition, TRANSITIONS: status_flow } = require('../lib/order-state-machine');
+const { normalizeLineMoney, assertFiniteTotals, assertNonZeroTotal } = require('../lib/order_totals');
 const required = true;
 const DISCOUNT_PRECISION = 3;
 const status = {
@@ -591,6 +592,10 @@ class SaleOrder extends Model {
     }
     _calc_cost(lines){
         let c = lines.reduce((prev, cur) => {
+            // Line thiếu vat/discount (web gửi null/undefined) → utils.round(null) = NaN → tổng NaN
+            // bị LƯU vào DB (float chấp nhận NaN) → mọi SUM dính đơn đó ra NaN → App hiện 0đ.
+            // Chuẩn hoá về 0 (đúng default cột sale_order_line) trước khi tính.
+            normalizeLineMoney(cur);
             cur.vat = utils.round(cur.vat, 2);
             if (cur.discount_rate > 0){
                 cur.discount = utils.round(cur.discount_rate * cur.price / 100, DISCOUNT_PRECISION);
@@ -777,6 +782,14 @@ class SaleOrder extends Model {
             data.total_receivable = utils.round(data.total_cost + data.receivables.reduce((prev, item) => { return prev + item.amount}, 0) - data.discount, 2);    
         }
 
+        // Chặn NaN vào DB (root cause "0đ"): tổng không hữu hạn → ném lỗi, KHÔNG lưu lặng lẽ.
+        // Lưu ý NaN < 0 là false nên check dưới không bắt được — phải assert riêng.
+        assertFiniteTotals(data, lines);
+        // Kênh App (bt.saleman) bật cờ này: đơn có dòng hàng mà tổng 0đ là vô lý → chặn.
+        // KHÔNG bật mặc định: đơn web tặng hàng/KM 100% có total_cost = 0 hợp lệ.
+        if (options._forbid_zero_total === true){
+            assertNonZeroTotal(data, lines);
+        }
         if (data.total_receivable < 0){
             throw new Error('Giá trị đơn hàng nhỏ hơn 0');
         }
