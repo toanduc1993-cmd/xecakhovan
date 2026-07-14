@@ -1,0 +1,119 @@
+extends /layout
+block vars
+  - var title = "Khu vực"
+  - var modelId = "bt.region"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create")
+        i.fa.fa-plus
+        | &nbsp;Thêm khu vực
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable.table-responsive
+              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th Mã
+                        th Tên khu vực
+                        th Trạng thái
+                    tbody
+                      tr(v-for="item in data.items")
+                        td(@click="edit(item)").cursor-pointer {{item.code}}
+                        td(@click="edit(item)").cursor-pointer {{item.name}}
+                        td(@click="edit(item)").cursor-pointer
+                          span.badge.badge-success(v-if="item.status === 'active'") Kinh doanh
+                          span.badge.badge-secondary(v-else) {{item.status}}
+
+    #form_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title {{modal.title}}
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .row
+              .col-md-6
+                .form-group
+                  label Mã khu vực *
+                  input.form-control(type="text", v-model="modal.form.code", placeholder="VD: PT, DN")
+              .col-md-6
+                .form-group
+                  label Tên khu vực *
+                  input.form-control(type="text", v-model="modal.form.name", placeholder="VD: Phú Thọ")
+            .row
+              .col-md-6
+                .form-group
+                  label Chủ hàng (owner đơn hàng)
+                  model-select(model="wh.storer", label="name", v-model="modal.form.storer_id")
+              .col-md-6
+                .form-group
+                  label Kho (tồn theo tỉnh)
+                  model-select(model="wh.warehouse", label="name", v-model="modal.form.warehouse_id")
+            .form-group
+              label Trạng thái
+              select.form-control(v-model="modal.form.status")
+                option(value="active") Kinh doanh
+                option(value="inactive") Ngừng
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="save") Lưu lại
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var templateModel = { id: '', code: '', name: '', storer_id: '', warehouse_id: '', status: 'active' };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: { orderBy: 'id DESC' },
+        domains: [],
+        modelId: '#{modelId}',
+        modal: { title: '', form: Object.assign({}, templateModel) }
+      },
+      methods: {
+        reload: function(){ if (this.$refs.datasource) this.$refs.datasource.read(); },
+        create: function(){
+          this.modal.title = 'Thêm khu vực';
+          this.modal.form = Object.assign({}, templateModel);
+          $('#form_modal').modal('show');
+        },
+        edit: function(item){
+          this.modal.title = 'Sửa khu vực: ' + item.name;
+          this.modal.form = {
+            id: item.id, code: item.code, name: item.name,
+            storer_id: item.storer_id, warehouse_id: item.warehouse_id, status: item.status || 'active'
+          };
+          $('#form_modal').modal('show');
+        },
+        save: function(){
+          if (this.busy) return;
+          var vm = this;
+          this.busy = true;
+          $fn.model.write(this.modelId, this.modal.form).then(function(res){
+            vm.busy = false;
+            $('#form_modal').modal('hide');
+            toastr.success(res.message || 'Đã lưu');
+            vm.reload();
+          }).catch(function(res){
+            vm.busy = false;
+            toastr.error((res && res.message) || 'Lưu thất bại');
+          });
+        }
+      }
+    });

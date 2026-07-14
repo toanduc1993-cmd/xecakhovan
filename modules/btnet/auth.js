@@ -12,6 +12,8 @@ const arr = {
     MANAGE: {text: "Quản trị", id: "bt_manage"},
     VIEW: {text: "Truy cập", id: "bt_view"},
     CREATE_ORDER: {text: "Saleman - Tạo đơn", id: "bt_create_order"},
+    // App BTNET Member (đặt hàng cho thành viên) — gán vào role của member user (ADR-0001).
+    MEMBER: {text: "Thành viên - App đặt hàng", id: "bt_member"},
 };
 
 module.exports = arr;
