@@ -393,11 +393,19 @@ class RtMobile extends Model {
         // ĐỒNG NHẤT HOÀN TOÀN với luồng đặt đơn (bt.product.search_by_sale_price): cùng DANH SÁCH
         // (qua sale.price.products — tôn trọng bảng giá loại-trừ) + cùng GIÁ (theo bảng giá của
         // chủ hàng). Chưa cấu hình bảng giá / lỗi → fallback toàn bộ salable + list_price.
+        //
+        // NGUYÊN TẮC (chống tái diễn regression 455157e8): endpoint MOBILE đã gác quyền ở CỬA VÀO
+        // (chỉ CVKD xác thực gọi được) và phạm vi dữ liệu do THAM SỐ quyết định (owner từ chính
+        // StorerUser.mine() của sale + sale_price từ setting). Model gọi NỘI BỘ bên trong KHÔNG
+        // truyền user context — truyền vào là kiểm quyền lần 2 bằng bộ khoá KHÁC (sale.price đòi
+        // VIEW_ORDER/ALL_STORER của web) → chặn nhầm chính CVKD hợp lệ: search override của
+        // sale.price scope theo party/storer → ném lỗi hoặc lọc rỗng → rơi fallback → GIÁ 0đ.
+        // Chỉ truyền user context khi model cần biết user để LỌC dữ liệu (vd mine()).
         const { sale_price, owner } = await this._sale_price_ctx();
         let rows;
         if (sale_price) {
             try {
-                const SalePrice = this.db.getModel('sale.price', this.context || { user: this.user });
+                const SalePrice = this.db.getModel('sale.price'); // KHÔNG user context — như bản cũ chạy tốt
                 rows = await SalePrice.products([], { check_availability: false, sale_price, owner, limit: 1000000 });
             } catch (e) {
                 if (this.log) this.log.warn({ err: e.message }, 'rt.mobile sale.price.products soft-fail → fallback salable');
