@@ -1,0 +1,105 @@
+const core = require('template-core');
+const { Model } = core.models;
+const auth = require('../auth');
+const mctx = require('../lib/member_context');
+
+/**
+ * bt.member.order — Facade đặt hàng & theo dõi đơn cho App Member.
+ * ISOLATION: mọi truy vấn ép domain customer = customer_id của member đăng nhập (client không gửi
+ * customer). Logic đơn/KM/tồn ở sale.order/sale.promo — facade chỉ orchestration + shaping.
+ * No own table (thao tác trên sale_order).
+ */
+class BtMemberOrder extends Model {
+    constructor(db) { super('sale_order', {}, db); }
+    async init() {}
+    async sync() {}
+
+    permissions() {
+        return {
+            create_order: auth.MEMBER.id,
+            orders: auth.MEMBER.id,
+            read_order: auth.MEMBER.id,
+            cancel_order: auth.MEMBER.id,
+            statuses: auth.MEMBER.id,
+        };
+    }
+
+    /**
+     * ORD-06 — Tạo đơn cho CHÍNH member. body { lines, address?, mobile?, notes?, expected_delivery? }.
+     * customer/owner/sale_price ép theo ngữ cảnh member. Tái dùng logic tạo đơn đã kiểm chứng.
+     */
+    async create_order(order) {
+        order = order || {};
+        if (!Array.isArray(order.lines) || !order.lines.length) throw new Error('Đơn hàng trống');
+        const ctx = await mctx.fullContext(this.db, this.user, this.context);
+        const payload = Object.assign({}, order, {
+            id: 0,
+            customer: ctx.customer_id,   // ép — chống đặt hộ KH khác
+            owner: ctx.owner_id,
+            sale_price: ctx.sale_price_id,
+        });
+        // Facade: delegate sang logic tạo đơn của bt.saleman (customer/owner/sale_price đã ép).
+        // TODO(GĐ sau): gắn meta.channel='bt.member' để tách kênh cho loyalty/báo cáo.
+        const Saleman = this.db.getModel('bt.saleman', this.context || { user: this.user });
+        return Saleman.create_order(payload);
+    }
+
+    _order_fields(opts) {
+        return Object.assign({
+            includes: ['customer'],
+            fields: ['sale_order.*', 'customer.name', 'customer.code'],
+        }, opts || {});
+    }
+
+    /** TRK-01 — Danh sách đơn của member (lọc trạng thái/thời gian). body [domain, {limit, offset, q}].
+     * CHỈ cần customer_id (loadAccount) — KHÔNG yêu cầu bảng giá (xem đơn không phụ thuộc pricing). */
+    async orders(domains, opts) {
+        const acc = await mctx.loadAccount(this.db, this.user.id, this.context);
+        const Order = this.db.getModel('sale.order', this.context);
+        const dom = [['customer', '=', acc.customer_id]].concat(Array.isArray(domains) ? domains : []);
+        return Order.search(dom, this._order_fields(opts));
+    }
+
+    /** TRK-02 — Chi tiết 1 đơn của CHÍNH member (chặn xem đơn KH khác). body [order_id]. */
+    async read_order(order_id) {
+        const acc = await mctx.loadAccount(this.db, this.user.id, this.context);
+        const Order = this.db.getModel('sale.order', this.context);
+        const orders = await Order.read([['id', '=', order_id]], this._order_fields());
+        if (!orders.length) throw new Error('Không tìm thấy đơn hàng');
+        const order = orders[0];
+        if (Number(order.customer) !== Number(acc.customer_id)) {
+            throw new Error('Không tìm thấy đơn hàng'); // không lộ đơn ngoài phạm vi
+        }
+        if (order.shipping_address) {
+            const Address = this.db.getModel('res.address', this.context);
+            const a = await Address.findById(order.shipping_address);
+            order.shipping_address_text = Address.format_display_text(a);
+        } else {
+            order.shipping_address_text = '';
+        }
+        return order;
+    }
+
+    /** TRK/ORD — Hủy đơn của CHÍNH member khi chưa qua mốc khóa (<= APPROVED). body [order_id]. */
+    async cancel_order(order_id) {
+        const acc = await mctx.loadAccount(this.db, this.user.id, this.context);
+        const Order = this.db.getModel('sale.order', this.context);
+        const order = await Order.findById(order_id);
+        if (!order || Number(order.customer) !== Number(acc.customer_id)) {
+            throw new Error('Không tìm thấy đơn hàng');
+        }
+        if (order.status <= Order.STATUS.APPROVED) {
+            await Order.set_status(order_id, Order.STATUS.CANCELED, 'Hủy đơn hàng từ BTNET Member');
+            return true;
+        }
+        return false;
+    }
+
+    /** TRK-01 — Danh sách trạng thái đơn (để lọc). body [{}]. */
+    async statuses(arg) {
+        const Order = this.db.getModel('sale.order', this.context);
+        return Order.statuses ? Order.statuses(arg) : [];
+    }
+}
+
+module.exports = BtMemberOrder;

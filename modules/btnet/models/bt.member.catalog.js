@@ -1,0 +1,77 @@
+const core = require('template-core');
+const { Model } = core.models;
+const auth = require('../auth');
+const mctx = require('../lib/member_context');
+
+/**
+ * bt.member.catalog — Facade danh mục theo (khu vực đang chọn × nhóm) cho App Member.
+ * KHÔNG tự tính giá — delegate sale.price.products với (sale_price, owner) phân giải từ ngữ cảnh
+ * member (lib/member_context). Client không truyền sale_price/owner (isolation + đúng chính sách giá).
+ * No own table.
+ */
+class BtMemberCatalog extends Model {
+    constructor(db) { super('product', {}, db); }
+    async init() {}
+    async sync() {}
+
+    permissions() {
+        return {
+            products: auth.MEMBER.id,
+            search: auth.MEMBER.id,
+            product_detail: auth.MEMBER.id,
+            categories: auth.MEMBER.id,
+        };
+    }
+
+    /**
+     * CAT-01/02/03 — Danh mục sản phẩm bán trong khu vực đang chọn, giá theo nhóm.
+     * body { q?, category_id?, limit?, offset? } → [product...] (kèm units/giá theo bảng giá).
+     */
+    async products(opts) {
+        opts = opts || {};
+        const ctx = await mctx.fullContext(this.db, this.user, this.context);
+        const SalePrice = this.db.getModel('sale.price', this.context);
+        return SalePrice.products([], {
+            check_availability: false,
+            q: opts.q,
+            category_id: opts.category_id,
+            sale_price: ctx.sale_price_id,
+            owner: ctx.owner_id,
+            limit: Math.min(opts.limit || 20, 200),
+            offset: opts.offset || 0,
+        });
+    }
+
+    /** CAT-04 — Tìm kiếm (alias products với q bắt buộc). */
+    async search(opts) {
+        return this.products(opts || {});
+    }
+
+    /**
+     * PDP-01..04 — Chi tiết 1 SKU + giá/đơn vị theo ngữ cảnh member. body { product_id } → {...}.
+     * Chặn xem SKU ngoài danh mục/giá của member (isolation): chỉ trả nếu có dòng giá.
+     */
+    async product_detail(arg) {
+        arg = arg || {};
+        const product_id = Number(arg.product_id || arg.id);
+        if (!product_id) throw new Error('Thiếu product_id');
+        const ctx = await mctx.fullContext(this.db, this.user, this.context);
+        const SalePrice = this.db.getModel('sale.price', this.context);
+        const rows = await SalePrice.products([['product.id', '=', product_id]], {
+            check_availability: false,
+            sale_price: ctx.sale_price_id,
+            owner: ctx.owner_id,
+            limit: 1,
+        });
+        if (!rows || !rows.length) throw new Error('Sản phẩm không có trong danh mục của bạn');
+        return rows[0];
+    }
+
+    /** CAT-01 — Danh mục ngành hàng. body {} → [category...]. */
+    async categories() {
+        const Category = this.db.getModel('bt.category', this.context);
+        return Category.search([], { orderBy: 'name ASC' });
+    }
+}
+
+module.exports = BtMemberCatalog;
