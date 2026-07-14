@@ -6,6 +6,9 @@ block subheader
     .kt-subheader__main
       h3.kt-subheader__title #{title}
 block main
+  //- ⚠️ CHỈ GIAO DIỆN thay đổi (47→52): 4 rổ + tìm-và-chọn thay bảng ~115 dòng radio.
+  //- Contract GIỮ NGUYÊN 100%: submit vẫn dựng {N1:{groups:[mã], default:mã|null},...} vào
+  //- input[name=segments_json] → POST customer_segments_save → res.setting 'bt.saleman.segments'.
   .row
     .col-md-12
       if saved
@@ -14,8 +17,8 @@ block main
       if warnBuckets && warnBuckets.length
         .alert.alert-warning(role="alert")
           .alert-text
-            | ⚠ Phân khúc #[b= warnBuckets.join(', ')] có NHIỀU nhóm nhưng CHƯA chọn "Nhóm mặc định khi tạo KH"
-            |  — sale chọn phân khúc này khi tạo/sửa KH sẽ bị báo lỗi cho tới khi chọn mặc định.
+            | ⚠ Phân khúc #[b= warnBuckets.join(', ')] có nhiều nhóm nhưng chưa chọn nhóm mặc định
+            |  — sale tạo/sửa KH theo phân khúc này sẽ bị báo lỗi cho tới khi chọn.
       .kt-portlet
         .kt-portlet__head
           .kt-portlet__head-label
@@ -23,64 +26,167 @@ block main
         form(method="post" action=`${prefix}/settings/customer-segments` onsubmit="return collectSegments()")
           .kt-portlet__body
             p.text-muted
-              | App Đi tuyến chỉ hiển thị 5 chip lọc: <b>N1, N2, N3, N4</b> và <b>Khác</b>.
-              | Mỗi nhóm khách hàng thực dưới đây gán vào 1 phân khúc; nhóm KHÔNG gán vào N1–N4 sẽ thuộc <b>Khác</b>.
-              | Cột <b>Mặc định tạo KH</b>: khi sale chọn phân khúc lúc tạo/sửa KH, hệ thống gán KH vào nhóm mặc định của phân khúc đó
-              | — rổ chỉ có 1 nhóm thì nhóm đó tự là mặc định, không cần tích.
-            .form-group
-              input.form-control#seg-search(type="text" placeholder="Tìm theo mã hoặc tên nhóm..." onkeyup="filterSeg(this.value)" style="max-width:360px;")
-            .table-responsive(style="max-height:60vh; overflow:auto;")
-              table.table.table-bordered.table-hover#seg-tbl
-                thead.thead-light(style="position:sticky; top:0; background:#fff; z-index:1;")
-                  tr
-                    th(style="min-width:160px;") Mã nhóm
-                    th Tên nhóm
-                    th.text-center(style="width:60px;") N1
-                    th.text-center(style="width:60px;") N2
-                    th.text-center(style="width:60px;") N3
-                    th.text-center(style="width:60px;") N4
-                    th.text-center(style="width:70px;") Khác
-                    th.text-center(style="width:120px;") Mặc định tạo KH
-                tbody
-                  each g in groups
-                    tr(data-code=g.code data-search=`${(g.code||'').toLowerCase()} ${(g.name||'').toLowerCase()}`)
-                      td: code #{g.code}
-                      td #{g.name}
-                      each b in buckets
-                        td.text-center: input(type="radio" name=`seg_${g.id}` value=b checked=(codeBucket[g.code] === b))
-                      td.text-center: input(type="radio" name=`seg_${g.id}` value="" checked=!codeBucket[g.code])
-                      td.text-center: input.seg-def(type="checkbox" checked=codeDefault[g.code] title="Nhóm mặc định khi tạo KH của phân khúc chứa nhóm này")
+              | App chỉ hiện 5 chip: <b>N1–N4</b> và <b>Khác</b>. Tìm và thêm nhóm thực vào từng phân khúc;
+              | nhóm không gán sẽ tự thuộc <b>Khác</b>. Khi sale tạo KH theo phân khúc, hệ thống gán vào
+              | <b>nhóm mặc định</b> của phân khúc đó (rổ 1 nhóm thì tự là mặc định).
+            #seg-cards.row
+            //- Khối "Khác" — CHỈ XEM: phần dư tự suy, không gán trực tiếp.
+            .mt-3#seg-other-wrap
+              a.kt-font-bold(href="javascript:;" onclick="toggleOther()")
+                span#seg-other-title Khác: … nhóm chưa gán phân khúc
+                span.ml-2.text-muted#seg-other-arrow ▸
+              #seg-other-list.mt-2(style="display:none; max-height:280px; overflow:auto; border:1px solid #ebedf2; border-radius:4px; padding:8px 12px;")
           .kt-portlet__foot
             input(type="hidden" name="segments_json" id="seg-json")
             button.btn.btn-primary(type="submit") Lưu cấu hình
             span.text-muted.ml-3 Tổng số nhóm: #{groups.length}
+  //- Dữ liệu server render sẵn (giữ nguyên nguồn) — UI mới chỉ đổi cách hiển thị, KHÔNG gọi thêm API.
   script.
-    function collectSegments() {
-      var out = { N1: { groups: [], default: null }, N2: { groups: [], default: null }, N3: { groups: [], default: null }, N4: { groups: [], default: null } };
-      var dupDefault = null;
-      document.querySelectorAll('#seg-tbl tbody tr').forEach(function (tr) {
-        var code = tr.getAttribute('data-code');
-        var checked = tr.querySelector('input[type=radio]:checked');
-        var b = checked ? checked.value : '';
-        if (!b || !out[b]) return;
-        out[b].groups.push(code);
-        var def = tr.querySelector('input.seg-def');
-        if (def && def.checked) {
-          if (out[b].default) dupDefault = b; // 2 mặc định trong cùng rổ → chặn
-          out[b].default = code;
-        }
+    var SEG_BUCKETS = !{JSON.stringify(buckets)};
+    var SEG_GROUPS = !{JSON.stringify(groups.map(function(g){ return { code: g.code, name: g.name }; }))};
+    var SEG_ASSIGN = !{JSON.stringify(codeBucket)};   // {mã nhóm: 'N1'..'N4'}
+    var SEG_DEFAULT = !{JSON.stringify(codeDefault)}; // {mã nhóm: true}
+  style.
+    .seg-card { border: 1px solid #ebedf2; border-radius: 6px; padding: 12px 14px; height: 100%; }
+    .seg-chip { display: inline-flex; align-items: center; gap: 6px; background: #f0f3ff; border: 1px solid #d8e0f5;
+                border-radius: 14px; padding: 3px 10px; margin: 0 6px 6px 0; font-size: 12.5px; }
+    .seg-chip .seg-x { cursor: pointer; color: #74788d; font-weight: bold; }
+    .seg-chip .seg-x:hover { color: #fd397a; }
+    .seg-chip .seg-def-label { color: #1dc9b7; font-size: 11px; }
+    .seg-sug { position: absolute; z-index: 30; background: #fff; border: 1px solid #d8e0f5; border-radius: 4px;
+               width: 100%; max-height: 220px; overflow: auto; box-shadow: 0 4px 12px rgba(0,0,0,.08); }
+    .seg-sug-item { padding: 6px 10px; cursor: pointer; font-size: 12.5px; }
+    .seg-sug-item:hover { background: #f0f3ff; }
+    .seg-sug-item.seg-taken { color: #adb1c7; cursor: not-allowed; }
+    .seg-empty-hint { color: #adb1c7; font-size: 12px; font-style: italic; }
+  script.
+    // ===== State: assign {mã → rổ}, defaults {rổ → mã|null} — nguồn duy nhất để render + submit =====
+    var assign = Object.assign({}, SEG_ASSIGN);
+    var defaults = {};
+    SEG_BUCKETS.forEach(function(b){ defaults[b] = null; });
+    Object.keys(SEG_DEFAULT).forEach(function(code){ if (assign[code]) defaults[assign[code]] = code; });
+    var byCode = {};
+    SEG_GROUPS.forEach(function(g){ byCode[g.code] = g; });
+
+    // Bỏ dấu tiếng Việt để tìm (gõ "key account" ra "BTNET- Key Account").
+    function stripVN(s){
+      return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+    }
+    function bucketCodes(b){ return SEG_GROUPS.filter(function(g){ return assign[g.code] === b; }).map(function(g){ return g.code; }); }
+    function esc(s){ var d = document.createElement('div'); d.textContent = String(s == null ? '' : s); return d.innerHTML; }
+
+    function render(){
+      var wrap = document.getElementById('seg-cards');
+      wrap.innerHTML = '';
+      SEG_BUCKETS.forEach(function(b){
+        var codes = bucketCodes(b);
+        // Rổ 1 nhóm → hiện nhãn 'mặc định' (tầng đọc defaultGroupRefForBucket TỰ SUY 1 nhóm →
+        // chính nó) — KHÔNG tự bịa default vào JSON để config dạng mảng cũ round-trip y hệt.
+        if (defaults[b] && codes.indexOf(defaults[b]) < 0) defaults[b] = null;
+        var chips = codes.map(function(code){
+          var g = byCode[code] || { code: code, name: '' };
+          var defCtl = '';
+          if (codes.length === 1) {
+            defCtl = '<span class="seg-def-label">mặc định</span>';
+          } else {
+            defCtl = '<label style="margin:0;font-size:11px;color:#74788d;cursor:pointer;" title="Nhóm mặc định khi tạo KH">' +
+              '<input type="radio" name="def_' + b + '"' + (defaults[b] === code ? ' checked' : '') +
+              ' onchange="setDefault(\'' + b + '\',\'' + code + '\')"> mặc định</label>';
+          }
+          return '<span class="seg-chip"><code>' + esc(code) + '</code> — ' + esc(g.name) + ' ' + defCtl +
+                 ' <span class="seg-x" title="Gỡ khỏi ' + b + ' (nhóm rơi về Khác)" onclick="removeFrom(\'' + code + '\')">✕</span></span>';
+        }).join('');
+        var card = document.createElement('div');
+        card.className = 'col-md-6 mb-3';
+        card.innerHTML =
+          '<div class="seg-card">' +
+            '<div class="d-flex justify-content-between align-items-center mb-2">' +
+              '<b>' + b + '</b><span class="text-muted" style="font-size:12px;">' + codes.length + ' nhóm</span></div>' +
+            '<div>' + (chips || '<div class="seg-empty-hint mb-2">Chưa có nhóm nào — tìm và thêm nhóm vào phân khúc này</div>') + '</div>' +
+            '<div style="position:relative;">' +
+              '<input class="form-control form-control-sm" type="text" placeholder="Tìm mã hoặc tên nhóm để thêm vào ' + b + '..."' +
+              ' oninput="suggest(\'' + b + '\', this)" onfocus="suggest(\'' + b + '\', this)" onblur="hideSugSoon()">' +
+              '<div class="seg-sug" id="sug-' + b + '" style="display:none;"></div></div>' +
+          '</div>';
+        wrap.appendChild(card);
       });
-      if (dupDefault) {
-        alert('Phân khúc ' + dupDefault + ' đang tích NHIỀU "Mặc định tạo KH" — chỉ được chọn 1.');
-        return false;
+      renderOther();
+    }
+
+    function renderOther(){
+      var others = SEG_GROUPS.filter(function(g){ return !assign[g.code]; });
+      document.getElementById('seg-other-title').textContent = 'Khác: ' + others.length + ' nhóm chưa gán phân khúc';
+      document.getElementById('seg-other-list').innerHTML = others.map(function(g){
+        return '<div style="font-size:12.5px;padding:2px 0;"><code>' + esc(g.code) + '</code> — ' + esc(g.name) + '</div>';
+      }).join('') || '<div class="seg-empty-hint">Mọi nhóm đều đã gán vào N1–N4.</div>';
+    }
+    function toggleOther(){
+      var el = document.getElementById('seg-other-list');
+      var open = el.style.display !== 'none';
+      el.style.display = open ? 'none' : '';
+      document.getElementById('seg-other-arrow').textContent = open ? '▸' : '▾';
+    }
+
+    // ===== Gợi ý tìm kiếm (client-side, không gọi API) =====
+    var hideTimer = null;
+    function hideSugSoon(){ hideTimer = setTimeout(function(){
+      document.querySelectorAll('.seg-sug').forEach(function(el){ el.style.display = 'none'; });
+    }, 200); }
+    function suggest(b, input){
+      if (hideTimer) clearTimeout(hideTimer);
+      var q = stripVN(input.value.trim());
+      var box = document.getElementById('sug-' + b);
+      var hits = SEG_GROUPS.filter(function(g){
+        if (!q) return !assign[g.code];
+        return (stripVN(g.code).indexOf(q) >= 0 || stripVN(g.name).indexOf(q) >= 0);
+      }).slice(0, 20);
+      if (!hits.length) { box.style.display = 'none'; return; }
+      box.innerHTML = hits.map(function(g){
+        var taken = assign[g.code]; // đã ở rổ khác → hiện mờ + chú thích, KHÔNG cho chọn
+        if (taken) {
+          return '<div class="seg-sug-item seg-taken"><code>' + esc(g.code) + '</code> — ' + esc(g.name) +
+                 ' <span style="font-size:11px;">(đang ở ' + taken + ')</span></div>';
+        }
+        return '<div class="seg-sug-item" onmousedown="addTo(\'' + b + '\',\'' + g.code + '\')"><code>' +
+               esc(g.code) + '</code> — ' + esc(g.name) + '</div>';
+      }).join('');
+      box.style.display = '';
+    }
+    function addTo(b, code){
+      if (assign[code]) return; // một nhóm chỉ thuộc đúng 1 rổ
+      assign[code] = b;
+      render();
+    }
+    function removeFrom(code){
+      var b = assign[code];
+      delete assign[code]; // rơi về Khác (phần dư tự suy)
+      if (b && defaults[b] === code) defaults[b] = null;
+      render();
+    }
+    function setDefault(b, code){ defaults[b] = code; }
+
+    // ===== Submit: dựng ĐÚNG JSON contract cũ {Nk:{groups:[mã], default:mã|null}} =====
+    function collectSegments(){
+      var out = {};
+      var seen = {};
+      for (var i = 0; i < SEG_BUCKETS.length; i++) {
+        var b = SEG_BUCKETS[i];
+        var codes = bucketCodes(b);
+        // Phòng thủ: một nhóm lọt 2 rổ (UI đã ngăn nhưng vẫn kiểm).
+        for (var j = 0; j < codes.length; j++) {
+          if (seen[codes[j]]) { alert('Nhóm ' + codes[j] + ' đang nằm ở cả ' + seen[codes[j]] + ' và ' + b + ' — mỗi nhóm chỉ thuộc 1 phân khúc.'); return false; }
+          seen[codes[j]] = b;
+        }
+        // Rổ 1 nhóm: default = giá trị sẵn có từ config (null với config dạng mảng cũ — tầng đọc
+        // tự suy 1 nhóm → chính nó). Rổ >1 nhóm: admin PHẢI chọn — chặn lưu nếu thiếu.
+        var def = defaults[b] && codes.indexOf(defaults[b]) >= 0 ? defaults[b] : null;
+        if (codes.length > 1 && !def) {
+          alert('Phân khúc ' + b + ' có ' + codes.length + ' nhóm nhưng CHƯA chọn "mặc định khi tạo KH" — chọn 1 nhóm rồi lưu.');
+          return false;
+        }
+        out[b] = { groups: codes, default: def };
       }
       document.getElementById('seg-json').value = JSON.stringify(out);
       return true;
     }
-    function filterSeg(q) {
-      q = (q || '').toLowerCase().trim();
-      document.querySelectorAll('#seg-tbl tbody tr').forEach(function (tr) {
-        var t = tr.getAttribute('data-search') || '';
-        tr.style.display = (!q || t.indexOf(q) >= 0) ? '' : 'none';
-      });
-    }
+    render();
