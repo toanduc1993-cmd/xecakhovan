@@ -89,7 +89,7 @@ function shapeDeleted(tombstones) {
     return deleted;
 }
 
-function buildBootstrap({ serverTime, rules, routes, route_lines, customers, products, surveys }) {
+function buildBootstrap({ serverTime, rules, routes, route_lines, customers, products, surveys, price_source, price_error }) {
     return {
         server_time: serverTime,
         sync_token: maxUpdatedAt([routes, route_lines, customers, products, surveys], serverTime),
@@ -99,6 +99,11 @@ function buildBootstrap({ serverTime, rules, routes, route_lines, customers, pro
         customers: (customers || []).map(shapeCustomer),
         products: (products || []).map(shapeProduct),
         surveys: (surveys || []).map(shapeSurvey),
+        // Trạng thái BẢNG GIÁ: 'sale_price' = giá theo bảng giá chủ hàng; 'fallback' = SP thô +
+        // list_price (price_error != null = bảng giá KHÔNG áp được do lỗi — App nên cảnh báo,
+        // đừng để sale báo giá 0đ cho khách). CHỈ THÊM khoá — không đổi contract cũ.
+        price_source: price_source || 'fallback',
+        price_error: price_error != null ? price_error : null,
     };
 }
 

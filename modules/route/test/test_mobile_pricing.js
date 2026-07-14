@@ -34,9 +34,11 @@ function makeMobile(fx) {
 describe('rt.mobile · _salable_products ĐỒNG NHẤT luồng đặt đơn (sale.price.products)', () => {
     it('chưa cấu hình bảng giá → fallback toàn bộ salable + list_price', async () => {
         const m = makeMobile({ settings: {}, allSalable: [{ id: 1, code: 'P1', name: 'SP1', list_price: 100 }] });
-        const r = await m._salable_products();
+        const { products: r, price_source, price_error } = await m._salable_products();
         assert.equal(r.length, 1);
         assert.equal(r[0].list_price, 100);
+        assert.equal(price_source, 'fallback'); // chưa cấu hình — fallback bình thường
+        assert.equal(price_error, null);       // KHÔNG phải lỗi
         assert.equal(m._captured.opts, undefined); // KHÔNG gọi sale.price.products
     });
     it('có bảng giá → DÙNG sale.price.products; list_price = giá bảng giá (cột price), fallback list_price', async () => {
@@ -47,7 +49,8 @@ describe('rt.mobile · _salable_products ĐỒNG NHẤT luồng đặt đơn (sa
                 { id: 2, code: 'P2', name: 'SP2', list_price: 200, price: null }, // thiếu → fallback
             ],
         });
-        const r = await m._salable_products();
+        const { products: r, price_source } = await m._salable_products();
+        assert.equal(price_source, 'sale_price');
         assert.equal(m._captured.opts.sale_price, 5); // gọi đúng bảng giá
         assert.equal(r.find((p) => p.id === 1).list_price, 90);
         assert.equal(r.find((p) => p.id === 2).list_price, 200);
@@ -58,7 +61,7 @@ describe('rt.mobile · _salable_products ĐỒNG NHẤT luồng đặt đơn (sa
             settings: { 'bt.saleman.sale_price': 5, 'bt.saleman.sale_price.3': 8 },
             priceProducts: [{ id: 1, code: 'P1', name: 'SP1', list_price: 100, price: 70 }],
         });
-        const r = await m._salable_products();
+        const { products: r } = await m._salable_products();
         assert.equal(m._captured.opts.sale_price, 8); // bảng giá của storer
         assert.equal(m._captured.opts.owner, 3);      // truyền owner cho sale.price.products
         assert.equal(r[0].list_price, 70);
@@ -66,7 +69,9 @@ describe('rt.mobile · _salable_products ĐỒNG NHẤT luồng đặt đơn (sa
     it('sale.price.products lỗi → fallback toàn bộ salable', async () => {
         const m = makeMobile({ settings: { 'bt.saleman.sale_price': 5 }, allSalable: [{ id: 1, code: 'P1', name: 'SP1', list_price: 100 }] });
         m.db.getModel('sale.price').products = async () => { throw new Error('db down'); };
-        const r = await m._salable_products();
+        const { products: r, price_source, price_error } = await m._salable_products();
         assert.equal(r[0].list_price, 100); // fallback an toàn
+        assert.equal(price_source, 'fallback');
+        assert.match(price_error, /db down/); // BE-2: lỗi được PHƠI RA, không nuốt im lặng
     });
 });

@@ -56,9 +56,10 @@ describe('Bảng giá cho CVKD · regression 455157e8 (Access denied → 0đ)', 
     it('🔺 user CHỈ có rt_mobile → vẫn lấy được bảng giá + GIÁ THẬT (không rơi fallback 0đ)', async () => {
         const m = makeMobile(fx);
         const r = await m._salable_products();
-        assert.equal(r.length, 1);
-        assert.equal(r[0].code, 'COMBO1');
-        assert.equal(r[0].list_price, 2785000, 'giá phải là giá bảng giá, không phải 0đ');
+        assert.equal(r.price_source, 'sale_price');
+        assert.equal(r.products.length, 1);
+        assert.equal(r.products[0].code, 'COMBO1');
+        assert.equal(r.products[0].list_price, 2785000, 'giá phải là giá bảng giá, không phải 0đ');
     });
     it('sale.price được lấy KHÔNG kèm user context (guard đã ở cửa vào MOBILE)', async () => {
         const m = makeMobile(fx);
@@ -70,5 +71,47 @@ describe('Bảng giá cho CVKD · regression 455157e8 (Access denied → 0đ)', 
         await m._salable_products();
         assert.equal(m._captured.priceOpts.owner, 3);
         assert.equal(m._captured.priceOpts.sale_price, 5);
+    });
+});
+
+describe('Bảng giá cho CVKD · thôi nuốt lỗi (BE-2)', () => {
+    it('products() lỗi lý do khác → log mức ERROR đủ ngữ cảnh + price_source=fallback + price_error', async () => {
+        const m = makeMobile({
+            settings: { 'bt.saleman.sale_price': 5 },
+            storers: [{ id: 3 }],
+            priceError: 'DB chết bất thình lình',
+        });
+        const r = await m._salable_products();
+        assert.equal(r.price_source, 'fallback');
+        assert.match(r.price_error, /DB chết/);
+        assert.equal(r.products[0].code, 'BIA'); // fallback SP thô — hành vi giữ nguyên
+        assert.equal(m._captured.errorLogs.length, 1, 'phải log mức error, không phải warn');
+        const log = m._captured.errorLogs[0].o;
+        assert.equal(log.user, 'linhht');
+        assert.equal(log.owner, 3);
+        assert.equal(log.sale_price, 5);
+        assert.match(log.err, /DB chết/);
+    });
+    it('CHƯA cấu hình bảng giá (sale_price=0) → fallback bình thường, KHÔNG phải lỗi (price_error=null)', async () => {
+        const m = makeMobile({ settings: {}, storers: [{ id: 3 }] });
+        const r = await m._salable_products();
+        assert.equal(r.price_source, 'fallback');
+        assert.equal(r.price_error, null);
+        assert.equal(m._captured.errorLogs.length, 0);
+    });
+});
+
+describe('Bảng giá cho CVKD · sync_bootstrap phơi cờ cho App', () => {
+    it('bootstrap chứa price_source + price_error ở top-level', async () => {
+        const m = makeMobile({
+            settings: { 'bt.saleman.sale_price': 5 },
+            storers: [{ id: 3 }],
+            priceError: 'hỏng',
+        });
+        m._rules = async () => ({});
+        m._my_route_ids = async () => [];
+        const empty = await m.sync_bootstrap({});
+        // Không có tuyến → bootstrap rỗng nhưng vẫn phải có cờ (App cần biết trạng thái giá).
+        assert.ok('price_source' in empty, 'bootstrap rỗng cũng phải có price_source');
     });
 });

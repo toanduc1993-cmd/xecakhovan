@@ -53,8 +53,8 @@ describe('rt.mobile · _salable_products — tồn khả dụng (available = ins
                 2: { instock: 2, pending: 7 }, // hết hàng: pending vượt tồn
             },
         });
-        const r = await m._salable_products();
-        // Contract cũ giữ nguyên
+        const r = (await m._salable_products()).products;
+        // Contract phần tử giữ nguyên (bao ngoài thêm {products, price_source, price_error})
         assert.equal(r[0].id, 1);
         assert.equal(r[0].list_price, 100);
         assert.deepEqual(r[0].units, []);
@@ -78,7 +78,7 @@ describe('rt.mobile · _salable_products — tồn khả dụng (available = ins
             ],
             instockRows: [{ id: 1, quantity: 4 }],
         });
-        const r = await m._salable_products();
+        const r = (await m._salable_products()).products;
         assert.equal(r[0].available, 4);
         assert.equal(r[1].available, 0); // không có dòng tồn → 0
         assert.match(m._captured.queries[0].text, /vw_product_instock/);
@@ -92,7 +92,7 @@ describe('rt.mobile · _salable_products — tồn khả dụng (available = ins
             allSalable: [{ id: 1, code: 'P1', name: 'SP1', list_price: 100 }],
             availError: 'db down',
         });
-        const r = await m._salable_products();
+        const r = (await m._salable_products()).products;
         assert.equal(r.length, 1);
         assert.equal(r[0].list_price, 100);
         assert.equal(r[0].available, null);

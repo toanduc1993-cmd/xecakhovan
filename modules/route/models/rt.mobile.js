@@ -390,9 +390,9 @@ class RtMobile extends Model {
     }
 
     async _salable_products() {
-        // ĐỒNG NHẤT HOÀN TOÀN với luồng đặt đơn (bt.product.search_by_sale_price): cùng DANH SÁCH
+        // ĐỒNG NHẤT với luồng đặt đơn (bt.product.search_by_sale_price): cùng DANH SÁCH
         // (qua sale.price.products — tôn trọng bảng giá loại-trừ) + cùng GIÁ (theo bảng giá của
-        // chủ hàng). Chưa cấu hình bảng giá / lỗi → fallback toàn bộ salable + list_price.
+        // chủ hàng). Chưa cấu hình bảng giá → fallback toàn bộ salable + list_price.
         //
         // NGUYÊN TẮC (chống tái diễn regression 455157e8): endpoint MOBILE đã gác quyền ở CỬA VÀO
         // (chỉ CVKD xác thực gọi được) và phạm vi dữ liệu do THAM SỐ quyết định (owner từ chính
@@ -403,20 +403,31 @@ class RtMobile extends Model {
         // Chỉ truyền user context khi model cần biết user để LỌC dữ liệu (vd mine()).
         const { sale_price, owner } = await this._sale_price_ctx();
         let rows;
+        let priceSource = 'fallback';
+        let priceError = null;
         if (sale_price) {
             try {
                 const SalePrice = this.db.getModel('sale.price'); // KHÔNG user context — như bản cũ chạy tốt
                 rows = await SalePrice.products([], { check_availability: false, sale_price, owner, limit: 1000000 });
+                priceSource = 'sale_price';
             } catch (e) {
-                if (this.log) this.log.warn({ err: e.message }, 'rt.mobile sale.price.products soft-fail → fallback salable');
+                // THÔI NUỐT LỖI: bảng giá không áp được mà trả giá 0đ "trông hợp lệ" là cách
+                // sale báo giá sai cho khách. Log mức ERROR đủ ngữ cảnh + phơi cờ cho App.
+                if (this.log) {
+                    this.log.error(
+                        { err: e.message, user: this.user && this.user.username, owner, sale_price },
+                        'rt.mobile sale.price.products THẤT BẠI → fallback SP thô + list_price (giá bảng giá KHÔNG áp được)'
+                    );
+                }
                 rows = null;
+                priceError = e.message;
             }
         }
         if (!rows) {
             const Product = this.db.getModel('product');
             rows = await Product.search([['salable', '=', true]], { fields: ['id', 'code', 'name', 'list_price'] });
         }
-        if (!rows.length) return [];
+        if (!rows.length) return { products: [], price_source: priceSource, price_error: priceError };
         const ids = rows.map((r) => r.id);
         const Units = this.db.getModel('product.units');
         const unitRows = await Units.search([['product', 'IN', ids]]);
@@ -432,9 +443,10 @@ class RtMobile extends Model {
         } catch (e) {
             if (this.log) this.log.warn({ err: e.message }, 'rt.mobile _stock_available soft-fail → available=null');
         }
-        // Giữ NGUYÊN contract {id, code, name, list_price, units}, CHỈ THÊM available/stock_at.
+        // Giữ NGUYÊN contract phần tử {id, code, name, list_price, units, available, stock_at};
         // list_price = giá bảng giá (sale.price.products trả cột `price`), fallback list_price gốc.
-        return rows.map((r) => ({
+        // Bao ngoài {products, price_source, price_error} để App biết bảng giá có áp được không.
+        const products = rows.map((r) => ({
             id: r.id,
             code: r.code,
             name: r.name,
@@ -443,6 +455,7 @@ class RtMobile extends Model {
             available: stock ? (stock.byId[r.id] != null ? stock.byId[r.id] : 0) : null,
             stock_at: stock ? stock.stock_at : null,
         }));
+        return { products, price_source: priceSource, price_error: priceError };
     }
 
     /**
@@ -536,7 +549,12 @@ class RtMobile extends Model {
         const rules = await this._rules();
         const routeIds = await this._my_route_ids();
         if (!routeIds.length) {
-            return buildBootstrap({ serverTime, rules, routes: [], route_lines: [], customers: [], products: [], surveys: [] });
+            // Vẫn tính trạng thái giá — App cần biết bảng giá có áp được không kể cả khi chưa có tuyến.
+            const sp0 = await this._salable_products();
+            return buildBootstrap({
+                serverTime, rules, routes: [], route_lines: [], customers: [], products: [], surveys: [],
+                price_source: sp0.price_source, price_error: sp0.price_error,
+            });
         }
         const Route = this.db.getModel('rt.route');
         const Line = this.db.getModel('rt.route.line');
@@ -544,9 +562,12 @@ class RtMobile extends Model {
         const route_lines = await Line.search([['route', 'IN', routeIds], ['active', '=', true]], { orderBy: 'sequence ASC' });
         const customerIds = [...new Set(route_lines.map((l) => l.customer))];
         const customers = await this._customers_by_ids(customerIds);
-        const products = await this._salable_products();
+        const sp = await this._salable_products();
         const surveys = await this._active_surveys();
-        return buildBootstrap({ serverTime, rules, routes, route_lines, customers, products, surveys });
+        return buildBootstrap({
+            serverTime, rules, routes, route_lines, customers, products: sp.products, surveys,
+            price_source: sp.price_source, price_error: sp.price_error,
+        });
     }
 
     /**
