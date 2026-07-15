@@ -51,6 +51,7 @@ class BtMemberCart extends Model {
         const order = await Order.read_order(order_id); // đã enforce isolation (đơn của chính member)
         const lines = (order.lines || []).map((l) => ({
             product: l.product, quantity: l.quantity, price: l.price, unit: l.unit,
+            code: l.product_code, name: l.product_name, unit_name: l.unit_display_name,
         }));
         return { lines };
     }

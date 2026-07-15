@@ -25,7 +25,39 @@ class BtMember extends Model {
             regions: auth.MEMBER.id,
             set_region: auth.MEMBER.id,
             credit_summary: auth.MEMBER.id,
+            change_password: auth.MEMBER.id,
+            update_profile: auth.MEMBER.id,
         };
+    }
+
+    /** ACC-03 — Đổi mật khẩu: xác thực MK cũ, đặt MK mới, gỡ cờ buộc đổi. body [{old_password, new_password}]. */
+    async change_password(arg) {
+        arg = arg || {};
+        const oldPass = arg.old_password || '';
+        const newPass = arg.new_password || '';
+        if (!newPass || newPass.length < 6) throw new Error('Mật khẩu mới phải từ 6 ký tự');
+        const acc = await mctx.loadAccount(this.db, this.user.id, this.context);
+        const Account = this.db.getModel('user', this.context);
+        const user = await Account.findById(this.user.id);
+        const ok = await this.db.app.auth.verify(user.password, oldPass);
+        if (!ok) throw new Error('Mật khẩu hiện tại không đúng');
+        await Account.write({ id: this.user.id, password: newPass }); // Account.write tự hash + check policy
+        const MA = this.db.getModel('bt.member.account', this.context);
+        await MA.write({ id: acc.id, must_change_password: false });
+        return { ok: true };
+    }
+
+    /** ACC-07 — Cập nhật hồ sơ giao hàng: địa chỉ + người liên hệ. body [{address_raw, contact_number, billing_name}]. */
+    async update_profile(arg) {
+        arg = arg || {};
+        const acc = await mctx.loadAccount(this.db, this.user.id, this.context);
+        const Customer = this.db.getModel('wh.customer', this.context);
+        const patch = { id: acc.customer_id };
+        if (arg.address_raw != null) patch.address_raw = String(arg.address_raw);
+        if (arg.contact_number != null) patch.contact_number = String(arg.contact_number);
+        if (arg.billing_name != null) patch.billing_name = String(arg.billing_name);
+        await Customer.write(patch);
+        return { ok: true };
     }
 
     /** Nhãn nhóm thành viên từ config bt.member.groups (N1–N4 → sale.customer.group). */

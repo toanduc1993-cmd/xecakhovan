@@ -19,8 +19,21 @@ class BtMemberCatalog extends Model {
             products: auth.MEMBER.id,
             search: auth.MEMBER.id,
             product_detail: auth.MEMBER.id,
+            product_images: auth.MEMBER.id,
             categories: auth.MEMBER.id,
         };
+    }
+
+    /**
+     * PDP-02 — Toàn bộ ảnh của 1 SKU (gallery: ảnh mặc định + ảnh phụ). body [product_id].
+     * → [{ id, url, is_default, sort_order }]. Ảnh mặc định đã có sẵn ở catalog (product.image).
+     */
+    async product_images(productId) {
+        const id = Number(productId);
+        if (!id) throw new Error('Thiếu product_id');
+        await mctx.loadAccount(this.db, this.user.id, this.context); // chỉ thành viên hợp lệ
+        const Img = this.db.getModel('product.image', this.context);
+        return Img.for_product(id);
     }
 
     /**
@@ -31,13 +44,18 @@ class BtMemberCatalog extends Model {
         opts = opts || {};
         const ctx = await mctx.fullContext(this.db, this.user, this.context);
         const SalePrice = this.db.getModel('sale.price', this.context);
-        return SalePrice.products([], {
-            check_availability: false,
-            q: opts.q,
+        const q = (opts.q || '').trim();
+        // Tìm kiếm khớp MỘT PHẦN theo mã HOẶC tên (thay ILIKE khớp-chính-xác + tsv mặc định).
+        // sale.price.products tự prefix `code`/`name` → `product.code`/`product.name`.
+        const domains = q
+            ? ['|', ['code', 'ILIKE', `%${q}%`], ['name', 'ILIKE', `%${q}%`]]
+            : [];
+        return SalePrice.products(domains, {
+            check_availability: true,
             category_id: opts.category_id,
             sale_price: ctx.sale_price_id,
             owner: ctx.owner_id,
-            limit: Math.min(opts.limit || 20, 200),
+            limit: Math.min(opts.limit || 20, 200), // phân trang: app truyền limit/offset (infinite scroll)
             offset: opts.offset || 0,
         });
     }
@@ -58,13 +76,24 @@ class BtMemberCatalog extends Model {
         const ctx = await mctx.fullContext(this.db, this.user, this.context);
         const SalePrice = this.db.getModel('sale.price', this.context);
         const rows = await SalePrice.products([['product.id', '=', product_id]], {
-            check_availability: false,
+            check_availability: true,
             sale_price: ctx.sale_price_id,
             owner: ctx.owner_id,
             limit: 1,
         });
         if (!rows || !rows.length) throw new Error('Sản phẩm không có trong danh mục của bạn');
-        return rows[0];
+        const row = rows[0];
+        // PDP-01 — bổ sung thông số/mô tả từ bảng product (sale.price.products chỉ trả cột giá/tồn).
+        const Product = this.db.getModel('product', this.context);
+        const detail = await Product.first([['id', '=', product_id]]);
+        if (detail) {
+            row.description = detail.description || '';
+            row.weight = detail.weight != null ? detail.weight : null;
+            row.origin = detail.origin || '';
+            row.manufacturer_code = detail.manufacturer_code || '';
+            row.barcode = detail.barcode || '';
+        }
+        return row;
     }
 
     /** CAT-01 — Danh mục ngành hàng. body {} → [category...]. */

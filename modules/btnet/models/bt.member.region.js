@@ -18,8 +18,11 @@ class BtMemberRegion extends Model {
 
     permissions() {
         return {
-            read: auth.VIEW.id,
-            write: auth.MANAGE,
+            read: auth.MANAGE.id,
+            search: auth.MANAGE.id,
+            write: auth.MANAGE.id,
+            count: auth.MANAGE.id,
+            get_fields: auth.MANAGE.id,
         };
     }
 }

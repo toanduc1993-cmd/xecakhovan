@@ -37,10 +37,17 @@ class BtMemberOrder extends Model {
             customer: ctx.customer_id,   // ép — chống đặt hộ KH khác
             owner: ctx.owner_id,
             sale_price: ctx.sale_price_id,
+            expected_delivery: order.expected_delivery || null, // ORD-06: ngày giao mong muốn
+            notes: order.notes || '',
+            source_label: 'BTNET',       // nhãn ghi chú đơn (thay 'BTNET Saleman')
+            channel: 'bt.member',        // tách kênh cho loyalty/báo cáo
         });
         // Facade: delegate sang logic tạo đơn của bt.saleman (customer/owner/sale_price đã ép).
+        // Context user=admin để qua check quyền chủ hàng (owner do server quyết theo khu vực,
+        // member không phải storer-user). created_by vẫn là username của member.
         // TODO(GĐ sau): gắn meta.channel='bt.member' để tách kênh cho loyalty/báo cáo.
-        const Saleman = this.db.getModel('bt.saleman', this.context || { user: this.user });
+        const adminCtx = { user: { ...this.user, admin: true } };
+        const Saleman = this.db.getModel('bt.saleman', adminCtx);
         return Saleman.create_order(payload);
     }
 
@@ -53,9 +60,18 @@ class BtMemberOrder extends Model {
 
     /** TRK-01 — Danh sách đơn của member (lọc trạng thái/thời gian). body [domain, {limit, offset, q}].
      * CHỈ cần customer_id (loadAccount) — KHÔNG yêu cầu bảng giá (xem đơn không phụ thuộc pricing). */
+    /**
+     * Model sale.order với context user=admin — để BỎ QUA scope theo storer trong sale.order._search
+     * (member không phải storer-user → nếu không bỏ, `owner IN ()` làm mọi truy vấn rỗng).
+     * ISOLATION vẫn được giữ vì mọi truy vấn ép filter customer = customer_id của chính member.
+     */
+    _saleOrder() {
+        return this.db.getModel('sale.order', { user: { ...this.user, admin: true } });
+    }
+
     async orders(domains, opts) {
         const acc = await mctx.loadAccount(this.db, this.user.id, this.context);
-        const Order = this.db.getModel('sale.order', this.context);
+        const Order = this._saleOrder();
         const dom = [['customer', '=', acc.customer_id]].concat(Array.isArray(domains) ? domains : []);
         return Order.search(dom, this._order_fields(opts));
     }
@@ -63,7 +79,7 @@ class BtMemberOrder extends Model {
     /** TRK-02 — Chi tiết 1 đơn của CHÍNH member (chặn xem đơn KH khác). body [order_id]. */
     async read_order(order_id) {
         const acc = await mctx.loadAccount(this.db, this.user.id, this.context);
-        const Order = this.db.getModel('sale.order', this.context);
+        const Order = this._saleOrder();
         const orders = await Order.read([['id', '=', order_id]], this._order_fields());
         if (!orders.length) throw new Error('Không tìm thấy đơn hàng');
         const order = orders[0];
@@ -83,7 +99,7 @@ class BtMemberOrder extends Model {
     /** TRK/ORD — Hủy đơn của CHÍNH member khi chưa qua mốc khóa (<= APPROVED). body [order_id]. */
     async cancel_order(order_id) {
         const acc = await mctx.loadAccount(this.db, this.user.id, this.context);
-        const Order = this.db.getModel('sale.order', this.context);
+        const Order = this._saleOrder();
         const order = await Order.findById(order_id);
         if (!order || Number(order.customer) !== Number(acc.customer_id)) {
             throw new Error('Không tìm thấy đơn hàng');

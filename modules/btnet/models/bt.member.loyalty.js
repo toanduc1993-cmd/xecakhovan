@@ -39,14 +39,23 @@ class BtMemberLoyalty extends Model {
         return { customer_id: acc.customer_id, owner };
     }
 
+    /**
+     * Ngữ cảnh admin cho các model loyalty (owner sổ cái). Member user KHÔNG có storer nên
+     * base search scope `owner IN (my_storers)` = rỗng → không đọc được loyalty_member đã tồn tại
+     * → ensure() lặp lại INSERT và vỡ unique (owner,customer). Isolation vẫn giữ: ta luôn lọc
+     * theo (owner, customer_id) đã phân giải từ ngữ cảnh member.
+     */
+    _adminCtx() { return { ...(this.context || {}), user: { ...this.user, admin: true } }; }
+
     /** §4.10 — Số dư ví điểm khả dụng của member. body {} → { balance, point_type }. */
     async wallet() {
         const { customer_id, owner } = await this._member_ctx();
         const pointType = await this._default_point_type();
         if (!pointType) return { balance: 0, point_type: null, message: 'Chưa cấu hình loại điểm' };
-        const Member = this.db.getModel('loyalty.member', this.context);
+        const ctx = this._adminCtx();
+        const Member = this.db.getModel('loyalty.member', ctx);
         const member = await Member.ensure(owner, customer_id);
-        const Tx = this.db.getModel('loyalty.point.transaction', this.context);
+        const Tx = this.db.getModel('loyalty.point.transaction', ctx);
         const balance = await Tx.available_balance(member.id, pointType, { customerId: customer_id });
         return { balance, point_type: pointType, member_id: member.id };
     }
@@ -54,21 +63,32 @@ class BtMemberLoyalty extends Model {
     /** §4.10 — Lịch sử tích/tiêu điểm. body [domain, {limit, offset}] → [tx...]. */
     async history(domains, opts) {
         const { customer_id, owner } = await this._member_ctx();
-        const Member = this.db.getModel('loyalty.member', this.context);
+        const ctx = this._adminCtx();
+        const Member = this.db.getModel('loyalty.member', ctx);
         const member = await Member.ensure(owner, customer_id);
-        const Tx = this.db.getModel('loyalty.point.transaction', this.context);
+        const Tx = this.db.getModel('loyalty.point.transaction', ctx);
         const dom = [['member_id', '=', member.id]].concat(Array.isArray(domains) ? domains : []);
         return Tx.search(dom, Object.assign({ orderBy: 'created_at DESC', limit: 20 }, opts || {}));
     }
 
-    /** §4.11 — Hạng thành viên hiện tại. body {} → { tier } (facade loyalty.member.tier). */
+    /** §4.11 — Hạng thành viên hiện tại (tên/mã thật). body {} → { tier: {tier_code, tier_name} | null }. */
     async tier() {
         const { customer_id, owner } = await this._member_ctx();
-        const Member = this.db.getModel('loyalty.member', this.context);
+        const ctx = this._adminCtx();
+        const Member = this.db.getModel('loyalty.member', ctx);
         const member = await Member.ensure(owner, customer_id);
-        const MemberTier = this.db.getModel('loyalty.member.tier', this.context);
-        const rows = await MemberTier.search([['member_id', '=', member.id]], { orderBy: 'created_at DESC', limit: 1 });
-        return { tier: rows.length ? rows[0] : null };
+        const MemberTier = this.db.getModel('loyalty.member.tier', ctx);
+        let tier = null;
+        try {
+            const rows = await MemberTier.tiers_for_member(member.id);
+            if (rows && rows.length) {
+                const r = rows[0];
+                tier = { tier_code: r.tier_code, tier_name: r.tier_name, tier_id: r.tier };
+            }
+        } catch (e) {
+            this.log && this.log.warn({ err: e.message }, 'member tier lookup failed');
+        }
+        return { tier };
     }
 }
 

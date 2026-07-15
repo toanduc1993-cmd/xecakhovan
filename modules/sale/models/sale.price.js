@@ -179,10 +179,15 @@ class SalePrice extends Model {
         LEFT JOIN sale_price_item AS p ON product.id = p.product AND p.sale_price = $1
         WHERE ${_where.text}
         ${sp.opt_exclusive == SALE_PRICE_OPT_EXCLUSIVE.DISALLOW ? 'AND p.sale_price IS NOT NULL' : ''}
-        AND salable = true`
+        AND salable = true
+        ORDER BY product.code`
         if (opts.limit > 0) {
             _where.values.push(opts.limit || 20);
             sql += ' LIMIT $' + _where.values.length
+        }
+        if (opts.offset > 0) {
+            _where.values.push(opts.offset);
+            sql += ' OFFSET $' + _where.values.length
         }
         let rs = await this.pool.query({
             text: sql,

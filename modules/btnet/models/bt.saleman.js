@@ -995,7 +995,9 @@ class BtnetSaleman extends Model {
      * hàm này sẽ tạo đơn bán.
      */
     async create_order(order) {
-        const Order = this.db.getModel('sale.order');
+        // Truyền context xuống sale.order để check quyền chủ hàng theo user hiện tại
+        // (App Member gọi với context admin — owner do server quyết theo khu vực).
+        const Order = this.db.getModel('sale.order', this.context);
         const Customer = this.db.getModel('wh.customer');
         const Setting = this.db.getModel('res.setting');
 
@@ -1060,13 +1062,15 @@ class BtnetSaleman extends Model {
             sale_price: order.sale_price,
             created_by: this.user ? this.user.username : 'bt_saleman',
             owner: order.owner,
-            notes: 'BTNET Saleman ' + order.notes,
+            expected_delivery: order.expected_delivery || null, // ORD-06 (App Member truyền ngày giao)
+            // Nhãn nguồn + kênh lấy từ payload (App Member truyền 'BTNET'/'bt.member'), mặc định Saleman.
+            notes: (order.source_label || 'BTNET Saleman') + ' ' + (order.notes || ''),
             support: null,
             received: 0,
             cod_amount: 0,
             promotion_status: 0,
             meta: {
-                channel: 'bt.saleman'
+                channel: order.channel || 'bt.saleman'
             },
             receivables: [],
             lines
@@ -1082,7 +1086,7 @@ class BtnetSaleman extends Model {
             await Order.remove([['id', '=', order_.id]]);            
             throw new Error('Sản phẩm không đủ tồn để tạo đơn hàng');
         }else{
-            await Order.set_status(order_.id, Order.STATUS.CONFIRMED, 'Tự động xác nhận BTNET Saleman');
+            await Order.set_status(order_.id, Order.STATUS.CONFIRMED, 'Tự động xác nhận ' + (order.source_label || 'BTNET Saleman'));
         }
         return order_;
     }

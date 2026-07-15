@@ -31,8 +31,11 @@ class BtMemberFinance extends Model {
     async summary() {
         const { customer_id, owner } = await this._member_owner();
         const Lia = this.db.getModel('lia.customer', this.context);
-        const liabilities = await Lia.liabilities(customer_id, owner);
-        return { customer_id, owner, liabilities };
+        // lia.customer.liabilities() trả { liabilities: <công nợ>, balance: <tiền trả trước chưa dùng> }.
+        // Thêm alias `amount` = công nợ để client đọc rõ ràng (tránh nhầm với `balance`).
+        const raw = await Lia.liabilities(customer_id, owner);
+        const amount = (raw && raw.liabilities) || 0;
+        return { customer_id, owner, liabilities: Object.assign({ amount }, raw) };
     }
 
     /** §4.7 — Chi tiết công nợ (alias summary ở MVP; chi tiết theo hóa đơn mở rộng sau). */

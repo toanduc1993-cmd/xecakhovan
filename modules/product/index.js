@@ -25,6 +25,7 @@ var root = {
         'product.mro',
         'product.combo',
         'supplier.user',
+        'product.image',
 ]
 };
 root.install = async function(db){
@@ -95,6 +96,41 @@ function get(opts) {
 }
 rt.get('product-combo', '/combo', get({folder: '.', file: 'product-combo', auth: [p.VIEW]}));
 
+// === Ảnh sản phẩm (ADR-0003) — upload nhiều ảnh lên MinIO ===
+const multer = require('multer');
+const imgUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024, files: 10 },
+}).array('files', 10);
+
+async function uploadProductImage(req, res) {
+    try {
+        req.required(p.MANAGE);
+        const productId = parseInt(req.body.product_id, 10);
+        if (!productId) throw new Error('Thiếu product_id');
+        const { getProvider } = require('./lib/image_storage');
+        const minio = await getProvider(req.db, { user: req.user });
+        if (!minio || !minio.isConfigured()) throw new Error('MinIO chưa cấu hình — vào System → Settings → Providers → minio');
+        const Jimp = require('jimp');
+        const ProductImage = req.db.getModel('product.image', { user: req.user });
+        const results = [];
+        for (const f of (req.files || [])) {
+            const img = await Jimp.read(f.buffer);
+            if (img.getWidth() > 1920 || img.getHeight() > 1920) img.scaleToFit(1920, 1920);
+            const buf = await img.quality(80).getBufferAsync(Jimp.MIME_JPEG);
+            const { key, url } = await minio.putObject(productId, buf, { ext: 'jpg', contentType: 'image/jpeg' });
+            const rec = await ProductImage.add(productId, { url, object_key: key, source_type: 'upload' });
+            results.push({ id: rec.id, url, is_default: rec.is_default });
+        }
+        res.json({ ok: true, message: `Đã tải ${results.length} ảnh`, result: results });
+    } catch (e) {
+        if (req.core && req.core.logger) req.core.logger.error({ err: e.message }, 'product image upload failed');
+        res.status(400).json({ ok: false, message: e.message });
+    }
+}
+rt.post('product-image-upload', '/image/upload', [imgUpload, uploadProductImage]);
+rt.get('product-image-manager', '/images', get({folder: '.', file: 'image', auth: [p.MANAGE]}));
+
 rt.build(root.router);
 root.nav.register([
     { 
@@ -106,6 +142,7 @@ root.nav.register([
     },
     {parent: 'root', id: 'product-supplier', url: 'product-supplier', text: 'Nhà cung cấp', p: p.MANAGE},
     {parent: 'root', id: 'product-combo', url: 'product-combo', text: 'Combo', p: p.VIEW},
+    {parent: 'root', id: 'product-image-manager', url: 'product-image-manager', text: 'Ảnh sản phẩm', p: p.MANAGE},
     {parent: 'root', id: 'product-integ', url: "#", text: 'Tích hợp', p: p.VIEW, children: []},
     {parent: 'root',id: 'product-other',url: '#', text: 'Khác', p: p.VIEW},
     {parent: 'product-other', id: 'product-price-history', url: 'product-price-history', text: 'Lịch sử giá', p: p.VIEW_PRICE_HISTORY},
