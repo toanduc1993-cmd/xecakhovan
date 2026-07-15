@@ -515,6 +515,13 @@ class RtMobile extends Model {
      * Bảng giá + chủ hàng của sale hiện tại — ĐỒNG NHẤT bt.saleman: bảng giá = setting
      * bt.saleman.sale_price, override theo chủ hàng (storer) đầu tiên (bt.saleman.sale_price.<id>).
      * Trả { sale_price, owner }. Chưa cấu hình / lỗi → { sale_price: 0, owner: null }.
+     *
+     * TODO (báo cáo 58 §8 — NGOÀI phạm vi đợt sale-price-by-owner): vẫn dùng
+     * storers[0] → sẽ SAI BẢNG GIÁ khi CVKD có NHIỀU chủ hàng, đặc biệt khi
+     * OFFLINE (hàm này phục vụ catalog offline sync_bootstrap + products_stock,
+     * không biết owner đang chọn tại thời điểm dùng). Xử lý đợt sau — chuyển
+     * sang btnet/lib/sale_price.js salePriceForOwner(owner đang chọn).
+     * Xem docs/dms-plan/58_BAO_CAO_LOI_BANG_GIA.md §8.
      */
     async _sale_price_ctx() {
         try {
