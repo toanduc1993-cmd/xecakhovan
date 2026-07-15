@@ -35,11 +35,13 @@ class BtMember extends Model {
         arg = arg || {};
         const oldPass = arg.old_password || '';
         const newPass = arg.new_password || '';
-        if (!newPass || newPass.length < 6) throw new Error('Mật khẩu mới phải từ 6 ký tự');
+        if (!newPass || newPass.length < 10) throw new Error('Mật khẩu mới phải từ 10 ký tự'); // khớp policy mặc định (Account.write)
         const acc = await mctx.loadAccount(this.db, this.user.id, this.context);
         const Account = this.db.getModel('user', this.context);
-        const user = await Account.findById(this.user.id);
-        const ok = await this.db.app.auth.verify(user.password, oldPass);
+        // user.findById/read STRIP cột password (bảo mật) → phải đọc kèm hash qua findForAuth để verify.
+        const authUser = await Account.findForAuth(this.user.username);
+        if (!authUser) throw new Error('Không tìm thấy tài khoản');
+        const ok = await this.db.app.auth.verify(authUser.password, oldPass);
         if (!ok) throw new Error('Mật khẩu hiện tại không đúng');
         await Account.write({ id: this.user.id, password: newPass }); // Account.write tự hash + check policy
         const MA = this.db.getModel('bt.member.account', this.context);
