@@ -6,6 +6,7 @@ const { haversineMeters } = require('../../route/lib/geo');
 const { assertCheckinPhoto } = require('../../route/lib/checkin_photo');
 const { selectLinesForDay, countByDay } = require('../../route/lib/route_bridge');
 const { dowOf, dowLabel, classifyTier } = require('../lib/pilot');
+const { salePriceForOwner } = require('../lib/sale_price');
 const { BUCKET_KEYS, OTHER_KEY, parseSegments, splitRefs, allBucketRefs, bucketCatalog, resolveSegmentGroup, applySegmentGroup } = require('../lib/segments');
 const { splitCustomerFields, normalizeCustomerFields } = require('../../route/lib/points');
 const { isCustomerInSalemanRoute } = require('../../route/lib/route_membership');
@@ -594,6 +595,7 @@ class BtnetSaleman extends Model {
         const warehouses = await WarehouseUser.mine();
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
         const storers = await StorerUser.mine();
+
         const Settings = this.db.getModel('res.setting', this.context);
         let sale_price = await Settings.readInt('bt.saleman.sale_price', 0);
 
@@ -1003,8 +1005,10 @@ class BtnetSaleman extends Model {
             order
         }, 'btnet create order');
 
+        // sale_price KHÔNG còn required: BE tự quyết theo order.owner (bên dưới),
+        // App cũ gửi kèm cũng bị ghi đè — báo cáo 58.
         const required = [
-            'customer', 'owner', 'sale_price', 'lines'
+            'customer', 'owner', 'lines'
         ];
         for(let r of required){
             if (!order[r]){
@@ -1012,11 +1016,11 @@ class BtnetSaleman extends Model {
             }
         }
 
-        //Tự động đổi bảng giá theo chủ hàng nếu có.
-        const sale_price_by_storer = await Setting.readInt('bt.saleman.sale_price.' + order.owner, 0);
-        if (sale_price_by_storer > 0){
-            order.sale_price = sale_price_by_storer;
-        }
+        // LUÔN quyết bảng giá theo chủ hàng của đơn (order.owner) — báo cáo 58.
+        // Trước đây chỉ ghi đè KHI owner có setting riêng → owner chưa có setting
+        // (Phú Thọ) giữ nguyên bảng giá App gửi (bảng giá của chủ hàng KHÁC) và
+        // ĐƠN HÀNG THẬT bị ghi sai giá. App gửi gì cũng bỏ qua.
+        order.sale_price = await salePriceForOwner(this.db, order.owner, this.log);
 
         let lines = [];
         for (let line of order.lines) {
