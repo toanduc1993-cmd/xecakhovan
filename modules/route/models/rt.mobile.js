@@ -271,10 +271,43 @@ class RtMobile extends Model {
         // Số điểm thăm hoàn tất + độ phủ so với điểm đến lịch hôm nay
         const Visit = this.db.getModel('rt.visit');
         const doneVisits = await Visit.search([['saleman', '=', this.user.id], ['status', '=', 2], ['checkin_at', '>=', start], ['checkin_at', '<=', end]]);
-        const visits = doneVisits.length;
+        const visits = doneVisits.length; // số PHIÊN check-out — màn khác dùng, GIỮ NGUYÊN nghĩa
         const today = await this._safe(async () => this.today_route({ date }), { points: [] });
         const scheduled = today.points.length;
         const coverage_pct = scheduled > 0 ? Math.round((visits / scheduled) * 100) : 0;
+
+        // 62A-A — KH DISTINCT đã check-out: mẫu số 2 chỉ số hiệu quả (1 KH thăm 2 lần = 1 KH,
+        // KHÔNG dùng `visits` số phiên làm mẫu số).
+        const visitedIds = [...new Set(doneVisits.map((v) => v.customer).filter((c) => c != null))];
+        const visited_customers = visitedIds.length;
+        // 62A-A — CHỈ đếm đơn của KH ĐÃ THĂM (đơn của KH ngoài tập check-out KHÔNG tính
+        // → tỷ lệ đậu đơn luôn ≤ 100%). Điều kiện đơn "phát sinh" GIỐNG orders/revenue ở trên.
+        const hitAgg = await this._safe(async () => {
+            if (!visitedIds.length) return { customers_ordered: 0, orders_from_visited: 0 };
+            const Order = this.db.getModel('sale.order');
+            const rs = await Order.search([
+                ['created_by', '=', this.user.username],
+                ['customer', 'IN', visitedIds],
+                ['created_at', '>=', start],
+                ['created_at', '<=', end],
+                ['status', '>=', Order.STATUS ? Order.STATUS.CONFIRMED : 2],
+                ['status', '<>', Order.STATUS ? Order.STATUS.CANCELED : 31],
+            ], {
+                fields: [
+                    { col: 'customer', func: 'count_distinct', as: 'customers_ordered' },
+                    { col: 'id', func: 'COUNT', as: 'orders_from_visited' },
+                ],
+                orderBy: [],
+            });
+            return {
+                customers_ordered: parseInt(rs[0] && rs[0].customers_ordered) || 0,
+                orders_from_visited: parseInt(rs[0] && rs[0].orders_from_visited) || 0,
+            };
+        }, { customers_ordered: 0, orders_from_visited: 0 });
+        const order_hit_rate_pct = visited_customers > 0
+            ? Math.min(100, Math.round((hitAgg.customers_ordered / visited_customers) * 100)) : 0;
+        const orders_per_visit = visited_customers > 0
+            ? Math.round((hitAgg.orders_from_visited / visited_customers) * 100) / 100 : 0;
 
         // Quãng đường thực tế từ track GPS
         const track_distance_m = await this._safe(async () => {
@@ -291,6 +324,12 @@ class RtMobile extends Model {
             coverage_pct,
             target: { revenue: target.revenue, visits: target.visits },
             track_distance_m,
+            // 62A-A — hiệu quả viếng thăm (chỉ ổn định cuối ngày vì viếng thăm = CHECK-OUT)
+            visited_customers,
+            customers_ordered: hitAgg.customers_ordered,
+            orders_from_visited: hitAgg.orders_from_visited,
+            order_hit_rate_pct,
+            orders_per_visit,
         };
     }
 
