@@ -9,6 +9,7 @@ const { pathDistanceMeters, haversineMeters } = require('../lib/geo');
 const { customerCoords } = require('../lib/points');
 const { parseSegments, segmentOfCustomer } = require('../../btnet/lib/segments');
 const { isCustomerInSalemanRoute } = require('../lib/route_membership');
+const { comboAvailable } = require('../../sale/lib/combo_stock');
 const { isAllowedMime, normalizeContext, buildFileId, MAX_EDGE } = require('../lib/upload');
 const Jimp = require('jimp');
 const crypto = require('crypto');
@@ -563,24 +564,41 @@ class RtMobile extends Model {
     }
 
     /**
-     * Tồn khả dụng REALTIME cho màn chọn SP (App gọi khi có mạng, bổ trợ số bootstrap).
-     * Body: { products?: int[] } — không truyền → toàn bộ SP salable = true.
-     * Trả { items: [{ product, available }], stock_at } — available = instock − pending.
+     * Tồn khả dụng REALTIME cho màn chọn SP lúc lên đơn (63A).
+     * Body: { owner?, products: int[] } — App gửi owner = chủ hàng ĐANG CHỌN + id các SP
+     * ĐANG HIỂN THỊ (vài chục). Thiếu owner → fallback _sale_price_ctx (storers[0]) để App
+     * bản cũ không vỡ — cùng hạn chế storers[0] đã ghi ở _sale_price_ctx.
+     * ⚠️ KHÔNG còn nhánh "products rỗng → toàn bộ catalog" (từng trả 76k SP về điện thoại)
+     * — rỗng/không gửi → items [].
+     * COMBO (đơn vị ảo, kho không nhập) → available tính TỪ SP lẻ:
+     * min theo thành phần của floor(khả_dụng_item / định_mức) — sale/lib/combo_stock.js.
+     * Trả { items: [{ product, available, is_combo }], stock_at } — available = instock − pending.
      */
     async products_stock(arg) {
         arg = arg || {};
-        let ids;
-        if (Array.isArray(arg.products) && arg.products.length) {
-            ids = [...new Set(arg.products.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
-        } else {
-            const Product = this.db.getModel('product');
-            const rows = await Product.search([['salable', '=', true]], { fields: ['id'] });
-            ids = rows.map((r) => r.id);
+        const ids = Array.isArray(arg.products)
+            ? [...new Set(arg.products.map(Number).filter((n) => Number.isInteger(n) && n > 0))]
+            : [];
+        if (!ids.length) return { items: [], stock_at: new Date().toISOString() };
+        let owner = parseInt(arg.owner, 10);
+        if (!Number.isInteger(owner) || owner <= 0) {
+            owner = (await this._sale_price_ctx()).owner;
         }
-        const { owner } = await this._sale_price_ctx();
-        const { byId, stock_at } = await this._stock_available(ids, owner);
+        // Phân loại combo vs SP thường (combo = có dòng thành phần trong product_combo).
+        // Soft-fail (thiếu model) → coi như không có combo, tồn tính như cũ.
+        const comboSet = await this._safe(async () => {
+            const Combo = this.db.getModel('product.combo');
+            const rows = await Combo.search([['product', 'IN', ids]], { fields: ['product'] });
+            return new Set(rows.map((r) => r.product));
+        }, new Set());
+        const normalIds = ids.filter((p) => !comboSet.has(p));
+        const { byId, stock_at } = await this._stock_available(normalIds, owner);
+        const comboAvail = await this._safe(
+            async () => comboAvailable(this.db, [...comboSet], owner), {});
         return {
-            items: ids.map((product) => ({ product, available: byId[product] != null ? byId[product] : 0 })),
+            items: ids.map((product) => (comboSet.has(product)
+                ? { product, available: comboAvail[product] != null ? comboAvail[product] : 0, is_combo: true }
+                : { product, available: byId[product] != null ? byId[product] : 0, is_combo: false })),
             stock_at,
         };
     }
