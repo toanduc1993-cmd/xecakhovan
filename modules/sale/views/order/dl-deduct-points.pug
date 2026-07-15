@@ -1,0 +1,43 @@
+#dl_deduct_points.modal(data-backdrop='static', aria-hidden='false')
+  .modal-dialog.modal-lg
+    .modal-content
+      .modal-header
+        h5.modal-title Trừ điểm giảm thanh toán
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+        p.text-muted(v-if="dldeduct.loading") Đang tải số dư điểm...
+        template(v-else)
+          .alert.alert-secondary(v-if="!dldeduct.balances.length") Khách hàng không có số dư điểm khả dụng.
+          .form-group.row(v-if="dldeduct.balances.length")
+            label.col-3.col-form-label Loại điểm
+            .col-9
+              select.form-control(v-model="dldeduct.point_type")
+                option(v-for="b in dldeduct.balances", :value="b.point_type")
+                  | {{b.name}} — số dư {{b.available | number}} điểm ({{b.value_per_point | number}}đ/điểm)
+          .form-group.row(v-if="dldeduct.balances.length")
+            label.col-3.col-form-label Số điểm trừ
+            .col-9
+              input.form-control(type="number", min="1", step="1", v-model.number="dldeduct.points")
+              small.text-muted Giảm thanh toán: {{ $fn.format.money(dldeduct_money()) }} &nbsp;|&nbsp; Tổng đơn hiện tại: {{ $fn.format.money(model.total_receivable) }}
+
+          hr(v-if="dldeduct.applied.length")
+          .my-datatable(v-if="dldeduct.applied.length")
+            label Điểm đã trừ vào đơn này
+            table.table.table-sm.table-striped
+              thead: tr
+                th Loại điểm
+                th.text-right Điểm
+                th.text-right Giảm (đ)
+                th Người tạo
+                th
+              tbody
+                tr(v-for="item in dldeduct.applied", :key="item.id")
+                  td {{item.point_type_name}}
+                  td.text-right {{item.points | number}}
+                  td.text-right {{item.money | number}}
+                  td {{item.created_by}}
+                  td.text-right
+                    button.btn.btn-sm.btn-outline-danger(@click="dldeduct_refund(item)") Hoàn
+      .modal-footer
+        button.btn.btn-secondary(type='button', data-dismiss='modal') Đóng
+        button.btn.btn-warning(type='button', @click="dldeduct_apply", :disabled="busy || !dldeduct.balances.length") Trừ điểm

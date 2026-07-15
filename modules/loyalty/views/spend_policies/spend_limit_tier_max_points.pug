@@ -1,0 +1,45 @@
+script(type="text/x-template", id="spend_limit_tier_max_points_tpl")
+  div
+    table.table.table-sm
+      thead: tr
+        th Hạng
+        th.text-right Trần điểm/lần
+        th
+      tbody
+        tr(v-if="!config.by_tier.length")
+          td.text-muted(colspan="3") Chưa cấu hình hạng nào.
+        tr(v-for="(row, i) in config.by_tier", :key="i")
+          td
+            model-select(model="loyalty.tier", :value="row.tier && row.tier.id", label="name", @change="on_tier(i, $event)")
+          td
+            input.form-control.form-control-sm.text-right(type="number", min="0", v-model.number="row.max_points", @input="emit")
+          td.text-right
+            button.btn.btn-sm.btn-icon.btn-danger(@click="del(i)")
+              i.fa.fa-times
+    button.btn.btn-sm.btn-light(@click="add")
+      i.fa.fa-plus
+      | &ensp;Thêm hạng
+    .form-group.mt-3
+      label Trần cho hạng khác (mặc định)
+      input.form-control(type="number", min="0", v-model.number="config.default_max_points", @input="emit", placeholder="Để trống = không giới hạn")
+
+script.
+  Vue.component('spend_limit_tier_max_points', {
+    template: '#spend_limit_tier_max_points_tpl',
+    props: {value: {type: Object, default: () => ({})}},
+    data(){
+      return {config: Object.assign({by_tier: [], default_max_points: null}, JSON.parse(JSON.stringify(this.value || {})))};
+    },
+    watch: {
+      value(v){ this.config = Object.assign({by_tier: [], default_max_points: null}, JSON.parse(JSON.stringify(v || {}))); },
+    },
+    methods: {
+      emit(){ this.$emit('input', this.config); },
+      add(){ this.config.by_tier.push({tier: null, max_points: null}); this.emit(); },
+      del(i){ this.config.by_tier.splice(i, 1); this.emit(); },
+      on_tier(i, val){
+        this.config.by_tier[i].tier = val ? {id: val.id, name: val.name} : null;
+        this.emit();
+      },
+    },
+  });

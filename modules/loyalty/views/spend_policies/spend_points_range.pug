@@ -1,0 +1,21 @@
+script(type="text/x-template", id="spend_points_range_tpl")
+  .row
+    .col-md-6.form-group
+      label Điểm tối thiểu/lần
+      input.form-control(type="number", v-model.number="config.min_points", @input="onchange")
+    .col-md-6.form-group
+      label Điểm tối đa/lần
+      input.form-control(type="number", v-model.number="config.max_points", @input="onchange")
+
+script.
+  Vue.component('spend_points_range', {
+    template: '#spend_points_range_tpl',
+    props: {value: {type: Object, default: () => ({})}},
+    data(){ return {config: Object.assign({min_points: null, max_points: null}, this.value || {})}; },
+    watch: {
+      value(v){ this.config = Object.assign({min_points: null, max_points: null}, v || {}); },
+    },
+    methods: {
+      onchange(){ this.$emit('input', this.config); },
+    },
+  });

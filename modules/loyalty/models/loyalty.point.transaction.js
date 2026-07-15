@@ -32,6 +32,8 @@ class LoyaltyPointTransaction extends Model {
             matures_at:    { datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày điểm có hiệu lực' },
             expires_at:    { datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày hết hạn điểm' },
             reason:        { datatype: DATATYPES.STRING, label: 'Lý do' },
+            payment_status:{ datatype: DATATYPES.SHORT_STRING, label: 'Trạng thái thanh toán',
+                             default: 'paid' },
             meta:          { datatype: DATATYPES.JSONB, label: 'Meta' },
         }, db);
     }
@@ -58,6 +60,10 @@ class LoyaltyPointTransaction extends Model {
         await this.pool.query(
             `CREATE INDEX IF NOT EXISTS idx_loyalty_ptx_member_type_id
                  ON ${this.tableName} (member, point_type, id DESC)`
+        );
+        await this.pool.query(
+            `CREATE INDEX IF NOT EXISTS idx_loyalty_ptx_payment_status
+                 ON ${this.tableName} (payment_status) WHERE payment_status IS NOT NULL`
         );
         await this.pool.query(
             `CREATE INDEX IF NOT EXISTS idx_loyalty_ptx_customer_type_id
@@ -133,6 +139,29 @@ class LoyaltyPointTransaction extends Model {
             values: [key, pointTypeId],
         });
         return Number(rs.rows[0].available);
+    }
+
+    /**
+     * Điểm xét hạng = SUM(points) trong năm hiện tại, chỉ tính các reason ảnh hưởng tới
+     * "công sức tích lũy":
+     *   - program_award / manual_adjust: cộng (hoặc trừ nếu admin chỉnh tay).
+     *   - return_deduct: trừ — đơn bị hoàn không xứng đáng tính vào xét hạng.
+     * Loại trừ: redeem, expiry_deduct, inactivity_clear — KH đã tích đủ rồi, việc
+     * tiêu/hết hạn/xóa không ảnh hưởng tới hạng năm đó.
+     */
+    async ytd_earned(memberId, pointTypeId, { isGlobal, customerId, _client } = {}) {
+        const key = isGlobal ? customerId : memberId;
+        const keyCol = isGlobal ? 'customer' : 'member';
+        const pool = _client || this.pool;
+        const rs = await pool.query({
+            text: `SELECT COALESCE(SUM(points), 0) AS earned
+                     FROM ${this.tableName}
+                    WHERE ${keyCol}=$1 AND point_type=$2
+                      AND reason IN ('program_award', 'manual_adjust', 'return_deduct')
+                      AND created_at >= DATE_TRUNC('year', NOW())`,
+            values: [key, pointTypeId],
+        });
+        return Math.max(0, Number(rs.rows[0].earned));
     }
 
     /**

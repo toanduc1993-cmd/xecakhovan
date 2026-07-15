@@ -2,6 +2,8 @@ const path = require('path');
 const fs = require('fs');
 const p = require('./auth');
 
+const ADJUSTMENT_MODEL = 'loyalty.point.adjustment';
+
 function render(opts) {
     return function (req, res, next) {
         try {
@@ -41,7 +43,26 @@ function generic(req, res, next) {
             e.code = 404;
             throw e;
         }
-        res.render(`loyalty:${folder}/${fname}`);
+        res.render(`loyalty:${folder}/${fname}`, {
+            can_adjust: req.allowTo(p.ADJUST),
+            is_manager: req.allowTo(p.MANAGE),
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+function importView(req, res, next) {
+    try {
+        req.required(p.ADJUST);
+        if (!fs.existsSync('/tmp/multer')) {
+            fs.mkdir('/tmp/multer', () => {});
+        }
+        const Model = req.db.getModel(ADJUSTMENT_MODEL);
+        res.render('system:import', {
+            model: ADJUSTMENT_MODEL,
+            columns: Model.importable_fields(),
+        });
     } catch (error) {
         next(error);
     }
@@ -50,5 +71,6 @@ function generic(req, res, next) {
 module.exports = {
     startpage,
     generic,
+    importView,
     render,
 };

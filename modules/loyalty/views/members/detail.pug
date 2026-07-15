@@ -3,12 +3,16 @@ block vars
   - var title = 'Chi tiết thành viên'
   - var modelId = 'loyalty.member'
   - var txModelId = 'loyalty.point.transaction'
+  - var orderFormUrl = url('sale-orders-form')
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
       a.btn.btn-secondary(href=url('loyalty-get', {folder: 'members', file: 'list'}))
         i.flaticon2-back
         | Quay lại
+      a.btn.btn-outline-brand.ml-2(:href="history_url")
+        i.flaticon2-list
+        | Lịch sử thăng hạng
 
 block main
   .row
@@ -34,6 +38,8 @@ block main
               th.text-right Số dư
               th.text-right Đang chờ
               th.text-right Khả dụng
+              if can_adjust
+                th
             tbody
               tr(v-for="b in balances")
                 td {{b.point_type_name}} {{b.is_global ? '(global)' : ''}}
@@ -44,6 +50,11 @@ block main
                 td.text-right.text-warning(v-if="b.pending > 0") {{b.pending | number}}
                 td.text-right(v-else) —
                 td.text-right.text-success {{b.available | number}}
+                if can_adjust
+                  td.text-right
+                    a(href="javascript:;", @click="adjust_balance(b)") Điều chỉnh
+  if can_adjust
+    include ./_adjust_modal
   datasource(model="loyalty.point.transaction", ref="txDatasource", :domains="txDomains", :options="txOptions", :read-on-mount="true")
     template(v-slot:default="data")
       .kt-portlet
@@ -71,22 +82,35 @@ block main
                     td.text-right(:class="{'text-success': t.points > 0, 'text-danger': t.points < 0}") {{t.points | number}}
                     td.text-right {{t.balance_after | number}}
                     td {{t.program_name}}
-                    td {{t.sale_order}}
-                    td {{t.reason}}
+                    td
+                      a(v-if="t.sale_order", :href="order_url(t.sale_order)", target="_blank", title="Mở đơn hàng") {{t.sale_order}}
+                      span(v-else) —
+                    td
+                      span {{reason_label(t.reason)}}
+                      div(v-if="t.meta && t.meta.note")
+                        small.text-muted {{t.meta.note}}
+                      div(v-if="t.meta && (t.meta.product_name || t.meta.gift_value)")
+                        small.text-muted
+                          span(v-if="t.meta.product_name") {{t.meta.product_name}}&nbsp;
+                          span(v-if="t.meta.gift_value") ({{t.meta.gift_value | number}}đ)
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/app/loyalty-adjust.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   script.
     var app = new Vue({
       el: '#vueapp',
+      mixins: (typeof LoyaltyAdjustMixin !== 'undefined') ? [LoyaltyAdjustMixin] : [],
       data: {
         memberId: 0,
         member: {},
         balances: [],
+        history_url: '#',
+        orderFormUrl: '#{orderFormUrl}',
         txDomains: [],
         txOptions: {
           includes: ['point_type', 'program'],
@@ -100,6 +124,7 @@ block script
         this.memberId = parseInt(params.get('id') || 0);
         if (this.memberId) {
           this.txDomains = [['member', '=', this.memberId]];
+          this.history_url = '#{url("loyalty-get", {folder: "members", file: "tier_history"})}?id=' + this.memberId;
         }
       },
       mounted: function(){
@@ -114,70 +139,82 @@ block script
       methods: {
         load_balances: function(){
           var vm = this;
-          // Load balance per point_type
-          var balanceP = $fn.model.search({
-            model: '#{txModelId}',
+          // Số dư / Khả dụng / Hạng: DÙNG CHUNG nguồn với màn danh sách (vw_loyalty_member_points)
+          // để 2 màn luôn khớp. balance = số dư HIỆN TẠI (SUM điểm), không phải max(balance_after)/đỉnh.
+          var pointsP = $fn.model.search({
+            model: 'loyalty.member.points',
             domains: [['member', '=', vm.memberId]],
             options: {
-              fields: [
-                {col: 'point_type', func: 'max', as: 'point_type'},
-                {col: 'balance_after', func: 'max', as: 'balance'},
-                'point_type.name', 'point_type.owner',
-              ],
               includes: ['point_type'],
-              groupby: ['point_type', 'point_type.name', 'point_type.owner'],
+              fields: ['*', 'point_type.owner'],
               orderBy: false,
             },
             fetchall: true,
           }).catch(function(){ return { data: [] }; });
-          // Load member tiers per point_type
-          var tierP = $fn.model.search({
-            model: 'loyalty.member.tier',
-            domains: [['member', '=', vm.memberId]],
-            options: {
-              includes: ['point_type', 'tier'],
-              fields: ['*', 'point_type.name', 'tier.name'],
-            },
-            fetchall: true,
-          }).catch(function(){ return { data: [] }; });
-          // Load pending points per point_type
+          // Đang chờ (chưa tới hạn): SUM(remaining) với matures_at > now
           var pendingP = $fn.model.search({
             model: '#{txModelId}',
             domains: [
               ['member', '=', vm.memberId],
               ['matures_at', '>', new Date().toISOString()],
+              ['remaining', '>', 0],
             ],
             options: {
               fields: [
                 {col: 'point_type', func: 'max', as: 'point_type'},
-                {col: 'points', func: 'sum', as: 'pending'},
+                {col: 'remaining', func: 'sum', as: 'pending'},
               ],
               groupby: ['point_type'],
               orderBy: false,
             },
             fetchall: true,
           }).catch(function(){ return { data: [] }; });
-          Promise.all([balanceP, tierP, pendingP]).then(function(results){
-            var balances = results[0].data || [];
-            var tiers = results[1].data || [];
-            var pendings = results[2].data || [];
-            // Index tiers and pendings by point_type
-            var tierMap = {};
-            tiers.forEach(function(t){ tierMap[t.point_type] = t.tier_name; });
+          Promise.all([pointsP, pendingP]).then(function(results){
+            var rows = results[0].data || [];
+            var pendings = results[1].data || [];
             var pendingMap = {};
             pendings.forEach(function(p){ pendingMap[p.point_type] = Number(p.pending) || 0; });
-            vm.balances = balances.map(function(b){
-              var pending = pendingMap[b.point_type] || 0;
+            vm.balances = rows.map(function(r){
               return {
-                point_type_name: b.point_type_name,
-                is_global: b.point_type_owner == null,
-                balance: b.balance,
-                pending: pending,
-                available: b.balance - pending,
-                tier_name: tierMap[b.point_type] || null,
+                point_type: r.point_type,
+                point_type_name: r.point_type_name,
+                is_global: r.point_type_owner == null,
+                balance: Number(r.balance),
+                pending: pendingMap[r.point_type] || 0,
+                available: Number(r.available),
+                tier_name: r.tier_name || null,
               };
             });
           });
+        },
+        adjust_balance: function(b){
+          this.open_adjust({
+            owner: this.member.owner,
+            customer: this.member.customer,
+            point_type: b.point_type,
+            point_type_name: b.point_type_name,
+            customer_name: this.member.customer_name,
+          });
+        },
+        on_adjusted: function(){
+          this.load_balances();
+          if (this.$refs.txDatasource) this.$refs.txDatasource.read();
+        },
+        order_url: function(id){
+          return this.orderFormUrl + '?id=' + id;
+        },
+        reason_label: function(reason){
+          var labels = {
+            program_award: 'Tích điểm chương trình',
+            manual_adjust: 'Điều chỉnh thủ công',
+            redeem: 'Đổi quà',
+            order_payment: 'Trừ điểm vào đơn',
+            order_payment_refund: 'Hoàn điểm trừ đơn',
+            return_deduct: 'Trừ do trả hàng',
+            expiry_deduct: 'Hết hạn điểm',
+            inactivity_clear: 'Xóa do không hoạt động',
+          };
+          return labels[reason] || reason;
         },
       },
     });

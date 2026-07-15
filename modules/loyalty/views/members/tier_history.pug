@@ -1,0 +1,135 @@
+extends /layout
+block vars
+  - var title = 'Lịch sử thăng hạng'
+  - var modelId = 'loyalty.member'
+  - var histModelId = 'loyalty.tier.history'
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url('loyalty-get', {folder: 'members', file: 'list'}))
+        i.flaticon2-back
+        | Quay lại
+
+block main
+  .row
+    .col-md-5
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Thành viên
+        .kt-portlet__body
+          p: strong {{member.customer_name}} ({{member.customer_code}})
+          p Chủ hàng: {{member.owner_name}}
+          p Tham gia: {{member.joined_at | date}}
+    .col-md-7
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Hạng hiện tại
+        .kt-portlet__body
+          table.table.table-sm.mb-0
+            thead: tr
+              th Loại điểm
+              th Hạng hiện tại
+            tbody
+              tr(v-if="!standings.length")
+                td.text-muted(colspan="2") Chưa xếp hạng.
+              tr(v-for="s in standings")
+                td {{s.point_type_name}}
+                td
+                  span.badge.badge-primary(v-if="s.tier_name") {{s.tier_name}}
+                  span.text-muted(v-else) Chưa xếp hạng
+
+  datasource(model=histModelId, ref="datasource", :domains="domains", :options="options", :read-on-mount="true")
+    template(v-slot:default="data")
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+              small Hiển thị {{data.meta.display_from}}-{{data.meta.display_to}} trong tổng số {{data.meta.total}}
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable.table-responsive
+              table.table.table-striped.table-hover
+                thead.my-datatable__head
+                  tr.heading(role='row')
+                    th(is="sorting-cell", title="Thời điểm", field="changed_at", @sorting="data.sort")
+                    th Loại điểm
+                    th Hạng cũ
+                    th(width="40px")
+                    th Hạng mới
+                    th Lý do
+                tbody
+                  tr(v-if="!data.items.length")
+                    td.text-center.text-muted(colspan="6") Chưa có lịch sử thăng hạng.
+                  tr(v-for="t in data.items")
+                    td {{t.changed_at | datetime}}
+                    td {{t.point_type_name}}
+                    td
+                      span.badge.badge-secondary(v-if="t.old_tier_name") {{t.old_tier_name}}
+                      span.text-muted(v-else) —
+                    td.text-center
+                      i.fa.fa-arrow-right.text-muted
+                    td
+                      span.badge.badge-primary(v-if="t.new_tier_name") {{t.new_tier_name}}
+                      span.text-muted(v-else) —
+                    td {{reason_label(t.reason)}}
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        modelId: '#{modelId}',
+        memberId: 0,
+        member: {},
+        standings: [],
+        domains: [],
+        options: {
+          includes: ['point_type', 'old_tier', 'new_tier'],
+          fields: ['*', 'point_type.name', 'old_tier.name', 'new_tier.name'],
+          orderBy: 'changed_at DESC',
+          get_columns: false,
+        },
+      },
+      created: function(){
+        var params = new URLSearchParams(window.location.search);
+        this.memberId = parseInt(params.get('id') || 0);
+        if (this.memberId) this.domains = [['member', '=', this.memberId]];
+      },
+      mounted: function(){
+        if (!this.memberId) return;
+        var vm = this;
+        $fn.model.read('#{modelId}', this.memberId, {
+          includes: ['owner', 'customer'],
+          fields: ['*', 'owner.name', 'customer.code', 'customer.name'],
+        }).then(function(res){ vm.member = res.data; });
+        // Hạng hiện tại — cùng nguồn vw_loyalty_member_points như màn danh sách/chi tiết.
+        $fn.model.search({
+          model: 'loyalty.member.points',
+          domains: [['member', '=', this.memberId]],
+          options: { orderBy: false },
+          fetchall: true,
+        }).then(function(res){
+          vm.standings = (res.data || []).map(function(r){
+            return { point_type_name: r.point_type_name, tier_name: r.tier_name || null };
+          });
+        }).catch(function(){ /* giữ rỗng */ });
+      },
+      methods: {
+        reason_label: function(reason){
+          var labels = {
+            point_change: 'Thay đổi do biến động điểm',
+            manual_adjust: 'Điều chỉnh thủ công',
+            seed_tier_change: 'Khởi tạo dữ liệu',
+            reconstructed: 'Tái dựng từ sổ cái',
+          };
+          return labels[reason] || reason || '—';
+        },
+      },
+    });

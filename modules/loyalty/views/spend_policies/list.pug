@@ -1,0 +1,92 @@
+extends /layout
+block vars
+  - var title = 'Chính sách tiêu điểm'
+  - var modelId = 'loyalty.spend.policy'
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-label-success.btn-bold(href=url('loyalty-get', {folder: 'spend_policies', file: 'form'}))
+        | Thêm
+      search-box(model=modelId, v-model="domains", :search-fields="search_fields", ref="searchbox")
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Xóa
+
+block main
+  .row
+    .col-md-12
+      datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
+        template(v-slot:default="data")
+          .kt-portlet#table_main
+            .kt-portlet__head
+              .kt-portlet__head-label
+                h3.kt-portlet__head-title #{title}
+                  small Hiển thị {{data.meta.display_from}}-{{data.meta.display_to}} trong tổng số {{data.meta.total}}
+            .kt-portlet__body.kt-portlet__body--fit
+              .kt-section
+                .kt-section__content.my-datatable.table-responsive
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="Chủ hàng", field="owner_name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tên", field="name", @sorting="data.sort")
+                        th Loại điểm
+                        th(is="sorting-cell", title="Ưu tiên", field="priority", @sorting="data.sort")
+                        th(is="sorting-cell", title="Hoạt động", field="active", @sorting="data.sort")
+                        th(is="sorting-cell", title="Bắt đầu", field="effective_date", @sorting="data.sort")
+                        th(is="sorting-cell", title="Hết hạn", field="expires_date", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td {{item.owner_name}}
+                        td
+                          a(:href="url(item)") {{item.name}}
+                        td {{item.point_type_name}}
+                        td {{item.priority}}
+                        td {{item.active ? '✓' : ''}}
+                        td {{item.effective_date | date}}
+                        td {{item.expires_date | date}}
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {
+          includes: ['owner', 'point_type'],
+          fields: ['*', 'owner.name', 'point_type.name'],
+          get_columns: false,
+        },
+        domains: [],
+        search_fields: ['loyalty_spend_policy.name', 'owner.name'],
+        modelId: '#{modelId}',
+      },
+      methods: {
+        url(item){
+          return '#{url("loyalty-get", {folder: "spend_policies", file: "form"})}?id=' + item.id;
+        },
+        remove(){ this.$refs.datasource.remove(); },
+      }
+    });

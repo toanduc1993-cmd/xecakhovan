@@ -1,0 +1,18 @@
+script(type="text/x-template", id="spend_limit_max_points_tpl")
+  .form-group
+    label Trần điểm tối đa mỗi lần
+    input.form-control(type="number", min="0", v-model.number="config.max_points", @input="onchange", placeholder="VD: 100")
+    small.text-muted Để trống = không giới hạn.
+
+script.
+  Vue.component('spend_limit_max_points', {
+    template: '#spend_limit_max_points_tpl',
+    props: {value: {type: Object, default: () => ({})}},
+    data(){ return {config: Object.assign({max_points: null}, this.value || {})}; },
+    watch: {
+      value(v){ this.config = Object.assign({max_points: null}, v || {}); },
+    },
+    methods: {
+      onchange(){ this.$emit('input', this.config); },
+    },
+  });

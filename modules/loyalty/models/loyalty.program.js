@@ -131,7 +131,7 @@ class LoyaltyProgram extends Model {
             const opts = client ? { _client: client } : {};
             await this._write({ id: r.id, deleted_at: new Date(), active: false }, opts);
         }
-        return records.length;
+        return { rowCount: records.length };
     }
 
     async search(domains, opts) {

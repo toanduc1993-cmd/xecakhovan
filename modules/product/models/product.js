@@ -351,7 +351,9 @@ tsvector_update_trigger(tsv, 'public.vn', name);
                 r.instock = instock_data.reduce((prev, item) => {return prev + item.quantity}, 0);
                 r.instock_data = instock_data;
             }
-            if (r.default_uom){
+            //dropdown (model-search) chỉ cần code/name để hiển thị — bỏ qua việc
+            //resolve default_uom cho từng dòng (gây N+1 res_unit findById khi gõ tìm).
+            if (!options.dropdown && r.default_uom){
                 let default_uom = await Unit.findById(r.default_uom);
                 r.default_uom_price = r.list_price * default_uom.factor;
                 if (Array.isArray(r.units)){

@@ -16,6 +16,7 @@ modules/loyalty/
 │   ├── loyalty.member.js
 │   ├── loyalty.member.tier.js
 │   ├── loyalty.point.transaction.js
+│   ├── loyalty.point.adjustment.js  # Service điều chỉnh thủ công + import (tableless)
 │   ├── loyalty.point.type.js
 │   ├── loyalty.program.js
 │   ├── loyalty.program.condition.js
@@ -159,6 +160,31 @@ loyalty.register('condition', 'my_custom',
 | `available_balance(member, pt)` | `SUM(remaining)` của TX matured + non-expired = điểm khả dụng |
 | `pending_points(member, pt)` | `SUM(remaining)` của TX chưa mature = điểm chờ |
 
+## Điều chỉnh điểm thủ công & Import
+
+Model service `loyalty.point.adjustment` (KHÔNG có bảng riêng — mọi ghi nhận đi qua
+`ledger.award_points` với `reason = manual_adjust`, khả dụng ngay). Yêu cầu quyền
+`loyalty_adjust` (`auth.ADJUST`).
+
+- **Từng thành viên (UI)**: màn hình Thành viên (list) và Chi tiết thành viên có nút
+  *Điều chỉnh* mở modal cộng/trừ điểm theo loại điểm. Gọi RPC
+  `EXECUTE → loyalty.point.adjustment.adjust({ owner, customer, point_type, points, note, expires_at })`.
+- **Hàng loạt (Excel)**: nav *Import điểm* (`loyalty-import`) dùng wizard `system:import`.
+  Cột Excel (định danh theo **mã**):
+
+  | Cột | Bắt buộc | Ý nghĩa |
+  |---|---|---|
+  | `owner_code` | ✓ | Mã chủ hàng (`wh.storer.code`) |
+  | `customer_code` | ✓ | Mã khách hàng (`wh.customer.code`) — tạo member nếu chưa có |
+  | `point_type_code` | ✓ | Mã loại điểm (ưu tiên của chủ hàng, fallback global) |
+  | `points` | ✓ | Số điểm, dương = cộng / âm = trừ |
+  | `note` | | Ghi chú (lưu vào `meta.note`) |
+  | `expires_at` | | Ngày hết hạn (tuỳ chọn) |
+
+> ⚠️ **Không idempotent**: mỗi lần điều chỉnh/mỗi dòng import là một bút toán mới.
+> Chạy lại cùng file import sẽ **cộng lại** điểm. Trừ điểm chịu kiểm tra số dư khả dụng (FEFO).
+> Mọi thao tác kiểm tra `wh.storer.user.has_access(owner)` — chỉ tác động chủ hàng user có quyền.
+
 ## Tests
 
 ```bash
@@ -171,6 +197,7 @@ node --test modules/loyalty/test/*.js
 | `test_conditions.js` | 5 condition providers | 21 |
 | `test_engine.js` | Engine evaluate (AND/OR, sub-program, circular) | 10 |
 | `test_ledger.js` | FEFO allocation, award/deduct, has_awarded | 12 |
+| `test_adjustment.js` | Adjust thủ công, import, tenant isolation | 12 |
 
 ## Migration
 

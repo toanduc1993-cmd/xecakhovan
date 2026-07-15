@@ -1,0 +1,29 @@
+script(type="text/x-template", id="trigger_member_anniversary_tpl")
+  div
+    .form-group
+      label Số năm tối thiểu kể từ ngày tham gia
+      input.form-control(type="number", min="1", v-model.number="cfg.min_years",
+        @input="emit", placeholder="1")
+      small.text-muted Mặc định 1 — chỉ tặng kể từ tròn năm đầu tiên trở đi.
+    .form-group
+      em.text-muted Trigger quét mỗi ngày qua scheduler dựa trên loyalty_member.joined_at.
+
+script.
+  Vue.component('trigger_member_anniversary', {
+    template: '#trigger_member_anniversary_tpl',
+    props: {value: {type: Object, default: () => ({})}},
+    data() {
+      return {
+        cfg: Object.assign({min_years: 1}, this.value || {}),
+      };
+    },
+    methods: {
+      emit() { this.$emit('input', this.cfg); },
+    },
+    watch: {
+      value: {
+        deep: true,
+        handler(v) { this.cfg = Object.assign({min_years: 1}, v || {}); },
+      },
+    },
+  });
