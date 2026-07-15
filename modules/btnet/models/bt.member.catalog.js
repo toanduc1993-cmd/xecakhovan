@@ -52,6 +52,7 @@ class BtMemberCatalog extends Model {
             : [];
         return SalePrice.products(domains, {
             check_availability: true,
+            only_priced: true, // CHỈ hiện SP có dòng giá cho member (không đổ toàn bộ SP salable chưa cấu hình giá)
             category_id: opts.category_id,
             sale_price: ctx.sale_price_id,
             owner: ctx.owner_id,
@@ -77,6 +78,7 @@ class BtMemberCatalog extends Model {
         const SalePrice = this.db.getModel('sale.price', this.context);
         const rows = await SalePrice.products([['product.id', '=', product_id]], {
             check_availability: true,
+            only_priced: true, // chỉ SP có giá mới thuộc danh mục member (chặn xem SP ngoài bảng giá)
             sale_price: ctx.sale_price_id,
             owner: ctx.owner_id,
             limit: 1,

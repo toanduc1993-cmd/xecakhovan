@@ -67,7 +67,7 @@ class BtMemberLoyalty extends Model {
         const Member = this.db.getModel('loyalty.member', ctx);
         const member = await Member.ensure(owner, customer_id);
         const Tx = this.db.getModel('loyalty.point.transaction', ctx);
-        const dom = [['member_id', '=', member.id]].concat(Array.isArray(domains) ? domains : []);
+        const dom = [['member', '=', member.id]].concat(Array.isArray(domains) ? domains : []);
         return Tx.search(dom, Object.assign({ orderBy: 'created_at DESC', limit: 20 }, opts || {}));
     }
 

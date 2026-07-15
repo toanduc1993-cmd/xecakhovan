@@ -33,6 +33,7 @@ var root = {
         'bt.region.price',
         'bt.member.region',
         'bt.member.account',
+        'bt.member.address',
         'bt.member.device',
         'bt.member.admin',
         'bt.member',

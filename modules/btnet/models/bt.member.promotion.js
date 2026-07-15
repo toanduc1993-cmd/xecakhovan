@@ -25,14 +25,21 @@ class BtMemberPromotion extends Model {
      * đang chạy, App hiển thị điều kiện. Chi tiết áp cho từng đơn xem ở cart.preview.
      */
     async list() {
-        await mctx.fullContext(this.db, this.user, this.context); // enforce là member hợp lệ
-        const Promo = this.db.getModel('sale.promo', this.context);
+        const ctx = await mctx.fullContext(this.db, this.user, this.context); // enforce là member hợp lệ + owner
+        // sale_promo có cột `owner` (storer) → base search sẽ ép scope owner IN (storer của user).
+        // Member không phải storer-user → scope rỗng. Dùng ngữ cảnh admin + LỌC owner = storer khu vực
+        // (isolation vẫn giữ: chỉ trả KM của đúng owner khu vực member đang xem).
+        const adminCtx = { ...(this.context || {}), user: { ...this.user, admin: true } };
+        const Promo = this.db.getModel('sale.promo', adminCtx);
         const now = new Date();
-        // Chương trình đang trong thời gian hiệu lực. (Lọc theo nhóm/khu vực chi tiết: GĐ sau khi
-        // chốt schema điều kiện sale.promo cho kênh member.)
-        return Promo.search([
-            ['from_date', '<=', now],
-        ], { orderBy: 'from_date DESC', limit: 50 });
+        // Chương trình đang hiệu lực: active, đã tới ngày bắt đầu, thuộc owner khu vực member.
+        const rows = await Promo.search([
+            ['owner', '=', ctx.owner_id],
+            ['active', '=', true],
+            ['effective_date', '<=', now],
+        ], { orderBy: 'effective_date DESC', limit: 50 });
+        // Loại chương trình đã hết hạn (expires_date < now); giữ bản ghi không đặt hạn (null).
+        return rows.filter((r) => !r.expires_date || new Date(r.expires_date) >= now);
     }
 }
 

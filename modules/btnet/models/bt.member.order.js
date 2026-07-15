@@ -32,6 +32,12 @@ class BtMemberOrder extends Model {
         order = order || {};
         if (!Array.isArray(order.lines) || !order.lines.length) throw new Error('Đơn hàng trống');
         const ctx = await mctx.fullContext(this.db, this.user, this.context);
+        // Địa chỉ giao BẮT BUỘC + PHẢI thuộc sổ địa chỉ của chính member — chống giao tới res_address bất kỳ.
+        if (!order.address) throw new Error('Vui lòng chọn địa chỉ giao hàng');
+        const Addr = this.db.getModel('bt.member.address', this.context);
+        if (!(await Addr.owns_address(ctx.customer_id, Number(order.address)))) {
+            throw new Error('Địa chỉ giao hàng không hợp lệ');
+        }
         const payload = Object.assign({}, order, {
             id: 0,
             customer: ctx.customer_id,   // ép — chống đặt hộ KH khác

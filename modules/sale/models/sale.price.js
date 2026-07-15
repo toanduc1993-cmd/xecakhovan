@@ -178,7 +178,7 @@ class SalePrice extends Model {
         LEFT JOIN res_unit u ON product.default_uom = u.id
         LEFT JOIN sale_price_item AS p ON product.id = p.product AND p.sale_price = $1
         WHERE ${_where.text}
-        ${sp.opt_exclusive == SALE_PRICE_OPT_EXCLUSIVE.DISALLOW ? 'AND p.sale_price IS NOT NULL' : ''}
+        ${(sp.opt_exclusive == SALE_PRICE_OPT_EXCLUSIVE.DISALLOW || opts.only_priced) ? 'AND p.sale_price IS NOT NULL' : ''}
         AND salable = true
         ORDER BY product.code`
         if (opts.limit > 0) {
