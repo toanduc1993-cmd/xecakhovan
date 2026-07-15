@@ -148,3 +148,19 @@ describe('bt.saleman.create_order — LUÔN quyết bảng giá theo order.owner
         assert.equal(m._captured.order, undefined); // Order.write chưa từng được gọi
     });
 });
+
+describe('bt.saleman.profile — deprecate sale_price, bỏ storers[0]', () => {
+    it('vẫn trả đủ storers; sale_price = null (App cũ parse không vỡ, KHÔNG được dùng)', async () => {
+        const storers = [{ id: 81, name: 'Đà Nẵng' }, { id: 73, name: 'Phú Thọ' }];
+        const db = makeDb({ settings: PROD_SETTINGS }, {
+            'wh.warehouse.user': { mine: async () => [{ id: 1 }] },
+            'wh.storer.user': { mine: async () => storers },
+            'res.party': { findById: async () => ({ mobile: '0900' }) },
+        });
+        const m = new BtnetSaleman(db);
+        m.context = { user: { id: 7, name: 'Sale 7', email: 's@x.vn', party_id: 99 } };
+        const r = await m.profile();
+        assert.deepEqual(r.storers, storers);          // App vẫn có danh sách để CHỌN chủ hàng
+        assert.equal(r.sale_price, null);              // KHÔNG còn suy từ storers[0]
+    });
+});

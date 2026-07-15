@@ -596,14 +596,6 @@ class BtnetSaleman extends Model {
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
         const storers = await StorerUser.mine();
 
-        const Settings = this.db.getModel('res.setting', this.context);
-        let sale_price = await Settings.readInt('bt.saleman.sale_price', 0);
-
-        //Lấy giá trị bảng giá theo chủ hàng nếu có.
-        if (storers.length > 0){
-            sale_price = await Settings.readInt('bt.saleman.sale_price.' + storers[0].id, sale_price);
-        }
-
         const Party = this.db.getModel('res.party');
         const party = await Party.findById(this.user.party_id);
         return {
@@ -612,7 +604,10 @@ class BtnetSaleman extends Model {
             email: this.user.email,
             warehouses,
             storers,
-            sale_price
+            // DEPRECATED — báo cáo 58: bảng giá nay do BE quyết theo `owner` ở TỪNG
+            // lời gọi (lib/sale_price.js), KHÔNG còn suy từ storers[0]. Giữ field để
+            // App bản cũ parse không vỡ; App KHÔNG được dùng giá trị này.
+            sale_price: null
         }
     }
     _calc_cost(lines){
