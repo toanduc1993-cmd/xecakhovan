@@ -9,7 +9,7 @@ const { pathDistanceMeters, haversineMeters } = require('../lib/geo');
 const { customerCoords } = require('../lib/points');
 const { parseSegments, segmentOfCustomer } = require('../../btnet/lib/segments');
 const { isCustomerInSalemanRoute } = require('../lib/route_membership');
-const { comboAvailable } = require('../../sale/lib/combo_stock');
+const { comboAvailable, explodeToBaseItems } = require('../../sale/lib/combo_stock');
 const { isAllowedMime, normalizeContext, buildFileId, MAX_EDGE } = require('../lib/upload');
 const Jimp = require('jimp');
 const crypto = require('crypto');
@@ -498,6 +498,11 @@ class RtMobile extends Model {
      * — rỗng/không gửi → items [].
      * COMBO (đơn vị ảo, kho không nhập) → available tính TỪ SP lẻ:
      * min theo thành phần của floor(khả_dụng_item / định_mức) — sale/lib/combo_stock.js.
+     * BE-7 Mức 2: body nhận thêm cart [{product, quantity, unit?}] (giỏ hiện tại) —
+     * SP lẻ là tài nguyên DÙNG CHUNG giữa các combo, nên tồn combo tính trên phần
+     * CÒN LẠI sau khi giỏ đã chiếm (cart nở qua explodeToBaseItems, cộng dồn).
+     * cart rỗng/thiếu → tồn theo kho như cũ. SP THƯỜNG không trừ giỏ — App tự trừ
+     * được (quan hệ 1-1, App biết giỏ); BE chỉ làm phần App không biết (định mức combo).
      * Trả { items: [{ product, available, is_combo }], stock_at } — available = instock − pending.
      */
     async products_stock(arg) {
@@ -519,8 +524,13 @@ class RtMobile extends Model {
         }, new Set());
         const normalIds = ids.filter((p) => !comboSet.has(p));
         const { byId, stock_at } = await this._stock_available(normalIds, owner);
+        // Mức 2 — giỏ hiện tại → nhu cầu SP lẻ cộng dồn; soft-fail → coi như giỏ trống.
+        const cartDemand = await this._safe(async () => {
+            if (!Array.isArray(arg.cart) || !arg.cart.length) return new Map();
+            return explodeToBaseItems(this.db, arg.cart);
+        }, new Map());
         const comboAvail = await this._safe(
-            async () => comboAvailable(this.db, [...comboSet], owner), {});
+            async () => comboAvailable(this.db, [...comboSet], owner, cartDemand), {});
         return {
             items: ids.map((product) => (comboSet.has(product)
                 ? { product, available: comboAvail[product] != null ? comboAvail[product] : 0, is_combo: true }

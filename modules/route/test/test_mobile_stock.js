@@ -244,3 +244,73 @@ describe('rt.mobile · products_stock — combo (63A)', () => {
         assert.deepEqual(r.items, [{ product: 7, available: 5, is_combo: false }]);
     });
 });
+
+/* 63A BE-7 Mức 2 — products_stock nhận cart: tồn combo trừ SP lẻ giỏ đã chiếm. */
+describe('rt.mobile · products_stock — cart trừ giỏ (63A BE-7 Mức 2)', () => {
+    function makeMobileCart(fx) {
+        const m = makeMobile(fx);
+        const captured = m._captured;
+        captured.availCalls = [];
+        const models = {
+            'product.combo': {
+                // domain-aware: products_stock lọc theo ids hiển thị, explodeToBaseItems theo giỏ
+                search: async (domains) => {
+                    const inCl = (domains || []).find((d) => d[0] === 'product');
+                    const rows = fx.comboRows || [];
+                    return inCl ? rows.filter((r) => inCl[2].includes(r.product)) : rows;
+                },
+            },
+            'sale.order': {
+                check_availability: async (orderId, owner, ids) => {
+                    captured.availCalls.push({ owner, ids: [...ids].sort((a, b) => a - b) });
+                    return fx.availability || {};
+                },
+            },
+            'wh.storer.user': { mine: async () => fx.storers || [] },
+            'res.setting': { readInt: async () => 0 },
+        };
+        const origGetModel = m.db.getModel;
+        m.db.getModel = (n) => (models[n] ? models[n] : origGetModel(n));
+        return m;
+    }
+    const COMBOS = [
+        { product: 50, item: 101, quantity: 2 }, // combo A = 2 dầu
+        { product: 51, item: 101, quantity: 4 }, // combo B = 4 dầu
+    ];
+    it('🔺 dầu tồn 100, giỏ 50×combo A → combo B hiện 0 (KHÔNG còn 25)', async () => {
+        const m = makeMobileCart({
+            comboRows: COMBOS,
+            availability: { 101: { instock: 100, pending: 0 } },
+        });
+        const r = await m.products_stock({
+            owner: 73,
+            products: [51],
+            cart: [{ product: 50, quantity: 50 }],
+        });
+        assert.deepEqual(r.items, [{ product: 51, available: 0, is_combo: true }]);
+    });
+    it('giỏ chiếm một phần → combo tính trên phần còn lại (dầu 100, giỏ 20×A=40 → B = floor(60/4)=15)', async () => {
+        const m = makeMobileCart({
+            comboRows: COMBOS,
+            availability: { 101: { instock: 100, pending: 0 } },
+        });
+        const r = await m.products_stock({ owner: 73, products: [51], cart: [{ product: 50, quantity: 20 }] });
+        assert.deepEqual(r.items, [{ product: 51, available: 15, is_combo: true }]);
+    });
+    it('cart rỗng/thiếu → hành vi như cũ (B = 25); SP thường KHÔNG trừ giỏ (App tự trừ)', async () => {
+        const m = makeMobileCart({
+            comboRows: COMBOS,
+            availability: {
+                101: { instock: 100, pending: 0 },
+                7: { instock: 9, pending: 0 },
+            },
+        });
+        const r = await m.products_stock({ owner: 73, products: [51, 7], cart: [{ product: 7, quantity: 3 }] });
+        assert.deepEqual(r.items, [
+            { product: 51, available: 25, is_combo: true }, // giỏ không đụng dầu
+            { product: 7, available: 9, is_combo: false },  // SP thường giữ tồn kho, App tự trừ giỏ
+        ]);
+        const r2 = await m.products_stock({ owner: 73, products: [51] });
+        assert.deepEqual(r2.items, [{ product: 51, available: 25, is_combo: true }]);
+    });
+});
