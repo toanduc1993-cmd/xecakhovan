@@ -27,7 +27,11 @@ function makeSaleman(fx) {
             set_status: async (id, st) => { captured.confirmed = { id, st }; },
         },
         'wh.customer': { findById: async (id) => ({ id, name: 'KH', billing_name: 'KH', address: 'HN', contact_number: '09' }) },
-        'res.setting': { readInt: async () => 0 },
+        // Bảng giá CHUNG có giá trị: tương thích cả 2 thế giới — nhánh 59A (create_order
+        // LUÔN quyết bảng giá theo owner qua salePriceForOwner → cần global fallback,
+        // thiếu là ném lỗi trước khi tới lưới tồn) lẫn nhánh gốc (không đọc key này).
+        'res.setting': { readInt: async (id, def) => (id === 'bt.saleman.sale_price' ? 65 : (def || 0)) },
+        'wh.storer': { findById: async (id) => ({ id, name: 'Chủ hàng ' + id }) },
     };
     const db = {
         pool: {}, app: { logger },
