@@ -49,33 +49,40 @@ function sale_arrays(ctx) {
 
 /**
  * KPI #1 — Số lượng khách hàng mua lại.
- * KH đã là thành viên (có đơn ĐÃ THANH TOÁN trước kỳ, toàn hệ thống, không huỷ) VÀ trong kỳ
- * có ≥1 đơn của NVKD (created_by hoặc support), đã thanh toán (payment_status=80), không huỷ.
+ * KH đã là thành viên (có đơn ĐÃ THANH TOÁN ĐỦ trước kỳ, toàn hệ thống, không huỷ) VÀ trong kỳ
+ * PHÁT SINH ≥1 đơn qua NVKD (created_by hoặc support) VÀ **100% các đơn đó ĐÃ THANH TOÁN ĐỦ**
+ * (payment_status=80). Tập đơn trong kỳ = đơn ĐÃ XÁC NHẬN (loại nháp 1 / đã tách 31 / huỷ 90
+ * — cùng quy ước combo_all); đơn nháp treo không ảnh hưởng, nhưng còn 1 đơn XÁC NHẬN chưa trả
+ * hết là KH RỚT khỏi đếm.
+ * (Đổi nghiệp vụ 2026-07-15 — trước: chỉ cần ≥1 đơn trả đủ trong kỳ, đơn nợ khác không ảnh hưởng.)
  */
 async function CUST_REPEAT(db, ctx) {
     const { usernames, party_ids } = sale_arrays(ctx);
     if (!usernames.length && !party_ids.length) {
         return 0;
     }
-    // Lọc chủ hàng (nếu bản gán gắn chủ hàng cụ thể): chỉ tính đơn TRONG KỲ của chủ hàng đó.
+    // Lọc chủ hàng (nếu bản gán gắn chủ hàng cụ thể): tập đơn TRONG KỲ chỉ gồm đơn chủ hàng đó.
     // Tư cách "thành viên" (đơn trước kỳ) giữ phạm vi toàn hệ thống — là thành viên hệ thống.
-    // GSBH: usernames/party_ids gồm CẢ ĐỘI → ANY(...) đếm distinct KH không trùng (Cách B).
+    // GSBH: usernames/party_ids gồm CẢ ĐỘI → gộp đơn cả đội, distinct KH không trùng (Cách B).
     const values = [usernames, party_ids, ctx.start, ctx.end];
     const ownerClause = owner_clause(ctx, values, 'o');
     const r = await db.pool.query({
-        text: `SELECT COUNT(DISTINCT o.customer) AS c
-               FROM sale_order o
-               WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
-                 AND o.payment_status = 80
-                 AND o.status <> 90
-                 AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
-                 AND EXISTS (
-                   SELECT 1 FROM sale_order p
-                   WHERE p.customer = o.customer
-                     AND p.status <> 90
-                     AND p.payment_status = 80
-                     AND p.created_at < $3
-                 )`,
+        text: `SELECT COUNT(*) AS c FROM (
+                 SELECT o.customer
+                 FROM sale_order o
+                 WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
+                   AND o.status NOT IN (1, 31, 90)
+                   AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
+                   AND EXISTS (
+                     SELECT 1 FROM sale_order p
+                     WHERE p.customer = o.customer
+                       AND p.status <> 90
+                       AND p.payment_status = 80
+                       AND p.created_at < $3
+                   )
+                 GROUP BY o.customer
+                 HAVING COUNT(*) FILTER (WHERE o.payment_status <> 80) = 0
+               ) t`,
         values,
     });
     return parseInt(r.rows[0] && r.rows[0].c, 10) || 0;

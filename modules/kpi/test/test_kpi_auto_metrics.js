@@ -40,10 +40,20 @@ describe('auto_metrics · CUST_REPEAT', () => {
         assert.equal(r, 7);
         assert.deepEqual(cap[0].values, [['nv1'], [12], START, END]);
         assert.match(cap[0].text, /o\.created_by = ANY\(\$1::text\[\]\)/);
-        assert.match(cap[0].text, /COUNT\(DISTINCT o\.customer\)/);
-        // đơn trong kỳ + đơn trước kỳ đều phải đã thanh toán
-        assert.match(cap[0].text, /o\.payment_status = 80/);
+        // đơn trước kỳ (tư cách thành viên) phải đã thanh toán ĐỦ
         assert.match(cap[0].text, /p\.payment_status = 80/);
+    });
+    it('đổi 2026-07-15: đếm KH khi 100% đơn XÁC NHẬN trong kỳ đã trả đủ — GROUP BY + HAVING, không đếm theo từng đơn trả đủ', async () => {
+        const cap = [];
+        await METRICS.CUST_REPEAT(queryDb([{ c: 1 }], cap), { username: 'nv1', party_id: 12, start: START, end: END });
+        const sql = cap[0].text;
+        // tập đơn trong kỳ = đơn ĐÃ XÁC NHẬN (loại nháp/đã tách/huỷ — cùng quy ước combo_all)
+        assert.match(sql, /o\.status NOT IN \(1, 31, 90\)/);
+        // 1 KH = 1 dòng, RỚT nếu còn bất kỳ đơn nào chưa trả đủ
+        assert.match(sql, /GROUP BY o\.customer/);
+        assert.match(sql, /HAVING COUNT\(\*\) FILTER \(WHERE o\.payment_status <> 80\) = 0/);
+        // KHÔNG còn lọc từng đơn theo "đã trả đủ" ở WHERE (kiểu cũ ≥1 đơn trả đủ là đếm)
+        assert.ok(!/o\.payment_status = 80/.test(sql));
     });
 });
 
