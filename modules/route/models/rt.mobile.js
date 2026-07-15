@@ -9,6 +9,7 @@ const { pathDistanceMeters, haversineMeters } = require('../lib/geo');
 const { customerCoords } = require('../lib/points');
 const { parseSegments, segmentOfCustomer } = require('../../btnet/lib/segments');
 const { isCustomerInSalemanRoute } = require('../lib/route_membership');
+const { comboAvailable } = require('../../sale/lib/combo_stock');
 const { isAllowedMime, normalizeContext, buildFileId, MAX_EDGE } = require('../lib/upload');
 const Jimp = require('jimp');
 const crypto = require('crypto');
@@ -495,7 +496,9 @@ class RtMobile extends Model {
      * bản cũ không vỡ — cùng hạn chế storers[0] đã ghi ở _sale_price_ctx.
      * ⚠️ KHÔNG còn nhánh "products rỗng → toàn bộ catalog" (từng trả 76k SP về điện thoại)
      * — rỗng/không gửi → items [].
-     * Trả { items: [{ product, available }], stock_at } — available = instock − pending.
+     * COMBO (đơn vị ảo, kho không nhập) → available tính TỪ SP lẻ:
+     * min theo thành phần của floor(khả_dụng_item / định_mức) — sale/lib/combo_stock.js.
+     * Trả { items: [{ product, available, is_combo }], stock_at } — available = instock − pending.
      */
     async products_stock(arg) {
         arg = arg || {};
@@ -507,9 +510,21 @@ class RtMobile extends Model {
         if (!Number.isInteger(owner) || owner <= 0) {
             owner = (await this._sale_price_ctx()).owner;
         }
-        const { byId, stock_at } = await this._stock_available(ids, owner);
+        // Phân loại combo vs SP thường (combo = có dòng thành phần trong product_combo).
+        // Soft-fail (thiếu model) → coi như không có combo, tồn tính như cũ.
+        const comboSet = await this._safe(async () => {
+            const Combo = this.db.getModel('product.combo');
+            const rows = await Combo.search([['product', 'IN', ids]], { fields: ['product'] });
+            return new Set(rows.map((r) => r.product));
+        }, new Set());
+        const normalIds = ids.filter((p) => !comboSet.has(p));
+        const { byId, stock_at } = await this._stock_available(normalIds, owner);
+        const comboAvail = await this._safe(
+            async () => comboAvailable(this.db, [...comboSet], owner), {});
         return {
-            items: ids.map((product) => ({ product, available: byId[product] != null ? byId[product] : 0 })),
+            items: ids.map((product) => (comboSet.has(product)
+                ? { product, available: comboAvail[product] != null ? comboAvail[product] : 0, is_combo: true }
+                : { product, available: byId[product] != null ? byId[product] : 0, is_combo: false })),
             stock_at,
         };
     }
