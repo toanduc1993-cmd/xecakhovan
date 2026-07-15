@@ -25,7 +25,10 @@ const KPI_BASIS = {
     REVENUE_COLLECTED: { basis: 'collected', basis_label: 'Tính theo tiền ĐÃ THU của khách (ngày thu tiền) — đơn vừa chốt chưa cộng ngay, tới khi khách thanh toán' },
     CHANNEL_REVENUE: { basis: 'collected', basis_label: 'Tính theo tiền ĐÃ THU toàn kênh (ngày thu tiền)' },
     COMBO_KEY: { basis: 'confirmed_paid', basis_label: 'Tính theo đơn đã xác nhận và đã thanh toán ít nhất một phần' },
-    CUST_REPEAT: { basis: 'confirmed_paid', basis_label: 'Tính theo đơn đã xác nhận và đã thanh toán ít nhất một phần' },
+    // Đổi nghiệp vụ 2026-07-15 (kpi/auto_metrics CUST_REPEAT): KH chỉ được đếm khi
+    // TẤT CẢ đơn đã xác nhận trong kỳ được thanh toán ĐỦ — giữ key basis cũ để App
+    // không vỡ mapping, chỉ đổi nhãn hiển thị.
+    CUST_REPEAT: { basis: 'confirmed_paid', basis_label: 'Chỉ tính khách khi TẤT CẢ đơn đã xác nhận trong kỳ được thanh toán ĐỦ — còn 1 đơn chưa trả hết là chưa tính' },
 };
 
 const auth = require('../auth');
