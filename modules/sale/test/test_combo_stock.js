@@ -109,3 +109,104 @@ describe('sale/lib/combo_stock · comboAvailable — tồn combo = min theo thà
         assert.deepEqual(await comboAvailable(dbEmpty, [], 73), {});
     });
 });
+
+/* ===== 63A BE-7 — explodeToBaseItems + comboAvailable trừ giỏ ===== */
+const { explodeToBaseItems } = require('../lib/combo_stock');
+
+function makeDb2(fx) {
+    const db = {
+        getModel: (n) => {
+            if (n === 'product.combo') return { search: async () => fx.comboRows || [] };
+            if (n === 'product') {
+                return {
+                    check_unit: async (product, unit) => {
+                        const u = (fx.units || []).find((x) => x.product === product && x.unit === unit);
+                        return u || false;
+                    },
+                };
+            }
+            if (n === 'res.unit') {
+                // cùng chữ ký res.unit.to_base_quantity(unit, quantity) — mock nhân factor
+                return { to_base_quantity: (u, q) => q * (u.factor || 1) };
+            }
+            throw new Error('no ' + n);
+        },
+    };
+    return db;
+}
+
+describe('sale/lib/combo_stock · explodeToBaseItems — quy giỏ về SP lẻ ĐVCB, CỘNG DỒN', () => {
+    it('🔺 cộng dồn nhiều combo dùng chung SP lẻ: 1×A(2 dầu) + 1×B(4 dầu) → dầu = 6 (một tổng, không rời từng dòng)', async () => {
+        const db = makeDb2({
+            comboRows: [
+                { product: 50, item: 101, quantity: 2 }, // combo A = 2 dầu
+                { product: 51, item: 101, quantity: 4 }, // combo B = 4 dầu
+            ],
+        });
+        const d = await explodeToBaseItems(db, [
+            { product: 50, quantity: 1 },
+            { product: 51, quantity: 1 },
+        ]);
+        assert.equal(d.get(101), 6);
+        assert.equal(d.size, 1);
+    });
+    it('trộn combo + SP thường trùng SP lẻ → vẫn cộng dồn chung', async () => {
+        const db = makeDb2({
+            comboRows: [{ product: 50, item: 101, quantity: 2 }],
+        });
+        const d = await explodeToBaseItems(db, [
+            { product: 50, quantity: 3 },   // combo → 6 dầu
+            { product: 101, quantity: 5 },  // mua lẻ 5 dầu
+            { product: 101, quantity: 2 },  // dòng trùng → cộng tiếp
+        ]);
+        assert.equal(d.get(101), 13);
+    });
+    it('dòng có unit → quy đổi qua check_unit + to_base_quantity (cơ chế preview, không tự chế)', async () => {
+        const db = makeDb2({
+            comboRows: [],
+            units: [{ product: 7, unit: 2, unit_rate: 1, unit_factor: 24, factor: 24 }],
+        });
+        const d = await explodeToBaseItems(db, [{ product: 7, quantity: 2, unit: 2 }]); // 2 thùng × 24
+        assert.equal(d.get(7), 48);
+    });
+    it('dòng có unit SAI → ném lỗi rõ (dữ liệu hỏng, không đoán)', async () => {
+        const db = makeDb2({ comboRows: [], units: [] });
+        await assert.rejects(() => explodeToBaseItems(db, [{ product: 7, quantity: 2, unit: 99 }]), /sai đơn vị/);
+    });
+    it('bỏ qua dòng is_combo_item (dòng nở sẵn) + dòng quantity ≤ 0; giỏ rỗng → Map rỗng', async () => {
+        const db = makeDb2({ comboRows: [] });
+        const d = await explodeToBaseItems(db, [
+            { product: 7, quantity: 5, is_combo_item: true },
+            { product: 8, quantity: 0 },
+        ]);
+        assert.equal(d.size, 0);
+        assert.equal((await explodeToBaseItems(db, [])).size, 0);
+    });
+});
+
+describe('sale/lib/combo_stock · comboAvailable + usedBase — tồn combo trừ SP lẻ giỏ đã chiếm (Mức 2)', () => {
+    it('🔺 dầu tồn 100, giỏ chiếm 100 (50×combo A 2 dầu) → combo B(4 dầu) còn 0, không phải 25', async () => {
+        const { db } = makeDb({
+            comboRows: [{ product: 51, item: 101, quantity: 4 }],
+            availability: { 101: { instock: 100, pending: 0 } },
+        });
+        const used = new Map([[101, 100]]);
+        const r = await comboAvailable(db, [51], 73, used);
+        assert.equal(r[51], 0);
+    });
+    it('giỏ chiếm một phần → tồn combo tính trên phần còn lại', async () => {
+        const { db } = makeDb({
+            comboRows: [{ product: 51, item: 101, quantity: 4 }],
+            availability: { 101: { instock: 100, pending: 10 } }, // khả dụng 90
+        });
+        const r = await comboAvailable(db, [51], 73, new Map([[101, 50]])); // còn 40
+        assert.equal(r[51], 10);
+    });
+    it('không truyền usedBase → hành vi cũ nguyên vẹn', async () => {
+        const { db } = makeDb({
+            comboRows: [{ product: 51, item: 101, quantity: 4 }],
+            availability: { 101: { instock: 100, pending: 0 } },
+        });
+        assert.equal((await comboAvailable(db, [51], 73))[51], 25);
+    });
+});
