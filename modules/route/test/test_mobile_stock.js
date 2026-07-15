@@ -120,7 +120,7 @@ describe('rt.mobile · products_stock — refresh tồn realtime', () => {
         assert.deepEqual(m._captured.avail.ids, [2, 5]);
         assert.equal(m._captured.productDomains, undefined); // KHÔNG quét toàn bộ product
     });
-    it('không truyền products → trả toàn bộ SP salable = true', async () => {
+    it('63A: không truyền products / rỗng → items [] — KHÔNG còn trả toàn bộ catalog 76k SP', async () => {
         const m = makeMobile({
             storers: [{ id: 3 }],
             settings: {},
@@ -128,11 +128,32 @@ describe('rt.mobile · products_stock — refresh tồn realtime', () => {
             availability: { 1: { instock: 5, pending: 0 } },
         });
         const r = await m.products_stock({});
-        assert.deepEqual(m._captured.productDomains, [['salable', '=', true]]);
-        assert.deepEqual(r.items, [
-            { product: 1, available: 5 },
-            { product: 2, available: 0 }, // không có availability → 0
-        ]);
+        assert.deepEqual(r.items, []);
+        assert.ok(!Number.isNaN(Date.parse(r.stock_at)));
+        assert.equal(m._captured.productDomains, undefined); // KHÔNG quét bảng product
+        assert.equal(m._captured.avail, undefined);          // KHÔNG query tồn
+        const r2 = await m.products_stock({ products: [] });
+        assert.deepEqual(r2.items, []);
+    });
+    it('63A: App gửi owner → tính tồn theo CHỦ HÀNG ĐANG CHỌN, không lấy storers[0]', async () => {
+        const m = makeMobile({
+            storers: [{ id: 3 }], // storers[0] = 3 — nhưng App đang chọn owner 5
+            settings: {},
+            availability: { 2: { instock: 8, pending: 2 } },
+        });
+        const r = await m.products_stock({ owner: 5, products: [2] });
+        assert.equal(m._captured.avail.owner, 5); // theo owner App gửi
+        assert.deepEqual(r.items, [{ product: 2, available: 6 }]);
+    });
+    it('63A: App CŨ không gửi owner → fallback storers[0], không vỡ', async () => {
+        const m = makeMobile({
+            storers: [{ id: 3 }],
+            settings: {},
+            availability: { 2: { instock: 4, pending: 1 } },
+        });
+        const r = await m.products_stock({ products: [2] });
+        assert.equal(m._captured.avail.owner, 3); // fallback _sale_price_ctx → storers[0]
+        assert.deepEqual(r.items, [{ product: 2, available: 3 }]);
     });
     it('owner null → fallback tổng vw_product_instock', async () => {
         const m = makeMobile({ storers: [], settings: {}, instockRows: [{ id: 9, quantity: 12 }] });

@@ -489,21 +489,24 @@ class RtMobile extends Model {
     }
 
     /**
-     * Tồn khả dụng REALTIME cho màn chọn SP (App gọi khi có mạng, bổ trợ số bootstrap).
-     * Body: { products?: int[] } — không truyền → toàn bộ SP salable = true.
+     * Tồn khả dụng REALTIME cho màn chọn SP lúc lên đơn (63A).
+     * Body: { owner?, products: int[] } — App gửi owner = chủ hàng ĐANG CHỌN + id các SP
+     * ĐANG HIỂN THỊ (vài chục). Thiếu owner → fallback _sale_price_ctx (storers[0]) để App
+     * bản cũ không vỡ — cùng hạn chế storers[0] đã ghi ở _sale_price_ctx.
+     * ⚠️ KHÔNG còn nhánh "products rỗng → toàn bộ catalog" (từng trả 76k SP về điện thoại)
+     * — rỗng/không gửi → items [].
      * Trả { items: [{ product, available }], stock_at } — available = instock − pending.
      */
     async products_stock(arg) {
         arg = arg || {};
-        let ids;
-        if (Array.isArray(arg.products) && arg.products.length) {
-            ids = [...new Set(arg.products.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
-        } else {
-            const Product = this.db.getModel('product');
-            const rows = await Product.search([['salable', '=', true]], { fields: ['id'] });
-            ids = rows.map((r) => r.id);
+        const ids = Array.isArray(arg.products)
+            ? [...new Set(arg.products.map(Number).filter((n) => Number.isInteger(n) && n > 0))]
+            : [];
+        if (!ids.length) return { items: [], stock_at: new Date().toISOString() };
+        let owner = parseInt(arg.owner, 10);
+        if (!Number.isInteger(owner) || owner <= 0) {
+            owner = (await this._sale_price_ctx()).owner;
         }
-        const { owner } = await this._sale_price_ctx();
         const { byId, stock_at } = await this._stock_available(ids, owner);
         return {
             items: ids.map((product) => ({ product, available: byId[product] != null ? byId[product] : 0 })),
