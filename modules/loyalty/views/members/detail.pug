@@ -74,6 +74,7 @@ block main
                     th.text-right Số dư sau
                     th Chương trình
                     th Đơn hàng
+                    th Người thực hiện
                     th Lý do
                 tbody
                   tr(v-for="t in data.items")
@@ -85,6 +86,7 @@ block main
                     td
                       a(v-if="t.sale_order", :href="order_url(t.sale_order)", target="_blank", title="Mở đơn hàng") {{t.sale_order}}
                       span(v-else) —
+                    td {{performer_label(t)}}
                     td
                       span {{reason_label(t.reason)}}
                       div(v-if="t.meta && t.meta.note")
@@ -215,6 +217,10 @@ block script
             inactivity_clear: 'Xóa do không hoạt động',
           };
           return labels[reason] || reason;
+        },
+        performer_label: function(t){
+          if (t && t.meta && t.meta.by) return t.meta.by;
+          return 'Hệ thống';
         },
       },
     });

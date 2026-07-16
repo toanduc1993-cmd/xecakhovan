@@ -36,6 +36,7 @@ const root = {
         'loyalty.spend.policy',
         'loyalty.spend.policy.condition',
         'loyalty.spend.policy.limit',
+        'loyalty.spend.policy.reward',
         'loyalty.redemption',
     ],
     providers,

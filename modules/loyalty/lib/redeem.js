@@ -263,10 +263,29 @@ async function preview(self, args = {}) {
     const member = await Member.first([['owner', '=', owner], ['customer', '=', customer]]);
     const balance = await _balance_for(self, member, pt, customer);
 
-    const elig = await spend.check_eligibility(db, {
-        owner, customer, member: member ? member.id : null,
-        point_type: pt.id, amount_points: total_point_cost, spend_mode: 'redeem',
-    });
+    // Per-item eligibility: mỗi quà có thể có policy riêng (gắn qua bảng bridge).
+    // Nếu bất kỳ quà nào fail → trả eligible=false + reason kèm tên quà.
+    let item_fail_reason = null;
+    for (const r of rewards) {
+        const e = await spend.check_eligibility(db, {
+            owner, customer, member: member ? member.id : null,
+            point_type: pt.id,
+            amount_points: Number(r.reward.point_cost) * Number(r.times || 1),
+            spend_mode: 'redeem',
+            reward_item: r.reward.id,
+        });
+        if (!e.allowed) {
+            item_fail_reason = `Quà "${r.reward.name || r.reward.id}": ${e.reason || 'Không đủ điều kiện'}`;
+            break;
+        }
+    }
+    // Total-level check (cap tổng theo policy owner+point_type, ngoài scope quà cụ thể).
+    const elig = item_fail_reason
+        ? { allowed: false, reason: item_fail_reason }
+        : await spend.check_eligibility(db, {
+            owner, customer, member: member ? member.id : null,
+            point_type: pt.id, amount_points: total_point_cost, spend_mode: 'redeem',
+          });
 
     // Giá trị quà = giá thật từ bảng giá/sản phẩm (như đơn hàng). Best-effort:
     // nếu chưa cấu hình bảng giá phù hợp → để null, redeem sẽ báo lỗi rõ.
@@ -324,7 +343,17 @@ async function redeem(self, args = {}) {
     let order = null;
     let Order = null;
     try {
-        // (1) eligibility + số dư theo TỔNG (chưa tạo đơn)
+        // (1a) per-item eligibility — mỗi quà gắn policy riêng (bridge).
+        for (const r of rewards) {
+            const e = await spend.check_eligibility(db, {
+                owner, customer, member: member.id, point_type: pt.id,
+                amount_points: Number(r.reward.point_cost) * Number(r.times || 1),
+                spend_mode: 'redeem',
+                reward_item: r.reward.id,
+            });
+            if (!e.allowed) throw new Error(`Quà "${r.reward.name || r.reward.id}": ${e.reason || 'Không đủ điều kiện'}`);
+        }
+        // (1b) eligibility + số dư theo TỔNG (chưa tạo đơn) — policy scope tổng owner+point_type
         const elig = await spend.check_eligibility(db, {
             owner, customer, member: member.id, point_type: pt.id,
             amount_points: total_point_cost, spend_mode: 'redeem',

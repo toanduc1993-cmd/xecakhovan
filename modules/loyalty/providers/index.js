@@ -81,6 +81,8 @@ register('spend_condition', 'max_redemptions', require('./spend/max_redemptions'
     { label: 'Giới hạn số lần đổi',   view: 'spend_max_redemptions' });
 register('spend_condition', 'points_range',    require('./spend/points_range'),
     { label: 'Giới hạn điểm/lần (min/max)', view: 'spend_points_range' });
+register('spend_condition', 'member_tenure',   require('./spend/member_tenure'),
+    { label: 'Tuổi thành viên (số ngày kể từ tham gia)', view: 'spend_member_tenure' });
 
 // Spend (tiêu điểm) — phần "áp dụng": tính mức trần điểm/lần (calculate → cap)
 register('spend_limit', 'max_points',      require('./spend/max_points'),

@@ -56,8 +56,8 @@ class LoyaltyRedemption extends Model {
             preview:              auth.VIEW.id,
             customer_balances:    auth.VIEW.id,
             order_payments:       auth.MEMBER_VIEW.id,
-            apply_order_payment:  auth.ORDER_PAYMENT.id,
-            refund_order_payment: auth.ORDER_PAYMENT.id,
+            apply_order_payment:  auth.SPEND.id,
+            refund_order_payment: auth.SPEND.id,
         };
     }
 

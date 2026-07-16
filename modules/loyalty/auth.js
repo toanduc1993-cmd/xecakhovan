@@ -11,7 +11,7 @@ const arr = {
     REWARD_DELETE:  { text: "Xóa quà",                     id: "loyalty_reward_delete" },
     SPEND_POLICY:   { text: "Quản lý chính sách tiêu điểm", id: "loyalty_spend_policies" },
     REDEEM:         { text: "Đổi quà",                     id: "loyalty_redeem" },
-    ORDER_PAYMENT:  { text: "Trừ điểm vào đơn hàng",       id: "loyalty_order_payment" },
+    SPEND:          { text: "Tiêu điểm",                   id: "loyalty_spend" },
 };
 
 module.exports = arr;

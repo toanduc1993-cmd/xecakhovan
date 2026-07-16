@@ -49,6 +49,7 @@ ctrl.order_form = async function (req, res, next){
             copy: req.query.copy,
             settings,
             receivable_categories: await Receivables.categories(),
+            can_spend_points: req.allowTo('loyalty_spend'),
         })
     }catch(e){
         next(e)

@@ -16,28 +16,40 @@ async function check_eligibility(db, ctx) {
     const system = { user: { username: 'system', admin: true } };
     const Policy = db.getModel('loyalty.spend.policy', system);
 
-    const policies = await Policy.active_policies_for(ctx.owner, ctx.point_type);
+    // Nếu ctx có reward_item → dùng scope-hẹp (policy gắn quà cụ thể + policy áp toàn bộ).
+    // Không có (vd order_payment) → dùng scope tổng theo owner+point_type.
+    const policies = ctx.reward_item
+        ? await Policy.active_policies_for_reward(ctx.owner, ctx.point_type, ctx.reward_item)
+        : await Policy.active_policies_for(ctx.owner, ctx.point_type);
     if (!policies.length) return { allowed: true, reason: null, policy_id: null, cap: null };
 
-    const policy = policies[0]; // ưu tiên cao nhất
-
-    // ── PHẦN 1: CHECK ELIGIBLE (điều kiện được tiêu điểm) ──
-    const elig = await _check_conditions(db, policy, ctx, log);
-    if (!elig.pass) {
-        return { allowed: false, policy_id: policy.id, cap: null, reason: elig.reason };
+    // Đánh giá TẤT CẢ policy — phải pass TẤT CẢ (AND). Cap = min các cap.
+    let cap = Infinity;
+    const failures = [];
+    const passed_ids = [];
+    for (const policy of policies) {
+        const elig = await _check_conditions(db, policy, ctx, log);
+        if (!elig.pass) { failures.push(elig.reason); continue; }
+        const c = await _compute_cap(db, policy, ctx, log);
+        if (Number.isFinite(c)) cap = Math.min(cap, c);
+        passed_ids.push(policy.id);
     }
-
-    // ── PHẦN 2: APPLIED POLICY (giới hạn / trần điểm/lần) ──
-    const cap = await _compute_cap(db, policy, ctx, log);
+    if (failures.length) {
+        return { allowed: false, policy_id: policies[0].id, cap: null, reason: failures.join(' | ') };
+    }
     const amount = Number(ctx.amount_points);
     if (Number.isFinite(cap) && Number.isFinite(amount) && amount > cap) {
         return {
-            allowed: false, policy_id: policy.id, cap,
-            reason: `Vượt giới hạn ${cap.toLocaleString('vi')} điểm/lần theo chính sách "${policy.name}"`,
+            allowed: false, policy_id: passed_ids[0] || policies[0].id, cap,
+            reason: `Vượt giới hạn ${cap.toLocaleString('vi')} điểm/lần theo chính sách tiêu điểm`,
         };
     }
-
-    return { allowed: true, reason: null, policy_id: policy.id, cap: Number.isFinite(cap) ? cap : null };
+    return {
+        allowed: true, reason: null,
+        policy_id: passed_ids[0] || null,
+        policy_ids: passed_ids,
+        cap: Number.isFinite(cap) ? cap : null,
+    };
 }
 
 /** Phần 1: đánh giá điều kiện eligibility (AND/OR). */
@@ -109,6 +121,7 @@ function _reason_label(provider) {
         case 'points_range':    return 'số điểm ngoài khoảng cho phép';
         case 'member_tier':     return 'hạng thành viên không phù hợp';
         case 'customer_group':  return 'không thuộc nhóm khách hàng';
+        case 'member_tenure':   return 'chưa đủ tuổi thành viên';
         default:                return provider;
     }
 }
