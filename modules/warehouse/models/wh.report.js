@@ -33,7 +33,7 @@ class WhReport extends Model {
      * @returns {items, meta}
      */
     async instock_value(args, opts){
-        const {warehouse, owner, category, price_type} = args;
+        const {warehouse, owner, category, price_type, product} = args;
         //--- 1. Tồn theo lô, cộng gộp qua location/kho ---
         let params = [3]; //status = 3 (Đã nhận)
         let _domains = [];
@@ -46,6 +46,9 @@ class WhReport extends Model {
             _domains.push(['l.owner', 'IN', owner.map(o => o.id)]);
         }else if (owner > 0){
             _domains.push(['l.owner', '=', owner]);
+        }
+        if (product > 0){
+            _domains.push(['l.product', '=', product]);
         }
         if (category > 0){
             _domains.push('|');
@@ -99,6 +102,9 @@ class WhReport extends Model {
             s_domains.push(['si.owner', 'IN', owner.map(o => o.id)]);
         }else if (owner > 0){
             s_domains.push(['si.owner', '=', owner]);
+        }
+        if (product > 0){
+            s_domains.push(['si.product', '=', product]);
         }
         let s_where = this.db.utils.evalPrefix(s_domains, sparams);
         //Nguồn số bán = phiếu xuất bán (wh_inventory type=20), lấy đúng sản phẩm trên phiếu.
