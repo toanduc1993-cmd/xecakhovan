@@ -36,10 +36,11 @@ const required = true;
 const DISCOUNT_PRECISION = 3;
 
 /* F4 — Rule sinh mã KH theo nguồn (member_source).
- * 'vnpost' → VNP##### (Redis counter atomic, lifetime dài để tránh reset TTL).
- * Các nguồn khác (mặc định 'regular') → dùng sequence 'wh.customer' của hệ thống (wh.customer.write). */
+ * 'vnpost' → VNP##### 8 ký tự (VNP + 5 số, pad 0). Redis counter atomic, lifetime dài tránh reset TTL.
+ * Các nguồn khác (mặc định 'regular') → dùng sequence 'wh.customer' của hệ thống (wh.customer.write).
+ * ⚠ Format dùng '0' (numeral: bắt buộc pad-zero) — KHÔNG dùng '#' (optional, sinh ra 'VNP1' thay vì 'VNP00001'). */
 const VNPOST_SEQ_DEF = Object.freeze({
-    format: 'VNP{sequence:#####}',
+    format: 'VNP{sequence:00000}',
     key: 'wh.customer.vnpost',
     start: 1, step: 1,
     lifetime: 2000000000, // ~63 năm — an toàn int32, không để Redis TTL reset đếm

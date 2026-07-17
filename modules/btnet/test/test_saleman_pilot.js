@@ -100,11 +100,15 @@ function makeSaleman(fx = {}) {
             write: async (a) => { fx._addrWrite = a; return a; },
         },
         'res.sequence': {
+            // Mô phỏng đúng numeral: chỉ pad zero khi format spec chứa '0'; '#' KHÔNG pad.
+            // (Bug trước đây: dùng {sequence:#####} → thực tế sinh 'VNP1' thay vì 'VNP00001'.)
             generate: async (def, _data) => {
                 fx._seqDef = def;
                 const n = (fx._seqCounter = (fx._seqCounter || 0) + 1);
-                // Mô phỏng numeral('#####') → padding 5 chữ số; format cố định VNP##### cho test
-                return def.format.replace(/\{sequence:[^}]+\}/, String(n).padStart(5, '0'));
+                return def.format.replace(/\{sequence:([^}]+)\}/, (_, spec) => {
+                    const zeros = (spec.match(/0/g) || []).length;
+                    return zeros > 0 ? String(n).padStart(zeros, '0') : String(n);
+                });
             },
         },
         'rt.customer.ext': {
@@ -265,9 +269,10 @@ describe('R-BE-4 · bt.saleman.create_customer', () => {
             name: 'KH VNP', contact_number: '0900000001', ward_id: 1, address_raw: 'X',
             contact_name: 'Anh A', segment: 'N2', member_source: 'vnpost',
         });
-        assert.equal(m._fx._seqDef.format, 'VNP{sequence:#####}');
+        assert.equal(m._fx._seqDef.format, 'VNP{sequence:00000}'); // 8 ký tự: VNP + 5 số pad-zero
         assert.equal(m._fx._seqDef.key, 'wh.customer.vnpost');
         assert.equal(m._fx._written.code, 'VNP00001');
+        assert.equal(m._fx._written.code.length, 8);
         assert.equal(r.id, 1850);
     });
     it("member_source='regular' → KHÔNG truyền code, wh.customer tự sinh theo rule mặc định", async () => {
