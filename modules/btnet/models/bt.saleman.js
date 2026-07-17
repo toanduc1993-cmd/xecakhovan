@@ -35,6 +35,16 @@ const rtauth = require('../../route/auth');
 const required = true;
 const DISCOUNT_PRECISION = 3;
 
+/* F4 — Rule sinh mã KH theo nguồn (member_source).
+ * 'vnpost' → VNP##### (Redis counter atomic, lifetime dài để tránh reset TTL).
+ * Các nguồn khác (mặc định 'regular') → dùng sequence 'wh.customer' của hệ thống (wh.customer.write). */
+const VNPOST_SEQ_DEF = Object.freeze({
+    format: 'VNP{sequence:#####}',
+    key: 'wh.customer.vnpost',
+    start: 1, step: 1,
+    lifetime: 2000000000, // ~63 năm — an toàn int32, không để Redis TTL reset đếm
+});
+
 class BtnetSaleman extends Model {
     constructor(db){
         super("bt_saleman", {
@@ -418,14 +428,26 @@ class BtnetSaleman extends Model {
         const addr = await Address.find_or_create({ ward_id: arg.ward_id, line1: arg.line1 || arg.address_raw || '' });
 
         const { general, ext } = splitCustomerFields(arg);
-        const rec = await Customer.write(Object.assign({}, general, {
+        const payload = Object.assign({}, general, {
             name: arg.name,
             contact_number: phone,
             address_raw: arg.address_raw,
             address: addr.id,
             notes: arg.notes || null,
             created_by_saleman: this.user.id,
-        }));
+        });
+        // member_source='vnpost' → mã VNP##### (sequence riêng). Nguồn khác dùng rule mặc định
+        // của wh.customer (auto khi payload.code trống). Chỉ ĐỔI MÃ, các rule/field khác giữ nguyên.
+        if (String(arg.member_source || '').toLowerCase() === 'vnpost') {
+            const Sequence = this.db.getModel('res.sequence');
+            let code, exist;
+            do {
+                code = await Sequence.generate(VNPOST_SEQ_DEF, {});
+                exist = await Customer.count([['code', '=', code]]);
+            } while (exist > 0);
+            payload.code = code;
+        }
+        const rec = await Customer.write(payload);
         const full = rec.code ? rec : await Customer.findById(rec.id);
 
         // Phân khúc N1–N4 → nhóm thực (HOÁN ĐỔI qua member — KH mới nên chỉ thêm).
