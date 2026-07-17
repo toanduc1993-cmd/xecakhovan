@@ -71,6 +71,15 @@ block main
               span.ab-card__phone(v-if="o.receiver_phone") &nbsp;· {{o.receiver_phone}}
             .ab-card__addr(v-if="o.drop_point_address") {{o.drop_point_address}}
 
+        //- Footer cố định
+        .ab-col__foot
+          .ab-date-row
+            label Ngày xuất phát
+            date-picker(v-model="col.planned_date")
+          button.ab-btn-create(@click="create_trip(col)", :disabled="!col.orders.length || !col.vehicle || col.busy")
+            i.fa.fa-truck
+            | &nbsp;Tạo chuyến
+
   //- Modal chọn tuyến khi conflict
   #conflict_modal.modal(data-backdrop='static', tabindex="-1")
     .modal-dialog
@@ -90,15 +99,6 @@ block main
               span.badge.badge-primary.float-right(v-if="conflict.currentRouteId == r.id") Đang gán
         .modal-footer
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
-
-        //- Footer cố định
-        .ab-col__foot
-          .ab-date-row
-            label Ngày xuất phát
-            date-picker(v-model="col.planned_date")
-          button.ab-btn-create(@click="create_trip(col)", :disabled="!col.orders.length || !col.vehicle || col.busy")
-            i.fa.fa-truck
-            | &nbsp;Tạo chuyến
 
 block css
   link(rel='stylesheet', href='/vendors/jquery-ui/themes/smoothness/jquery-ui.min.css')
