@@ -143,13 +143,14 @@ class TpOrder extends Model {
             const weight = lines.reduce((p, l) => p + (l.weight || 0), 0);
 
             // Lấy địa chỉ giao hàng (drop_point) — nguồn duy nhất để match tuyến
-            let address_raw = order.drop_point_address || '';
+            let address_raw = '';
             let province_id = null, ward_id = null;
             if (order.drop_point){
                 const addr = await Address.findById(order.drop_point);
                 if (addr){
                     province_id = addr.province_id;
                     ward_id = addr.ward_id;
+                    address_raw = [addr.line1, addr.ward, addr.province].filter(x => x && String(x).trim()).join(', ');
                 }
             }
 
