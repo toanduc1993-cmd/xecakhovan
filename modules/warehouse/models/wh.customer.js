@@ -15,7 +15,6 @@ class WhCustomer extends Model {
             tax_code: {datatype: DATATYPES.SHORT_STRING, label: 'Mã số thuế'},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
             meta: {datatype: DATATYPES.JSONB, label: "Meta"},
-            route: {datatype: DATATYPES.INTEGER, relationship: {model: 'tp.route'}, label: 'Tuyến giao hàng'},
             birthday: {datatype: DATATYPES.DATE, label: 'Ngày sinh'},
             established_at: {datatype: DATATYPES.DATE, label: 'Ngày thành lập'},
             // Pilot DMS — truy vết người tạo (K4). Nhóm thành viên quản lý ở sale_customer_group(.member);

@@ -65,7 +65,7 @@ block main
             .ab-card__top
               span.ab-card__code {{o.code}}
                 span.ab-card__sale(v-if="o.sale_order_code") &nbsp;· {{o.sale_order_code}}
-                span.ab-badge.ab-badge--conflict(v-if="o.conflict") Xung đột
+                a.ab-badge.ab-badge--conflict(v-if="o.conflict", href="#", @click.stop.prevent="openConflict(o, col)") Xung đột — chọn tuyến
               span.ab-card__kg {{o.weight | number}} kg
             .ab-card__receiver {{o.receiver_name}}
               span.ab-card__phone(v-if="o.receiver_phone") &nbsp;· {{o.receiver_phone}}
@@ -79,6 +79,26 @@ block main
           button.ab-btn-create(@click="create_trip(col)", :disabled="!col.orders.length || !col.vehicle || col.busy")
             i.fa.fa-truck
             | &nbsp;Tạo chuyến
+
+  //- Modal chọn tuyến khi conflict
+  #conflict_modal.modal(data-backdrop='static', tabindex="-1")
+    .modal-dialog
+      .modal-content(v-if="conflict.order")
+        .modal-header
+          h5.modal-title Chọn tuyến cho đơn {{conflict.order.code}}
+          button.close(type='button', data-dismiss='modal') ×
+        .modal-body
+          p.text-muted Địa chỉ giao: {{conflict.order.drop_point_address}}
+          .list-group
+            a.list-group-item.list-group-item-action(
+              v-for="r in conflict.order.conflict_routes", :key="r.id",
+              href="#", @click.prevent="pickRoute(r.id)",
+              :class="{'active': conflict.currentRouteId == r.id}")
+              strong {{r.code}}
+              |  — {{r.name}}
+              span.badge.badge-primary.float-right(v-if="conflict.currentRouteId == r.id") Đang gán
+        .modal-footer
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
 
 block css
   link(rel='stylesheet', href='/vendors/jquery-ui/themes/smoothness/jquery-ui.min.css')
@@ -250,6 +270,10 @@ block script
         routes: [],
         waiting: [],
         ids: [],
+        conflict: {
+          order: null,
+          currentRouteId: null,
+        },
       },
       computed: {
         total_orders(){
@@ -339,6 +363,22 @@ block script
           for (var r of this.routes){
             r.total_weight = r.orders.reduce((p, o) => p + (o.weight || 0), 0);
           }
+        },
+        openConflict(order, col){
+          this.conflict.order = order;
+          this.conflict.currentRouteId = col.route_id;
+          $('#conflict_modal').modal('show');
+        },
+        pickRoute(routeId){
+          if (!this.conflict.order) return;
+          var oid = this.conflict.order.id;
+          var from = this.conflict.currentRouteId;
+          if (routeId == from){
+            $('#conflict_modal').modal('hide');
+            return;
+          }
+          this.moveOrder(oid, from, routeId, 0);
+          $('#conflict_modal').modal('hide');
         },
         moveOrder(orderId, fromKey, toKey, toIndex){
           var src = fromKey === '__waiting__' ? this.waiting : (this.routes.find(r => r.route_id == fromKey) || {}).orders;
