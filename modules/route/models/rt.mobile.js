@@ -9,6 +9,7 @@ const { pathDistanceMeters, haversineMeters } = require('../lib/geo');
 const { customerCoords } = require('../lib/points');
 const { parseSegments, segmentOfCustomer } = require('../../btnet/lib/segments');
 const { isCustomerInSalemanRoute } = require('../lib/route_membership');
+const { comboAvailable, explodeToBaseItems } = require('../../sale/lib/combo_stock');
 const { isAllowedMime, normalizeContext, buildFileId, MAX_EDGE } = require('../lib/upload');
 const Jimp = require('jimp');
 const crypto = require('crypto');
@@ -239,16 +240,24 @@ class RtMobile extends Model {
     }
 
     /**
-     * §10.2 — KPI cá nhân cuối ngày: doanh số/đơn/điểm thăm/độ phủ + target + quãng đường track.
-     * Body: { date }
+     * §10.2 + 62A — KPI cá nhân: 1 ngày (mặc định, hành vi cũ giữ nguyên) hoặc LŨY KẾ theo kỳ.
+     * Body: { date?, from?, to?, mode? } — mode 'day' (mặc định/chỉ có date) | 'range' | 'month'
+     * ('month' = App gửi from=đầu tháng, to=cuối tháng; xử lý y hệt 'range').
+     *
+     * ⚠️ Nguyên tắc kỳ: các chỉ số distinct (visited_customers, customers_ordered,
+     * orders_from_visited, độ phủ) tính MỘT LẦN trên TOÀN kỳ — TUYỆT ĐỐI không tính
+     * từng ngày rồi cộng lại (distinct cộng kiểu đó phồng lên sai).
      */
     async daily_kpi(arg) {
         arg = arg || {};
-        const date = arg.date || moment().format('YYYY-MM-DD');
-        const start = moment(date).startOf('day').toDate();
-        const end = moment(date).endOf('day').toDate();
+        const { mode, from, to } = this._kpi_period(arg);
+        const date = from; // chế độ ngày: from = to = date
+        const mFrom = moment(from);
+        const mTo = moment(to);
+        const start = mFrom.clone().startOf('day').toDate();
+        const end = mTo.clone().endOf('day').toDate();
 
-        // Doanh số + số đơn (đơn của sale trong ngày, đã xác nhận trở lên)
+        // Doanh số + số đơn (đơn của sale trong kỳ, đã xác nhận trở lên) — CỘNG thẳng cả kỳ
         const orderAgg = await this._safe(async () => {
             const Order = this.db.getModel('sale.order');
             const domains = [
@@ -268,13 +277,57 @@ class RtMobile extends Model {
             return { revenue: Number(rs[0] && rs[0].revenue) || 0, orders: parseInt(rs[0] && rs[0].orders) || 0 };
         }, { revenue: 0, orders: 0 });
 
-        // Số điểm thăm hoàn tất + độ phủ so với điểm đến lịch hôm nay
+        // Số phiên thăm hoàn tất trong kỳ (viếng thăm = CHECK-OUT, nhất quán coverage)
         const Visit = this.db.getModel('rt.visit');
         const doneVisits = await Visit.search([['saleman', '=', this.user.id], ['status', '=', 2], ['checkin_at', '>=', start], ['checkin_at', '<=', end]]);
-        const visits = doneVisits.length;
-        const today = await this._safe(async () => this.today_route({ date }), { points: [] });
-        const scheduled = today.points.length;
-        const coverage_pct = scheduled > 0 ? Math.round((visits / scheduled) * 100) : 0;
+        const visits = doneVisits.length; // số PHIÊN check-out — màn khác dùng, GIỮ NGUYÊN nghĩa
+
+        // 62A-A — KH DISTINCT đã check-out: mẫu số 2 chỉ số hiệu quả (1 KH thăm 2 lần = 1 KH,
+        // KHÔNG dùng `visits` số phiên làm mẫu số). Kỳ: distinct trên TOÀN kỳ, không lặp ngày.
+        const visitedIds = [...new Set(doneVisits.map((v) => v.customer).filter((c) => c != null))];
+        const visited_customers = visitedIds.length;
+
+        // Độ phủ — ngày: số phiên / điểm lịch hôm đó (GIỮ NGUYÊN công thức cũ 100%).
+        // 62A-B — kỳ: KH distinct đã ghé / UNION KH lịch tuyến MỌI ngày trong kỳ (phương án b).
+        let coverage_pct = 0;
+        let scheduledUnionSize = 0;
+        if (mode === 'day') {
+            const today = await this._safe(async () => this.today_route({ date }), { points: [] });
+            const scheduled = today.points.length;
+            coverage_pct = scheduled > 0 ? Math.round((visits / scheduled) * 100) : 0;
+        } else {
+            const union = await this._safe(async () => this._scheduled_union_customers(mFrom, mTo), new Set());
+            scheduledUnionSize = union.size;
+            coverage_pct = scheduledUnionSize > 0 ? Math.round((visited_customers / scheduledUnionSize) * 100) : 0;
+        }
+        // 62A-A — CHỈ đếm đơn của KH ĐÃ THĂM (đơn của KH ngoài tập check-out KHÔNG tính
+        // → tỷ lệ đậu đơn luôn ≤ 100%). Điều kiện đơn "phát sinh" GIỐNG orders/revenue ở trên.
+        const hitAgg = await this._safe(async () => {
+            if (!visitedIds.length) return { customers_ordered: 0, orders_from_visited: 0 };
+            const Order = this.db.getModel('sale.order');
+            const rs = await Order.search([
+                ['created_by', '=', this.user.username],
+                ['customer', 'IN', visitedIds],
+                ['created_at', '>=', start],
+                ['created_at', '<=', end],
+                ['status', '>=', Order.STATUS ? Order.STATUS.CONFIRMED : 2],
+                ['status', '<>', Order.STATUS ? Order.STATUS.CANCELED : 31],
+            ], {
+                fields: [
+                    { col: 'customer', func: 'count_distinct', as: 'customers_ordered' },
+                    { col: 'id', func: 'COUNT', as: 'orders_from_visited' },
+                ],
+                orderBy: [],
+            });
+            return {
+                customers_ordered: parseInt(rs[0] && rs[0].customers_ordered) || 0,
+                orders_from_visited: parseInt(rs[0] && rs[0].orders_from_visited) || 0,
+            };
+        }, { customers_ordered: 0, orders_from_visited: 0 });
+        const order_hit_rate_pct = visited_customers > 0
+            ? Math.min(100, Math.round((hitAgg.customers_ordered / visited_customers) * 100)) : 0;
+        const orders_per_visit = visited_customers > 0
+            ? Math.round((hitAgg.orders_from_visited / visited_customers) * 100) / 100 : 0;
 
         // Quãng đường thực tế từ track GPS
         const track_distance_m = await this._safe(async () => {
@@ -283,14 +336,36 @@ class RtMobile extends Model {
             return pathDistanceMeters(pts);
         }, 0);
 
-        const target = await this._kpi_target(date);
+        // Target — ngày: giữ nguyên _kpi_target. 62A-B — kỳ: target giao kỳ CHIA THEO TỶ LỆ
+        // NGÀY (amount × overlap/target_days, cộng mọi target giao); visits = union lịch kỳ.
+        let target;
+        if (mode === 'day') {
+            const t = await this._kpi_target(date);
+            target = { revenue: t.revenue, visits: t.visits };
+        } else {
+            target = {
+                revenue: await this._safe(async () => this._target_prorata(mFrom, mTo), 0),
+                visits: scheduledUnionSize,
+            };
+        }
+
         return {
             revenue: orderAgg.revenue,
             visits,
             orders: orderAgg.orders,
             coverage_pct,
-            target: { revenue: target.revenue, visits: target.visits },
+            target,
             track_distance_m,
+            // 62A-A — hiệu quả viếng thăm (chỉ ổn định cuối ngày/kỳ vì viếng thăm = CHECK-OUT)
+            visited_customers,
+            customers_ordered: hitAgg.customers_ordered,
+            orders_from_visited: hitAgg.orders_from_visited,
+            order_hit_rate_pct,
+            orders_per_visit,
+            // 62A-B — khung kỳ đã dùng (chế độ ngày: from = to = date)
+            from,
+            to,
+            mode,
         };
     }
 
@@ -489,24 +564,51 @@ class RtMobile extends Model {
     }
 
     /**
-     * Tồn khả dụng REALTIME cho màn chọn SP (App gọi khi có mạng, bổ trợ số bootstrap).
-     * Body: { products?: int[] } — không truyền → toàn bộ SP salable = true.
-     * Trả { items: [{ product, available }], stock_at } — available = instock − pending.
+     * Tồn khả dụng REALTIME cho màn chọn SP lúc lên đơn (63A).
+     * Body: { owner?, products: int[] } — App gửi owner = chủ hàng ĐANG CHỌN + id các SP
+     * ĐANG HIỂN THỊ (vài chục). Thiếu owner → fallback _sale_price_ctx (storers[0]) để App
+     * bản cũ không vỡ — cùng hạn chế storers[0] đã ghi ở _sale_price_ctx.
+     * ⚠️ KHÔNG còn nhánh "products rỗng → toàn bộ catalog" (từng trả 76k SP về điện thoại)
+     * — rỗng/không gửi → items [].
+     * COMBO (đơn vị ảo, kho không nhập) → available tính TỪ SP lẻ:
+     * min theo thành phần của floor(khả_dụng_item / định_mức) — sale/lib/combo_stock.js.
+     * BE-7 Mức 2: body nhận thêm cart [{product, quantity, unit?}] (giỏ hiện tại) —
+     * SP lẻ là tài nguyên DÙNG CHUNG giữa các combo, nên tồn combo tính trên phần
+     * CÒN LẠI sau khi giỏ đã chiếm (cart nở qua explodeToBaseItems, cộng dồn).
+     * cart rỗng/thiếu → tồn theo kho như cũ. SP THƯỜNG không trừ giỏ — App tự trừ
+     * được (quan hệ 1-1, App biết giỏ); BE chỉ làm phần App không biết (định mức combo).
+     * Trả { items: [{ product, available, is_combo }], stock_at } — available = instock − pending.
      */
     async products_stock(arg) {
         arg = arg || {};
-        let ids;
-        if (Array.isArray(arg.products) && arg.products.length) {
-            ids = [...new Set(arg.products.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
-        } else {
-            const Product = this.db.getModel('product');
-            const rows = await Product.search([['salable', '=', true]], { fields: ['id'] });
-            ids = rows.map((r) => r.id);
+        const ids = Array.isArray(arg.products)
+            ? [...new Set(arg.products.map(Number).filter((n) => Number.isInteger(n) && n > 0))]
+            : [];
+        if (!ids.length) return { items: [], stock_at: new Date().toISOString() };
+        let owner = parseInt(arg.owner, 10);
+        if (!Number.isInteger(owner) || owner <= 0) {
+            owner = (await this._sale_price_ctx()).owner;
         }
-        const { owner } = await this._sale_price_ctx();
-        const { byId, stock_at } = await this._stock_available(ids, owner);
+        // Phân loại combo vs SP thường (combo = có dòng thành phần trong product_combo).
+        // Soft-fail (thiếu model) → coi như không có combo, tồn tính như cũ.
+        const comboSet = await this._safe(async () => {
+            const Combo = this.db.getModel('product.combo');
+            const rows = await Combo.search([['product', 'IN', ids]], { fields: ['product'] });
+            return new Set(rows.map((r) => r.product));
+        }, new Set());
+        const normalIds = ids.filter((p) => !comboSet.has(p));
+        const { byId, stock_at } = await this._stock_available(normalIds, owner);
+        // Mức 2 — giỏ hiện tại → nhu cầu SP lẻ cộng dồn; soft-fail → coi như giỏ trống.
+        const cartDemand = await this._safe(async () => {
+            if (!Array.isArray(arg.cart) || !arg.cart.length) return new Map();
+            return explodeToBaseItems(this.db, arg.cart);
+        }, new Map());
+        const comboAvail = await this._safe(
+            async () => comboAvailable(this.db, [...comboSet], owner, cartDemand), {});
         return {
-            items: ids.map((product) => ({ product, available: byId[product] != null ? byId[product] : 0 })),
+            items: ids.map((product) => (comboSet.has(product)
+                ? { product, available: comboAvail[product] != null ? comboAvail[product] : 0, is_combo: true }
+                : { product, available: byId[product] != null ? byId[product] : 0, is_combo: false })),
             stock_at,
         };
     }
@@ -515,6 +617,13 @@ class RtMobile extends Model {
      * Bảng giá + chủ hàng của sale hiện tại — ĐỒNG NHẤT bt.saleman: bảng giá = setting
      * bt.saleman.sale_price, override theo chủ hàng (storer) đầu tiên (bt.saleman.sale_price.<id>).
      * Trả { sale_price, owner }. Chưa cấu hình / lỗi → { sale_price: 0, owner: null }.
+     *
+     * TODO (báo cáo 58 §8 — NGOÀI phạm vi đợt sale-price-by-owner): vẫn dùng
+     * storers[0] → sẽ SAI BẢNG GIÁ khi CVKD có NHIỀU chủ hàng, đặc biệt khi
+     * OFFLINE (hàm này phục vụ catalog offline sync_bootstrap + products_stock,
+     * không biết owner đang chọn tại thời điểm dùng). Xử lý đợt sau — chuyển
+     * sang btnet/lib/sale_price.js salePriceForOwner(owner đang chọn).
+     * Xem docs/dms-plan/58_BAO_CAO_LOI_BANG_GIA.md §8.
      */
     async _sale_price_ctx() {
         try {
@@ -659,7 +768,89 @@ class RtMobile extends Model {
             const today = await this.today_route({ date });
             return today.points.length;
         }, 0);
-        return { revenue, visits, coverage_pct: 80 };
+        return { revenue, visits };
+    }
+
+    /**
+     * 62A-B — Chuẩn hoá tham số kỳ của daily_kpi → { mode, from, to } (YYYY-MM-DD).
+     * mode 'day' (mặc định): from = to = date, GIỮ NGUYÊN hành vi cũ (không thêm validate).
+     * 'range'/'month': bắt buộc from+to; from>to / kỳ tương lai / dài quá 366 ngày → lỗi rõ.
+     */
+    _kpi_period(arg) {
+        const mode = arg.mode || ((arg.from || arg.to) ? 'range' : 'day');
+        if (mode === 'day') {
+            const date = arg.date || moment().format('YYYY-MM-DD');
+            return { mode: 'day', from: date, to: date };
+        }
+        if (mode !== 'range' && mode !== 'month') {
+            throw new Error(`mode không hợp lệ: ${mode} (day | range | month)`);
+        }
+        if (!arg.from || !arg.to) throw new Error('Xem lũy kế cần đủ from và to (YYYY-MM-DD)');
+        const mFrom = moment(arg.from, 'YYYY-MM-DD');
+        const mTo = moment(arg.to, 'YYYY-MM-DD');
+        if (!mFrom.isValid() || !mTo.isValid()) throw new Error('from/to không hợp lệ (YYYY-MM-DD)');
+        if (mFrom.isAfter(mTo, 'day')) throw new Error(`Kỳ không hợp lệ: from (${arg.from}) sau to (${arg.to})`);
+        if (mFrom.isAfter(moment(), 'day')) throw new Error(`Kỳ ở tương lai (từ ${arg.from}) — chưa có dữ liệu`);
+        const days = mTo.diff(mFrom, 'days') + 1;
+        if (days > 366) throw new Error(`Kỳ quá dài: ${days} ngày (tối đa 366)`);
+        return { mode, from: mFrom.format('YYYY-MM-DD'), to: mTo.format('YYYY-MM-DD') };
+    }
+
+    /**
+     * 62A-B — UNION KH (distinct) có trong lịch tuyến của MỌI ngày trong kỳ — mẫu số độ phủ
+     * lũy kế. Tải rt_route_line MỘT LẦN rồi chiếu ngày thuần JS bằng scheduledLines — cùng
+     * quy ước isoWeekday với today_route (KHÔNG dùng route_bridge.selectLinesForDay: lib đó
+     * theo quy ước dow 2..8 + visit_weekdays cấp tuyến của pilot, lệch với màn tuyến App).
+     * Lịch chỉ phụ thuộc THỨ trong tuần → tối đa 7 lần chiếu, kỳ 31 ngày không thêm query nào.
+     */
+    async _scheduled_union_customers(mFrom, mTo) {
+        const routeIds = await this._my_route_ids();
+        if (!routeIds.length) return new Set();
+        const Line = this.db.getModel('rt.route.line');
+        const lines = await Line.search([['route', 'IN', routeIds], ['active', '=', true]]);
+        let unlimitedRouteIds = new Set();
+        try {
+            const Route = this.db.getModel('rt.route');
+            const routes = await Route.search([['id', 'IN', routeIds], ['unlimited', '=', true]], { fields: ['id'] });
+            unlimitedRouteIds = new Set(routes.map((r) => r.id));
+        } catch (e) { /* không có cờ → coi như không giới hạn rỗng (như today_route) */ }
+        const union = new Set();
+        const seenDow = new Set();
+        for (let d = mFrom.clone(); d.isSameOrBefore(mTo, 'day') && seenDow.size < 7; d.add(1, 'day')) {
+            const dow = d.isoWeekday();
+            if (seenDow.has(dow)) continue;
+            seenDow.add(dow);
+            for (const l of scheduledLines(lines, d.format('YYYY-MM-DD'), unlimitedRouteIds)) {
+                if (l.customer != null) union.add(l.customer);
+            }
+        }
+        return union;
+    }
+
+    /**
+     * 62A-B — Target doanh số theo kỳ: mỗi bt.target GIAO [from,to] góp
+     * amount × số_ngày_giao / số_ngày_kỳ_target; CỘNG mọi target giao (kỳ vắt 2 tháng
+     * → cộng phần của cả 2). Không target giao → 0.
+     */
+    async _target_prorata(mFrom, mTo) {
+        const Target = this.db.getModel('bt.target');
+        const targets = await Target.search([
+            ['from_date', '<=', mTo.clone().endOf('day').toDate()],
+            ['to_date', '>=', mFrom.clone().startOf('day').toDate()],
+        ]);
+        let sum = 0;
+        for (const t of targets) {
+            const tFrom = moment(t.from_date).startOf('day');
+            const tTo = moment(t.to_date).startOf('day');
+            const targetDays = tTo.diff(tFrom, 'days') + 1;
+            if (targetDays <= 0) continue;
+            const oFrom = moment.max(tFrom, mFrom.clone().startOf('day'));
+            const oTo = moment.min(tTo, mTo.clone().startOf('day'));
+            const overlapDays = oTo.diff(oFrom, 'days') + 1;
+            if (overlapDays <= 0) continue;
+            sum += (Number(t.amount) || 0) * overlapDays / targetDays;
+        }
+        return Math.round(sum);
     }
 
     /**

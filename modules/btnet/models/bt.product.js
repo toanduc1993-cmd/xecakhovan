@@ -2,6 +2,7 @@ const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 
 const auth = require('../auth');
+const { salePriceForOwner } = require('../lib/sale_price');
 const required = true;
 
 class BtnetProduct extends Model {
@@ -25,18 +26,16 @@ class BtnetProduct extends Model {
 
     async search_by_sale_price(opts){
         const SalePrice = this.db.getModel('sale.price');
-        
-        const Setting = this.db.getModel('res.setting');
-        const sale_price_by_storer = await Setting.readInt('bt.saleman.sale_price.' + opts.owner, 0);
-        if (sale_price_by_storer > 0 && opts.sale_price != sale_price_by_storer){
-            //chặn ở đây để tránh sử dụng sai bảng giá.
-            throw new Error(`Bảng giá của chủ hàng này là ${sale_price_by_storer}, không thể dùng bảng giá khác`);
-        }
+
+        // BE tự quyết bảng giá theo chủ hàng ĐANG CHỌN (opts.owner) — báo cáo 58.
+        // App bản cũ vẫn gửi opts.sale_price → BỎ QUA, KHÔNG ném lỗi (ném là App
+        // cũ trên máy sale chết ngay); bảng giá của owner luôn đúng hơn thứ App gửi.
+        const sale_price = await salePriceForOwner(this.db, opts.owner, this.log);
 
         const products = await SalePrice.products([], {
             check_availability: false,
             q: opts.q,
-            sale_price: opts.sale_price,
+            sale_price,
             owner: opts.owner,
             offset: opts.offset,
             limit: opts.limit
