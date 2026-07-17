@@ -75,22 +75,38 @@ class TpOrder extends Model {
     }
 
     /**
-     * Phân các vận đơn vào các tuyến giao hàng dựa trên khách hàng (wh.customer.route).
-     * - Tra cứu khách hàng qua mapping sale_tp_order_map -> sale_order.customer
-     * - Khách không có hoặc không có tuyến -> đẩy vào nhóm "waiting"
-     * - Một đơn map nhiều khách/tuyến khác nhau -> rơi vào tuyến đầu tiên + conflict=true
+     * Phân các vận đơn vào các tuyến giao hàng dựa trên VÙNG ĐỊA CHỈ (tp.route.area).
+     * - Lấy province_id/ward_id từ drop_point của vận đơn
+     * - Match tp_route_area: ưu tiên khớp ward, fallback lên province (ward_id NULL)
+     * - 0 tuyến khớp -> waiting
+     * - 1 tuyến khớp -> gán tuyến đó
+     * - >=2 tuyến khớp -> conflict=true, gán tạm tuyến đầu, kèm conflict_routes để UI cho user chọn
      * @param {number[]} ids danh sách id vận đơn cần sắp xếp
      */
     async arrange_by_route(ids){
         if (!Array.isArray(ids) || ids.length === 0){
             return {routes: [], waiting: []};
         }
-        const Customer = this.db.getModel('wh.customer');
         const Route = this.db.getModel('tp.route');
+        const RouteArea = this.db.getModel('tp.route.area');
+        const Address = this.db.getModel('res.address');
         const OrderLine = this.db.getModel('tp.order.line');
         const TripLine = this.db.getModel('tp.trip.line');
 
         const orders = await this.read([['id', 'IN', ids]]);
+
+        // Nạp toàn bộ area đang active -> index theo (province_id, ward_id)
+        const areas = await RouteArea.search([['active', '=', true]]);
+        const areaByWard = {};    // key: `${province_id}:${ward_id}` -> Set(route_id)
+        const areaByProvince = {}; // key: province_id -> Set(route_id)
+        for(const a of areas){
+            if (a.ward_id){
+                const k = `${a.province_id}:${a.ward_id}`;
+                (areaByWard[k] = areaByWard[k] || new Set()).add(a.route);
+            }else{
+                (areaByProvince[a.province_id] = areaByProvince[a.province_id] || new Set()).add(a.route);
+            }
+        }
 
         const routesMap = {}; // route_id -> {route, total_weight, orders:[]}
         const waiting = [];
@@ -110,8 +126,13 @@ class TpOrder extends Model {
             return routesMap[routeId];
         };
 
+        const routeSummary = async (routeId) => {
+            const r = await Route.findById(routeId);
+            return r ? {id: r.id, code: r.code, name: r.name} : null;
+        };
+
         for(let order of orders){
-            if (order.status != this.statuses.READY.id){
+            if (order.status != this.statuses.READY.id && order.status != this.statuses.DRAFT.id){
                 continue;
             }
             const inTrip = await TripLine.count([['tporder', '=', order.id]]);
@@ -121,23 +142,16 @@ class TpOrder extends Model {
             const lines = await OrderLine.search([['tporder', '=', order.id]]);
             const weight = lines.reduce((p, l) => p + (l.weight || 0), 0);
 
-            // Tra trực tiếp từ customer trên tp.order
-            let address_raw = '';
-            if (!order.customer){
-                const card = {
-                    id: order.id, code: order.code,
-                    sale_order_code: order.sale_order_code || '',
-                    weight, receiver_name: order.receiver_name,
-                    receiver_phone: order.receiver_phone,
-                    drop_point_address: '',
-                    planned_date: order.planned_date, planned_time: order.planned_time,
-                    conflict: false, conflict_routes: [],
-                };
-                waiting.push(card);
-                continue;
+            // Lấy địa chỉ giao hàng (drop_point) — nguồn duy nhất để match tuyến
+            let address_raw = order.drop_point_address || '';
+            let province_id = null, ward_id = null;
+            if (order.drop_point){
+                const addr = await Address.findById(order.drop_point);
+                if (addr){
+                    province_id = addr.province_id;
+                    ward_id = addr.ward_id;
+                }
             }
-            const cust = await Customer.findById(order.customer);
-            address_raw = (cust && cust.address_raw) || '';
 
             const card = {
                 id: order.id,
@@ -153,15 +167,49 @@ class TpOrder extends Model {
                 conflict_routes: [],
             };
 
-            if (!cust || !cust.route){
+            if (!province_id){
                 waiting.push(card);
                 continue;
             }
-            const target = await ensureRoute(cust.route);
+
+            // Match: ưu tiên ward, fallback lên province
+            let matched = new Set();
+            if (ward_id){
+                const bw = areaByWard[`${province_id}:${ward_id}`];
+                if (bw) bw.forEach(id => matched.add(id));
+            }
+            if (matched.size === 0){
+                const bp = areaByProvince[province_id];
+                if (bp) bp.forEach(id => matched.add(id));
+            }
+
+            if (matched.size === 0){
+                waiting.push(card);
+                continue;
+            }
+
+            const matchedIds = Array.from(matched);
+            const primaryId = matchedIds[0];
+            const target = await ensureRoute(primaryId);
             if (!target){
                 waiting.push(card);
                 continue;
             }
+
+            if (matchedIds.length > 1){
+                card.conflict = true;
+                const summaries = [];
+                for(const rid of matchedIds){
+                    const s = await routeSummary(rid);
+                    if (s) summaries.push(s);
+                }
+                card.conflict_routes = summaries;
+                // Đảm bảo mọi tuyến conflict đều có mặt trong output (kể cả khi rỗng)
+                for(const rid of matchedIds){
+                    await ensureRoute(rid);
+                }
+            }
+
             target.orders.push(card);
             target.total_weight += weight;
         }
