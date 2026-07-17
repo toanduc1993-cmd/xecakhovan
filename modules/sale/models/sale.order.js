@@ -678,18 +678,22 @@ class SaleOrder extends Model {
                 throw new Error('Không được chọn sản phẩm ngoài bảng giá');
             }
             if (sale_price_item){
+                //Giá bảng giá áp dụng = giá đã CHỌN BẬC theo số lượng của dòng (ĐVCB).
+                //Chưa cấu hình bậc ⇒ resolve_tier_price trả đúng sale_price_item.price (như cũ).
+                const tier = await SalePrice.resolve_tier_price(sale_price_item, qty_base);
+                const list_price = tier.price;
                 if (saleprice.opt_change_price != SALE_PRICE_UPDATE_PRICE.ALLOW){
                     //Nếu dòng này đang được áp dụng chương trình khuyến mãi
                     //Không check với bảng giá.
                     if (line.promotion_status == PROMO_STATUS.SET_PRICE){
-                        // line.price = sale_price_item.price * line.quantity / qty_base;
+                        // line.price = list_price * line.quantity / qty_base;
                         // line.promotion_status = 0;
                     }else{
                         const base_price = line.price * qty_base / line.quantity;
-                        if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.DISALLOW && sale_price_item.price != base_price){
+                        if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.DISALLOW && list_price !== base_price){
                             throw new Error(`Không được phép sửa giá ${product.code} ${product.name}`);
                         }
-                        if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.ALLOW_HIGHER && base_price < sale_price_item.price){
+                        if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.ALLOW_HIGHER && base_price < list_price){
                             throw new Error(`Không được bán giá thấp hơn bảng giá:  ${product.code} ${product.name}`);
                         }
                     }
@@ -1564,6 +1568,8 @@ class SaleOrder extends Model {
             //nếu tách combo, bắt buộc phải xuất kho toàn bộ sản phẩm
             if (opts.decompose_combo === true){
                 const ProductCombo = this.db.getModel('product.combo');
+                const SalePrice = this.db.getModel('sale.price');
+                const SalePriceItem = this.db.getModel('sale.price.item');
                 let new_lines = [];
                 for(let line of lines){
                     let combo = await ProductCombo.search([['product', '=', line.product]], {
@@ -1571,12 +1577,26 @@ class SaleOrder extends Model {
                         fields: ['*', 'item.code', 'item.name', 'unit.display_name']
                     });
                     if (combo.length > 0){
+                        //Giá thành phần theo BẬC của bảng giá (nếu combo có cấu hình bậc thang
+                        //ở bảng giá của đơn). Không có ⇒ dùng product_combo.price như cũ.
+                        let tierBreakdown = null;
+                        if (order.sale_price){
+                            const spi = await SalePriceItem.first([['sale_price', '=', order.sale_price], ['product', '=', line.product]]);
+                            if (spi){
+                                const resolved = await SalePrice.resolve_tier_price(spi, line.qty_base);
+                                if (resolved.breakdown){
+                                    tierBreakdown = {};
+                                    for (const b of resolved.breakdown){ tierBreakdown[b.item] = b.price; }
+                                }
+                            }
+                        }
                         //phải chuyển sang % thì mới chia đều được.
                         if (line.discount > 0 && !line.discount_rate){
                             line.discount_rate = utils.round(line.discount * 100 / (line.price * line.quantity), 2);
                         }
                         let item_cost = 0;
                         for(let item of combo){
+                            const unit_price = (tierBreakdown && tierBreakdown[item.item] != null) ? tierBreakdown[item.item] : item.price;
                             new_lines.push({
                                 code: item.item_code,
                                 name: item.item_name,
@@ -1584,7 +1604,7 @@ class SaleOrder extends Model {
                                 unit_id: item.unit,
                                 unit: item.unit_display_name,
                                 quantity: line.qty_base * item.qty_unit,
-                                price: item.price,
+                                price: unit_price,
                                 order_line_id: line.order_line_id,
                                 promotion_status: line.promotion_status,
                                 issue_code: line.issue_code,
@@ -1593,10 +1613,11 @@ class SaleOrder extends Model {
                                 vat: line.vat,
                                 meta: line.meta
                             });
-                            item_cost += item.price * line.qty_base * item.qty_unit;
+                            item_cost += unit_price * line.qty_base * item.qty_unit;
                         }
                         //check giá. giá của combo phải khớp với giá của từng thành phần.
-                        if (item_cost !== line.price * line.quantity) {
+                        //làm tròn 2 vế 2 chữ số để tránh lệch float khi giá bậc = Σ(thành phần).
+                        if (utils.round(item_cost, 2) !== utils.round(line.price * line.quantity, 2)) {
                             throw new Error('Giá của combo không khớp với giá của từng thành phần');
                         }
                     }else{

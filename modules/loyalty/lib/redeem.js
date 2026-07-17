@@ -74,22 +74,29 @@ async function _reward_lines(db, item) {
  *  price/đơn vị = base_price × factor (đơn vị khác cơ bản), giống com-row-edit (đơn hàng).
  * @returns {Promise<{ok:boolean, price?:number, base_price?:number, factor?:number}>}
  */
-async function _resolve_unit_price(db, sale_price_id, product_id, unit_id) {
+async function _resolve_unit_price(db, sale_price_id, product_id, unit_id, qty) {
     const Product = db.getModel('product', SYSTEM);
     const unitRow = await Product.check_unit(product_id, unit_id);
     if (!unitRow) return { ok: false };
 
+    const factor = parseFloat(unitRow.unit_factor) || 1;
     let base_price = null;
     if (sale_price_id) {
         const SalePriceItem = db.getModel('sale.price.item', SYSTEM);
         const spi = await SalePriceItem.first([['sale_price', '=', sale_price_id], ['product', '=', product_id]]);
-        if (spi && spi.price != null) base_price = parseFloat(spi.price) || 0;
+        if (spi && spi.price != null) {
+            //Giá 1 ĐVCB đã chọn BẬC theo số lượng quy đổi ĐVCB (qty × factor).
+            //Chưa cấu hình bậc ⇒ resolve_tier_price trả đúng spi.price (như cũ).
+            const SalePrice = db.getModel('sale.price', SYSTEM);
+            const qty_base = (parseFloat(qty) || 0) * factor;
+            const tier = await SalePrice.resolve_tier_price(spi, qty_base);
+            base_price = tier.price;
+        }
     }
     if (base_price == null) {
         const prod = await Product.findById(product_id);
         base_price = parseFloat(prod && prod.list_price) || 0;
     }
-    const factor = parseFloat(unitRow.unit_factor) || 1;
     const price = factor !== 1 ? round(base_price * factor, 2) : base_price;
     return { ok: true, price, base_price, factor };
 }
@@ -114,7 +121,7 @@ async function _priced_lines(db, sale_price_id, reward, times) {
             unit = prod && prod.default_uom;
         }
         if (!unit) throw new Error('Sản phẩm quà chưa có đơn vị tính');
-        const pr = await _resolve_unit_price(db, sale_price_id, l.product, unit);
+        const pr = await _resolve_unit_price(db, sale_price_id, l.product, unit, qty);
         if (!pr.ok) throw new Error('Sản phẩm quà chọn sai đơn vị tính');
         const line_cost = round(pr.price * qty, 2);
         gift_value += line_cost;

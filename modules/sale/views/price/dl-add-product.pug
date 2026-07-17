@@ -17,6 +17,13 @@
           label.form-label-col.col-md-3 Giá
           .col
             cleave.form-control(numeral="true", v-model="modal.form.price")
+        .form-group.row
+          label.form-label-col.col-md-3 Hiển thị (app thành viên)
+          .col
+            label.kt-checkbox
+              input(type="checkbox", v-model="modal.form.hidden")
+              |  Ẩn khỏi app thành viên
+              span
       .modal-footer
         button.btn.btn-default(type='button', data-dismiss='modal') Đóng
         button.btn.btn-primary(type='button', @click="_save") Lưu lại

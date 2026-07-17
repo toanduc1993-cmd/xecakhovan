@@ -171,14 +171,16 @@ class SalePrice extends Model {
         }
         let values = [sale_price];
         let _where = this.db.utils.evalPrefix(domains, values);
-        let sql = `SELECT 
-        product.*, p.price as price, u.display_name as unit_name, u.factor as unit_factor, u.rate as unit_rate 
+        let sql = `SELECT
+        product.*, p.price as price, p.id as sale_price_item_id, p.hidden as hidden,
+        u.display_name as unit_name, u.factor as unit_factor, u.rate as unit_rate
         FROM
         product
         LEFT JOIN res_unit u ON product.default_uom = u.id
         LEFT JOIN sale_price_item AS p ON product.id = p.product AND p.sale_price = $1
         WHERE ${_where.text}
         ${sp.opt_exclusive == SALE_PRICE_OPT_EXCLUSIVE.DISALLOW ? 'AND p.sale_price IS NOT NULL' : ''}
+        ${opts.member_visible ? 'AND p.sale_price IS NOT NULL AND COALESCE(p.hidden, false) = false' : ''}
         AND salable = true`
         if (opts.limit > 0) {
             _where.values.push(opts.limit || 20);
@@ -194,14 +196,80 @@ class SalePrice extends Model {
             avai = await Sale.check_availability(0, owner, rs.rows.map(r => r.id));
         }
 
+        //Nạp bậc thang (nếu có) cho các dòng bảng giá của các SP này. Trả kèm mỗi SP để
+        //UI đặt đơn tính lại giá theo số lượng; combo kèm breakdown thành phần.
+        const tiersByItem = await this._tiers_by_item(rs.rows.map(r => r.sale_price_item_id).filter(Boolean));
+
         return rs.rows.map(row => {
             row.display_name = `${row.code}.${row.name}`;
             row.pending = avai[row.id] ? avai[row.id].pending : 0;
             row.instock = avai[row.id] ? avai[row.id].instock : 0;
             row.vat = sp.vat_included ? 0 : row.vat || sp.vat_default;
             row._alert = sp.opt_exclusive != SALE_PRICE_OPT_EXCLUSIVE.ALLOW;
+            row.tiers = tiersByItem[row.sale_price_item_id] || [];
             return row;
         });
+    }
+
+    //Gom bậc thang theo sale_price_item.id (kèm breakdown thành phần cho combo).
+    async _tiers_by_item(item_ids){
+        const out = {};
+        if (!item_ids || !item_ids.length){
+            return out;
+        }
+        const Tier = this.db.getModel('sale.price.tier');
+        const TierItem = this.db.getModel('sale.price.tier.item');
+        const tiers = await Tier.search([['sale_price_item', 'IN', item_ids]], {orderBy: 'min_qty ASC'});
+        if (!tiers.length){
+            return out;
+        }
+        const byTierId = {};
+        for (let t of tiers){
+            const node = {
+                min_qty: parseFloat(t.min_qty),
+                price: t.price == null ? null : parseFloat(t.price),
+                items: undefined,
+            };
+            byTierId[t.id] = node;
+            (out[t.sale_price_item] = out[t.sale_price_item] || []).push(node);
+        }
+        const tItems = await TierItem.search([['sale_price_tier', 'IN', tiers.map(t => t.id)]]);
+        for (let ti of tItems){
+            const node = byTierId[ti.sale_price_tier];
+            if (!node){ continue; }
+            (node.items = node.items || []).push({item: ti.item, price: parseFloat(ti.price) || 0});
+        }
+        return out;
+    }
+
+    /**
+     * Giá 1 ĐVCB đã CHỌN BẬC cho 1 dòng bảng giá theo số lượng (ĐVCB).
+     * Chọn bậc có min_qty lớn nhất mà min_qty <= qty_base; không bậc nào khớp ⇒ giá cơ sở
+     * (sale_price_item.price). Trả { price, tier_id, breakdown } — breakdown chỉ có với combo.
+     * @param {{id:number, price:number}} item_row - dòng sale_price_item
+     * @param {number} qty_base
+     */
+    async resolve_tier_price(item_row, qty_base){
+        const base = {price: parseFloat(item_row && item_row.price) || 0, tier_id: null, breakdown: null};
+        if (!item_row || !item_row.id || !(parseFloat(qty_base) >= 0)){
+            return base;
+        }
+        const Tier = this.db.getModel('sale.price.tier');
+        const tiers = await Tier.search(
+            [['sale_price_item', '=', item_row.id], ['min_qty', '<=', qty_base]],
+            {orderBy: 'min_qty DESC', limit: 1}
+        );
+        if (!tiers.length){
+            return base;
+        }
+        const tier = tiers[0];
+        const out = {price: parseFloat(tier.price) || 0, tier_id: tier.id, breakdown: null};
+        const TierItem = this.db.getModel('sale.price.tier.item');
+        const items = await TierItem.search([['sale_price_tier', '=', tier.id]]);
+        if (items.length){
+            out.breakdown = items.map(i => ({item: i.item, price: parseFloat(i.price) || 0}));
+        }
+        return out;
     }
 
     async for_owner(owner){
