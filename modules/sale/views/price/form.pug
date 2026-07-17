@@ -202,6 +202,7 @@ block script
           var vm = this;
           var next = !item.hidden;
           this.execute('sale.price.item', 'set_hidden', [{ids: [item.id], hidden: next}]).then(function(res){
+            if (!res.body.ok){ toastr.error(res.body.message || 'failed'); return; }
             item.hidden = next;
             toastr.success(next ? 'Đã ẩn khỏi app thành viên' : 'Đã hiện lại');
           }, function(res){
@@ -214,6 +215,7 @@ block script
           if (!selected.length){ toastr.warning('Chọn ít nhất một sản phẩm'); return; }
           var ids = selected.map(function(i){ return i.id; });
           this.execute('sale.price.item', 'set_hidden', [{ids: ids, hidden: hidden}]).then(function(res){
+            if (!res.body.ok){ toastr.error(res.body.message || 'failed'); return; }
             selected.forEach(function(i){ i.hidden = hidden; });
             toastr.success('Đã cập nhật ' + (res.body.result ? res.body.result.updated : ids.length) + ' sản phẩm');
           }, function(res){
@@ -223,6 +225,7 @@ block script
         open_tiers(item){
           var vm = this;
           this.execute('sale.price.item', 'get_tiers', [item.id]).then(function(res){
+            if (!res.body.ok){ toastr.error(res.body.message || 'failed'); return; }
             var d = res.body.data || res.body.result || {};
             vm.tierModal.item_id = item.id;
             vm.tierModal.title = (item.product_code || '') + ' ' + (item.product_name || '');
@@ -278,6 +281,12 @@ block script
           };
           this.execute('sale.price.item', 'write_tiers', [payload]).then(function(res){
             vm.tierModal.busy = false;
+            //EXECUTE luôn trả HTTP 200 kể cả khi lỗi (ok:false) → PHẢI kiểm ok,
+            //nếu không sẽ báo "đã lưu" trong khi server đã từ chối (không lưu gì).
+            if (!res.body.ok){
+              toastr.error(res.body.message || 'failed');
+              return;
+            }
             $('#tier_modal').modal('hide');
             toastr.success('Đã lưu bậc thang');
             vm.search();

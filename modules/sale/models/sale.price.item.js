@@ -117,8 +117,9 @@ class SalePriceItem extends Model {
         const prepared = [];
         for (let t of (Array.isArray(arg.tiers) ? arg.tiers : [])){
             const min_qty = parseFloat(t.min_qty);
-            if (!(min_qty >= 1)){
-                throw new Error('Số lượng bậc phải >= 1');
+            //Bậc thấp nhất cho phép = 0 (áp cho mọi số lượng). Chặn âm/không hợp lệ.
+            if (!(min_qty >= 0)){
+                throw new Error('Số lượng bậc phải >= 0');
             }
             const key = String(min_qty);
             if (seen.has(key)){

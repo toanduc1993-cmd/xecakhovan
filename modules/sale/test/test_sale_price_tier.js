@@ -129,9 +129,22 @@ describe('[SalePriceItem] write_tiers validate + tính giá combo', () => {
         assert.equal(item._captured.tiers[1].min_qty, 5);
     });
 
-    it('reject min_qty < 1', async () => {
+    it('CHO PHÉP bậc min_qty = 0 (regression: trước đây báo thành công nhưng không lưu)', async () => {
+        const item = make({ product: { id: 5, is_combo: false } });
+        const r = await item.write_tiers({ sale_price_item: 3, tiers: [{ min_qty: 0, price: 100 }] });
+        assert.equal(r.tiers, 1);
+        assert.equal(item._captured.tiers[0].min_qty, 0);
+        assert.equal(item._captured.tiers[0].price, 100);
+    });
+
+    it('reject min_qty < 0', async () => {
         const item = make();
-        await assert.rejects(() => item.write_tiers({ sale_price_item: 3, tiers: [{ min_qty: 0, price: 100 }] }), /Số lượng bậc/);
+        await assert.rejects(() => item.write_tiers({ sale_price_item: 3, tiers: [{ min_qty: -1, price: 100 }] }), /Số lượng bậc/);
+    });
+
+    it('reject min_qty rỗng/NaN', async () => {
+        const item = make();
+        await assert.rejects(() => item.write_tiers({ sale_price_item: 3, tiers: [{ min_qty: '', price: 100 }] }), /Số lượng bậc/);
     });
 
     it('reject trùng min_qty', async () => {
