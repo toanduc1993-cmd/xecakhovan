@@ -26,6 +26,7 @@ class ProductImage extends Model {
             read: auth.VIEW.id,
             search: auth.VIEW.id,
             for_product: auth.VIEW.id,
+            products_with_images: auth.VIEW.id,
             write: auth.MANAGE.id,
             set_default: auth.MANAGE.id,
             remove: auth.MANAGE.id,
@@ -35,6 +36,52 @@ class ProductImage extends Model {
     /** Danh sách ảnh của 1 SKU (mặc định trước, rồi theo thứ tự). body [product_id]. */
     async for_product(productId) {
         return this.search([['product_id', '=', productId]], { orderBy: 'is_default DESC, sort_order ASC, id ASC' });
+    }
+
+    /**
+     * Danh sách SẢN PHẨM ĐÃ CÓ ẢNH (cho trang quản lý ảnh — để biết SKU nào đã làm ảnh).
+     * body { q?, limit?, offset? } → { rows: [{product_id, code, name, image_count, default_url}], total }
+     * q: lọc theo mã hoặc tên sản phẩm.
+     */
+    async products_with_images(arg) {
+        arg = arg || {};
+        const q = (arg.q || '').trim();
+        const limit = Math.min(Number(arg.limit) || 24, 100);
+        const offset = Number(arg.offset) || 0;
+        const params = [];
+        let where = '';
+        if (q) {
+            params.push(`%${q}%`);
+            where = `WHERE (p.code ILIKE $${params.length} OR p.name ILIKE $${params.length})`;
+        }
+        const totalRs = await this.pool.query({
+            text: `SELECT COUNT(DISTINCT i.product_id)::int AS total
+                   FROM product_image i JOIN product p ON p.id = i.product_id ${where}`,
+            values: params,
+        });
+        params.push(limit, offset);
+        const rs = await this.pool.query({
+            text: `SELECT i.product_id, p.code, p.name,
+                          COUNT(*)::int AS image_count,
+                          MAX(CASE WHEN i.is_default THEN i.url END) AS default_url,
+                          MIN(i.url) AS any_url
+                   FROM product_image i JOIN product p ON p.id = i.product_id
+                   ${where}
+                   GROUP BY i.product_id, p.code, p.name
+                   ORDER BY p.code
+                   LIMIT $${params.length - 1} OFFSET $${params.length}`,
+            values: params,
+        });
+        return {
+            total: totalRs.rows[0] ? totalRs.rows[0].total : 0,
+            rows: rs.rows.map((r) => ({
+                product_id: r.product_id,
+                code: r.code,
+                name: r.name,
+                image_count: r.image_count,
+                default_url: r.default_url || r.any_url, // chưa đặt mặc định → lấy tạm 1 ảnh để hiển thị
+            })),
+        };
     }
 
     /** Tạo 1 ảnh (dùng bởi upload endpoint sau khi đã putObject lên MinIO). */
