@@ -638,6 +638,36 @@ class SaleOrder extends Model {
             _client.release();
         }
     }
+
+    /**
+     * Kiểm giá 1 dòng đơn so với bảng giá (đơn vị cơ bản). Ném lỗi nếu vi phạm.
+     * - Dòng KM đặt giá (SET_PRICE): bỏ qua mọi kiểm.
+     * - COMBO: KHOÁ giá — giá phải đúng bảng giá (đã chọn bậc), KHÔNG cho sửa tay, bất kể
+     *   opt_change_price của bảng giá.
+     * - SP thường: theo opt_change_price (DISALLOW = cấm sửa; ALLOW_HIGHER = không thấp hơn).
+     * @param {{is_combo?:boolean, code:string, name:string}} product
+     * @param {{opt_change_price:number}} saleprice
+     * @param {number} list_price - giá bảng giá đã chọn bậc (1 ĐVCB)
+     * @param {number} base_price - giá dòng quy về 1 ĐVCB
+     * @param {number} promotion_status
+     */
+    _assert_line_price(product, saleprice, list_price, base_price, promotion_status){
+        if (promotion_status == PROMO_STATUS.SET_PRICE){
+            return;
+        }
+        if (product.is_combo && utils.round(base_price, 2) !== utils.round(list_price, 2)){
+            throw new Error(`Không được sửa giá combo: ${product.code} ${product.name}`);
+        }
+        if (saleprice.opt_change_price != SALE_PRICE_UPDATE_PRICE.ALLOW){
+            if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.DISALLOW && list_price !== base_price){
+                throw new Error(`Không được phép sửa giá ${product.code} ${product.name}`);
+            }
+            if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.ALLOW_HIGHER && base_price < list_price){
+                throw new Error(`Không được bán giá thấp hơn bảng giá:  ${product.code} ${product.name}`);
+            }
+        }
+    }
+
     async _do_write(data, options={}){
         const Line = this.db.getModel('sale.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
@@ -681,23 +711,8 @@ class SaleOrder extends Model {
                 //Giá bảng giá áp dụng = giá đã CHỌN BẬC theo số lượng của dòng (ĐVCB).
                 //Chưa cấu hình bậc ⇒ resolve_tier_price trả đúng sale_price_item.price (như cũ).
                 const tier = await SalePrice.resolve_tier_price(sale_price_item, qty_base);
-                const list_price = tier.price;
-                if (saleprice.opt_change_price != SALE_PRICE_UPDATE_PRICE.ALLOW){
-                    //Nếu dòng này đang được áp dụng chương trình khuyến mãi
-                    //Không check với bảng giá.
-                    if (line.promotion_status == PROMO_STATUS.SET_PRICE){
-                        // line.price = list_price * line.quantity / qty_base;
-                        // line.promotion_status = 0;
-                    }else{
-                        const base_price = line.price * qty_base / line.quantity;
-                        if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.DISALLOW && list_price !== base_price){
-                            throw new Error(`Không được phép sửa giá ${product.code} ${product.name}`);
-                        }
-                        if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.ALLOW_HIGHER && base_price < list_price){
-                            throw new Error(`Không được bán giá thấp hơn bảng giá:  ${product.code} ${product.name}`);
-                        }
-                    }
-                }
+                const base_price = line.price * qty_base / line.quantity;
+                this._assert_line_price(product, saleprice, tier.price, base_price, line.promotion_status);
             }
             weight += utils.round(product.weight * qty_base, 2);
         }

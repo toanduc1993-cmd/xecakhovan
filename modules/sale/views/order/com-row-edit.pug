@@ -22,7 +22,7 @@ script(type="text/x-template", id="tpl-row-edit")
         :readonly="item.meta.lock_product === true",
         method="get_units", label="display_name")
     td.editable
-      cleave(v-model.number="item.price", numeral="true", vnstyle="true", @keyup="price_keyup").text-right
+      cleave(v-model.number="item.price", numeral="true", vnstyle="true", @keyup="price_keyup", :disabled="is_combo_line").text-right
     td.editable
       cleave(v-model.number="item.discount", numeral="true", vnstyle="true", :disabled="item.combo_items && item.combo_items.length > 0").text-right
     td.editable
@@ -57,6 +57,12 @@ script.
     computed: {
       issue_codes(){
         return issue_codes;
+      },
+      //Dòng combo: khoá sửa giá tay. Nhận biết qua cờ _is_combo (khi chọn SP) hoặc
+      //combo_items đã nổ (đơn đã lưu). Giá lấy theo bảng giá, không cho gõ tay.
+      is_combo_line(){
+        return this.item._is_combo === true ||
+          (Array.isArray(this.item.combo_items) && this.item.combo_items.length > 0);
       },
       product_args(){
         let args = [[['salable', '=', true]], {limit: 25, owner: this.owner}];
@@ -160,6 +166,7 @@ script.
         this.change_product = false;
         //Chọn SP mới → bỏ cờ user tự sửa giá + nạp lịch bậc thang của bảng giá.
         this.item._user_price = false;
+        this.item._is_combo = p.is_combo === true;
         this.item._tiers = p.tiers || [];
         this.item._base_list_price = this.product_price(p);
         this.item.base_price = this.item._base_list_price;
