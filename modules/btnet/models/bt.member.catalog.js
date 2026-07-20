@@ -108,6 +108,28 @@ class BtMemberCatalog extends Model {
             row.manufacturer_code = detail.manufacturer_code || '';
             row.barcode = detail.barcode || '';
         }
+        // Combo → kèm danh sách thành phần để App hiển thị "trong combo có gì".
+        // (Bậc thang `row.tiers` đã được sale.price.products trả sẵn.)
+        if (detail && detail.is_combo) {
+            const rs = await this.pool.query({
+                text: `SELECT c.item AS product_id, p.code, p.name,
+                              c.quantity, c.qty_unit, u.display_name AS unit_name
+                       FROM product_combo c
+                       JOIN product p ON p.id = c.item
+                       LEFT JOIN res_unit u ON u.id = c.unit
+                       WHERE c.product = $1
+                       ORDER BY p.code`,
+                values: [product_id],
+            });
+            row.combo_items = rs.rows.map((r) => ({
+                product_id: r.product_id,
+                code: r.code,
+                name: r.name,
+                quantity: r.quantity == null ? 0 : parseFloat(r.quantity),   // ĐVCB
+                qty_unit: r.qty_unit == null ? null : parseFloat(r.qty_unit), // theo ĐVT hiển thị
+                unit_name: r.unit_name || '',
+            }));
+        }
         return row;
     }
 

@@ -650,6 +650,8 @@ class BtnetSaleman extends Model {
         const Product = this.db.getModel('product');
         const Unit = this.db.getModel('res.unit');
         const Combo = this.db.getModel('product.combo');
+        const SalePrice = this.db.getModel('sale.price');
+        const SalePriceItem = this.db.getModel('sale.price.item');
         let lines = data.lines.filter(l => l.quantity > 0 && l.is_combo_item !== true).map(l => {
             return l;
         });
@@ -674,6 +676,17 @@ class BtnetSaleman extends Model {
             }
             line.qty_base = Unit.to_base_quantity({rate: unit.unit_rate, factor: unit.unit_factor}, line.quantity);
             line.unit_display_name = unit.unit_display_name;
+            //Giá BẬC THANG: preview phải chọn bậc theo số lượng GIỐNG lúc tạo đơn (sale.order._do_write
+            //dùng resolve_tier_price + _assert_line_price). Nếu không, tạm tính lệch với đơn thật —
+            //combo còn bị chặn hẳn ("Không được sửa giá combo"). Chưa cấu hình bậc ⇒ trả đúng giá cơ sở.
+            if (data.sale_price && !line.promotion_status && line.quantity > 0){
+                const spi = await SalePriceItem.first([['sale_price', '=', data.sale_price], ['product', '=', line.product]]);
+                if (spi){
+                    const tier = await SalePrice.resolve_tier_price(spi, line.qty_base);
+                    //tier.price là giá 1 ĐVCB → quy về giá theo ĐVT của dòng.
+                    line.price = tier.price * line.qty_base / line.quantity;
+                }
+            }
             weight += utils.round(product.weight * line.qty_base, 2);
         }
         data.received = 0;

@@ -357,7 +357,7 @@ class SalePrice extends Model {
         if (!sp){
             return false;
         }
-        if (sp.storer && storer != owner) {
+        if (sp.storer && sp.storer != owner) {
             return false;
         }
         let now = moment().startOf('day');
