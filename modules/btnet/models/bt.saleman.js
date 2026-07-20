@@ -6,6 +6,8 @@ const { haversineMeters } = require('../../route/lib/geo');
 const { assertCheckinPhoto } = require('../../route/lib/checkin_photo');
 const { selectLinesForDay, countByDay } = require('../../route/lib/route_bridge');
 const { dowOf, dowLabel, classifyTier } = require('../lib/pilot');
+const { salePriceForOwner } = require('../lib/sale_price');
+const { explodeToBaseItems } = require('../../sale/lib/combo_stock');
 const { BUCKET_KEYS, OTHER_KEY, parseSegments, splitRefs, allBucketRefs, bucketCatalog, resolveSegmentGroup, applySegmentGroup } = require('../lib/segments');
 const { splitCustomerFields, normalizeCustomerFields } = require('../../route/lib/points');
 const { isCustomerInSalemanRoute } = require('../../route/lib/route_membership');
@@ -32,6 +34,17 @@ const auth = require('../auth');
 const rtauth = require('../../route/auth');
 const required = true;
 const DISCOUNT_PRECISION = 3;
+
+/* F4 — Rule sinh mã KH theo nguồn (member_source).
+ * 'vnpost' → VNP##### 8 ký tự (VNP + 5 số, pad 0). Redis counter atomic, lifetime dài tránh reset TTL.
+ * Các nguồn khác (mặc định 'regular') → dùng sequence 'wh.customer' của hệ thống (wh.customer.write).
+ * ⚠ Format dùng '0' (numeral: bắt buộc pad-zero) — KHÔNG dùng '#' (optional, sinh ra 'VNP1' thay vì 'VNP00001'). */
+const VNPOST_SEQ_DEF = Object.freeze({
+    format: 'VNP{sequence:00000}',
+    key: 'wh.customer.vnpost',
+    start: 1, step: 1,
+    lifetime: 2000000000, // ~63 năm — an toàn int32, không để Redis TTL reset đếm
+});
 
 class BtnetSaleman extends Model {
     constructor(db){
@@ -416,14 +429,26 @@ class BtnetSaleman extends Model {
         const addr = await Address.find_or_create({ ward_id: arg.ward_id, line1: arg.line1 || arg.address_raw || '' });
 
         const { general, ext } = splitCustomerFields(arg);
-        const rec = await Customer.write(Object.assign({}, general, {
+        const payload = Object.assign({}, general, {
             name: arg.name,
             contact_number: phone,
             address_raw: arg.address_raw,
             address: addr.id,
             notes: arg.notes || null,
             created_by_saleman: this.user.id,
-        }));
+        });
+        // member_source='vnpost' → mã VNP##### (sequence riêng). Nguồn khác dùng rule mặc định
+        // của wh.customer (auto khi payload.code trống). Chỉ ĐỔI MÃ, các rule/field khác giữ nguyên.
+        if (String(arg.member_source || '').toLowerCase() === 'vnpost') {
+            const Sequence = this.db.getModel('res.sequence');
+            let code, exist;
+            do {
+                code = await Sequence.generate(VNPOST_SEQ_DEF, {});
+                exist = await Customer.count([['code', '=', code]]);
+            } while (exist > 0);
+            payload.code = code;
+        }
+        const rec = await Customer.write(payload);
         const full = rec.code ? rec : await Customer.findById(rec.id);
 
         // Phân khúc N1–N4 → nhóm thực (HOÁN ĐỔI qua member — KH mới nên chỉ thêm).
@@ -594,13 +619,6 @@ class BtnetSaleman extends Model {
         const warehouses = await WarehouseUser.mine();
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
         const storers = await StorerUser.mine();
-        const Settings = this.db.getModel('res.setting', this.context);
-        let sale_price = await Settings.readInt('bt.saleman.sale_price', 0);
-
-        //Lấy giá trị bảng giá theo chủ hàng nếu có.
-        if (storers.length > 0){
-            sale_price = await Settings.readInt('bt.saleman.sale_price.' + storers[0].id, sale_price);
-        }
 
         const Party = this.db.getModel('res.party');
         const party = await Party.findById(this.user.party_id);
@@ -610,7 +628,10 @@ class BtnetSaleman extends Model {
             email: this.user.email,
             warehouses,
             storers,
-            sale_price
+            // DEPRECATED — báo cáo 58: bảng giá nay do BE quyết theo `owner` ở TỪNG
+            // lời gọi (lib/sale_price.js), KHÔNG còn suy từ storers[0]. Giữ field để
+            // App bản cũ parse không vỡ; App KHÔNG được dùng giá trị này.
+            sale_price: null
         }
     }
     _calc_cost(lines){
@@ -929,24 +950,48 @@ class BtnetSaleman extends Model {
         const r = rows[0] || {};
         return { count: parseInt(r.count, 10) || 0, total_value: Number(r.total_value) || 0 };
     }
+    /**
+     * Kiểm tồn LẦN CUỐI trước khi xác nhận đơn (63A BE-7 Mức 1 — LƯỚI AN TOÀN).
+     * Quy MỌI dòng giỏ về nhu cầu SP LẺ theo ĐVCB (explodeToBaseItems: combo nở thành
+     * thành phần, CỘNG DỒN mọi dòng dùng chung SP lẻ) rồi so TỪNG SP LẺ với khả dụng
+     * (instock − pending, count_former_pending=true: tính cả pending đơn tạo TRƯỚC đơn này).
+     *
+     * Lỗ hổng cũ (đã vá): (1) so theo line.product — với combo là MÃ ẢO (kho không nhập,
+     * instock luôn 0) trong khi SP lẻ bên trong chỉ được lấy id đưa vào query rồi KHÔNG so;
+     * (2) line.qty_base do App gửi thường thiếu → `undefined > x` luôn false → kiểm vô hiệu;
+     * (3) KHÔNG cộng dồn nhu cầu SP lẻ dùng chung giữa nhiều dòng/combo → kịch bản
+     * "dầu tồn 100: 50×comboA(2 dầu) + 1×comboB(4 dầu)" lọt.
+     *
+     * @returns true (đủ) | { ok:false, shortages:[{product, code?, name?, need, available}],
+     *          message } — message nêu rõ SP lẻ nào thiếu để App báo. Trả `true` thay vì
+     *          object khi đủ để tương thích chỗ gọi/stub cũ kiểu boolean.
+     */
     async check_product_availability(order_id, owner, lines){
         const SaleOrder = this.db.getModel('sale.order');
-        const Combo = this.db.getModel('product.combo');
-        const combo = await Combo.search(
-            [['product', 'IN', lines.map(p => p.product)]], 
-            {});
-        let ids = lines.map(p => p.product).concat(combo.map(c => c.item));
-        const avai = await SaleOrder.check_availability(order_id, owner, ids, {count_former_pending: true});
-        for(let line of lines){
-            const data = avai[line.product];
-            if (!data){
-                return false;
+        const demand = await explodeToBaseItems(this.db, lines);
+        if (!demand.size) return true;
+        const itemIds = [...demand.keys()];
+        const avai = await SaleOrder.check_availability(order_id, owner, itemIds, {count_former_pending: true});
+        const shortages = [];
+        for (const [product, need] of demand){
+            const a = avai[product] || { instock: 0, pending: 0 };
+            const available = (Number(a.instock) || 0) - (Number(a.pending) || 0);
+            if (need > available){
+                shortages.push({ product, need, available: Math.max(0, available) });
             }
-            if (line.qty_base > (data.instock - data.pending)){
-                return false;
-            }   
         }
-        return true;
+        if (!shortages.length) return true;
+        // Lấy mã/tên SP lẻ thiếu — App báo được "thiếu gì, thiếu bao nhiêu" thay vì lỗi chung.
+        try {
+            const Product = this.db.getModel('product');
+            const rows = await Product.search([['id', 'IN', shortages.map(s => s.product)]], { fields: ['id', 'code', 'name'] });
+            for (const s of shortages){
+                const p = rows.find(r => r.id === s.product);
+                if (p){ s.code = p.code; s.name = p.name; }
+            }
+        } catch (e) { /* thiếu tên vẫn báo được bằng id */ }
+        const detail = shortages.map(s => `${s.name || ('#' + s.product)} cần ${s.need}, còn ${s.available}`).join('; ');
+        return { ok: false, shortages, message: `Sản phẩm không đủ tồn để tạo đơn hàng — ${detail}` };
     }
     /**
      * PHẦN C — Chi tiết đơn cho App. Phạm vi: đơn do CHÍNH sale tạo HOẶC đơn của KH thuộc
@@ -1005,8 +1050,10 @@ class BtnetSaleman extends Model {
             order
         }, 'btnet create order');
 
+        // sale_price KHÔNG còn required: BE tự quyết theo order.owner (bên dưới),
+        // App cũ gửi kèm cũng bị ghi đè — báo cáo 58.
         const required = [
-            'customer', 'owner', 'sale_price', 'lines'
+            'customer', 'owner', 'lines'
         ];
         for(let r of required){
             if (!order[r]){
@@ -1014,11 +1061,11 @@ class BtnetSaleman extends Model {
             }
         }
 
-        //Tự động đổi bảng giá theo chủ hàng nếu có.
-        const sale_price_by_storer = await Setting.readInt('bt.saleman.sale_price.' + order.owner, 0);
-        if (sale_price_by_storer > 0){
-            order.sale_price = sale_price_by_storer;
-        }
+        // LUÔN quyết bảng giá theo chủ hàng của đơn (order.owner) — báo cáo 58.
+        // Trước đây chỉ ghi đè KHI owner có setting riêng → owner chưa có setting
+        // (Phú Thọ) giữ nguyên bảng giá App gửi (bảng giá của chủ hàng KHÁC) và
+        // ĐƠN HÀNG THẬT bị ghi sai giá. App gửi gì cũng bỏ qua.
+        order.sale_price = await salePriceForOwner(this.db, order.owner, this.log);
 
         let lines = [];
         for (let line of order.lines) {
@@ -1081,10 +1128,12 @@ class BtnetSaleman extends Model {
             // không để tích thành rác (SUM dính 1 đơn hỏng là thanh tổng/KPI/BC ra 0đ).
             _forbid_zero_total: true,
         });
-        //kiểm tra tồn.
-        if (!await this.check_product_availability(order_.id, order.owner, order.lines)){
-            await Order.remove([['id', '=', order_.id]]);            
-            throw new Error('Sản phẩm không đủ tồn để tạo đơn hàng');
+        //kiểm tra tồn — Mức 1: theo SP LẺ cộng dồn (true = đủ; object {ok:false} = thiếu,
+        //kèm SP lẻ nào thiếu). So lỏng để tương thích stub/bản cũ trả boolean.
+        const stockCheck = await this.check_product_availability(order_.id, order.owner, order.lines);
+        if (stockCheck !== true && !(stockCheck && stockCheck.ok)){
+            await Order.remove([['id', '=', order_.id]]);
+            throw new Error((stockCheck && stockCheck.message) || 'Sản phẩm không đủ tồn để tạo đơn hàng');
         }else{
             await Order.set_status(order_.id, Order.STATUS.CONFIRMED, 'Tự động xác nhận ' + (order.source_label || 'BTNET Saleman'));
         }

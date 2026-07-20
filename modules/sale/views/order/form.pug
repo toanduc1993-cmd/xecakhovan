@@ -771,6 +771,7 @@ block script
         },
         can_deduct_points(){
           return !!this.model.id
+            && #{can_spend_points ? 'true' : 'false'}
             && [20, 30].includes(Number(this.model.status))
             && !(Number(this.model.received) > 0);
         },

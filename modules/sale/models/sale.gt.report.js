@@ -51,7 +51,7 @@ class SaleGTReport extends Model {
             o.code as order_code,
             COALESCE(p.category_id, 0) as product_category,
             COALESCE(cat.name, 'Khác') as product_category_name,
-            ol.product as product,
+            COALESCE(p.id, ol.product) as product,
             line.code as product_code,
             line.name as product_name,
             line.unit as product_unit,
@@ -80,7 +80,7 @@ class SaleGTReport extends Model {
         JOIN sale_order o ON lia.sale_order = o.id
         LEFT JOIN wh_inventory ON lia.inventory = wh_inventory.id
         LEFT JOIN sale_order_line ol ON ol.id = line.order_line_id
-        LEFT JOIN product p ON ol.product = p.id
+        LEFT JOIN product p ON p.code = line.code
         LEFT JOIN product_category cat ON p.category_id = cat.id
         WHERE lia.effective_date IS NOT NULL
         UNION ALL

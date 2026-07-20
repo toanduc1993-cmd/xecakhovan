@@ -1,0 +1,88 @@
+#tier_modal.modal(data-backdrop='static', aria-hidden='true', tabindex="-1")
+  .modal-dialog.modal-lg
+    .modal-content
+      .modal-header
+        h5.modal-title Bậc thang giá — {{tierModal.title}}
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+        .alert.alert-light.alert-elevate
+          .alert-text
+            template(v-if="tierModal.is_combo")
+              | Combo: khai giá từng THÀNH PHẦN. Giá combo = tổng giá thành phần (tự đảm bảo khớp).
+              | "Giá cơ bản" áp cho mọi số lượng; thêm bậc thang theo số lượng nếu cần.
+            template(v-else)
+              | Số lượng tính theo ĐVCB. Áp bậc có "Số lượng từ" lớn nhất mà ≤ số lượng mua.
+              | Dưới bậc nhỏ nhất dùng giá cơ sở (giá trong bảng giá):
+              b  {{tierModal.base_price | number}}
+
+        //- SP thường
+        table.table.table-bordered(v-if="!tierModal.is_combo")
+          thead
+            tr
+              th(width="45%") Số lượng từ (ĐVCB)
+              th.text-right Giá (1 ĐVCB)
+              th(width="60px")
+          tbody
+            tr(v-for="(t, idx) in tierModal.tiers")
+              td
+                cleave.form-control(numeral="true", v-model="t.min_qty")
+              td
+                cleave.form-control.text-right(numeral="true", v-model="t.price")
+              td.text-center
+                a.btn.btn-sm.btn-icon.btn-label-danger(href="javascript:;", @click="remove_tier(idx)")
+                  i.flaticon2-trash
+
+        //- Combo: giá cơ bản thành phần (kể cả không bậc thang) + các bậc thang tuỳ chọn
+        div(v-else)
+          .kt-portlet.kt-portlet--bordered
+            .kt-portlet__head.kt-portlet__head--sm
+              .kt-portlet__head-label
+                span.kt-portlet__head-title Giá cơ bản (thành phần) — Giá combo:
+                b.pl-2  {{combo_base_price() | number}}
+            .kt-portlet__body.kt-portlet__body--fit
+              table.table.table-sm.table-bordered.mb-0
+                thead
+                  tr
+                    th Thành phần
+                    th.text-right(width="120px") SL/combo (ĐVT)
+                    th.text-right(width="160px") Giá (1 ĐVT)
+                tbody
+                  tr(v-for="c in tierModal.components")
+                    td {{c.code}} {{c.name}}
+                    td.text-right {{c.qty_unit | number}}
+                    td
+                      cleave.form-control.form-control-sm.text-right(numeral="true", v-model="tierModal.base[c.item]")
+
+          .kt-section__info.text-muted.mt-2.mb-1(v-if="tierModal.tiers.length") Bậc thang theo số lượng (tuỳ chọn):
+          .kt-portlet.kt-portlet--bordered(v-for="(t, idx) in tierModal.tiers")
+            .kt-portlet__head.kt-portlet__head--sm
+              .kt-portlet__head-label
+                span.kt-portlet__head-title Bậc: mua từ
+                .pl-2(style="width:140px")
+                  cleave.form-control.form-control-sm(numeral="true", v-model="t.min_qty")
+                span.pl-2 (ĐVCB) — Giá combo:
+                b.pl-2  {{combo_tier_price(t) | number}}
+              .kt-portlet__head-toolbar
+                a.btn.btn-sm.btn-icon.btn-label-danger(href="javascript:;", @click="remove_tier(idx)")
+                  i.flaticon2-trash
+            .kt-portlet__body.kt-portlet__body--fit
+              table.table.table-sm.table-bordered.mb-0
+                thead
+                  tr
+                    th Thành phần
+                    th.text-right(width="120px") SL/combo (ĐVT)
+                    th.text-right(width="160px") Giá (1 ĐVT)
+                tbody
+                  tr(v-for="c in tierModal.components")
+                    td {{c.code}} {{c.name}}
+                    td.text-right {{c.qty_unit | number}}
+                    td
+                      cleave.form-control.form-control-sm.text-right(numeral="true", v-model="t.items[c.item]")
+
+        .mt-3
+          a.btn.btn-sm.btn-label-success(href="javascript:;", @click="add_tier")
+            i.flaticon2-plus
+            |  Thêm bậc
+      .modal-footer
+        button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+        button.btn.btn-primary(type='button', :disabled="tierModal.busy", @click="save_tiers") Lưu lại

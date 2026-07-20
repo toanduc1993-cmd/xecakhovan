@@ -47,6 +47,10 @@ const user = {
                 await Enum.write({id: `pu.order.return.print.${storer.id}`,evalue: `pu.order.return.${storer.id}`,name: `${storer.code} - Trả hàng mua`, module: 'pu',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});
                 await Enum.write({id: `pu.order.print.${storer.id}`,evalue: `pu.order.${storer.id}`,name: `${storer.code} - Đơn mua`, module: 'pu',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});
             }
+
+            //Mẫu in báo cáo tồn kho theo giá trị (không theo chủ hàng).
+            await Enum.write({id: `wh.report.instock_po`,evalue: `wh.report.instock_po`,name: `Tồn kho theo giá trị (giá PO)`, module: 'warehouse',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});
+            await Enum.write({id: `wh.report.instock_list`,evalue: `wh.report.instock_list`,name: `Tồn kho theo giá trị (giá niêm yết)`, module: 'warehouse',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});
         }catch(e){
             console.error(e);
             process.exit(1);

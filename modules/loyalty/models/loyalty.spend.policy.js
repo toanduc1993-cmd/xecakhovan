@@ -15,6 +15,8 @@ class LoyaltySpendPolicy extends Model {
                                 label: 'Chủ hàng' },
             name:             { datatype: DATATYPES.STRING, required: true, label: 'Tên' },
             active:           { datatype: DATATYPES.BOOLEAN, required: true, default: 'true', label: 'Áp dụng' },
+            applies_to:       { datatype: DATATYPES.SHORT_STRING, required: true, default: "'all_spend'",
+                                label: 'Phạm vi áp dụng' },
             point_type:       { datatype: DATATYPES.INTEGER, required: true,
                                 relationship: { model: 'loyalty.point.type', ondelete: 'RESTRICT' },
                                 label: 'Loại điểm' },
@@ -59,6 +61,7 @@ class LoyaltySpendPolicy extends Model {
 
         const Condition = this.db.getModel('loyalty.spend.policy.condition');
         const Limit = this.db.getModel('loyalty.spend.policy.limit');
+        const PolicyReward = this.db.getModel('loyalty.spend.policy.reward');
 
         const client = await this.pool.connect();
         try {
@@ -105,6 +108,23 @@ class LoyaltySpendPolicy extends Model {
                 }
             }
 
+            // Bridge policy ↔ reward_item. Mảng trống = xoá hết = policy áp toàn bộ quà (theo owner+point_type).
+            if (Array.isArray(args.rewards)) {
+                const existing = await PolicyReward._search([['policy', '=', model.id]], { _client: client });
+                const incoming = new Set(args.rewards.map(r => Number(r)).filter(Boolean));
+                for (const e of existing) {
+                    if (!incoming.has(Number(e.reward_item))) {
+                        await PolicyReward.remove([['id', '=', e.id]], { _client: client });
+                    }
+                }
+                const existingSet = new Set(existing.map(e => Number(e.reward_item)));
+                for (const rid of incoming) {
+                    if (!existingSet.has(rid)) {
+                        await PolicyReward.write({ policy: model.id, reward_item: rid }, { _client: client });
+                    }
+                }
+            }
+
             await client.query('COMMIT');
             client.emit('committed');
             return model;
@@ -144,13 +164,24 @@ class LoyaltySpendPolicy extends Model {
         const records = await this.search(domains, opts);
         const Condition = this.db.getModel('loyalty.spend.policy.condition');
         const Limit = this.db.getModel('loyalty.spend.policy.limit');
+        const PolicyReward = this.db.getModel('loyalty.spend.policy.reward');
         for (const record of records) {
             record.conditions = await Condition.search([['policy', '=', record.id]], { orderBy: ['ordering', 'asc', 'id', 'asc'] });
             record.limits = await Limit.search([['policy', '=', record.id]], { orderBy: ['ordering', 'asc', 'id', 'asc'] });
+            const bridges = await PolicyReward.search([['policy', '=', record.id]], {
+                includes: ['reward_item'],
+                fields: ['*', 'reward_item.name'],
+            });
+            record.rewards = bridges.map(b => Number(b.reward_item));
+            record.rewards_named = bridges.map(b => ({ id: Number(b.reward_item), name: b.reward_item_name }));
         }
         return records;
     }
 
+    /**
+     * Policy áp cho MỌI lần tiêu điểm của (owner, point_type):
+     *   applies_to = 'all_spend' → dùng cho cả redeem + order_payment.
+     */
     async active_policies_for(owner, point_type, opts = {}) {
         const now = opts.now || new Date();
         return this._search([
@@ -158,9 +189,36 @@ class LoyaltySpendPolicy extends Model {
             ['owner', '=', owner],
             ['point_type', '=', point_type],
             ['active', '=', true],
+            ['applies_to', '=', 'all_spend'],
             '|', ['effective_date', '=', 'NULL'], ['effective_date', '<=', now],
             '|', ['expires_date', '=', 'NULL'], ['expires_date', '>=', now],
         ], { orderBy: ['priority', 'desc', 'id', 'asc'] });
+    }
+
+    /**
+     * Policy áp cho 1 lần đổi quà:
+     *   (a) toàn bộ policy applies_to='all_spend' cùng owner+point_type
+     *   (b) policy applies_to='specific_rewards' CÓ bridge với reward_item.
+     * AND kết hợp ở lib/spend.js.
+     */
+    async active_policies_for_reward(owner, point_type, reward_item, opts = {}) {
+        const now = opts.now || new Date();
+        const global = await this.active_policies_for(owner, point_type, opts);
+        const PolicyReward = this.db.getModel('loyalty.spend.policy.reward');
+        const bridges = await PolicyReward._search([['reward_item', '=', reward_item]]);
+        if (!bridges.length) return global;
+        const scopedIds = bridges.map(b => b.policy);
+        const scoped = await this._search([
+            ['deleted_at', '=', 'NULL'],
+            ['id', 'IN', scopedIds],
+            ['owner', '=', owner],
+            ['point_type', '=', point_type],
+            ['active', '=', true],
+            ['applies_to', '=', 'specific_rewards'],
+            '|', ['effective_date', '=', 'NULL'], ['effective_date', '<=', now],
+            '|', ['expires_date', '=', 'NULL'], ['expires_date', '>=', now],
+        ], { orderBy: ['priority', 'desc', 'id', 'asc'] });
+        return [...global, ...scoped];
     }
 }
 

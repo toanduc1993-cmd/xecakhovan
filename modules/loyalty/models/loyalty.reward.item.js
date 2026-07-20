@@ -102,6 +102,7 @@ class LoyaltyRewardItem extends Model {
         }
 
         const ItemProduct = this.db.getModel('loyalty.reward.item.product');
+        const PolicyReward = this.db.getModel('loyalty.spend.policy.reward');
         const client = await this.pool.connect();
         try {
             await client.query('BEGIN');
@@ -125,6 +126,23 @@ class LoyaltyRewardItem extends Model {
                         quantity: parseFloat(p.quantity) || 1,
                         ordering: p.ordering != null ? p.ordering : i++,
                     }, { _client: client });
+                }
+            }
+
+            // Sync bridge policies (specific_rewards). Nếu args.policies KHÔNG truyền → giữ nguyên.
+            if (Array.isArray(args.policies)) {
+                const existing = await PolicyReward._search([['reward_item', '=', model.id]], { _client: client });
+                const incoming = new Set(args.policies.map(p => Number(p)).filter(Boolean));
+                for (const e of existing) {
+                    if (!incoming.has(Number(e.policy))) {
+                        await PolicyReward.remove([['id', '=', e.id]], { _client: client });
+                    }
+                }
+                const existingSet = new Set(existing.map(e => Number(e.policy)));
+                for (const pid of incoming) {
+                    if (!existingSet.has(pid)) {
+                        await PolicyReward.write({ policy: pid, reward_item: model.id }, { _client: client });
+                    }
                 }
             }
 
@@ -192,12 +210,18 @@ class LoyaltyRewardItem extends Model {
     async read(domains, opts) {
         const records = await this.search(domains, opts);
         const ItemProduct = this.db.getModel('loyalty.reward.item.product');
+        const PolicyReward = this.db.getModel('loyalty.spend.policy.reward');
         for (const record of records) {
             record.products = await ItemProduct.search([['reward_item', '=', record.id]], {
                 includes: ['product', 'unit'],
                 fields: ['*', 'product.name', 'product.code', 'unit.name'],
                 orderBy: ['ordering', 'asc', 'id', 'asc'],
             });
+            const bridges = await PolicyReward.search([['reward_item', '=', record.id]], {
+                includes: ['policy'],
+                fields: ['*', 'policy.name'],
+            });
+            record.policies = bridges.map(b => Number(b.policy));
         }
         return records;
     }

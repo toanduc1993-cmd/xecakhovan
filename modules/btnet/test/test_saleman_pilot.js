@@ -99,6 +99,18 @@ function makeSaleman(fx = {}) {
             find_or_create: async (a) => { fx._addr = a; return { id: 99 }; },
             write: async (a) => { fx._addrWrite = a; return a; },
         },
+        'res.sequence': {
+            // Mô phỏng đúng numeral: chỉ pad zero khi format spec chứa '0'; '#' KHÔNG pad.
+            // (Bug trước đây: dùng {sequence:#####} → thực tế sinh 'VNP1' thay vì 'VNP00001'.)
+            generate: async (def, _data) => {
+                fx._seqDef = def;
+                const n = (fx._seqCounter = (fx._seqCounter || 0) + 1);
+                return def.format.replace(/\{sequence:([^}]+)\}/, (_, spec) => {
+                    const zeros = (spec.match(/0/g) || []).length;
+                    return zeros > 0 ? String(n).padStart(zeros, '0') : String(n);
+                });
+            },
+        },
         'rt.customer.ext': {
             first: async () => fx.extExisting || null,
             write: async (a) => { fx._extWrite = a; return Object.assign({ id: 1 }, a); },
@@ -245,6 +257,49 @@ describe('R-BE-4 · bt.saleman.create_customer', () => {
     it('trùng SĐT → chặn', async () => {
         const m = makeSaleman({ existingPhone: '0979578211' });
         await assert.rejects(() => m.create_customer({ name: 'A', contact_number: '0979578211' }), /đã tồn tại/);
+    });
+    it("member_source='vnpost' → mã VNP##### (sequence riêng), payload.code truyền vào wh.customer", async () => {
+        const m = makeSaleman({
+            groups: [{ id: 2, code: 'BTNETSIBUON', name: 'Sỉ buôn' }],
+            settingsStr: { 'bt.saleman.segments': JSON.stringify({ N2: ['BTNETSIBUON'] }) },
+        });
+        // count() không có trong mock mặc định → gắn để loop retry chống trùng thoát ngay
+        m.db.getModel('wh.customer').count = async () => 0;
+        const r = await m.create_customer({
+            name: 'KH VNP', contact_number: '0900000001', ward_id: 1, address_raw: 'X',
+            contact_name: 'Anh A', segment: 'N2', member_source: 'vnpost',
+        });
+        assert.equal(m._fx._seqDef.format, 'VNP{sequence:00000}'); // 8 ký tự: VNP + 5 số pad-zero
+        assert.equal(m._fx._seqDef.key, 'wh.customer.vnpost');
+        assert.equal(m._fx._written.code, 'VNP00001');
+        assert.equal(m._fx._written.code.length, 8);
+        assert.equal(r.id, 1850);
+    });
+    it("member_source='regular' → KHÔNG truyền code, wh.customer tự sinh theo rule mặc định", async () => {
+        const m = makeSaleman({
+            groups: [{ id: 2, code: 'BTNETSIBUON', name: 'Sỉ buôn' }],
+            settingsStr: { 'bt.saleman.segments': JSON.stringify({ N2: ['BTNETSIBUON'] }) },
+        });
+        m.db.getModel('wh.customer').count = async () => 0;
+        await m.create_customer({
+            name: 'KH Thường', contact_number: '0900000002', ward_id: 1, address_raw: 'X',
+            contact_name: 'Anh B', segment: 'N2', member_source: 'regular',
+        });
+        assert.ok(!('code' in m._fx._written), 'regular: code KHÔNG được truyền vào wh.customer.write');
+        assert.equal(m._fx._seqDef, undefined, 'regular: KHÔNG gọi res.sequence.generate');
+    });
+    it('thiếu member_source → coi như regular (mặc định), KHÔNG truyền code', async () => {
+        const m = makeSaleman({
+            groups: [{ id: 2, code: 'BTNETSIBUON', name: 'Sỉ buôn' }],
+            settingsStr: { 'bt.saleman.segments': JSON.stringify({ N2: ['BTNETSIBUON'] }) },
+        });
+        m.db.getModel('wh.customer').count = async () => 0;
+        await m.create_customer({
+            name: 'KH X', contact_number: '0900000003', ward_id: 1, address_raw: 'X',
+            contact_name: 'Anh C', segment: 'N2',
+        });
+        assert.ok(!('code' in m._fx._written));
+        assert.equal(m._fx._seqDef, undefined);
     });
 });
 

@@ -1,6 +1,7 @@
 const moment = require('moment');
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
+const { round } = core.utils;
 
 const auth = require('../auth');
 const { SALE_PRICE_UPDATE_PRICE, SALE_PRICE_OPT_EXCLUSIVE } = require('./const');
@@ -171,14 +172,16 @@ class SalePrice extends Model {
         }
         let values = [sale_price];
         let _where = this.db.utils.evalPrefix(domains, values);
-        let sql = `SELECT 
-        product.*, p.price as price, u.display_name as unit_name, u.factor as unit_factor, u.rate as unit_rate 
+        let sql = `SELECT
+        product.*, p.price as price, p.id as sale_price_item_id, p.hidden as hidden,
+        u.display_name as unit_name, u.factor as unit_factor, u.rate as unit_rate
         FROM
         product
         LEFT JOIN res_unit u ON product.default_uom = u.id
         LEFT JOIN sale_price_item AS p ON product.id = p.product AND p.sale_price = $1
         WHERE ${_where.text}
         ${(sp.opt_exclusive == SALE_PRICE_OPT_EXCLUSIVE.DISALLOW || opts.only_priced) ? 'AND p.sale_price IS NOT NULL' : ''}
+        ${opts.member_visible ? 'AND p.sale_price IS NOT NULL AND COALESCE(p.hidden, false) = false' : ''}
         AND salable = true
         ORDER BY product.code`
         if (opts.limit > 0) {
@@ -199,14 +202,138 @@ class SalePrice extends Model {
             avai = await Sale.check_availability(0, owner, rs.rows.map(r => r.id));
         }
 
+        //Nạp bậc thang (nếu có) cho các dòng bảng giá của các SP này. Trả kèm mỗi SP để
+        //UI đặt đơn tính lại giá theo số lượng; combo kèm breakdown thành phần.
+        const tiersByItem = await this._tiers_by_item(rs.rows.map(r => r.sale_price_item_id).filter(Boolean));
+
         return rs.rows.map(row => {
             row.display_name = `${row.code}.${row.name}`;
             row.pending = avai[row.id] ? avai[row.id].pending : 0;
             row.instock = avai[row.id] ? avai[row.id].instock : 0;
             row.vat = sp.vat_included ? 0 : row.vat || sp.vat_default;
             row._alert = sp.opt_exclusive != SALE_PRICE_OPT_EXCLUSIVE.ALLOW;
+            row.tiers = tiersByItem[row.sale_price_item_id] || [];
             return row;
         });
+    }
+
+    //Gom bậc thang theo sale_price_item.id (kèm breakdown thành phần cho combo).
+    async _tiers_by_item(item_ids){
+        const out = {};
+        if (!item_ids || !item_ids.length){
+            return out;
+        }
+        const Tier = this.db.getModel('sale.price.tier');
+        const TierItem = this.db.getModel('sale.price.tier.item');
+        const tiers = await Tier.search([['sale_price_item', 'IN', item_ids]], {orderBy: 'min_qty ASC'});
+        if (!tiers.length){
+            return out;
+        }
+        const byTierId = {};
+        for (let t of tiers){
+            const node = {
+                min_qty: parseFloat(t.min_qty),
+                price: t.price == null ? null : parseFloat(t.price),
+                items: undefined,
+            };
+            byTierId[t.id] = node;
+            (out[t.sale_price_item] = out[t.sale_price_item] || []).push(node);
+        }
+        const tItems = await TierItem.search([['sale_price_tier', 'IN', tiers.map(t => t.id)]]);
+        for (let ti of tItems){
+            const node = byTierId[ti.sale_price_tier];
+            if (!node){ continue; }
+            (node.items = node.items || []).push({item: ti.item, price: parseFloat(ti.price) || 0});
+        }
+        return out;
+    }
+
+    /**
+     * Giá 1 ĐVCB đã CHỌN BẬC cho 1 dòng bảng giá theo số lượng (ĐVCB).
+     * Chọn bậc có min_qty lớn nhất mà min_qty <= qty_base; không bậc nào khớp ⇒ giá cơ sở
+     * (sale_price_item.price). Trả { price, tier_id, breakdown } — breakdown chỉ có với combo.
+     * @param {{id:number, price:number}} item_row - dòng sale_price_item
+     * @param {number} qty_base
+     */
+    async resolve_tier_price(item_row, qty_base){
+        const base = {price: parseFloat(item_row && item_row.price) || 0, tier_id: null, breakdown: null};
+        if (!item_row || !item_row.id || !(parseFloat(qty_base) >= 0)){
+            return base;
+        }
+        const Tier = this.db.getModel('sale.price.tier');
+        const tiers = await Tier.search(
+            [['sale_price_item', '=', item_row.id], ['min_qty', '<=', qty_base]],
+            {orderBy: 'min_qty DESC', limit: 1}
+        );
+        if (!tiers.length){
+            return base;
+        }
+        const tier = tiers[0];
+        const out = {price: parseFloat(tier.price) || 0, tier_id: tier.id, breakdown: null};
+        const TierItem = this.db.getModel('sale.price.tier.item');
+        const items = await TierItem.search([['sale_price_tier', '=', tier.id]]);
+        if (items.length){
+            out.breakdown = items.map(i => ({item: i.item, price: parseFloat(i.price) || 0}));
+        }
+        return out;
+    }
+
+    /**
+     * Giá 1 ĐVT của TỪNG THÀNH PHẦN combo theo BẢNG GIÁ (đơn vị GIỐNG product_combo.price
+     * để khớp công thức nổ combo + reconciliation khi xuất kho). Ưu tiên:
+     *   1) breakdown bậc thang của combo (sale_price_tier_item) — đã theo ĐVT thành phần.
+     *   2) giá bảng giá của CHÍNH thành phần (sale_price_item, theo ĐVCB) quy về ĐVT:
+     *      × factor = quantity(ĐVCB) / qty_unit(ĐVT).
+     *   3) product_combo.price (cấu hình combo) — fallback khi thành phần không có trong bảng giá.
+     * @param {number} sale_price - bảng giá của đơn
+     * @param {number} combo_product - id SP combo
+     * @param {number} qty_base - SL combo (ĐVCB) để chọn bậc
+     * @param {Array<{item:number, price:number, quantity:number, qty_unit:number}>} components - dòng product_combo
+     * @returns {Promise<Object>} map item_id -> giá 1 ĐVT thành phần
+     */
+    async resolve_combo_item_prices(sale_price, combo_product, qty_base, components){
+        const out = {};
+        //Mặc định: giá cấu hình combo (giữ nguyên hành vi cũ khi thiếu bảng giá).
+        for (const c of (components || [])){
+            out[c.item] = parseFloat(c.price) || 0;
+        }
+        if (!sale_price || !components || !components.length){
+            return out;
+        }
+        const SalePriceItem = this.db.getModel('sale.price.item');
+
+        //(1) Bậc thang combo — breakdown đã theo ĐVT thành phần, dùng thẳng.
+        let tierBreak = null;
+        const combo_spi = await SalePriceItem.first([['sale_price', '=', sale_price], ['product', '=', combo_product]]);
+        if (combo_spi){
+            const resolved = await this.resolve_tier_price(combo_spi, qty_base);
+            if (resolved.breakdown){
+                tierBreak = {};
+                for (const b of resolved.breakdown){ tierBreak[b.item] = b.price; }
+            }
+        }
+
+        //(2) Giá bảng giá của từng thành phần (per ĐVCB) → quy về ĐVT (× quantity/qty_unit).
+        const itemIds = components.map(c => c.item);
+        const spItems = await SalePriceItem.search([['sale_price', '=', sale_price], ['product', 'IN', itemIds]], {fields: ['product', 'price']});
+        const baseByItem = {};
+        for (const s of spItems){ baseByItem[s.product] = parseFloat(s.price); }
+
+        for (const c of components){
+            if (tierBreak && tierBreak[c.item] != null){
+                out[c.item] = tierBreak[c.item];
+                continue;
+            }
+            const base = baseByItem[c.item];
+            if (base != null && !isNaN(base)){
+                const qtyUnit = parseFloat(c.qty_unit) || 0;
+                const qtyBaseC = parseFloat(c.quantity) || 0;
+                const factor = qtyUnit > 0 ? (qtyBaseC / qtyUnit) : 1;
+                out[c.item] = round(base * factor, 2);
+            }
+            //else: giữ product_combo.price đã set mặc định.
+        }
+        return out;
     }
 
     async for_owner(owner){

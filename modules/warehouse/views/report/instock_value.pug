@@ -11,13 +11,20 @@ block subheader
         model-select(model="wh.storer", label="name", method="list", v-model="domains.owner", placeholder="Chủ hàng", multiple=true, collapse-tags=true)
       .filter-item
         model-select(v-model="domains.category", model="product.category", method="list", label="fullpath", placeholder="Chọn danh mục")
+      .filter-item
+        model-search(v-model="domains.product", model="product", label="display_name", placeholder="Sản phẩm")
       .filter-item.filter-item--date
         span.kt-font-bold.mr-2 Số bán kỳ trước:
         span.kt-font-brand {{ prevMonthLabel }}
       button.btn.btn-primary(@click="search") Xem
     .kt-subheader__toolbar
       .kt-subheader__wrapper
-        button.btn.btn-label-brand.btn-bold(@click="_export") Xuất Excel
+        print-dialog(:category="printCategory",
+          :onprint="_export",
+          title="Xuất Excel",
+          text="Xuất Excel",
+          :icon="false",
+          :button-class="{'btn-label-brand': true, 'btn-bold': true}")
 
 block main
   .row
@@ -128,9 +135,11 @@ block script
           warehouse: [],
           owner: 0,
           category: 0,
+          product: 0,
           price_type: '#{priceType}',
         },
         modelId: '#{modelId}',
+        printCategory: '#{printCategory}',
       },
       methods: {
         _request_product(id){
@@ -160,10 +169,42 @@ block script
         search: function(){
           this.$refs.datasource.read();
         },
-        _export: function(){
-          //Xuất tất cả theo bộ lọc (không cần chọn dòng): server hỗ trợ export theo domains.
-          this.$refs.datasource.all_checked = true;
-          this.$refs.datasource.export();
+        //Xuất Excel/PDF/In qua mẫu in (res.printable) theo bộ lọc hiện tại.
+        //print-dialog gọi callback này với (templateId, format).
+        _export: function(template, format){
+          format = format || 'excel';
+          var vm = this;
+          if (vm.busy) return;
+          vm.busy = true;
+          toastr.info('Đang tải file, vui lòng chờ...', '', {timeOut: 0, extendedTimeOut: 0});
+          this.$http.post(Route.url('common-model-print-post'), {
+            model: this.modelId,
+            method: 'instock_value',
+            args: [this.domains],
+            template,
+            format,
+            filename: '#{title}',
+          }, {responseType: 'blob'}).then(function(res){
+            vm.busy = false;
+            toastr.clear();
+            res.blob().then(function(blob){
+              var href = window.URL.createObjectURL(blob);
+              if (format == 'print'){
+                printJS(href);
+              }else{
+                var link = document.createElement('a');
+                link.href = href;
+                link.download = '#{title}' + (format == 'pdf' ? '.pdf' : '.xlsx');
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+              }
+            });
+          }).catch(function(res){
+            vm.busy = false;
+            toastr.clear();
+            toastr.error('Xuất file thất bại');
+          });
         },
       }
     });

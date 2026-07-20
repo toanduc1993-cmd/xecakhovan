@@ -139,7 +139,8 @@ describe('E-BE-4 · rt.mobile.day_briefing (mock db)', () => {
         });
         const r = await m.day_briefing({ date: '2026-06-01' });
         assert.equal(r.kpi_target.revenue, 5000000);
-        assert.equal(r.kpi_target.coverage_pct, 80);
+        // 62A: coverage_pct hard-code 80 là code chết — đã xoá, không màn nào dùng
+        assert.ok(!('coverage_pct' in r.kpi_target));
         assert.equal(r.kpi_target.visits, 1);
         assert.equal(r.promotions[0].name, 'KM hè');
         assert.deepEqual(r.announcements, []);
