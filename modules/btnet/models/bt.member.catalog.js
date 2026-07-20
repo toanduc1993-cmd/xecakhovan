@@ -15,6 +15,17 @@ class BtMemberCatalog extends Model {
     async init() {}
     async sync() {}
 
+    /**
+     * Ngữ cảnh admin để đọc sale.price. sale.price.search lọc theo storer: user KHÔNG có ALL_STORER
+     * chỉ thấy bảng giá không gán chủ hàng. Member KHÔNG phải storer-user (my_storers rỗng) → bảng giá
+     * có gán chủ hàng bị ẩn → findById throw → products() nuốt lỗi → DANH MỤC TRỐNG.
+     * ISOLATION vẫn giữ: sale_price/owner do SERVER phân giải từ member_context (khu vực × nhóm),
+     * client không truyền — nên đọc bằng admin không mở rộng phạm vi dữ liệu của member.
+     */
+    _salePrice() {
+        return this.db.getModel('sale.price', { ...(this.context || {}), user: { ...this.user, admin: true } });
+    }
+
     permissions() {
         return {
             products: auth.MEMBER.id,
@@ -44,7 +55,7 @@ class BtMemberCatalog extends Model {
     async products(opts) {
         opts = opts || {};
         const ctx = await mctx.fullContext(this.db, this.user, this.context);
-        const SalePrice = this.db.getModel('sale.price', this.context);
+        const SalePrice = this._salePrice();
         const q = (opts.q || '').trim();
         // Tìm kiếm khớp MỘT PHẦN theo mã HOẶC tên (thay ILIKE khớp-chính-xác + tsv mặc định).
         // sale.price.products tự prefix `code`/`name` → `product.code`/`product.name`.
@@ -76,7 +87,7 @@ class BtMemberCatalog extends Model {
         const product_id = Number(arg.product_id || arg.id);
         if (!product_id) throw new Error('Thiếu product_id');
         const ctx = await mctx.fullContext(this.db, this.user, this.context);
-        const SalePrice = this.db.getModel('sale.price', this.context);
+        const SalePrice = this._salePrice();
         const rows = await SalePrice.products([['product.id', '=', product_id]], {
             check_availability: true,
             only_priced: true, // chỉ SP có giá mới thuộc danh mục member (chặn xem SP ngoài bảng giá)
