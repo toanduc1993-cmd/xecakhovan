@@ -49,7 +49,9 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.group_name}}
                         td(@click="edit(item)").cursor-pointer {{item.price_name}}
                         td(@click="edit(item)").cursor-pointer {{item.from_date | date}}
-                        td(@click="edit(item)").cursor-pointer {{item.to_date ? (item.to_date | date) : '—'}}
+                        td(@click="edit(item)").cursor-pointer
+                          span(v-if="item.to_date") {{item.to_date | date}}
+                          span(v-else) —
 
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
       .modal-dialog.modal-lg
