@@ -2,6 +2,7 @@ const core = require('template-core');
 const { Model } = core.models;
 const auth = require('../auth');
 const mctx = require('../lib/member_context');
+const { htmlToText } = require('../lib/html_text');
 
 /**
  * bt.member.catalog — Facade danh mục theo (khu vực đang chọn × nhóm) cho App Member.
@@ -89,7 +90,8 @@ class BtMemberCatalog extends Model {
         const Product = this.db.getModel('product', this.context);
         const detail = await Product.first([['id', '=', product_id]]);
         if (detail) {
-            row.description = detail.description || '';
+            // Mô tả có thể nhập bằng WYSIWYG (lưu HTML + entity) → chuyển sang text thuần cho App.
+            row.description = htmlToText(detail.description);
             row.weight = detail.weight != null ? detail.weight : null;
             row.origin = detail.origin || '';
             row.manufacturer_code = detail.manufacturer_code || '';
