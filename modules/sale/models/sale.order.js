@@ -1076,6 +1076,7 @@ class SaleOrder extends Model {
         const Customer = this.db.getModel('wh.customer');
         const Combo = this.db.getModel('product.combo');
         const Unit = this.db.getModel('res.unit');
+        const SalePrice = this.db.getModel('sale.price');
 
         for(let i=0; i<records.length; i++){
             let record = records[i];
@@ -1171,6 +1172,9 @@ class SaleOrder extends Model {
                     if (sub.length > 0){
                         line.combo_items = [];
                         let i = 0;
+                        //Giá thành phần lấy theo BẢNG GIÁ của đơn (bậc thang → bảng giá TP →
+                        //product_combo). Không đổi giá dòng combo (line.price).
+                        const priceMap = await SalePrice.resolve_combo_item_prices(record.sale_price, line.product, line.qty_base, sub);
                         for(let p of sub){
                             let qty_base = line.qty_base * p.quantity;
                             let quantity = Unit.to_unit_quantity({rate: p.unit_rate, factor: p.unit_factor}, qty_base);
@@ -1194,7 +1198,7 @@ class SaleOrder extends Model {
                                 unit_obj: {rate: p.unit_rate, factor: p.unit_factor, precision: p.unit_precision},
                                 quantity,
                                 qty_base,
-                                price: p.price,
+                                price: (priceMap[p.item] != null ? priceMap[p.item] : p.price),
                                 meta: line.meta,
                                 product_salable: true,
                                 vat: line.vat,
@@ -1569,7 +1573,6 @@ class SaleOrder extends Model {
             if (opts.decompose_combo === true){
                 const ProductCombo = this.db.getModel('product.combo');
                 const SalePrice = this.db.getModel('sale.price');
-                const SalePriceItem = this.db.getModel('sale.price.item');
                 let new_lines = [];
                 for(let line of lines){
                     let combo = await ProductCombo.search([['product', '=', line.product]], {
@@ -1577,26 +1580,16 @@ class SaleOrder extends Model {
                         fields: ['*', 'item.code', 'item.name', 'unit.display_name']
                     });
                     if (combo.length > 0){
-                        //Giá thành phần theo BẬC của bảng giá (nếu combo có cấu hình bậc thang
-                        //ở bảng giá của đơn). Không có ⇒ dùng product_combo.price như cũ.
-                        let tierBreakdown = null;
-                        if (order.sale_price){
-                            const spi = await SalePriceItem.first([['sale_price', '=', order.sale_price], ['product', '=', line.product]]);
-                            if (spi){
-                                const resolved = await SalePrice.resolve_tier_price(spi, line.qty_base);
-                                if (resolved.breakdown){
-                                    tierBreakdown = {};
-                                    for (const b of resolved.breakdown){ tierBreakdown[b.item] = b.price; }
-                                }
-                            }
-                        }
+                        //Giá thành phần lấy theo BẢNG GIÁ (bậc thang → bảng giá TP →
+                        //product_combo). Reconciliation vẫn kiểm Σ thành phần == giá dòng combo.
+                        const priceMap = await SalePrice.resolve_combo_item_prices(order.sale_price, line.product, line.qty_base, combo);
                         //phải chuyển sang % thì mới chia đều được.
                         if (line.discount > 0 && !line.discount_rate){
                             line.discount_rate = utils.round(line.discount * 100 / (line.price * line.quantity), 2);
                         }
                         let item_cost = 0;
                         for(let item of combo){
-                            const unit_price = (tierBreakdown && tierBreakdown[item.item] != null) ? tierBreakdown[item.item] : item.price;
+                            const unit_price = (priceMap[item.item] != null) ? priceMap[item.item] : item.price;
                             new_lines.push({
                                 code: item.item_code,
                                 name: item.item_name,

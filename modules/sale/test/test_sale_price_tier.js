@@ -98,6 +98,63 @@ describe('[SalePrice] resolve_tier_price chọn đúng bậc theo số lượng'
     });
 });
 
+describe('[SalePrice] resolve_combo_item_prices — giá thành phần theo bảng giá', () => {
+    function make({ comboSpi, tierRows, tierItems, componentPrices } = {}) {
+        const models = {
+            'sale.price.item': {
+                async first() { return comboSpi || null; },
+                async search() { return componentPrices || []; },
+            },
+            'sale.price.tier': makeTierStore(tierRows || []),
+            'sale.price.tier.item': { async search(d) {
+                const tid = d[0][2];
+                return (tierItems || []).filter((t) => t.sale_price_tier === tid);
+            } },
+        };
+        return new SalePrice(makeDb(models));
+    }
+    // product_combo rows: item, price (=product_combo.price), quantity (ĐVCB), qty_unit (ĐVT)
+    const COMPONENTS = [
+        { item: 101, price: 50, quantity: 2, qty_unit: 2 },
+        { item: 102, price: 30, quantity: 1, qty_unit: 1 },
+    ];
+
+    it('không có bảng giá → giữ product_combo.price', async () => {
+        const sp = make();
+        const m = await sp.resolve_combo_item_prices(0, 5, 1, COMPONENTS);
+        assert.equal(m[101], 50);
+        assert.equal(m[102], 30);
+    });
+
+    it('thành phần có trong bảng giá → dùng giá bảng giá (× factor=quantity/qty_unit)', async () => {
+        // 101 trong bảng giá base=20, factor=2/2=1 → 20; 102 KHÔNG có → fallback 30
+        const sp = make({ componentPrices: [{ product: 101, price: 20 }] });
+        const m = await sp.resolve_combo_item_prices(9, 5, 1, COMPONENTS);
+        assert.equal(m[101], 20);
+        assert.equal(m[102], 30);
+    });
+
+    it('quy đổi ĐVCB→ĐVT khi qty_unit ≠ quantity (factor > 1)', async () => {
+        // quantity=6, qty_unit=2 → factor=3; base=20 → 60
+        const comps = [{ item: 101, price: 50, quantity: 6, qty_unit: 2 }];
+        const sp = make({ componentPrices: [{ product: 101, price: 20 }] });
+        const m = await sp.resolve_combo_item_prices(9, 5, 1, comps);
+        assert.equal(m[101], 60);
+    });
+
+    it('ưu tiên bậc thang combo hơn giá bảng giá thành phần', async () => {
+        // combo có bậc (min_qty=0) với breakdown 101→15; bảng giá TP 101=20 → chọn 15
+        const sp = make({
+            comboSpi: { id: 9, price: 100 },
+            tierRows: [{ id: 20, sale_price_item: 9, min_qty: 0, price: 15 }],
+            tierItems: [{ sale_price_tier: 20, item: 101, price: 15 }],
+            componentPrices: [{ product: 101, price: 20 }],
+        });
+        const m = await sp.resolve_combo_item_prices(9, 5, 3, COMPONENTS);
+        assert.equal(m[101], 15); // bậc thang thắng
+    });
+});
+
 describe('[SalePriceItem] write_tiers validate + tính giá combo', () => {
     function make({ product, components } = {}) {
         const captured = { tiers: [], tierItems: [], removed: 0 };
