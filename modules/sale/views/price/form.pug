@@ -103,14 +103,15 @@ block script
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   script.
-    var templateModel = {sale_price: 0, price: 0, product: 0, hidden: false};
+    var templateModel = {sale_price: 0, price: 0, product: 0, hidden: false, _is_combo: false};
     var app = new Vue({
       el: '#vueapp',
       data: {
         busy: false,
         options: {
-          fields: ['sale_price_item.*', 
+          fields: ['sale_price_item.*',
             'product.code', 'product.name', 'product.list_price', 'product.cogs',
+            'product.is_combo',
             'mfr.name',
             'product.vat',
           ],
@@ -130,7 +131,7 @@ block script
         },
         tierModal: {
           item_id: 0, title: "", is_combo: false, base_price: 0,
-          components: [], tiers: [], busy: false
+          components: [], base: {}, tiers: [], busy: false
         },
       },
       computed: {
@@ -149,6 +150,16 @@ block script
           this.modal.title = "Thêm sản phẩm";
           $('#form_modal').modal('show');
         },
+        //Chọn SP trong dialog thêm: combo → khoá ô Giá (giá = tổng thành phần).
+        add_product_change(val){
+          var isCombo = !!(val && val.is_combo);
+          this.$set(this.modal.form, '_is_combo', isCombo);
+          this.modal.form._product_code = val ? val.code : '';
+          this.modal.form._product_name = val ? val.name : '';
+          if (isCombo){
+            this.modal.form.price = 0;
+          }
+        },
         _save(){
           if (this.busy) return;
           this.busy = true;
@@ -159,9 +170,20 @@ block script
             args: vm.modal.form
           }).then(function(res){
             vm.busy = false;
+            if (!res.body.ok){ toastr.error(res.body.message || 'failed'); return; }
+            //Combo VỪA THÊM MỚI → mở luôn modal "Giá cơ bản" ép nhập giá thành phần.
+            var newComboId = (!vm.modal.form.id && vm.modal.form._is_combo && res.body.result) ? res.body.result.id : 0;
+            var comboItem = newComboId ? {
+              id: newComboId,
+              product_code: vm.modal.form._product_code,
+              product_name: vm.modal.form._product_name,
+            } : null;
             $('#form_modal').modal('hide');
             toastr.success(res.body.message);
             vm.search();
+            if (comboItem){
+              vm.open_tiers(comboItem);
+            }
           }, function(res){
             vm.busy = false;
             toastr.error(res.body.message || "failed");
@@ -232,6 +254,10 @@ block script
             vm.tierModal.is_combo = !!d.is_combo;
             vm.tierModal.base_price = d.base_price || 0;
             vm.tierModal.components = d.components || [];
+            //Combo: nạp giá cơ bản thành phần (map item→giá).
+            var base = {};
+            (d.base_items || []).forEach(function(b){ base[b.item] = b.price; });
+            vm.tierModal.base = base;
             vm.tierModal.tiers = (d.tiers || []).map(function(t){
               var row = {min_qty: t.min_qty, price: t.price, items: {}};
               //Seed đủ key thành phần để cleave input reactive; rồi phủ giá đã lưu.
@@ -261,6 +287,14 @@ block script
           });
           return Math.round(sum * 100) / 100;
         },
+        //Giá combo cơ bản = Σ(giá thành phần cơ bản × qty_unit). Hiển thị read-only.
+        combo_base_price(){
+          var vm = this, sum = 0;
+          this.tierModal.components.forEach(function(c){
+            sum += (parseFloat(vm.tierModal.base[c.item]) || 0) * (parseFloat(c.qty_unit) || 0);
+          });
+          return Math.round(sum * 100) / 100;
+        },
         save_tiers(){
           var vm = this;
           if (this.tierModal.busy) return;
@@ -279,6 +313,12 @@ block script
               return o;
             })
           };
+          //Combo: gửi kèm giá cơ bản thành phần (min_qty=0). Server tính giá combo = Σ.
+          if (this.tierModal.is_combo){
+            payload.base_items = this.tierModal.components.map(function(c){
+              return {item: c.item, price: parseFloat(vm.tierModal.base[c.item]) || 0};
+            });
+          }
           this.execute('sale.price.item', 'write_tiers', [payload]).then(function(res){
             vm.tierModal.busy = false;
             //EXECUTE luôn trả HTTP 200 kể cả khi lỗi (ok:false) → PHẢI kiểm ok,
@@ -302,6 +342,8 @@ block script
           }).then(res => {
             if (res.data){
               this.modal.form = res.body.data;
+              //Combo → khoá ô Giá khi sửa (giá = tổng thành phần, chỉnh ở modal Bậc thang).
+              this.$set(this.modal.form, '_is_combo', item.product_is_combo === true);
               this.modal.title = "Chỉnh sửa giá sản phẩm #" + item.id;
               $('#form_modal').modal('show');
             }else{

@@ -173,6 +173,7 @@ describe('[SalePriceItem] write_tiers validate + tính giá combo', () => {
         item.context = { user: { id: 1, username: 'tester', party_id: 99 } };
         item.findById = async () => ({ id: 3, product: (product && product.id) || 5, sale_price: 2 });
         item._assert_storer_access = async () => {};
+        item._write = async (a) => { captured.itemWrite = a; return { meta: { row_count: 1 } }; };
         item.pool = { connect: async () => ({ query: async () => {}, emit() {}, release() {} }) };
         item._captured = captured;
         return item;
@@ -209,30 +210,60 @@ describe('[SalePriceItem] write_tiers validate + tính giá combo', () => {
         await assert.rejects(() => item.write_tiers({ sale_price_item: 3, tiers: [{ min_qty: 2, price: 100 }, { min_qty: 2, price: 90 }] }), /Trùng số lượng/);
     });
 
-    it('combo: giá bậc = Σ(giá thành phần × qty_unit); ghi breakdown', async () => {
-        const item = make({
-            product: { id: 5, is_combo: true },
-            components: [
-                { item: 101, qty_unit: 2, quantity: 2 },
-                { item: 102, qty_unit: 1, quantity: 1 },
-            ],
-        });
+    const COMBO2 = [
+        { item: 101, qty_unit: 2, quantity: 2 },
+        { item: 102, qty_unit: 1, quantity: 1 },
+    ];
+
+    it('combo: giá CƠ BẢN → lưu bậc min_qty=0 + cập nhật giá dòng combo = Σ', async () => {
+        const item = make({ product: { id: 5, is_combo: true }, components: COMBO2 });
+        // base: 101=5000, 102=2500 → 5000*2 + 2500*1 = 12500
         const r = await item.write_tiers({
             sale_price_item: 3,
-            tiers: [{ min_qty: 2, items: [{ item: 101, price: 5000 }, { item: 102, price: 2500 }] }],
+            base_items: [{ item: 101, price: 5000 }, { item: 102, price: 2500 }],
         });
         assert.equal(r.tiers, 1);
-        // 5000*2 + 2500*1 = 12500
+        assert.equal(item._captured.tiers[0].min_qty, 0);
         assert.equal(item._captured.tiers[0].price, 12500);
         assert.equal(item._captured.tierItems.length, 2);
+        // giá dòng combo được cập nhật = Σ giá cơ bản
+        assert.equal(item._captured.itemWrite.price, 12500);
     });
 
-    it('combo: reject nếu thiếu giá 1 thành phần trong bậc', async () => {
+    it('combo: base + bậc thang (min_qty>0) → 2 bậc, base ở min_qty=0', async () => {
+        const item = make({ product: { id: 5, is_combo: true }, components: COMBO2 });
+        const r = await item.write_tiers({
+            sale_price_item: 3,
+            base_items: [{ item: 101, price: 5000 }, { item: 102, price: 2500 }],
+            tiers: [{ min_qty: 10, items: [{ item: 101, price: 4000 }, { item: 102, price: 2000 }] }],
+        });
+        assert.equal(r.tiers, 2);
+        assert.deepEqual(item._captured.tiers.map((t) => t.min_qty).sort((a, b) => a - b), [0, 10]);
+    });
+
+    it('combo: có bậc thang nhưng THIẾU giá cơ bản → reject', async () => {
+        const item = make({ product: { id: 5, is_combo: true }, components: COMBO2 });
+        await assert.rejects(() => item.write_tiers({
+            sale_price_item: 3,
+            tiers: [{ min_qty: 10, items: [{ item: 101, price: 4000 }, { item: 102, price: 2000 }] }],
+        }), /giá cơ bản/);
+    });
+
+    it('combo: bậc thang min_qty <= 0 → reject (0 dành cho giá cơ bản)', async () => {
+        const item = make({ product: { id: 5, is_combo: true }, components: COMBO2 });
+        await assert.rejects(() => item.write_tiers({
+            sale_price_item: 3,
+            base_items: [{ item: 101, price: 5000 }, { item: 102, price: 2500 }],
+            tiers: [{ min_qty: 0, items: [{ item: 101, price: 5000 }, { item: 102, price: 2500 }] }],
+        }), /số lượng > 0/);
+    });
+
+    it('combo: reject nếu thiếu giá 1 thành phần (giá cơ bản)', async () => {
         const item = make({
             product: { id: 5, is_combo: true },
             components: [{ item: 101, qty_unit: 2, quantity: 2 }, { item: 102, qty_unit: 1, quantity: 1 }],
         });
-        await assert.rejects(() => item.write_tiers({ sale_price_item: 3, tiers: [{ min_qty: 2, items: [{ item: 101, price: 5000 }] }] }), /Thiếu giá thành phần/);
+        await assert.rejects(() => item.write_tiers({ sale_price_item: 3, base_items: [{ item: 101, price: 5000 }] }), /Thiếu giá thành phần/);
     });
 });
 

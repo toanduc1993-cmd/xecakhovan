@@ -7,10 +7,13 @@
       .modal-body
         .alert.alert-light.alert-elevate
           .alert-text
-            | Số lượng tính theo ĐVCB. Áp bậc có "Số lượng từ" lớn nhất mà ≤ số lượng mua.
-            | Dưới bậc nhỏ nhất dùng giá cơ sở (giá trong bảng giá):
-            b  {{tierModal.base_price | number}}
-            span(v-if="tierModal.is_combo") . Combo: khai giá từng thành phần theo bậc, giá combo = tổng.
+            template(v-if="tierModal.is_combo")
+              | Combo: khai giá từng THÀNH PHẦN. Giá combo = tổng giá thành phần (tự đảm bảo khớp).
+              | "Giá cơ bản" áp cho mọi số lượng; thêm bậc thang theo số lượng nếu cần.
+            template(v-else)
+              | Số lượng tính theo ĐVCB. Áp bậc có "Số lượng từ" lớn nhất mà ≤ số lượng mua.
+              | Dưới bậc nhỏ nhất dùng giá cơ sở (giá trong bảng giá):
+              b  {{tierModal.base_price | number}}
 
         //- SP thường
         table.table.table-bordered(v-if="!tierModal.is_combo")
@@ -29,8 +32,28 @@
                 a.btn.btn-sm.btn-icon.btn-label-danger(href="javascript:;", @click="remove_tier(idx)")
                   i.flaticon2-trash
 
-        //- Combo: mỗi bậc khai giá từng thành phần
+        //- Combo: giá cơ bản thành phần (kể cả không bậc thang) + các bậc thang tuỳ chọn
         div(v-else)
+          .kt-portlet.kt-portlet--bordered
+            .kt-portlet__head.kt-portlet__head--sm
+              .kt-portlet__head-label
+                span.kt-portlet__head-title Giá cơ bản (thành phần) — Giá combo:
+                b.pl-2  {{combo_base_price() | number}}
+            .kt-portlet__body.kt-portlet__body--fit
+              table.table.table-sm.table-bordered.mb-0
+                thead
+                  tr
+                    th Thành phần
+                    th.text-right(width="120px") SL/combo (ĐVT)
+                    th.text-right(width="160px") Giá (1 ĐVT)
+                tbody
+                  tr(v-for="c in tierModal.components")
+                    td {{c.code}} {{c.name}}
+                    td.text-right {{c.qty_unit | number}}
+                    td
+                      cleave.form-control.form-control-sm.text-right(numeral="true", v-model="tierModal.base[c.item]")
+
+          .kt-section__info.text-muted.mt-2.mb-1(v-if="tierModal.tiers.length") Bậc thang theo số lượng (tuỳ chọn):
           .kt-portlet.kt-portlet--bordered(v-for="(t, idx) in tierModal.tiers")
             .kt-portlet__head.kt-portlet__head--sm
               .kt-portlet__head-label

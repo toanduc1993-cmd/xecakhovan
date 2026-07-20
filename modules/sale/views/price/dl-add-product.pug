@@ -10,13 +10,14 @@
         //-   .col
         //-     model-select(model="sale.price", v-model="modal.form.sale_price", label="name")
         .form-group.row
-          label.form-label-col.col-md-3 Sản phẩm 
+          label.form-label-col.col-md-3 Sản phẩm
           .col
-            model-search(model="product", v-model="modal.form.product", label="display_name")
+            model-search(model="product", v-model="modal.form.product", label="display_name", @change="add_product_change")
         .form-group.row
           label.form-label-col.col-md-3 Giá
           .col
-            cleave.form-control(numeral="true", v-model="modal.form.price")
+            cleave.form-control(numeral="true", v-model="modal.form.price", :disabled="modal.form._is_combo")
+            span.form-text.text-muted(v-if="modal.form._is_combo") Combo: giá = tổng giá thành phần — nhập ở bước "Giá cơ bản" sau khi lưu.
         .form-group.row
           label.form-label-col.col-md-3 Hiển thị (app thành viên)
           .col

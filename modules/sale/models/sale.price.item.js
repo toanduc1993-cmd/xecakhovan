@@ -45,6 +45,27 @@ class SalePriceItem extends Model {
         }
     }
 
+    //Dựng 1 bậc combo từ giá thành phần nhập: kiểm đủ giá mọi thành phần, tính giá combo
+    //= Σ(giá thành phần × qty_unit). Trả {price, items}.
+    _combo_tier_from_items(rawItems, components, label){
+        const byItem = {};
+        for (let ti of (Array.isArray(rawItems) ? rawItems : [])){
+            byItem[parseInt(ti.item)] = parseFloat(ti.price);
+        }
+        let sum = 0;
+        const items = [];
+        for (let c of components){
+            const p = byItem[c.item];
+            if (!(p >= 0)){
+                throw new Error('Thiếu giá thành phần cho ' + label);
+            }
+            const pr = round(p, 2);
+            items.push({item: c.item, price: pr});
+            sum += pr * parseFloat(c.qty_unit);
+        }
+        return {price: round(sum, 2), items};
+    }
+
     //Đọc bậc thang + breakdown thành phần của 1 dòng bảng giá (cho modal back office).
     async get_tiers(sale_price_item){
         const item_id = parseInt(sale_price_item && sale_price_item.sale_price_item ? sale_price_item.sale_price_item : sale_price_item);
@@ -56,7 +77,7 @@ class SalePriceItem extends Model {
         const product = await Product.findById(item.product);
         const Tier = this.db.getModel('sale.price.tier');
         const TierItem = this.db.getModel('sale.price.tier.item');
-        const tiers = await Tier.search([['sale_price_item', '=', item_id]], {orderBy: 'min_qty ASC'});
+        let tiers = await Tier.search([['sale_price_item', '=', item_id]], {orderBy: 'min_qty ASC'});
         for (let t of tiers){
             t.min_qty = parseFloat(t.min_qty);
             t.price = t.price == null ? null : parseFloat(t.price);
@@ -64,6 +85,7 @@ class SalePriceItem extends Model {
             t.items = its.map(i => ({item: i.item, price: parseFloat(i.price) || 0}));
         }
         let components = [];
+        let base_items = null;
         if (product.is_combo){
             const Combo = this.db.getModel('product.combo');
             components = await Combo.search([['product', '=', item.product]], {
@@ -73,8 +95,16 @@ class SalePriceItem extends Model {
                 item: c.item, code: c.item_code, name: c.item_name,
                 quantity: parseFloat(c.quantity) || 0, qty_unit: parseFloat(c.qty_unit) || 0,
             }));
+            //Tách bậc min_qty=0 = GIÁ CƠ BẢN thành phần; các bậc > 0 là bậc thang.
+            const baseTier = tiers.find(t => t.min_qty === 0);
+            const baseByItem = {};
+            if (baseTier){
+                for (const it of baseTier.items){ baseByItem[it.item] = it.price; }
+            }
+            base_items = components.map(c => ({item: c.item, price: baseByItem[c.item] != null ? baseByItem[c.item] : 0}));
+            tiers = tiers.filter(t => t.min_qty !== 0);
         }
-        return {is_combo: !!product.is_combo, base_price: parseFloat(item.price) || 0, components, tiers};
+        return {is_combo: !!product.is_combo, base_price: parseFloat(item.price) || 0, components, base_items, tiers};
     }
 
     /**
@@ -115,10 +145,32 @@ class SalePriceItem extends Model {
 
         const seen = new Set();
         const prepared = [];
+
+        //COMBO: giá cơ bản thành phần (kể cả không bậc thang) → lưu ở min_qty=0. Giá combo cơ
+        //bản = Σ(giá thành phần × qty_unit), dùng cập nhật sale_price_item.price để LUÔN khớp.
+        let comboBasePrice = null;
+        if (product.is_combo){
+            const hasBase = Array.isArray(arg.base_items) && arg.base_items.length;
+            const hasTiers = Array.isArray(arg.tiers) && arg.tiers.length;
+            if (hasBase){
+                const base = this._combo_tier_from_items(arg.base_items, components, 'giá cơ bản');
+                comboBasePrice = base.price;
+                prepared.push({min_qty: 0, price: base.price, items: base.items});
+                seen.add('0');
+            }else if (hasTiers){
+                throw new Error('Combo cần khai giá cơ bản cho từng thành phần trước khi thêm bậc thang');
+            }
+        }
+
         for (let t of (Array.isArray(arg.tiers) ? arg.tiers : [])){
             const min_qty = parseFloat(t.min_qty);
-            //Bậc thấp nhất cho phép = 0 (áp cho mọi số lượng). Chặn âm/không hợp lệ.
-            if (!(min_qty >= 0)){
+            if (product.is_combo){
+                //min_qty=0 dành riêng cho giá cơ bản; bậc thang combo phải > 0.
+                if (!(min_qty > 0)){
+                    throw new Error('Bậc thang combo phải có số lượng > 0');
+                }
+            }else if (!(min_qty >= 0)){
+                //SP thường: bậc thấp nhất cho phép = 0 (áp cho mọi số lượng).
                 throw new Error('Số lượng bậc phải >= 0');
             }
             const key = String(min_qty);
@@ -129,22 +181,9 @@ class SalePriceItem extends Model {
 
             let price, items = null;
             if (product.is_combo){
-                const byItem = {};
-                for (let ti of (Array.isArray(t.items) ? t.items : [])){
-                    byItem[parseInt(ti.item)] = parseFloat(ti.price);
-                }
-                let sum = 0;
-                items = [];
-                for (let c of components){
-                    const p = byItem[c.item];
-                    if (!(p >= 0)){
-                        throw new Error('Thiếu giá thành phần cho bậc ' + min_qty);
-                    }
-                    const pr = round(p, 2);
-                    items.push({item: c.item, price: pr});
-                    sum += pr * parseFloat(c.qty_unit);
-                }
-                price = round(sum, 2);
+                const r = this._combo_tier_from_items(t.items, components, 'bậc ' + min_qty);
+                price = r.price;
+                items = r.items;
             }else{
                 price = parseFloat(t.price);
                 if (!(price >= 0)){
@@ -167,6 +206,10 @@ class SalePriceItem extends Model {
                         await TierItem.write({sale_price_tier: tier.id, item: it.item, price: it.price}, {_client});
                     }
                 }
+            }
+            //Combo: đồng bộ giá dòng combo = giá cơ bản (Σ thành phần) để đảm bảo khớp.
+            if (comboBasePrice != null){
+                await this._write({id: item_id, price: comboBasePrice}, {_client});
             }
             await _client.query("COMMIT");
             _client.emit('committed');
