@@ -14,10 +14,11 @@
           .col
             model-search(model="product", v-model="modal.form.product", label="display_name", @change="add_product_change")
         .form-group.row
-          label.form-label-col.col-md-3 Giá
+          label.form-label-col.col-md-3 Giá (theo ĐVCB)
           .col
             cleave.form-control(numeral="true", v-model="modal.form.price", :disabled="modal.form._is_combo")
             span.form-text.text-muted(v-if="modal.form._is_combo") Combo: giá = tổng giá thành phần — nhập ở bước "Giá cơ bản" sau khi lưu.
+            span.form-text.text-muted(v-else) Giá tính theo ĐƠN VỊ CƠ BẢN{{modal.form._base_unit_name ? ' (' + modal.form._base_unit_name + ')' : ''}}, KHÔNG phải theo thùng. Muốn giá theo thùng: dùng "Bậc thang" và chọn đơn vị.
         .form-group.row
           label.form-label-col.col-md-3 Hiển thị (app thành viên)
           .col
