@@ -47,3 +47,27 @@ describe('[SaleOrder] khoá giá combo — không cho sửa tay trong đơn', ()
         assert.doesNotThrow(() => assertPrice(NORMAL, HIGHER, 10000, 11000, 0));
     });
 });
+
+describe('[SaleOrder] quy giá dòng về ĐVCB — chống lọt giá thấp khi đặt theo đơn vị (thùng)', () => {
+    // Regression đơn 74239 / DAUAN1012: 2 Thùng(factor 10) @ 270.000/thùng; bảng giá ALLOW_HIGHER,
+    // giá bậc 300.000/thùng = 30.000/ĐVCB. Công thức ĐÚNG: line.price × quantity / qty_base.
+    it('base_price = line.price × quantity / qty_base = 27.000/ĐVCB (KHÔNG phải 2.700.000)', () => {
+        const line = { price: 270000, quantity: 2, qty_base: 20 };
+        assert.equal(line.price * line.quantity / line.qty_base, 27000);
+        // công thức CŨ (ngược) cho ra số phồng → nguồn gây lọt:
+        assert.equal(line.price * line.qty_base / line.quantity, 2700000);
+    });
+
+    it('ALLOW_HIGHER: 27.000/ĐVCB < list 30.000 → CHẶN (trước đây lọt do base bị phồng)', () => {
+        assert.throws(() => assertPrice(NORMAL, HIGHER, 30000, 27000, 0), /thấp hơn bảng giá/);
+    });
+
+    it('ALLOW_HIGHER: bán ĐÚNG giá bậc theo đơn vị (số lặp) → KHÔNG chặn oan (làm tròn 2 số)', () => {
+        // list = 290000/15 = 19333.333…; base client làm tròn = 19333.33 → rounded bằng nhau
+        assert.doesNotThrow(() => assertPrice(NORMAL, HIGHER, 290000 / 15, 19333.33, 0));
+    });
+
+    it('DISALLOW: base lệch list do float nhưng làm tròn bằng nhau → KHÔNG chặn oan', () => {
+        assert.doesNotThrow(() => assertPrice(NORMAL, DISALLOW, 290000 / 15, 19333.33, 0));
+    });
+});

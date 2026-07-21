@@ -655,14 +655,19 @@ class SaleOrder extends Model {
         if (promotion_status == PROMO_STATUS.SET_PRICE){
             return;
         }
-        if (product.is_combo && utils.round(base_price, 2) !== utils.round(list_price, 2)){
+        //Làm tròn 2 vế về 2 chữ số trước khi so — giá bậc theo ĐƠN VỊ quy về ĐVCB là số lặp
+        //(vd 300000/thùng ÷ 10 = 30000, nhưng 290000/15 = 19333.33…) → so thô dễ chặn oan
+        //khi bán ĐÚNG giá bảng giá. Đồng nhất với nhánh combo.
+        const listR = utils.round(list_price, 2);
+        const baseR = utils.round(base_price, 2);
+        if (product.is_combo && baseR !== listR){
             throw new Error(`Không được sửa giá combo: ${product.code} ${product.name}`);
         }
         if (saleprice.opt_change_price != SALE_PRICE_UPDATE_PRICE.ALLOW){
-            if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.DISALLOW && list_price !== base_price){
+            if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.DISALLOW && baseR !== listR){
                 throw new Error(`Không được phép sửa giá ${product.code} ${product.name}`);
             }
-            if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.ALLOW_HIGHER && base_price < list_price){
+            if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.ALLOW_HIGHER && baseR < listR){
                 throw new Error(`Không được bán giá thấp hơn bảng giá:  ${product.code} ${product.name}`);
             }
         }
@@ -711,7 +716,11 @@ class SaleOrder extends Model {
                 //Giá bảng giá áp dụng = giá đã CHỌN BẬC theo số lượng của dòng (ĐVCB).
                 //Chưa cấu hình bậc ⇒ resolve_tier_price trả đúng sale_price_item.price (như cũ).
                 const tier = await SalePrice.resolve_tier_price(sale_price_item, qty_base);
-                const base_price = line.price * qty_base / line.quantity;
+                //Quy giá dòng (theo ĐVT) về 1 ĐVCB để so với list_price (đã theo ĐVCB):
+                //base_price = line.price × quantity / qty_base = line.price / factor.
+                //CHÚ Ý: KHÔNG phải × qty_base/quantity (ngược chiều → phồng theo factor, làm
+                //ALLOW_HIGHER lọt giá thấp khi đặt theo thùng — đơn 74239/DAUAN1012).
+                const base_price = line.price * line.quantity / qty_base;
                 this._assert_line_price(product, saleprice, tier.price, base_price, line.promotion_status);
             }
             weight += utils.round(product.weight * qty_base, 2);
