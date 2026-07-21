@@ -680,8 +680,14 @@ class SaleOrder extends Model {
         const Hashtag = this.db.getModel('sys.hashtag');
         const Product = this.db.getModel('product');
         const Unit = this.db.getModel('res.unit');
-        const SalePrice = this.db.getModel('sale.price');
-        const SalePriceItem = this.db.getModel('sale.price.item');
+        // PHẢI truyền this.context: sale.price.search lọc theo chủ hàng của user
+        // (wh.storer.user theo party_id) trừ khi user có ALL_STORER. Lấy model KHÔNG
+        // context thì rơi về user của request — App Member không phải storer-user nên
+        // bảng giá gán riêng chủ hàng bị lọc sạch và findById ném "Cannot find
+        // sale.price with id N" dù bảng giá tồn tại. bt.member.order chạy với context
+        // admin chính là để qua được scope này — đừng đánh rơi nó ở đây.
+        const SalePrice = this.db.getModel('sale.price', this.context);
+        const SalePriceItem = this.db.getModel('sale.price.item', this.context);
 
         const saleprice = await SalePrice.findById(data.sale_price);
 
@@ -762,7 +768,8 @@ class SaleOrder extends Model {
         }
         //kiem tra bang gia
         if (options._allow_expired_sale_price !== true){
-            const SalePrice = this.db.getModel('sale.price');
+            // this.context vì is_available đọc qua search — cùng bẫy scope chủ hàng ở trên.
+            const SalePrice = this.db.getModel('sale.price', this.context);
             let is_sale_price_ok = await SalePrice.is_available(data.sale_price, data.owner);
             if (!is_sale_price_ok){
                 throw new Error('E500: Vui lòng chọn bảng giá còn hạn sử dụng');
