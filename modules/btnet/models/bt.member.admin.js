@@ -36,6 +36,14 @@ class BtMemberAdmin extends Model {
         }, db);
     }
 
+    // FACADE quản trị (orchestrate account/user + bt_member_account + bt_member_region) —
+    // KHÔNG sở hữu DDL. bt.member.account là chủ schema duy nhất của bt_member_account.
+    // Vô hiệu hoá schema-sync để tránh nhiều model tranh nhau ALTER cùng 1 bảng.
+    async _drop() {}
+    async _create_table() {}
+    async sync() {}
+    async init() {}
+
     permissions() {
         return {
             read: auth.MANAGE.id,

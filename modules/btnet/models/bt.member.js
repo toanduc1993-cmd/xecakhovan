@@ -16,6 +16,14 @@ class BtMember extends Model {
         }, db);
     }
 
+    // FACADE — KHÔNG sở hữu DDL bảng bt_member_account (bt.member.account là chủ schema).
+    // Model này chỉ khai mỗi `id` để có this.db; nếu chạy sync() thật, nó sẽ DROP mọi cột
+    // thật của bảng (user_id/customer_id/...). Vô hiệu hoá mọi thao tác schema.
+    async _drop() {}
+    async _create_table() {}
+    async sync() {}
+    async init() {}
+
     permissions() {
         return {
             read: auth.VIEW.id,
