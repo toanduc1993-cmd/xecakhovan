@@ -1,0 +1,203 @@
+extends /layout
+block vars
+  - var title = "Thành viên"
+  - var modelId = "bt.member.admin"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create")
+        i.fa.fa-plus
+        | &nbsp;Thêm thành viên
+      search-box(model=modelId, v-model="domains", :search-fields='["phone","customer_code","customer_name"]')
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Thao tác
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Xuất Excel
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_import")
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Nhập Excel
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Xóa
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable.table-responsive
+              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th Số điện thoại
+                        th Khách hàng
+                        th Nhóm
+                        th Khu vực
+                        th Trạng thái
+                        th.text-right Thao tác
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.phone}}
+                        td(@click="edit(item)").cursor-pointer [{{item.customer_code}}] {{item.customer_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.group_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.region_name}}
+                        td
+                          span.badge.badge-success(v-if="item.active") Hoạt động
+                          span.badge.badge-secondary(v-else) Đã khóa
+                        td.text-right
+                          button.btn.btn-sm.btn-clean(title="Đặt lại mật khẩu", @click.stop="resetPassword(item)")
+                            i.fa.fa-key
+                          button.btn.btn-sm.btn-clean(:title="item.active ? 'Khóa' : 'Mở khóa'", @click.stop="toggleActive(item)")
+                            i.fa(:class="item.active ? 'fa-lock' : 'fa-unlock'")
+
+    #form_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title {{modal.title}}
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .form-group
+              label Khách hàng (thành viên) *
+              model-search(model="wh.customer", label="display_label", v-model="modal.form.customer_id")
+            .row
+              .col-md-6
+                .form-group
+                  label Số điện thoại (đăng nhập) *
+                  input.form-control(type="text", v-model="modal.form.phone", placeholder="Số điện thoại")
+              .col-md-6
+                .form-group
+                  label Mật khẩu {{modal.is_new ? '*' : '(để trống nếu giữ nguyên)'}}
+                  input.form-control(type="password", v-model="modal.form.password", placeholder="Mật khẩu ≥ 10 ký tự")
+            .row
+              .col-md-6
+                .form-group
+                  label Nhóm thành viên
+                  model-select(model="sale.customer.group", label="name", v-model="modal.form.group_id")
+              .col-md-6
+                .form-group
+                  label Khu vực
+                  model-select(model="bt.region", label="name", v-model="modal.form.region_id")
+            .form-group
+              label Tên hiển thị
+              input.form-control(type="text", v-model="modal.form.name", placeholder="Tên thành viên")
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="save") Lưu lại
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var templateModel = { id: '', phone: '', password: '', name: '', customer_id: '', group_id: '', region_id: '' };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: { orderBy: 'id DESC' },
+        domains: [],
+        modelId: '#{modelId}',
+        modal: { title: '', is_new: true, form: Object.assign({}, templateModel) }
+      },
+      methods: {
+        reload: function(){
+          if (this.$refs.datasource) this.$refs.datasource.read();
+        },
+        _selectedIds: function(){
+          var ds = this.$refs.datasource;
+          return (ds && ds.items ? ds.items : []).filter(function(i){ return i.selected; }).map(function(i){ return i.id; });
+        },
+        create: function(){
+          this.modal.title = 'Thêm thành viên';
+          this.modal.is_new = true;
+          this.modal.form = Object.assign({}, templateModel);
+          $('#form_modal').modal('show');
+        },
+        edit: function(item){
+          this.modal.title = 'Sửa thành viên: ' + item.phone;
+          this.modal.is_new = false;
+          this.modal.form = {
+            id: item.id, phone: item.phone, password: '', name: item.name,
+            customer_id: item.customer_id, group_id: item.group_id, region_id: item.current_region_id
+          };
+          $('#form_modal').modal('show');
+        },
+        save: function(){
+          if (this.busy) return;
+          var vm = this;
+          this.busy = true;
+          $fn.model.write(this.modelId, this.modal.form).then(function(res){
+            vm.busy = false;
+            $('#form_modal').modal('hide');
+            toastr.success(res.message || 'Đã lưu');
+            vm.reload();
+          }).catch(function(res){
+            vm.busy = false;
+            toastr.error((res && res.message) || 'Lưu thất bại');
+          });
+        },
+        resetPassword: function(item){
+          var pwd = window.prompt('Nhập mật khẩu mới cho ' + item.phone + ' (≥ 10 ký tự):');
+          if (!pwd) return;
+          $fn.model.execute(this.modelId, 'reset_password', [item.id, { password: pwd }]).then(function(){
+            toastr.success('Đã đặt lại mật khẩu');
+          }).catch(function(res){
+            toastr.error((res && res.message) || 'Thất bại');
+          });
+        },
+        toggleActive: function(item){
+          var vm = this;
+          $fn.model.execute(this.modelId, 'set_active', [item.id, { active: !item.active }]).then(function(){
+            toastr.success(item.active ? 'Đã khóa' : 'Đã mở khóa');
+            vm.reload();
+          }).catch(function(res){
+            toastr.error((res && res.message) || 'Thất bại');
+          });
+        },
+        remove: function(){
+          var ids = this._selectedIds();
+          if (!ids.length) { toastr.warning('Chưa chọn thành viên nào'); return; }
+          if (!window.confirm('Xóa ' + ids.length + ' thành viên? Tài khoản đăng nhập sẽ bị xóa.')) return;
+          var vm = this;
+          $fn.model.delete(this.modelId, ids).then(function(res){
+            toastr.success(res.message || 'Đã xóa');
+            vm.reload();
+          }).catch(function(res){
+            toastr.error((res && res.message) || 'Xóa thất bại');
+          });
+        },
+        _export: function(){
+          $fn.model.export_csv(this.modelId, { domains: this.domains, options: this.options }, 'thanh-vien.csv');
+        },
+        _import: function(){
+          toastr.info('Nhập Excel cho thành viên chưa hỗ trợ (cần mật khẩu) — vui lòng dùng "Thêm thành viên".');
+        }
+      }
+    });

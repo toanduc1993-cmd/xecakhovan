@@ -1,0 +1,141 @@
+extends /layout
+block vars
+  - var title = "Bảng giá khu vực × nhóm"
+  - var modelId = "bt.region.price"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create")
+        i.fa.fa-plus
+        | &nbsp;Thêm bảng giá
+      search-box(model=modelId, v-model="domains", :search-fields='["region_name","group_name","price_name"]')
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-label-brand.btn-bold(@click="_export")
+          i.flaticon2-download-symbol
+          | &nbsp;Xuất Excel
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable.table-responsive
+              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th Khu vực
+                        th Nhóm
+                        th Bảng giá
+                        th Hiệu lực từ
+                        th Đến
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.region_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.group_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.price_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.from_date | date}}
+                        td(@click="edit(item)").cursor-pointer
+                          span(v-if="item.to_date") {{item.to_date | date}}
+                          span(v-else) —
+
+    #form_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title {{modal.title}}
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .row
+              .col-md-4
+                .form-group
+                  label Khu vực *
+                  model-select(model="bt.region", label="name", v-model="modal.form.region_id")
+              .col-md-4
+                .form-group
+                  label Nhóm thành viên *
+                  model-select(model="sale.customer.group", label="name", v-model="modal.form.group_id")
+              .col-md-4
+                .form-group
+                  label Bảng giá (sale_price) *
+                  model-select(model="sale.price", label="name", v-model="modal.form.sale_price_id")
+            .row
+              .col-md-6
+                .form-group
+                  label Hiệu lực từ
+                  input.form-control(type="date", v-model="modal.form.from_date")
+              .col-md-6
+                .form-group
+                  label Hiệu lực đến (để trống = vô thời hạn)
+                  input.form-control(type="date", v-model="modal.form.to_date")
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="save") Lưu lại
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var templateModel = { id: '', region_id: '', group_id: '', sale_price_id: '', from_date: '', to_date: '' };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: { orderBy: 'id DESC' },
+        domains: [],
+        modelId: '#{modelId}',
+        modal: { title: '', form: Object.assign({}, templateModel) }
+      },
+      methods: {
+        reload: function(){ if (this.$refs.datasource) this.$refs.datasource.read(); },
+        create: function(){
+          this.modal.title = 'Thêm bảng giá';
+          this.modal.form = Object.assign({}, templateModel);
+          $('#form_modal').modal('show');
+        },
+        edit: function(item){
+          this.modal.title = 'Sửa bảng giá';
+          this.modal.form = {
+            id: item.id, region_id: item.region_id, group_id: item.group_id,
+            sale_price_id: item.sale_price_id,
+            from_date: item.from_date ? String(item.from_date).slice(0, 10) : '',
+            to_date: item.to_date ? String(item.to_date).slice(0, 10) : ''
+          };
+          $('#form_modal').modal('show');
+        },
+        save: function(){
+          if (this.busy) return;
+          var vm = this;
+          this.busy = true;
+          $fn.model.write(this.modelId, this.modal.form).then(function(res){
+            vm.busy = false;
+            $('#form_modal').modal('hide');
+            toastr.success(res.message || 'Đã lưu');
+            vm.reload();
+          }).catch(function(res){
+            vm.busy = false;
+            toastr.error((res && res.message) || 'Lưu thất bại');
+          });
+        },
+        _export: function(){
+          $fn.model.export_csv(this.modelId, { domains: this.domains, options: this.options }, 'bang-gia-khu-vuc.csv');
+        }
+      }
+    });

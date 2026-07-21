@@ -16,6 +16,8 @@ const root = {
     models: [
         'sale.price',
         'sale.price.item',
+        'sale.price.tier',
+        'sale.price.tier.item',
         'sale.price.storer',
         'sale.order',
         'sale.order.line',

@@ -113,6 +113,7 @@ function makeSelf(opts = {}) {
                     first: async () => null,
                     is_available: async () => true,
                     for_owner: async () => [{ id: 9, opt_exclusive: 1, opt_change_price: 0 }],
+                    resolve_tier_price: async (item_row) => ({ price: parseFloat(item_row && item_row.price) || 0, tier_id: null, breakdown: null }),
                 };
                 case 'loyalty.redemption': return {
                     _write: async (d) => { calls.record.push(d); return Object.assign({ id: 555 + calls.record.length }, d); },
