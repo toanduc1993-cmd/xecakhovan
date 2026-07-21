@@ -17,7 +17,10 @@ class SalePriceTier extends Model {
             id: { pk: true, datatype: 'serial', label: 'ID' },
             sale_price_item: { datatype: DATATYPES.INTEGER, required, label: 'Dòng bảng giá', relationship: { model: 'sale.price.item', ondelete: 'CASCADE' } },
             min_qty: { datatype: DATATYPES.DECIMAL_3, required, label: 'Số lượng từ (ĐVCB)' },
-            price: { datatype: DATATYPES.DECIMAL, label: 'Giá 1 ĐVCB' },
+            //Giá theo ĐƠN VỊ ĐÃ CHỌN (unit); NULL unit ⇒ giá theo ĐVCB.
+            price: { datatype: DATATYPES.DECIMAL, label: 'Giá' },
+            //Đơn vị người dùng nhập bậc (NULL = ĐVCB). Chỉ dùng cho SP phi combo.
+            unit: { datatype: DATATYPES.INTEGER, label: 'Đơn vị tính', relationship: { model: 'res.unit' } },
         }, db);
         this._unique = ['sale_price_item', 'min_qty'];
     }

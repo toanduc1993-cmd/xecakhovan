@@ -49,13 +49,17 @@ function makeTierStore(rows) {
 }
 
 describe('[SalePrice] resolve_tier_price chọn đúng bậc theo số lượng', () => {
-    function make(tiers, tierItems) {
+    function make(tiers, tierItems, unitRows) {
         const models = {
             'sale.price.tier': makeTierStore(tiers),
             'sale.price.tier.item': { async search(d) {
                 const tid = d[0][2];
                 return (tierItems || []).filter((t) => t.sale_price_tier === tid);
             } },
+            'res.unit': {
+                async first(d) { const id = d[0][2]; return (unitRows || []).find((u) => u.id === id) || null; },
+                to_base_quantity(u, q) { return (u && u.factor > 1) ? q * u.factor : q; },
+            },
         };
         const sp = new SalePrice(makeDb(models));
         return sp;
@@ -95,6 +99,17 @@ describe('[SalePrice] resolve_tier_price chọn đúng bậc theo số lượng'
         const sp = make([]);
         assert.equal((await sp.resolve_tier_price({ id: 1, price: 500 }, 3)).price, 500);
         assert.equal((await sp.resolve_tier_price({ id: 1, price: 500 }, -1)).price, 500);
+    });
+
+    it('bậc có ĐƠN VỊ (thùng=15) → giá quy về 1 ĐVCB = price / 15', async () => {
+        // min_qty lưu theo ĐVCB (150 = 10 thùng); price 290000/thùng → 19333.33.../ĐVCB
+        const sp = make(
+            [{ id: 30, sale_price_item: 1, min_qty: 150, price: 290000, unit: 7 }],
+            null,
+            [{ id: 7, factor: 15 }],
+        );
+        const r = await sp.resolve_tier_price({ id: 1, price: 300000 }, 150);
+        assert.ok(Math.abs(r.price - 290000 / 15) < 0.001);
     });
 });
 
@@ -156,7 +171,7 @@ describe('[SalePrice] resolve_combo_item_prices — giá thành phần theo bả
 });
 
 describe('[SalePriceItem] write_tiers validate + tính giá combo', () => {
-    function make({ product, components } = {}) {
+    function make({ product, components, unitRows } = {}) {
         const captured = { tiers: [], tierItems: [], removed: 0 };
         const models = {
             product: { async findById() { return product || { id: 5, is_combo: false }; } },
@@ -168,6 +183,10 @@ describe('[SalePriceItem] write_tiers validate + tính giá combo', () => {
             'sale.price.tier.item': { async write(a) { captured.tierItems.push(a); return a; } },
             'sale.price.storer': { async search() { return []; } },
             'wh.storer.user': { async search() { return []; } },
+            'res.unit': {
+                async search() { return unitRows || []; },
+                to_base_quantity(u, q) { return (u && u.factor > 1) ? q * u.factor : q; },
+            },
         };
         const item = new SalePriceItem(makeDb(models));
         item.context = { user: { id: 1, username: 'tester', party_id: 99 } };
@@ -185,6 +204,16 @@ describe('[SalePriceItem] write_tiers validate + tính giá combo', () => {
         assert.equal(r.tiers, 2);
         assert.equal(item._captured.tiers[0].price, 9000);
         assert.equal(item._captured.tiers[1].min_qty, 5);
+    });
+
+    it('SP thường CHỌN ĐƠN VỊ: min_qty quy về ĐVCB, giá lưu theo đơn vị + unit', async () => {
+        // thùng id=7 factor=15; nhập "từ 10 thùng" → min_qty base = 150; price 290000/thùng lưu nguyên
+        const item = make({ product: { id: 5, is_combo: false }, unitRows: [{ id: 7, factor: 15 }] });
+        const r = await item.write_tiers({ sale_price_item: 3, tiers: [{ min_qty: 10, price: 290000, unit: 7 }] });
+        assert.equal(r.tiers, 1);
+        assert.equal(item._captured.tiers[0].min_qty, 150);
+        assert.equal(item._captured.tiers[0].price, 290000);
+        assert.equal(item._captured.tiers[0].unit, 7);
     });
 
     it('CHO PHÉP bậc min_qty = 0 (regression: trước đây báo thành công nhưng không lưu)', async () => {

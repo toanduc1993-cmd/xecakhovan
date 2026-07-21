@@ -229,11 +229,23 @@ class SalePrice extends Model {
         if (!tiers.length){
             return out;
         }
+        //Client làm việc theo ĐVCB → quy price (đang theo đơn vị đã chọn) về 1 ĐVCB.
+        const unitIds = [...new Set(tiers.map(t => t.unit).filter(Boolean))];
+        const basePerUnit = {};
+        if (unitIds.length){
+            const Unit = this.db.getModel('res.unit');
+            const urows = await Unit.search([['id', 'IN', unitIds]]);
+            for (const u of urows){ basePerUnit[u.id] = Unit.to_base_quantity(u, 1) || 1; }
+        }
         const byTierId = {};
         for (let t of tiers){
+            let price = t.price == null ? null : parseFloat(t.price);
+            if (price != null && t.unit && basePerUnit[t.unit]){
+                price = price / basePerUnit[t.unit];
+            }
             const node = {
                 min_qty: parseFloat(t.min_qty),
-                price: t.price == null ? null : parseFloat(t.price),
+                price,
                 items: undefined,
             };
             byTierId[t.id] = node;
@@ -269,7 +281,18 @@ class SalePrice extends Model {
             return base;
         }
         const tier = tiers[0];
-        const out = {price: parseFloat(tier.price) || 0, tier_id: tier.id, breakdown: null};
+        //price lưu theo ĐƠN VỊ đã chọn (unit) → quy về 1 ĐVCB = price / (ĐVCB mỗi đơn vị).
+        //unit NULL ⇒ đã theo ĐVCB (combo & bậc không chọn đơn vị) → không đổi.
+        let price = parseFloat(tier.price) || 0;
+        if (tier.unit){
+            const Unit = this.db.getModel('res.unit');
+            const u = await Unit.first([['id', '=', tier.unit]]);
+            if (u){
+                const basePerUnit = Unit.to_base_quantity(u, 1) || 1;
+                price = price / basePerUnit;
+            }
+        }
+        const out = {price, tier_id: tier.id, breakdown: null};
         const TierItem = this.db.getModel('sale.price.tier.item');
         const items = await TierItem.search([['sale_price_tier', '=', tier.id]]);
         if (items.length){

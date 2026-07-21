@@ -19,13 +19,18 @@
         table.table.table-bordered(v-if="!tierModal.is_combo")
           thead
             tr
-              th(width="45%") Số lượng từ (ĐVCB)
-              th.text-right Giá (1 ĐVCB)
+              th(width="30%") Số lượng từ
+              th(width="25%") Đơn vị
+              th.text-right Giá (1 đơn vị)
               th(width="60px")
           tbody
             tr(v-for="(t, idx) in tierModal.tiers")
               td
                 cleave.form-control(numeral="true", v-model="t.min_qty")
+              td
+                select.form-control(v-model="t.unit")
+                  option(:value="null") ĐVCB
+                  option(v-for="u in tierModal.units", :value="u.id") {{u.display_name}}
               td
                 cleave.form-control.text-right(numeral="true", v-model="t.price")
               td.text-center
