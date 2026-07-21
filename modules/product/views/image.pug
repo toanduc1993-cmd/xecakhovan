@@ -22,7 +22,7 @@ block main
                 button.btn.btn-primary(type="button", :disabled="uploading", @click="upload")
                   span(v-if="uploading") Đang tải...
                   span(v-else) Tải lên
-            small.text-muted Ảnh sẽ được nén (tối đa 1920px) và lưu trên MinIO. Ảnh đầu tiên tự thành mặc định.
+            small.text-muted Ảnh sẽ được nén (tối đa 1200px, vuông 1:1 là đẹp nhất) và lưu trên MinIO. Ảnh đầu tiên tự thành mặc định.
 
     .col-md-12(v-if="productId")
       .kt-portlet

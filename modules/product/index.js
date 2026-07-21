@@ -116,10 +116,22 @@ async function uploadProductImage(req, res) {
         const results = [];
         for (const f of (req.files || [])) {
             const img = await Jimp.read(f.buffer);
-            if (img.getWidth() > 1920 || img.getHeight() > 1920) img.scaleToFit(1920, 1920);
+            // 1200px phủ đủ chỗ hiển thị lớn nhất (gallery chi tiết SP ~1080px @3x). 1920 là thừa:
+            // gấp ~2.5 lần dữ liệu mà mắt thường không thấy khác. MinIO KHÔNG resize on-the-fly nên
+            // ảnh gốc chính là ảnh app tải về ⇒ giữ nhỏ giúp màn danh mục nhẹ hơn hẳn.
+            const MAX_PX = 1200;
+            if (img.getWidth() > MAX_PX || img.getHeight() > MAX_PX) img.scaleToFit(MAX_PX, MAX_PX);
             const buf = await img.quality(80).getBufferAsync(Jimp.MIME_JPEG);
             const { key, url } = await minio.putObject(productId, buf, { ext: 'jpg', contentType: 'image/jpeg' });
-            const rec = await ProductImage.add(productId, { url, object_key: key, source_type: 'upload' });
+            // Thumbnail 400px cho danh sách: ô ảnh lớn nhất ở danh mục là 134pt (~400px @3x).
+            // clone() vì scaleToFit sửa tại chỗ — không được đụng vào ảnh gốc đã ghi ở trên.
+            const THUMB_PX = 400;
+            const thumbBuf = await img.clone().scaleToFit(THUMB_PX, THUMB_PX).quality(75).getBufferAsync(Jimp.MIME_JPEG);
+            const thumb = await minio.putObject(productId, thumbBuf, { ext: 'jpg', contentType: 'image/jpeg' });
+            const rec = await ProductImage.add(productId, {
+                url, object_key: key, source_type: 'upload',
+                thumb_url: thumb.url, thumb_key: thumb.key,
+            });
             results.push({ id: rec.id, url, is_default: rec.is_default });
         }
         res.json({ ok: true, message: `Đã tải ${results.length} ảnh`, result: results });

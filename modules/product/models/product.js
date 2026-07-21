@@ -32,6 +32,9 @@ class Product extends Model {
             name: {datatype: DATATYPES.STRING, required: true, label: "Tên"},
             code: {datatype: "VARCHAR(50)", unique: true, required: true, label: "Mã hệ thống"},
             image: {datatype: "VARCHAR(500)", label: "Ảnh"},
+            //Thumbnail của ảnh mặc định (denormalize như `image`) — catalog/app đọc thẳng, khỏi join
+            //product_image. NULL ⇒ ảnh cũ chưa sinh thumb, client tự fallback về `image`.
+            thumb_image: {datatype: "VARCHAR(500)", label: "Ảnh thu nhỏ"},
             category_id: {datatype: "integer", relationship: {to: "product_category", model: 'product.category'}, label: "Danh mục"},
             manufacturer_id: {datatype: "integer", relationship: {to: "product_manufacturer", model: 'product.manufacturer'}, label: "Hãng sản xuất"},
             manufacturer_code: {datatype: DATATYPES.STRING, label: "Mã sản phẩm"},

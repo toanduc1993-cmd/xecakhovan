@@ -15,6 +15,10 @@ class ProductImage extends Model {
             product_id: { datatype: DATATYPES.INTEGER, required, label: 'Sản phẩm', relationship: { model: 'product' } },
             url: { datatype: DATATYPES.STRING, required, label: 'URL' },
             object_key: { datatype: DATATYPES.STRING, label: 'MinIO key' },
+            // Bản thu nhỏ 400px cho danh sách (MinIO không resize on-the-fly).
+            // NULL = ảnh cũ chưa sinh thumb → client tự fallback về `url`.
+            thumb_url: { datatype: DATATYPES.STRING, label: 'URL thumbnail' },
+            thumb_key: { datatype: DATATYPES.STRING, label: 'MinIO key thumbnail' },
             is_default: { datatype: DATATYPES.BOOLEAN, label: 'Ảnh mặc định' },
             sort_order: { datatype: DATATYPES.INTEGER, label: 'Thứ tự' },
             source_type: { datatype: DATATYPES.SHORT_STRING, label: 'Nguồn' },
@@ -63,8 +67,9 @@ class ProductImage extends Model {
         const rs = await this.pool.query({
             text: `SELECT i.product_id, p.code, p.name,
                           COUNT(*)::int AS image_count,
-                          MAX(CASE WHEN i.is_default THEN i.url END) AS default_url,
-                          MIN(i.url) AS any_url
+                          -- ưu tiên thumbnail cho lưới admin; ảnh cũ chưa có thumb thì dùng ảnh gốc
+                          MAX(CASE WHEN i.is_default THEN COALESCE(i.thumb_url, i.url) END) AS default_url,
+                          MIN(COALESCE(i.thumb_url, i.url)) AS any_url
                    FROM product_image i JOIN product p ON p.id = i.product_id
                    ${where}
                    GROUP BY i.product_id, p.code, p.name
@@ -85,7 +90,7 @@ class ProductImage extends Model {
     }
 
     /** Tạo 1 ảnh (dùng bởi upload endpoint sau khi đã putObject lên MinIO). */
-    async add(productId, { url, object_key = null, is_default = false, sort_order = 0, source_type = 'upload' }) {
+    async add(productId, { url, object_key = null, is_default = false, sort_order = 0, source_type = 'upload', thumb_url = null, thumb_key = null }) {
         if (!url) throw new Error('Thiếu URL ảnh');
         // Ảnh đầu tiên của SKU tự động là mặc định.
         const count = await this.count([['product_id', '=', productId]]);
@@ -93,6 +98,7 @@ class ProductImage extends Model {
         if (makeDefault) await this._unset_defaults(productId);
         const rec = await this.write({
             product_id: productId, url, object_key,
+            thumb_url, thumb_key,
             is_default: makeDefault, sort_order, source_type,
         });
         if (makeDefault) await this._sync_default(productId);
@@ -116,11 +122,13 @@ class ProductImage extends Model {
         const minio = await getProvider(this.db, this.context);
         for (const r of rows) {
             productIds.add(r.product_id);
-            if (minio && r.object_key) {
+            // Xoá cả ảnh gốc lẫn thumbnail để không bỏ lại file mồ côi trên MinIO.
+            for (const key of [r.object_key, r.thumb_key]) {
+                if (!minio || !key) continue;
                 try {
-                    await minio.removeObject(r.object_key);
+                    await minio.removeObject(key);
                 } catch (e) {
-                    this.log.warn({ err: e.message, id: r.id }, 'product.image removeObject failed');
+                    this.log.warn({ err: e.message, id: r.id, key }, 'product.image removeObject failed');
                 }
             }
         }
@@ -133,11 +141,16 @@ class ProductImage extends Model {
         await this.pool.query('UPDATE product_image SET is_default = false, updated_at = now() WHERE product_id = $1 AND is_default = true', [productId]);
     }
 
-    /** Đồng bộ cột product.image = URL ảnh mặc định (hoặc null nếu hết ảnh). */
+    /** Đồng bộ product.image + product.thumb_image = ảnh mặc định (null nếu hết ảnh). */
     async _sync_default(productId) {
         const def = await this.first([['product_id', '=', productId], ['is_default', '=', true]]);
         const Product = this.db.getModel('product', this.context);
-        await Product.write({ id: productId, image: def ? def.url : null });
+        await Product.write({
+            id: productId,
+            image: def ? def.url : null,
+            // Ảnh cũ chưa có thumb → để null, client fallback về `image`.
+            thumb_image: def ? (def.thumb_url || null) : null,
+        });
     }
 }
 
