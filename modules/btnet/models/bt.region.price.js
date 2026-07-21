@@ -27,6 +27,15 @@ class BtRegionPrice extends Model {
         }, db);
     }
 
+    // FACADE quản trị (search JOIN hiện tên KV/nhóm/bảng giá) — KHÔNG sở hữu DDL.
+    // bt.region.group.price là chủ schema duy nhất của bt_region_group_price.
+    // Vô hiệu hoá schema-sync để tránh 2 model tranh nhau ALTER cùng 1 bảng (chống DROP
+    // cột khi schema facade lệch — cùng lỗi bt.member.js). DML (write/super.write) không đổi.
+    async _drop() {}
+    async _create_table() {}
+    async sync() {}
+    async init() {}
+
     permissions() {
         return {
             read: auth.MANAGE.id,
