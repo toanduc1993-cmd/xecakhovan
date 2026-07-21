@@ -14,7 +14,7 @@ const root = {
     models: [
         'tp.carrier',
         'tp.order',
-        'tp.vehicle', 'tp.driver', 'tp.trip', 'tp.route', 'tp.order.history',
+        'tp.vehicle', 'tp.driver', 'tp.trip', 'tp.route', 'tp.route.area', 'tp.order.history',
         'tp.order.line',
         'tp.trip.line',
         'tp.order.wh',

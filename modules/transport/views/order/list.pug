@@ -200,9 +200,9 @@ block script
             toastr.error('Vui lòng chọn ít nhất 1 vận đơn');
             return;
           }
-          var invalid = selected.filter(s => s.status != 20);
+          var invalid = selected.filter(s => s.status != 1 && s.status != 20);
           if (invalid.length > 0){
-            toastr.error('Chỉ có thể sắp xếp đơn ở trạng thái "Sẵn sàng"');
+            toastr.error('Chỉ có thể sắp xếp đơn ở trạng thái "Mới" hoặc "Sẵn sàng"');
             return;
           }
           var ids = selected.map(s => s.id);
