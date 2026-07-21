@@ -35,8 +35,12 @@ function makeDb(fx, models = {}) {
                     throw new Error(`Cannot find sale.price with id ${data.sale_price}`);
                 }
                 captured.order = data;
-                return { id: 1001, ...data };
+                // write() thật CHỈ trả { id, meta } — không có code. Giữ đúng vậy để test
+                // bắt được nếu ai đó lại tưởng write trả cả bản ghi.
+                return { id: 1001, meta: { row_count: 1 } };
             },
+            // Đọc lại mã đơn sau khi tạo (App hiện MÃ ĐƠN, không hiện id).
+            findById: async (id) => ({ id, code: 'SO-2026-0042', status: 2, ...captured.order }),
             set_status: async () => {},
             remove: async () => {},
         },
@@ -118,6 +122,15 @@ describe('bt.member.order.create_order · đơn ghi ĐÚNG bảng giá khu vực
         assert.equal(db._captured.order.sale_price, MEMBER_SALE_PRICE);
         assert.equal(db._captured.order.customer, 1);   // isolation: ép theo member đăng nhập
         assert.equal(db._captured.order.owner, 7);      // owner theo khu vực
+        assert.equal(order.id, 1001);
+    });
+
+    it('trả về MÃ ĐƠN cho App (write chỉ trả id) — App không hiện id kỹ thuật', async () => {
+        const db = memberDb({ settings: SETTINGS });
+        const m = new BtMemberOrder(db);
+        m.context = { user: { id: 10, username: 'member10' } };
+        const order = await m.create_order({ lines: LINES, address: 42 });
+        assert.equal(order.code, 'SO-2026-0042');
         assert.equal(order.id, 1001);
     });
 

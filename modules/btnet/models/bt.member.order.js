@@ -58,7 +58,15 @@ class BtMemberOrder extends Model {
         // TODO(GĐ sau): gắn meta.channel='bt.member' để tách kênh cho loyalty/báo cáo.
         const adminCtx = { user: { ...this.user, admin: true }, member_sale_price: ctx.sale_price_id };
         const Saleman = this.db.getModel('bt.saleman', adminCtx);
-        return Saleman.create_order(payload);
+        const created = await Saleman.create_order(payload);
+        // sale.order.write chỉ trả { id, meta } — KHÔNG có mã đơn. App hiển thị MÃ ĐƠN cho
+        // người dùng (không phải id kỹ thuật) nên đọc lại code ở đây, khỏi bắt App gọi thêm
+        // 1 request read_order chỉ để lấy mã.
+        if (created && created.id) {
+            const order = await this._saleOrder().findById(created.id);
+            if (order) return Object.assign({}, created, { code: order.code, status: order.status });
+        }
+        return created;
     }
 
     _order_fields(opts) {
