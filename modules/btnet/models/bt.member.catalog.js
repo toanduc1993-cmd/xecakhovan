@@ -136,7 +136,21 @@ class BtMemberCatalog extends Model {
     /** CAT-01 — Danh mục ngành hàng. body {} → [category...]. */
     async categories() {
         const Category = this.db.getModel('bt.category', this.context);
-        return Category.search([], { orderBy: 'name ASC' });
+        // bt_category KHÔNG có cột `name` — danh mục là 3 cấp level1/level2/level3, tên hiển thị
+        // do JS ghép SAU khi query. orderBy 'name ASC' đi thẳng vào SQL → 'column "name" does
+        // not exist'. Sắp theo đúng 3 cấp; orderBy dạng chuỗi chỉ nhận 1 cột nên dùng mảng.
+        const rows = await Category.search([], {
+            orderBy: ['level1', 'ASC', 'level2', 'ASC', 'level3', 'ASC'],
+        });
+        // App đọc `name`, nhưng Category.search chỉ đặt `display_name` (chỉ dropdown() đặt `name`)
+        // → shape ở facade, không bắt App biết cấu trúc 3 cấp của bảng.
+        return rows.map((r) => ({
+            id: r.id,
+            name: r.display_name || [r.level1, r.level2, r.level3].filter((l) => l).join(' > '),
+            level1: r.level1,
+            level2: r.level2,
+            level3: r.level3,
+        }));
     }
 }
 
