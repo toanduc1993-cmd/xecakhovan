@@ -232,20 +232,33 @@ class SalePrice extends Model {
         //Client làm việc theo ĐVCB → quy price (đang theo đơn vị đã chọn) về 1 ĐVCB.
         const unitIds = [...new Set(tiers.map(t => t.unit).filter(Boolean))];
         const basePerUnit = {};
+        const unitsById = {};
+        const Unit = this.db.getModel('res.unit');
         if (unitIds.length){
-            const Unit = this.db.getModel('res.unit');
             const urows = await Unit.search([['id', 'IN', unitIds]]);
-            for (const u of urows){ basePerUnit[u.id] = Unit.to_base_quantity(u, 1) || 1; }
+            for (const u of urows){
+                unitsById[u.id] = u;
+                basePerUnit[u.id] = Unit.to_base_quantity(u, 1) || 1;
+            }
         }
         const byTierId = {};
         for (let t of tiers){
-            let price = t.price == null ? null : parseFloat(t.price);
+            const min_qty = parseFloat(t.min_qty);
+            const raw_price = t.price == null ? null : parseFloat(t.price); //theo ĐƠN VỊ đã chọn
+            let price = raw_price;
             if (price != null && t.unit && basePerUnit[t.unit]){
                 price = price / basePerUnit[t.unit];
             }
+            const u = t.unit ? unitsById[t.unit] : null;
             const node = {
-                min_qty: parseFloat(t.min_qty),
+                min_qty,
                 price,
+                //Giá trị theo ĐƠN VỊ ĐÃ CẤU HÌNH trong bảng giá — để UI hiện "Từ 1 Thùng @ 300.000"
+                //thay vì quy nhỏ về ĐVCB ("Từ 10 Chai @ 30.000"). NULL unit ⇒ trùng giá trị ĐVCB.
+                unit: t.unit || null,
+                unit_name: u ? u.display_name : '',
+                min_qty_unit: u ? Unit.to_unit_quantity(u, min_qty) : min_qty,
+                price_unit: raw_price,
                 items: undefined,
             };
             byTierId[t.id] = node;
