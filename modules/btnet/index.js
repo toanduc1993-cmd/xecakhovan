@@ -34,6 +34,7 @@ var root = {
         'bt.member.region',
         'bt.member.account',
         'bt.member.address',
+        'bt.member.app',
         'bt.member.device',
         'bt.member.admin',
         'bt.member',
@@ -72,6 +73,12 @@ root.install = async function(db){
         ])},
         {id: 'bt.member.point_type', name: 'Loại điểm mặc định App Member', description: 'loyalty.point.type dùng cho ví điểm member. 0 = lấy loại đầu tiên.', category: 'bt.member', module: 'btnet', datatype: 'number', _value: '0'},
         {id: 'bt.member.faq', name: 'Nội dung FAQ App Member (JSON)', description: 'Danh sách FAQ đã xuất bản. JSON.', category: 'bt.member', module: 'btnet', datatype: 'string', _value: '[]'},
+        // Bắt buộc cập nhật App Member: app có build < min_build sẽ bị CHẶN dùng (chặn bản pilot cũ).
+        // 0 = không chặn ai. Tăng giá trị này mỗi khi phát hành bản bắt buộc nâng cấp.
+        {id: 'bt.member.app.min_build', name: 'Build tối thiểu App Member', description: 'App có build number nhỏ hơn giá trị này bị chặn, buộc cập nhật. 0 = không chặn.', category: 'bt.member', module: 'btnet', datatype: 'number', _value: '0'},
+        {id: 'bt.member.app.update_message', name: 'Thông điệp bắt buộc cập nhật', description: 'Hiển thị trên màn chặn của App Member.', category: 'bt.member', module: 'btnet', datatype: 'string', _value: 'Phiên bản bạn đang dùng đã ngừng hỗ trợ. Vui lòng cập nhật để tiếp tục sử dụng.'},
+        // bt.member.app.latest_version / bt.member.app.update_url: admin tạo khi có giá trị thật
+        // (res.setting cấm _value rỗng). version() đọc readStr → '' nếu chưa có, App vẫn chạy được.
         // Lưu ý: KHÔNG khai bt.member.hotline / bt.member.zalo_oa ở đây — res.setting CẤM _value rỗng.
         // Admin tạo khi cần; bt.member.support/contacts đọc readStr → null nếu chưa có (App xử lý được).
     ]
