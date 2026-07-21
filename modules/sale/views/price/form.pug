@@ -156,6 +156,8 @@ block script
           this.$set(this.modal.form, '_is_combo', isCombo);
           this.modal.form._product_code = val ? val.code : '';
           this.modal.form._product_name = val ? val.name : '';
+          //Tên ĐVCB để nhãn "Giá" rõ ràng (tránh nhầm nhập giá theo thùng).
+          this.$set(this.modal.form, '_base_unit_name', (val && val.base_unit) ? val.base_unit.name : '');
           if (isCombo){
             this.modal.form.price = 0;
           }

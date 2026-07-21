@@ -11,9 +11,11 @@
               | Combo: khai giá từng THÀNH PHẦN. Giá combo = tổng giá thành phần (tự đảm bảo khớp).
               | "Giá cơ bản" áp cho mọi số lượng; thêm bậc thang theo số lượng nếu cần.
             template(v-else)
-              | Số lượng tính theo ĐVCB. Áp bậc có "Số lượng từ" lớn nhất mà ≤ số lượng mua.
-              | Dưới bậc nhỏ nhất dùng giá cơ sở (giá trong bảng giá):
+              | Áp bậc có "Số lượng từ" lớn nhất mà ≤ số lượng mua (quy về ĐVCB).
+              | Chọn đơn vị "thùng" thì "từ 1" = từ 1 thùng (vd 15 ĐVCB). Dưới bậc nhỏ nhất
+              | dùng giá cơ sở /ĐVCB (giá trong bảng giá):
               b  {{tierModal.base_price | number}}
+              | . Muốn giá thấp áp từ số lượng nhỏ: đặt "Số lượng từ" = 0.
 
         //- SP thường
         table.table.table-bordered(v-if="!tierModal.is_combo")
