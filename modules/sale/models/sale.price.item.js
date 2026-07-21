@@ -86,6 +86,20 @@ class SalePriceItem extends Model {
         }
         let components = [];
         let base_items = null;
+        let units = [];
+        if (!product.is_combo){
+            //SP phi combo: trả DS đơn vị cho selector + quy min_qty (ĐVCB) → đơn vị đã chọn để hiển thị.
+            units = await Product.get_units(item.product);
+            const Unit = this.db.getModel('res.unit');
+            const uById = {};
+            for (const u of units){ uById[u.id] = u; }
+            for (let t of tiers){
+                if (t.unit && uById[t.unit]){
+                    t.min_qty = Unit.to_unit_quantity(uById[t.unit], t.min_qty);
+                }
+                //price giữ nguyên (theo đơn vị đã lưu); unit id để selector.
+            }
+        }
         if (product.is_combo){
             const Combo = this.db.getModel('product.combo');
             components = await Combo.search([['product', '=', item.product]], {
@@ -104,7 +118,7 @@ class SalePriceItem extends Model {
             base_items = components.map(c => ({item: c.item, price: baseByItem[c.item] != null ? baseByItem[c.item] : 0}));
             tiers = tiers.filter(t => t.min_qty !== 0);
         }
-        return {is_combo: !!product.is_combo, base_price: parseFloat(item.price) || 0, components, base_items, tiers};
+        return {is_combo: !!product.is_combo, base_price: parseFloat(item.price) || 0, components, base_items, units, tiers};
     }
 
     /**
@@ -162,20 +176,43 @@ class SalePriceItem extends Model {
             }
         }
 
+        //SP phi combo: bậc thang có thể chọn ĐƠN VỊ. Nạp res.unit để quy min_qty → ĐVCB.
+        const Unit = this.db.getModel('res.unit');
+        const unitById = {};
+        if (!product.is_combo){
+            const unitIds = [...new Set((Array.isArray(arg.tiers) ? arg.tiers : []).map(t => parseInt(t.unit)).filter(Boolean))];
+            if (unitIds.length){
+                const urows = await Unit.search([['id', 'IN', unitIds]]);
+                for (const u of urows){ unitById[u.id] = u; }
+            }
+        }
+
         for (let t of (Array.isArray(arg.tiers) ? arg.tiers : [])){
-            const min_qty = parseFloat(t.min_qty);
+            let min_qty = parseFloat(t.min_qty);
+            let unit = null;
             if (product.is_combo){
                 //min_qty=0 dành riêng cho giá cơ bản; bậc thang combo phải > 0.
                 if (!(min_qty > 0)){
                     throw new Error('Bậc thang combo phải có số lượng > 0');
                 }
-            }else if (!(min_qty >= 0)){
-                //SP thường: bậc thấp nhất cho phép = 0 (áp cho mọi số lượng).
-                throw new Error('Số lượng bậc phải >= 0');
+            }else{
+                if (!(min_qty >= 0)){
+                    //SP thường: bậc thấp nhất cho phép = 0 (áp cho mọi số lượng).
+                    throw new Error('Số lượng bậc phải >= 0');
+                }
+                //Có đơn vị → quy min_qty về ĐVCB để lưu + so sánh (giá vẫn lưu theo đơn vị).
+                unit = parseInt(t.unit) || null;
+                if (unit){
+                    const u = unitById[unit];
+                    if (!u){
+                        throw new Error('Đơn vị tính bậc thang không hợp lệ');
+                    }
+                    min_qty = Unit.to_base_quantity(u, min_qty);
+                }
             }
             const key = String(min_qty);
             if (seen.has(key)){
-                throw new Error('Trùng số lượng bậc: ' + min_qty);
+                throw new Error('Trùng số lượng bậc (ĐVCB): ' + min_qty);
             }
             seen.add(key);
 
@@ -191,7 +228,7 @@ class SalePriceItem extends Model {
                 }
                 price = round(price, 2);
             }
-            prepared.push({min_qty, price, items});
+            prepared.push({min_qty, price, items, unit});
         }
 
         let _client = await this.pool.connect();
@@ -200,7 +237,7 @@ class SalePriceItem extends Model {
             //Xoá bậc cũ (cascade xoá sale_price_tier_item theo FK).
             await Tier.remove([['sale_price_item', '=', item_id]], {_client});
             for (let p of prepared){
-                const tier = await Tier.write({sale_price_item: item_id, min_qty: p.min_qty, price: p.price}, {_client});
+                const tier = await Tier.write({sale_price_item: item_id, min_qty: p.min_qty, price: p.price, unit: p.unit || null}, {_client});
                 if (p.items){
                     for (let it of p.items){
                         await TierItem.write({sale_price_tier: tier.id, item: it.item, price: it.price}, {_client});

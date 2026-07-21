@@ -131,7 +131,7 @@ block script
         },
         tierModal: {
           item_id: 0, title: "", is_combo: false, base_price: 0,
-          components: [], base: {}, tiers: [], busy: false
+          components: [], base: {}, units: [], tiers: [], busy: false
         },
       },
       computed: {
@@ -254,12 +254,13 @@ block script
             vm.tierModal.is_combo = !!d.is_combo;
             vm.tierModal.base_price = d.base_price || 0;
             vm.tierModal.components = d.components || [];
+            vm.tierModal.units = d.units || [];
             //Combo: nạp giá cơ bản thành phần (map item→giá).
             var base = {};
             (d.base_items || []).forEach(function(b){ base[b.item] = b.price; });
             vm.tierModal.base = base;
             vm.tierModal.tiers = (d.tiers || []).map(function(t){
-              var row = {min_qty: t.min_qty, price: t.price, items: {}};
+              var row = {min_qty: t.min_qty, price: t.price, unit: t.unit != null ? t.unit : null, items: {}};
               //Seed đủ key thành phần để cleave input reactive; rồi phủ giá đã lưu.
               (vm.tierModal.components || []).forEach(function(c){ row.items[c.item] = 0; });
               (t.items || []).forEach(function(it){ row.items[it.item] = it.price; });
@@ -271,7 +272,7 @@ block script
           });
         },
         add_tier(){
-          var row = {min_qty: '', price: 0, items: {}};
+          var row = {min_qty: '', price: 0, unit: null, items: {}};
           if (this.tierModal.is_combo){
             this.tierModal.components.forEach(function(c){ row.items[c.item] = 0; });
           }
@@ -309,6 +310,7 @@ block script
                 });
               }else{
                 o.price = parseFloat(t.price) || 0;
+                o.unit = t.unit != null ? t.unit : null;
               }
               return o;
             })
