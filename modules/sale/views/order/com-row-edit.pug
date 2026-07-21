@@ -54,6 +54,13 @@ script.
         change_product: !this.item.product,
       }
     },
+    mounted: function(){
+      //Dòng ĐÃ LƯU (có product, chưa nạp _tiers) → nạp lịch bậc thang để đổi số lượng
+      //tự tính lại giá (giống dòng mới). KHÔNG đổi giá đang lưu ở bước này.
+      if (this.item.product && this.item._tiers === undefined){
+        this.load_tiers();
+      }
+    },
     computed: {
       issue_codes(){
         return issue_codes;
@@ -206,11 +213,29 @@ script.
         }
         this.unit = unit;
       },
+      //Nạp bậc thang cho dòng đã lưu — CHỈ set _tiers/_base_list_price, KHÔNG đụng giá hiện tại.
+      //Sau đó quantity_change → apply_tier_price sẽ tính lại giá theo bậc như dòng mới.
+      load_tiers(){
+        if (!this.item.product || !this.sale_price) return;
+        if (this.item._tiers !== undefined) return;
+        var vm = this;
+        this.$http.post(resources.EXECUTE, {
+          model: 'sale.price',
+          method: 'products',
+          args: [[['id', '=', this.item.product]], {sale_price: this.sale_price, owner: this.owner}]
+        }).then(function(res){
+          if (res.body.ok && res.body.result && res.body.result[0]){
+            var p = res.body.result[0];
+            vm.$set(vm.item, '_tiers', p.tiers || []);
+            vm.$set(vm.item, '_base_list_price', vm.product_price(p));
+          }
+        }, function(){ /* lỗi tải bậc → bỏ qua, giữ giá đã lưu */ });
+      },
       refresh_product(){
         let item = this.item;
         this.$http.post(resources.EXECUTE, {
-          model: 'sale.price', 
-          method: 'products', 
+          model: 'sale.price',
+          method: 'products',
           args: [[['id', '=', this.item.product]], {sale_price: this.sale_price, owner: this.owner}]
         }).then(res => {
           if (res.body.ok){
