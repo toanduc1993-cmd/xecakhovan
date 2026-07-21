@@ -24,7 +24,11 @@ const EXISTING_SALE_PRICES = [93, 65]; // 63 KHÔNG có → mô phỏng findById
 function makeDb(fx, models = {}) {
     const captured = {};
     const base = {
-        'res.setting': { readInt: async (id, def) => (fx.settings[id] != null ? fx.settings[id] : def) },
+        'res.setting': {
+            readInt: async (id, def) => (fx.settings[id] != null ? fx.settings[id] : def),
+            // Công tắc bỏ kiểm tồn App Member — mặc định TẮT trong bộ test bảng giá.
+            readBool: async (id) => fx.settings[id] === true,
+        },
         'wh.storer': { findById: async (id) => ({ id, name: 'Kho ' + id }) },
         'wh.customer': { findById: async (id) => ({ id, name: 'KH Test', billing_name: 'KH', address: 'HN', contact_number: '0900' }) },
         'sale.order': {

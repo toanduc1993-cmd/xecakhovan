@@ -30,7 +30,10 @@ function makeSaleman(fx) {
         // Bảng giá CHUNG có giá trị: tương thích cả 2 thế giới — nhánh 59A (create_order
         // LUÔN quyết bảng giá theo owner qua salePriceForOwner → cần global fallback,
         // thiếu là ném lỗi trước khi tới lưới tồn) lẫn nhánh gốc (không đọc key này).
-        'res.setting': { readInt: async (id, def) => (id === 'bt.saleman.sale_price' ? 65 : (def || 0)) },
+        'res.setting': {
+            readInt: async (id, def) => (id === 'bt.saleman.sale_price' ? 65 : (def || 0)),
+            readBool: async (id) => !!(fx.settingBools && fx.settingBools[id]),
+        },
         'wh.storer': { findById: async (id) => ({ id, name: 'Chủ hàng ' + id }) },
     };
     const db = {
@@ -139,5 +142,39 @@ describe('63A BE-7 Mức 1 · create_order đi qua lưới an toàn', () => {
         assert.equal(r.id, 1001);
         assert.equal(m._captured.confirmed.id, 1001);
         assert.equal(m._captured.removed, undefined);
+    });
+});
+
+describe('Công tắc bt.member.skip_stock_check — App Member đặt đơn không kiểm tồn', () => {
+    const SETTING = 'bt.member.skip_stock_check';
+    const ORDER = {
+        customer: 5, owner: 73, sale_price: 65, notes: '',
+        lines: [
+            { product: 50, quantity: 50, price: 10, unit: null },
+            { product: 51, quantity: 1, price: 40, unit: null },
+        ],
+    };
+    const THIEU_TON = {
+        comboRows: COMBOS,
+        availability: { 101: { instock: 100, pending: 0 } }, // cầu 104 > tồn 100
+        productRows: [{ id: 101, code: 'DAU', name: 'Dầu ăn' }],
+    };
+    it('🔺 member + BẬT + thiếu tồn → đơn vẫn tạo, tự xác nhận, KHÔNG query tồn', async () => {
+        const m = makeSaleman({ ...THIEU_TON, settingBools: { [SETTING]: true } });
+        const r = await m.create_order({ ...ORDER, channel: 'bt.member' });
+        assert.equal(r.id, 1001);
+        assert.equal(m._captured.confirmed.id, 1001);
+        assert.equal(m._captured.removed, undefined);
+        assert.equal(m._captured.avail, undefined); // bỏ hẳn lưới kiểm — không gọi check_availability
+    });
+    it('member + TẮT + thiếu tồn → vẫn chặn như cũ (xoá đơn + ném lỗi)', async () => {
+        const m = makeSaleman({ ...THIEU_TON, settingBools: { [SETTING]: false } });
+        await assert.rejects(() => m.create_order({ ...ORDER, channel: 'bt.member' }), /không đủ tồn/);
+        assert.deepEqual(m._captured.removed, [['id', '=', 1001]]);
+    });
+    it('saleman + BẬT + thiếu tồn → công tắc KHÔNG ảnh hưởng kênh Saleman, vẫn chặn', async () => {
+        const m = makeSaleman({ ...THIEU_TON, settingBools: { [SETTING]: true } });
+        await assert.rejects(() => m.create_order({ ...ORDER }), /không đủ tồn/);
+        assert.deepEqual(m._captured.removed, [['id', '=', 1001]]);
     });
 });

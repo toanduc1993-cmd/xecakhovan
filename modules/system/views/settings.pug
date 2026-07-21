@@ -36,6 +36,22 @@ block main
           .kt-form
             setting-item(skey='goong.api_key', type='string')
             setting-item(skey='goong.maptiles_key', type='string')
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title App thành viên (BTNET Member)
+            small.kt-portlet__head-desc Đặt đơn không kiểm tồn kho
+          .kt-portlet__head-toolbar
+            .d-flex.align-items-center.mr-2
+              span.mr-3(v-if="memberSkipStock", style="color:#1dc9b7; font-weight:600; font-size:13px") ● Đang bật
+              span.mr-3(v-else, style="color:#adb5bd; font-weight:600; font-size:13px") ○ Đang tắt
+              span.kt-switch.kt-switch--brand
+                label.mb-0
+                  input(type="checkbox", v-model="memberSkipStock", @change="saveMemberSkipStock")
+                  span
+        .kt-portlet__body
+          .kt-form
+            p.text-muted.mb-0 Bật: App Member đặt được đơn kể cả sản phẩm/combo hết tồn (đơn vẫn tự xác nhận). Tắt: chặn đơn thiếu tồn như bình thường. Không ảnh hưởng App Saleman.
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -127,7 +143,8 @@ block script
         domains: [],
         modelId: 'settings',
         model: {permissions: {}},
-        goongEnabled: false
+        goongEnabled: false,
+        memberSkipStock: false
       },
       computed: {
       },
@@ -136,10 +153,16 @@ block script
         this.$http.post('/system/model/read', {model: 'res.setting', id: 'goong.enabled'}).then(function(res){
           if (res.body.data) vm.goongEnabled = res.body.data._value === 'true';
         });
+        this.$http.post('/system/model/read', {model: 'res.setting', id: 'bt.member.skip_stock_check'}).then(function(res){
+          if (res.body.data) vm.memberSkipStock = res.body.data._value === 'true';
+        });
       },
       methods: {
         saveGoongEnabled: function(){
           this.$http.post('/system/settings', {id: 'goong.enabled', value: String(this.goongEnabled)});
+        },
+        saveMemberSkipStock: function(){
+          this.$http.post('/system/settings', {id: 'bt.member.skip_stock_check', value: String(this.memberSkipStock)});
         }
       }
     });

@@ -1150,7 +1150,13 @@ class BtnetSaleman extends Model {
         });
         //kiểm tra tồn — Mức 1: theo SP LẺ cộng dồn (true = đủ; object {ok:false} = thiếu,
         //kèm SP lẻ nào thiếu). So lỏng để tương thích stub/bản cũ trả boolean.
-        const stockCheck = await this.check_product_availability(order_.id, order.owner, order.lines);
+        //Công tắc bt.member.skip_stock_check (màn Cài đặt chung): bật = App Member nhận đơn
+        //kể cả hết tồn (SP lẻ lẫn combo), đơn vẫn tự xác nhận — kho xử lý thiếu hàng sau.
+        //CHỈ áp cho kênh bt.member; kênh Saleman giữ nguyên lưới an toàn bất kể công tắc.
+        const skipStock = order.channel === 'bt.member'
+            && await Setting.readBool('bt.member.skip_stock_check');
+        const stockCheck = skipStock
+            || await this.check_product_availability(order_.id, order.owner, order.lines);
         if (stockCheck !== true && !(stockCheck && stockCheck.ok)){
             await Order.remove([['id', '=', order_.id]]);
             throw new Error((stockCheck && stockCheck.message) || 'Sản phẩm không đủ tồn để tạo đơn hàng');

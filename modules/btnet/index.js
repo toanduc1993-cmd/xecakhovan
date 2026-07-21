@@ -72,6 +72,10 @@ root.install = async function(db){
             {code: 'N4', label: 'Shop', group_id: 0},
         ])},
         {id: 'bt.member.point_type', name: 'Loại điểm mặc định App Member', description: 'loyalty.point.type dùng cho ví điểm member. 0 = lấy loại đầu tiên.', category: 'bt.member', module: 'btnet', datatype: 'number', _value: '0'},
+        // Công tắc đặt đơn không kiểm tồn (màn Cài đặt chung): true = App Member đặt được đơn
+        // kể cả SP/combo hết tồn (đơn vẫn tự xác nhận); false = kiểm tồn như bình thường.
+        // CHỈ ảnh hưởng kênh bt.member — App Saleman luôn kiểm tồn.
+        {id: 'bt.member.skip_stock_check', name: 'Cho App Member đặt đơn không kiểm tồn', description: 'Bật: member đặt được đơn kể cả sản phẩm/combo hết tồn. Tắt: chặn đơn thiếu tồn như bình thường.', category: 'bt.member', module: 'btnet', datatype: 'string', _value: 'false'},
         {id: 'bt.member.faq', name: 'Nội dung FAQ App Member (JSON)', description: 'Danh sách FAQ đã xuất bản. JSON.', category: 'bt.member', module: 'btnet', datatype: 'string', _value: '[]'},
         // Bắt buộc cập nhật App Member: app có build < min_build sẽ bị CHẶN dùng (chặn bản pilot cũ).
         // 0 = không chặn ai. Tăng giá trị này mỗi khi phát hành bản bắt buộc nâng cấp.
