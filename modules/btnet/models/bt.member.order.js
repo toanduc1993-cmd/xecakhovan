@@ -51,8 +51,12 @@ class BtMemberOrder extends Model {
         // Facade: delegate sang logic tạo đơn của bt.saleman (customer/owner/sale_price đã ép).
         // Context user=admin để qua check quyền chủ hàng (owner do server quyết theo khu vực,
         // member không phải storer-user). created_by vẫn là username của member.
+        // member_sale_price: bảng giá KHU VỰC × NHÓM (đã dùng cho catalog + preview) — bt.saleman
+        // mặc định suy bảng giá từ setting theo chủ hàng (kênh Saleman); với kênh Member điều đó
+        // ghi đè sai bảng giá member đã thấy. Đặt trong CONTEXT (không phải payload) để client
+        // tuyệt đối không tự chọn được bảng giá.
         // TODO(GĐ sau): gắn meta.channel='bt.member' để tách kênh cho loyalty/báo cáo.
-        const adminCtx = { user: { ...this.user, admin: true } };
+        const adminCtx = { user: { ...this.user, admin: true }, member_sale_price: ctx.sale_price_id };
         const Saleman = this.db.getModel('bt.saleman', adminCtx);
         return Saleman.create_order(payload);
     }

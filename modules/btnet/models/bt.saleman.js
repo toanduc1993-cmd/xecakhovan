@@ -1074,11 +1074,18 @@ class BtnetSaleman extends Model {
             }
         }
 
-        // LUÔN quyết bảng giá theo chủ hàng của đơn (order.owner) — báo cáo 58.
-        // Trước đây chỉ ghi đè KHI owner có setting riêng → owner chưa có setting
-        // (Phú Thọ) giữ nguyên bảng giá App gửi (bảng giá của chủ hàng KHÁC) và
-        // ĐƠN HÀNG THẬT bị ghi sai giá. App gửi gì cũng bỏ qua.
-        order.sale_price = await salePriceForOwner(this.db, order.owner, this.log);
+        // Bảng giá — hai kênh, hai nguồn quyết định:
+        //  · App Member: bảng giá do member_context phân giải theo KHU VỰC × NHÓM, đặt vào
+        //    CONTEXT (server dựng, client không truyền được). Đây chính là bảng giá catalog/
+        //    preview đã hiển thị cho member → đơn phải ghi ĐÚNG bảng giá đó, nếu không member
+        //    thấy một giá mà đơn ghi giá khác (và setting saleman cũ có thể trỏ bảng giá đã xóa).
+        //  · App Saleman: quyết theo chủ hàng của đơn (order.owner) — báo cáo 58. Trước đây chỉ
+        //    ghi đè KHI owner có setting riêng → owner chưa có setting (Phú Thọ) giữ nguyên bảng
+        //    giá App gửi (của chủ hàng KHÁC) và ĐƠN HÀNG THẬT bị ghi sai giá. App gửi gì cũng bỏ qua.
+        const memberSalePrice = Number((this.context && this.context.member_sale_price) || 0);
+        order.sale_price = memberSalePrice > 0
+            ? memberSalePrice
+            : await salePriceForOwner(this.db, order.owner, this.log);
 
         let lines = [];
         for (let line of order.lines) {
