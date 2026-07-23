@@ -806,6 +806,12 @@ class BtnetSaleman extends Model {
         }
 
         domains = domains || [];
+        // Danh sách chọn KH của App CVKD: chỉ KH đang hoạt động (đặt đơn cho KH ngưng bị
+        // sale.order chặn — ẩn từ đây để CVKD không chọn rồi mới báo lỗi).
+        // Caller tự khai ['active', ...] thì tôn trọng, không đè.
+        if (!domains.some(d => Array.isArray(d) && (d[0] === 'active' || d[0] === 'wh_customer.active'))){
+            domains.push(['wh_customer.active', '=', true]);
+        }
         opts = Object.assign({
             joins: [],
             fields: ['*']

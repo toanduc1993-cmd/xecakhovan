@@ -20,6 +20,9 @@ class WhCustomer extends Model {
             // Pilot DMS — truy vết người tạo (K4). Nhóm thành viên quản lý ở sale_customer_group(.member);
             // toạ độ điểm bán gắn ở res.address (không để trực tiếp trên customer) — realign theo TechLead.
             created_by_saleman: {datatype: DATATYPES.INTEGER, label: 'CVKD tạo', relationship: {model: 'user'}},
+            // KH ngưng giao dịch không xoá được (còn đơn/công nợ lịch sử) → tắt cờ này.
+            // Hệ quả: bị ẩn khỏi dropdown chọn KH + không tạo được đơn hàng mới.
+            active: {datatype: DATATYPES.BOOLEAN, default: true, label: 'Hoạt động'},
         }, db);
         this._query_search_fields = ['code', 'name', 'contact_number'];
     }
@@ -83,7 +86,33 @@ class WhCustomer extends Model {
         return rs;
     }
 
+    /**
+     * Thêm điều kiện `active = true` cho danh sách chọn (dropdown) — KH đã ngưng không được
+     * chào ra để chọn mới.
+     *
+     * Hai ngoại lệ BẮT BUỘC giữ, nếu bỏ sẽ hỏng dữ liệu cũ:
+     * - Domain đã lọc theo `id`: model-search nạp lại giá trị ĐANG chọn của bản ghi cũ bằng
+     *   `[['id','=',N]]` (cũng kèm dropdown:true). Lọc active ở đây làm ô KH của đơn/phiếu cũ
+     *   hiện trống.
+     * - Domain đã tự khai `active`: caller (màn quản trị, báo cáo) chủ động muốn xem cả KH ngưng.
+     */
+    static apply_active_filter(domains){
+        const list = Array.isArray(domains) ? domains : [];
+        const has = (name) => list.some(d => Array.isArray(d) && typeof d[0] === 'string'
+            && (d[0] === name || d[0] === `wh_customer.${name}`));
+        if (has('active') || has('id')){
+            return list;
+        }
+        // concat gỡ 1 lớp → phần tử được nối vào là chính domain ['active','=',true].
+        // Nối vào CUỐI là an toàn với domain tiền tố ('|', '!'): evalPrefix gom các mệnh đề
+        // còn lại trên stack bằng AND.
+        return list.concat([['active', '=', true]]);
+    }
+
     async search(domains, options){
+        if (options && options.dropdown === true){
+            domains = WhCustomer.apply_active_filter(domains);
+        }
         let rs = await super.search(domains, options);
         for(let r of rs){
             r.display_label = '['+r.code + '] ' + r.name + ( r.contact_number ? ' / ' + r.contact_number : '');

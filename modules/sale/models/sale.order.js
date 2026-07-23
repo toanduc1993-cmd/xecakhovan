@@ -14,6 +14,7 @@ const { INVOICE_STATUS } = require('./sale.common');
 const { SALE_PRICE_UPDATE_PRICE, SALE_PRICE_OPT_EXCLUSIVE, PROMO_STATUS } = require('./const');
 const { findTransition, TRANSITIONS: status_flow } = require('../lib/order-state-machine');
 const { normalizeLineMoney, assertFiniteTotals, assertNonZeroTotal } = require('../lib/order_totals');
+const { assertCustomerActive } = require('../lib/customer_active');
 const required = true;
 const DISCOUNT_PRECISION = 3;
 const status = {
@@ -673,6 +674,15 @@ class SaleOrder extends Model {
         }
     }
 
+    /**
+     * Chặn tạo đơn cho KH đã ngưng hoạt động (wh_customer.active = false).
+     * Đặt ở sale.order vì MỌI kênh đặt hàng (web, App CVKD bt.saleman, App Member
+     * bt.member.order, đồng bộ nhanh.vn/cnv, tp.order) đều đi qua sale.order.write.
+     */
+    async _assert_customer_active(customer_id){
+        return assertCustomerActive(this.db, customer_id, 'tạo đơn hàng');
+    }
+
     async _do_write(data, options={}){
         const Line = this.db.getModel('sale.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
@@ -732,9 +742,15 @@ class SaleOrder extends Model {
             weight += utils.round(product.weight * qty_base, 2);
         }
         let current_lines = [];
-        
+
         if (data.id){
             let order = await this.findById(data.id);
+            // Đổi KH trên đơn đang sửa cũng là "chọn KH mới" → phải chặn KH ngưng.
+            // Đơn cũ giữ nguyên KH thì KHÔNG chặn: KH ngưng sau khi đơn đã tồn tại vẫn phải
+            // sửa/duyệt/giao được cho xong.
+            if (data.customer && Number(data.customer) !== Number(order.customer)){
+                await this._assert_customer_active(data.customer);
+            }
             if (status._properties[order.status].update !== true){
                 if (data.shipping_carrier && data.shipping_carrier != order.shipping_carrier){
                     const Map = this.db.getModel('sale.tp.order');
@@ -765,6 +781,7 @@ class SaleOrder extends Model {
             data.support = data.support || this.user.party_id;
             data.invoice_issued = false;
             data.invoice_required = !!data.invoice_required;
+            await this._assert_customer_active(data.customer);
         }
         //kiem tra bang gia
         if (options._allow_expired_sale_price !== true){
