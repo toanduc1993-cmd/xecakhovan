@@ -51,6 +51,7 @@ async function deduplicate_customer(argv) {
             await client.query('UPDATE sale_order SET customer = $1 WHERE customer = $2', [toId, fromId]);
             await client.query('UPDATE sale_quotation SET customer = $1 WHERE customer = $2', [toId, fromId]);
             await client.query('UPDATE wh_inventory_buyer SET customer = $1 WHERE customer = $2', [toId, fromId]);
+            await client.query('UPDATE wh_customer SET active=false WHERE id = $1', [fromId]);
             await client.query('COMMIT');
             console.log('OK');
         } catch (e) {
