@@ -16,6 +16,19 @@ const SEED_DEFINITIONS = [
     { code: 'REVENUE_COLLECTED', name: 'Doanh số', kind: 'SALESMAN', kpi_group: 'Doanh thu', object: 'revenue_collected', agg: 'sum', unit: 'VNĐ', source: 'auto' },
     { code: 'CUST_NEW_QUALIFIED', name: 'Khách hàng mới', kind: 'SALESMAN', kpi_group: 'Khách hàng', object: 'member', agg: 'count', unit: 'khách hàng', source: 'manual' },
     { code: 'CHANNEL_REVENUE', name: 'Doanh số kênh (giám đốc)', kind: 'SALESMAN', kpi_group: 'Doanh thu', object: 'channel_revenue', agg: 'sum', unit: 'VNĐ', source: 'auto' },
+    // ── KPI theo kênh/nhóm (đợt 2026-07). Doanh số VNPOST nhập tay là THIẾT KẾ (chốt user);
+    //    các loại còn lại nguồn auto — hàm tính trong lib/auto_metrics.js (tra theo code).
+    { code: 'VNPOST_REVENUE', name: 'Doanh số VNPOST', kind: 'SALESMAN', kpi_group: 'Kênh VNPOST', object: 'revenue', agg: 'sum', unit: 'VNĐ', source: 'manual' },
+    { code: 'VNPOST_MEMBER_NEW', name: 'Phát triển thành viên BTNET (VNPOST)', kind: 'SALESMAN', kpi_group: 'Kênh VNPOST', object: 'member', agg: 'distinct', filter_scope: 'KH mã VNP · lần đầu có đơn combo trả đủ', unit: 'khách hàng', source: 'auto' },
+    { code: 'RUOU_NUOC_REVENUE', name: 'Doanh số Rượu - Nước', kind: 'SALESMAN', kpi_group: 'Kênh Rượu - Nước', object: 'revenue_category', agg: 'sum', filter_scope: 'Thực thu theo danh mục SP chọn', unit: 'VNĐ', source: 'auto' },
+    { code: 'RUOU_COVERAGE', name: 'Độ phủ điểm bán Rượu', kind: 'SALESMAN', kpi_group: 'Kênh Rượu - Nước', object: 'coverage', agg: 'distinct', filter_scope: 'Thành viên cũ · đủ SL tối thiểu ở ≥1 mã SP', unit: 'điểm bán', source: 'auto' },
+    { code: 'NHOM3_REVENUE', name: 'Doanh số Nhóm 3', kind: 'SALESMAN', kpi_group: 'Nhóm 3', object: 'revenue_exclude', agg: 'sum', filter_scope: 'Thực thu phần còn lại (loại trừ danh mục SP)', unit: 'VNĐ', source: 'auto' },
+    { code: 'NHOM3_CUST_REPEAT', name: 'Thành viên mua lại (Nhóm 3)', kind: 'SALESMAN', kpi_group: 'Nhóm 3', object: 'member', agg: 'distinct', filter_scope: 'Thành viên cũ · 100% đơn trong kỳ trả đủ', unit: 'khách hàng', source: 'auto' },
+    // ── Chỉ tiêu TOÀN KÊNH cho giám đốc (đợt 2026-07): MỘT loại KPI gồm 3 thành phần
+    //    (theo danh mục SP / phần còn lại / VNPOST nhập tay), % TÁCH RIÊNG từng dòng.
+    //    Không lọc NVKD — phạm vi theo Chủ hàng trên bản gán (trống = toàn hệ thống).
+    //    % tính trên THỰC THU, kèm cột Doanh số sau CK tham khảo. Set chức vụ GĐKD khi gán.
+    { code: 'GD_CHANNEL_REVENUE', name: 'Chỉ tiêu toàn kênh (GĐ)', kind: 'SALESMAN', kpi_group: 'Chỉ tiêu toàn kênh (GĐ)', object: 'gd_channel', agg: 'sum', filter_scope: 'Toàn kênh · danh mục SP / còn lại / VNPOST', unit: 'VNĐ', source: 'auto' },
 ];
 
 /**
