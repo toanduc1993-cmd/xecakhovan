@@ -49,7 +49,9 @@ function htmlToText(html) {
     s = s.replace(/<(script|style)[\s\S]*?<\/\1>/gi, '');       // bỏ hẳn script/style
     s = s.replace(/<br\s*\/?>/gi, '\n');                         // xuống dòng
     s = s.replace(/<li[^>]*>/gi, '\n• ');                        // gạch đầu dòng
-    s = s.replace(/<\/(p|div|tr|h[1-6])\s*>/gi, '\n');           // kết thúc block → xuống dòng (bỏ </li>: <li> đã xuống dòng rồi)
+    // Kết thúc block → xuống dòng. Bỏ </li> vì <li> đã tự xuống dòng; nhưng PHẢI có </ul>/</ol>
+    // để đoạn văn ngay sau danh sách không dính vào gạch đầu dòng cuối.
+    s = s.replace(/<\/(p|div|tr|h[1-6]|ul|ol|blockquote)\s*>/gi, '\n');
     s = s.replace(/<[^>]+>/g, '');                               // bóc thẻ còn lại
     s = decodeEntities(s);
     s = s.replace(/\r\n?/g, '\n');

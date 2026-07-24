@@ -6,10 +6,22 @@ const { htmlToText } = require('../lib/html_text');
 const required = true;
 
 /**
- * bt.member.post — Bài viết khuyến mại hiển thị trên App Member.
+ * Loại bài viết. Bảng dùng chung cho nhiều mục đích, app lọc theo `category`.
+ * Thêm loại mới: khai ở đây là admin + API tự có (không phải sửa schema).
+ */
+const CATEGORIES = [
+    { code: 'promotion', text: 'Khuyến mãi' },
+    { code: 'news', text: 'Tin tức' },
+    { code: 'guide', text: 'Hướng dẫn' },
+    { code: 'policy', text: 'Chính sách' },
+];
+const CATEGORY_CODES = CATEGORIES.map((c) => c.code);
+
+/**
+ * bt.member.post — Bài viết hiển thị trên App Member (khuyến mãi / tin tức / hướng dẫn / chính sách).
  *
- * Admin (web) soạn bằng trình soạn thảo → `body` có thể là HTML; app render Text thuần nên
- * facade trả thêm `body_text` đã bóc thẻ (giống mô tả sản phẩm).
+ * Admin (web) soạn bằng rich-text (TinyMCE) → `body` là HTML; app render HTML (flutter_html).
+ * Kèm `body_text` đã bóc thẻ làm dự phòng cho client cũ / khi render HTML lỗi.
  *
  * Hiển thị = active AND đang trong cửa sổ publish_from..publish_to (NULL = không giới hạn).
  */
@@ -18,6 +30,8 @@ class BtMemberPost extends Model {
         super('bt_member_post', {
             id: { pk: true, datatype: DATATYPES.SERIAL, label: 'ID' },
             title: { datatype: DATATYPES.STRING, required, label: 'Tiêu đề' },
+            // Loại bài viết — app lọc theo đây (mặc định 'promotion' cho dữ liệu cũ).
+            category: { datatype: DATATYPES.SHORT_STRING, label: 'Loại bài viết' },
             summary: { datatype: DATATYPES.STRING, label: 'Tóm tắt' },
             body: { datatype: DATATYPES.TEXT, label: 'Nội dung' },
             image_url: { datatype: DATATYPES.STRING, label: 'Ảnh' },
@@ -37,7 +51,13 @@ class BtMemberPost extends Model {
             // App Member
             published: auth.MEMBER.id,
             detail: auth.MEMBER.id,
+            categories: auth.MEMBER.id,
         };
+    }
+
+    /** Danh sách loại bài viết (App/admin dựng bộ lọc). body {} → [{code, text}]. */
+    async categories() {
+        return CATEGORIES;
     }
 
     /**
@@ -52,12 +72,20 @@ class BtMemberPost extends Model {
         return true;
     }
 
-    /** PRM — Danh sách bài viết đang đăng. body { limit?, offset? } → [post...] (không kèm body). */
+    /**
+     * PRM — Bài viết đang đăng. body { category?, limit?, offset? } → [post...] (không kèm body).
+     * `category` = promotion | news | guide | policy; không truyền ⇒ lấy tất cả loại.
+     * Giá trị lạ bị bỏ qua (không lọc) thay vì trả rỗng khó hiểu.
+     */
     async published(arg) {
         arg = arg || {};
         await mctx.loadAccount(this.db, this.user.id, this.context); // chỉ thành viên hợp lệ
         const now = new Date();
-        const all = await this.search([['active', '=', true]], {
+        const domains = [['active', '=', true]];
+        if (arg.category && CATEGORY_CODES.includes(arg.category)) {
+            domains.push(['category', '=', arg.category]);
+        }
+        const all = await this.search(domains, {
             orderBy: 'sort_order DESC, id DESC',
             limit: 100,
         });
@@ -68,6 +96,7 @@ class BtMemberPost extends Model {
         return rows.map((r) => ({
             id: r.id,
             title: r.title,
+            category: r.category || 'promotion',
             summary: r.summary || '',
             image_url: r.image_url || '',
             publish_from: r.publish_from,
@@ -87,10 +116,13 @@ class BtMemberPost extends Model {
         return {
             id: r.id,
             title: r.title,
+            category: r.category || 'promotion',
             summary: r.summary || '',
             image_url: r.image_url || '',
             publish_from: r.publish_from,
-            // App render Text thuần → bóc thẻ HTML từ trình soạn thảo.
+            // App render HTML (flutter_html) để giữ định dạng người soạn nhập.
+            body: r.body || '',
+            // Bản text thuần: dự phòng cho client cũ / khi render HTML lỗi.
             body_text: htmlToText(r.body),
         };
     }

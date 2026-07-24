@@ -206,7 +206,7 @@ nav.register([
     {parent: 'root', id: 'bt-members', url: "bt-member-admin", text: 'Thành viên', p: p.MANAGE},
     {parent: 'root', id: 'bt-region', url: "bt-region", text: 'Khu vực', p: p.MANAGE},
     {parent: 'root', id: 'bt-region-price', url: "bt-region-price", text: 'Bảng giá KV×Nhóm', p: p.MANAGE},
-    {parent: 'root', id: 'bt-member-post', url: "bt-member-post", text: 'Bài viết khuyến mại', p: p.MANAGE},
+    {parent: 'root', id: 'bt-member-post', url: "bt-member-post", text: 'Bài viết app', p: p.MANAGE},
     {parent: 'root', id: 'bt-member-banner', url: "bt-member-banner", text: 'Banner app', p: p.MANAGE},
     {parent: 'root', id: 'bt-report', url: "#", text: 'Báo cáo', p: p.VIEW},
     {parent: 'root', id: 'rp-helps', url: "common-docs", params: {folder: 'btnet', file: 'readme'}, text: 'Help', p: p.VIEW},
