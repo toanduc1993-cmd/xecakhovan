@@ -385,3 +385,211 @@ describe('results · compute_period (auto) — bỏ qua khoá/ghi đè, ghi syst
         assert.equal(writes[0].opts.system_compute, true);
     });
 });
+
+describe('auto_metrics · VNPOST_MEMBER_NEW (phát triển thành viên VNPOST)', () => {
+    it('thiếu cả username & party_id → 0, không truy vấn', async () => {
+        const cap = [];
+        const r = await METRICS.VNPOST_MEMBER_NEW(queryDb([{ c: 9 }], cap), { username: null, party_id: null, start: START, end: END });
+        assert.equal(r, 0);
+        assert.equal(cap.length, 0);
+    });
+    it('lọc mã KH đầu VNP + đơn combo trả đủ trong kỳ gắn NVKD + LẦN ĐẦU (NOT EXISTS trước kỳ)', async () => {
+        const cap = [];
+        const r = await METRICS.VNPOST_MEMBER_NEW(queryDb([{ c: 3 }], cap), { username: 'nv1', party_id: 12, start: START, end: END });
+        assert.equal(r, 3);
+        const sql = cap[0].text;
+        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END]);
+        // nguồn VNPOST = mã KH bắt đầu VNP
+        assert.match(sql, /c\.code ILIKE 'VNP%'/);
+        // trong kỳ: đơn combo trả đủ, gắn NVKD (created_by/support)
+        assert.match(sql, /o\.created_by = ANY\(\$1::text\[\]\) OR o\.support = ANY\(\$2::int\[\]\)/);
+        assert.match(sql, /o\.payment_status = 80/);
+        assert.match(sql, /p\.is_combo = true/);
+        // lần đầu: chưa từng có đơn combo trả đủ trước kỳ (toàn hệ thống — NOT EXISTS không lọc NVKD)
+        assert.match(sql, /NOT EXISTS/);
+        assert.match(sql, /o2\.created_at < \$3/);
+        assert.ok(!/o2\.created_by/.test(sql));
+    });
+    it('bản gán gắn chủ hàng → thêm AND o.owner vào vế trong kỳ', async () => {
+        const cap = [];
+        await METRICS.VNPOST_MEMBER_NEW(queryDb([{ c: 1 }], cap), { username: 'nv1', party_id: 12, owner: 7, start: START, end: END });
+        assert.match(cap[0].text, /AND o\.owner = \$5/);
+        assert.equal(cap[0].values[4], 7);
+    });
+});
+
+describe('auto_metrics · NHOM3_CUST_REPEAT (alias CUST_REPEAT)', () => {
+    it('dùng CHUNG hàm với CUST_REPEAT (logic 100% đơn xác nhận trong kỳ trả đủ)', () => {
+        assert.equal(METRICS.NHOM3_CUST_REPEAT, METRICS.CUST_REPEAT);
+    });
+});
+
+describe('auto_metrics · RUOU_COVERAGE (độ phủ điểm bán — SL tối thiểu theo mã SP)', () => {
+    // db: pool.query trả rows (customer, product, qty base); res.unit.search trả units; product.search trả tên.
+    function covDb(rows, units, prods, cap) {
+        return {
+            pool: { query: async (q) => { if (cap) cap.push(q); return { rows: rows || [] }; } },
+            getModel: (name) => {
+                if (name === 'res.unit') {
+                    return {
+                        search: async () => units || [],
+                        // bản rút gọn của res.unit.to_base_quantity (factor>1 → nhân, rate>1 → chia)
+                        to_base_quantity: (u, q) => (u.factor > 1 ? q * u.factor : (u.rate > 1 ? q / u.rate : q)),
+                    };
+                }
+                assert.equal(name, 'product');
+                return { search: async () => prods || [] };
+            },
+        };
+    }
+    const CFG = { meta: { coverage_lines: [{ product: 11, min_qty: 2, unit: 5 }, { product: 22, min_qty: 10 }] } };
+    const PRODS = [{ id: 11, code: 'R1', name: 'Rượu A' }, { id: 22, code: 'R2', name: 'Rượu B' }];
+
+    it('không cấu hình mã SP → {value:0, lines:[]}, không truy vấn', async () => {
+        const cap = [];
+        const r = await METRICS.RUOU_COVERAGE(covDb([], [], [], cap), { username: 'nv1', party_id: 12, assignment: { meta: {} }, start: START, end: END });
+        assert.deepEqual(r, { value: 0, lines: [] });
+        assert.equal(cap.length, 0);
+    });
+    it('SQL: đơn XÁC NHẬN trong kỳ (không xét thanh toán) + thành viên cũ (EXISTS đơn trả đủ trước kỳ) + SUM(qty_base) GROUP BY KH,SP', async () => {
+        const cap = [];
+        await METRICS.RUOU_COVERAGE(covDb([], [], PRODS, cap), { username: 'nv1', party_id: 12, assignment: CFG, start: START, end: END });
+        const sql = cap[0].text;
+        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, [11, 22]]);
+        assert.match(sql, /o\.status NOT IN \(1, 31, 90\)/);
+        assert.match(sql, /SUM\(l\.qty_base\)/);
+        assert.match(sql, /GROUP BY o\.customer, l\.product/);
+        // thành viên: đơn trả đủ TRƯỚC kỳ
+        assert.match(sql, /p\.payment_status = 80/);
+        assert.match(sql, /p\.created_at < \$3/);
+        // trong kỳ KHÔNG xét payment_status
+        assert.ok(!/o\.payment_status/.test(sql));
+    });
+    it('đạt khi đủ min ở ≥1 mã (quy đổi đơn vị: min 2 thùng × factor 24 = 48 base); breakdown từng mã', async () => {
+        // KH 1: SP11 = 50 base (≥48 → đạt), SP22 = 3 (<10). KH 2: SP22 = 12 (≥10 → đạt). KH 3: SP11 = 40 (<48 → trượt).
+        const rows = [
+            { customer: 1, product: 11, qty: 50 }, { customer: 1, product: 22, qty: 3 },
+            { customer: 2, product: 22, qty: 12 },
+            { customer: 3, product: 11, qty: 40 },
+        ];
+        const units = [{ id: 5, name: 'Thùng', display_name: 'Thùng 24', factor: 24, rate: 1 }];
+        const r = await METRICS.RUOU_COVERAGE(covDb(rows, units, PRODS), { username: 'nv1', party_id: 12, assignment: CFG, start: START, end: END });
+        assert.equal(r.value, 2); // KH 1 + KH 2
+        assert.deepEqual(r.lines, [
+            { key: 'coverage:11', label: 'R1 — Rượu A (≥ 2 Thùng 24)', target: null, actual: 1, pct: null },
+            { key: 'coverage:22', label: 'R2 — Rượu B (≥ 10)', target: null, actual: 1, pct: null },
+        ]);
+    });
+    it('min_qty ≤ 0 → mã đó không ai đạt (bỏ qua dòng cấu hình hỏng)', async () => {
+        const cfg = { meta: { coverage_lines: [{ product: 11, min_qty: 0 }] } };
+        const r = await METRICS.RUOU_COVERAGE(covDb([{ customer: 1, product: 11, qty: 99 }], [], PRODS), { username: 'nv1', party_id: 12, assignment: cfg, start: START, end: END });
+        assert.equal(r.value, 0);
+    });
+    it('bản gán gắn chủ hàng → thêm AND o.owner = $6', async () => {
+        const cap = [];
+        await METRICS.RUOU_COVERAGE(covDb([], [], PRODS, cap), { username: 'nv1', party_id: 12, owner: 7, assignment: CFG, start: START, end: END });
+        assert.match(cap[0].text, /AND o\.owner = \$6/);
+        assert.equal(cap[0].values[5], 7);
+    });
+});
+
+describe('auto_metrics · RUOU_NUOC_REVENUE / NHOM3_REVENUE (thực thu theo danh mục SP)', () => {
+    it('không cấu hình danh mục → 0, không truy vấn', async () => {
+        const cap = [];
+        const r1 = await METRICS.RUOU_NUOC_REVENUE(queryDb([{ thu: 99 }], cap), { username: 'nv1', party_id: 12, assignment: { meta: {} }, start: START, end: END });
+        const r2 = await METRICS.NHOM3_REVENUE(queryDb([{ thu: 99 }], cap), { username: 'nv1', party_id: 12, assignment: { meta: {} }, start: START, end: END });
+        assert.equal(r1.value, 0);
+        assert.equal(r2.value, 0);
+        assert.equal(cap.length, 0);
+    });
+    it('include: phân bổ detail.amount × tỉ_lệ_danh_mục/liability.amount, theo NGÀY THU, loại phiếu deleted', async () => {
+        const cap = [];
+        const ctx = { username: 'nv1', party_id: 12, assignment: { meta: { categories: [3, 4] } }, start: START, end: END };
+        const r = await METRICS.RUOU_NUOC_REVENUE(queryDb([{ thu: 1234 }], cap), ctx);
+        assert.equal(r.value, 1234);
+        // query 2 = doanh số sau CK tham khảo (vw_sale_report_combo theo danh mục)
+        assert.equal(cap.length, 2);
+        assert.match(cap[1].text, /vw_sale_report_combo/);
+        assert.match(cap[1].text, /COALESCE\(pr\.category_id = ANY\(\$5::int\[\]\), false\)/);
+        const sql = cap[0].text;
+        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, [3, 4]]);
+        // phân bổ theo tỉ lệ giá trị dòng công nợ thuộc danh mục / tổng phiếu công nợ, chặn [0..1]
+        assert.match(sql, /LEAST\(1, GREATEST\(0, cat\.val \/ NULLIF\(sl\.amount, 0\)\)\)/);
+        assert.match(sql, /pr\.category_id = ANY\(\$5::int\[\]\)/);
+        // theo ngày thu + phiếu thu còn hiệu lực + chỉ line trả công nợ
+        assert.match(sql, /pay\.effective_date >= \$3 AND pay\.effective_date <= \$4/);
+        assert.match(sql, /pay\.deleted = false/);
+        assert.match(sql, /d\.sale_liability > 0/);
+        // gắn NVKD qua đơn của phiếu công nợ
+        assert.match(sql, /so\.created_by = ANY\(\$1::text\[\]\) OR so\.support = ANY\(\$2::int\[\]\)/);
+        // include: KHÔNG có vế (1 - tỉ lệ)
+        assert.ok(!/1 - COALESCE/.test(sql));
+    });
+    it('exclude (Nhóm 3): thu phần còn lại = detail.amount × (1 − tỉ lệ danh mục loại trừ)', async () => {
+        const cap = [];
+        const ctx = { username: 'nv1', party_id: 12, assignment: { meta: { exclude_categories: [7] } }, start: START, end: END };
+        const r = await METRICS.NHOM3_REVENUE(queryDb([{ thu: 500 }], cap), ctx);
+        assert.equal(r.value, 500);
+        assert.match(cap[0].text, /\(1 - COALESCE\(LEAST\(1, GREATEST\(0, cat\.val \/ NULLIF\(sl\.amount, 0\)\)\), 0\)\)/);
+        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, [7]]);
+        // vế doanh số sau CK: phần còn lại GỒM SP chưa gắn danh mục (NOT COALESCE(...))
+        assert.match(cap[1].text, /NOT COALESCE\(pr\.category_id = ANY\(\$5::int\[\]\), false\)/);
+    });
+    it('bản gán gắn chủ hàng → lọc sl.owner = $6 (chủ hàng phiếu công nợ)', async () => {
+        const cap = [];
+        await METRICS.RUOU_NUOC_REVENUE(queryDb([{ thu: 0 }], cap), { username: 'nv1', party_id: 12, owner: 7, assignment: { meta: { categories: [3] } }, start: START, end: END });
+        assert.match(cap[0].text, /AND sl\.owner = \$6/);
+        assert.equal(cap[0].values[5], 7);
+    });
+});
+
+describe('auto_metrics · GD_CHANNEL_REVENUE (chỉ tiêu toàn kênh GĐ — 1 KPI, 3 thành phần)', () => {
+    const GD = { meta: { gd: { categories: [3], targets: { cat: 100, rest: 200, vnpost: 50 }, vnpost_actual: 40 } } };
+
+    it('không cấu hình danh mục → {value:0, lines:[]}, không truy vấn', async () => {
+        const cap = [];
+        const r = await METRICS.GD_CHANNEL_REVENUE(queryDb([{ thu: 9 }], cap), { username: 'gd1', assignment: { meta: {} }, start: START, end: END });
+        assert.equal(r.value, 0);
+        assert.equal(cap.length, 0);
+    });
+    it('4 query TOÀN KÊNH (không lọc created_by): thu cat/rest + doanh số sau CK cat/rest; values [start,end,ids]', async () => {
+        const cap = [];
+        await METRICS.GD_CHANNEL_REVENUE(queryDb([{ thu: 0, dt: 0 }], cap), { username: 'gd1', party_id: 9, assignment: GD, start: START, end: END });
+        assert.equal(cap.length, 4);
+        for (const q of cap) {
+            assert.ok(!/created_by/.test(q.text));
+            assert.deepEqual(q.values, [START, END, [3]]);
+        }
+        // thứ tự: thu include → thu exclude → dt include → dt exclude
+        assert.match(cap[0].text, /lia_customer_payment_detail/);
+        assert.ok(!/1 - COALESCE/.test(cap[0].text));
+        assert.match(cap[1].text, /1 - COALESCE/);
+        assert.match(cap[2].text, /vw_sale_report_combo/);
+        assert.match(cap[3].text, /NOT COALESCE/);
+    });
+    it('3 dòng breakdown % riêng + SỐ TỔNG: value = cat+rest+vnpost, target dòng, % tổng do engine tính', async () => {
+        // mock: mọi query thu trả 120, dt trả undefined→0 (queryDb 1 bộ rows dùng chung)
+        const r = await METRICS.GD_CHANNEL_REVENUE(queryDb([{ thu: 120 }]), { username: 'gd1', assignment: GD, start: START, end: END });
+        // cat thu=120 (tgt 100 → 120%), rest thu=120 (tgt 200 → 60%), vnpost nhập tay 40 (tgt 50 → 80%)
+        assert.equal(r.value, 120 + 120 + 40); // số tổng cả 3 thành phần
+        assert.deepEqual(r.lines.map((l) => [l.key, l.target, l.actual, l.pct]), [
+            ['cat', 100, 120, 120],
+            ['rest', 200, 120, 60],
+            ['vnpost', 50, 40, 80],
+        ]);
+    });
+    it('VNPOST chưa nhập tay → actual null, % null, KHÔNG cộng vào tổng', async () => {
+        const gd = { meta: { gd: { categories: [3], targets: { cat: 0, rest: 0, vnpost: 50 }, vnpost_actual: null } } };
+        const r = await METRICS.GD_CHANNEL_REVENUE(queryDb([{ thu: 10 }]), { username: 'gd1', assignment: gd, start: START, end: END });
+        assert.equal(r.value, 20); // chỉ cat 10 + rest 10
+        assert.equal(r.lines[2].actual, null);
+        assert.equal(r.lines[2].pct, null);
+    });
+    it('chủ hàng bản gán → cả 4 query lọc owner ($4)', async () => {
+        const cap = [];
+        await METRICS.GD_CHANNEL_REVENUE(queryDb([{ thu: 0 }], cap), { username: 'gd1', owner: 5, assignment: GD, start: START, end: END });
+        assert.match(cap[0].text, /AND sl\.owner = \$4/);
+        assert.match(cap[2].text, /AND g\.owner = \$4/);
+        for (const q of cap) assert.equal(q.values[3], 5);
+    });
+});

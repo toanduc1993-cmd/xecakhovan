@@ -124,6 +124,73 @@ block main
                   td(v-if="is_manager")
                     button.btn.btn-sm.btn-clean.btn-icon.kt-font-danger(@click="b.form.revenue_lines.splice(li, 1)", title="Bỏ") &times;
             button.btn.btn-sm.btn-label-brand(v-if="is_manager", @click="b.form.revenue_lines.push({ key: '', target: 0 })") + Thêm loại hàng
+          //- ===== Khối Độ phủ điểm bán (SL tối thiểu theo mã SP) =====
+          div(v-if="objectOf(b) === 'coverage'")
+            .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
+            h6 Mã SP tính độ phủ ({{b.form.coverage_lines.length}})
+            .kt-font-muted(style="font-size:11px;") Điểm bán ĐẠT khi là thành viên (có đơn trả đủ trước kỳ) và trong kỳ mua đủ số lượng tối thiểu ở ít nhất MỘT mã bên dưới. Chỉ tiêu = số điểm bán đạt (nhập ở ô Chỉ tiêu phía trên).
+            table.table.table-sm(style="max-width:820px;")
+              thead
+                tr
+                  th Sản phẩm
+                  th(style="width:140px;") SL tối thiểu
+                  th(style="width:180px;") Đơn vị
+                  th(v-if="is_manager", style="width:40px;")
+              tbody
+                tr(v-for="(c, ci) in b.form.coverage_lines", :key="ci")
+                  td
+                    model-search(model="product", label="display_name", v-model="c.product", @change="loadCoverageUnits(c)")
+                  td
+                    input.form-control.form-control-sm(type="number", min="1", v-model.number="c.min_qty", :disabled="!is_manager")
+                  td
+                    select.form-control.form-control-sm(v-model.number="c.unit", :disabled="!is_manager")
+                      option(value="") -- đơn vị cơ bản --
+                      option(v-for="u in (c.units || [])", :value="u.id") {{u.display_name || u.name}}
+                  td(v-if="is_manager")
+                    button.btn.btn-sm.btn-clean.btn-icon.kt-font-danger(@click="b.form.coverage_lines.splice(ci, 1)", title="Bỏ") &times;
+            button.btn.btn-sm.btn-label-brand(v-if="is_manager", @click="b.form.coverage_lines.push({ product: '', min_qty: 1, unit: '', units: [] })") + Thêm mã SP
+          //- ===== Khối Doanh số theo danh mục SP (chọn / loại trừ) =====
+          div(v-if="objectOf(b) === 'revenue_category' || objectOf(b) === 'revenue_exclude'")
+            .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
+            h6 {{objectOf(b) === 'revenue_exclude' ? 'Danh mục SP LOẠI TRỪ khỏi doanh số' : 'Danh mục SP tính doanh số'}}
+            .kt-font-muted(style="font-size:11px;")
+              template(v-if="objectOf(b) === 'revenue_exclude'") Thực thu = tiền thu trong kỳ TRỪ phần thuộc các danh mục chọn (phí/chiết khấu và SP chưa gắn danh mục thuộc phần còn lại).
+              template(v-else) Thực thu = tiền thu trong kỳ phân bổ cho các dòng hàng thuộc danh mục chọn (theo ngày thu).
+            .form-group(style="max-width:520px;")
+              el-select(v-model="b.form.categories", multiple, filterable, placeholder="-- chọn danh mục sản phẩm --", size="small", :disabled="!is_manager", style="width:100%;")
+                el-option(v-for="c in categoryList", :key="c.id", :value="c.id", :label="c.name")
+          //- ===== Khối Chỉ tiêu toàn kênh GĐ (3 thành phần) =====
+          div(v-if="objectOf(b) === 'gd_channel'")
+            .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
+            h6 Chỉ tiêu toàn kênh — 3 thành phần (% tách riêng từng dòng)
+            .kt-font-muted(style="font-size:11px;") Tính TOÀN KÊNH theo Chủ hàng đã chọn ở trên (để "Tất cả chủ hàng" = toàn hệ thống), không lọc theo nhân viên. Dòng VNPOST nhập tay số thực đạt tại đây.
+            .form-group(style="max-width:520px;")
+              label Danh mục SP (cho dòng "Theo danh mục")
+              el-select(v-model="b.form.gd.categories", multiple, filterable, placeholder="-- chọn danh mục sản phẩm --", size="small", :disabled="!is_manager", style="width:100%;")
+                el-option(v-for="c in categoryList", :key="c.id", :value="c.id", :label="c.name")
+            table.table.table-sm(style="max-width:760px;")
+              thead
+                tr
+                  th Thành phần
+                  th(style="width:200px;") Chỉ tiêu (VNĐ)
+                  th(style="width:200px;") Thực đạt
+              tbody
+                tr
+                  td Doanh thu theo danh mục SP
+                  td
+                    input.form-control.form-control-sm(type="number", min="0", v-model.number="b.form.gd.t_cat", :disabled="!is_manager")
+                  td.kt-font-muted Tự động
+                tr
+                  td Doanh thu phần còn lại (trừ danh mục trên)
+                  td
+                    input.form-control.form-control-sm(type="number", min="0", v-model.number="b.form.gd.t_rest", :disabled="!is_manager")
+                  td.kt-font-muted Tự động
+                tr
+                  td Doanh thu VNPOST
+                  td
+                    input.form-control.form-control-sm(type="number", min="0", v-model.number="b.form.gd.t_vnpost", :disabled="!is_manager")
+                  td
+                    input.form-control.form-control-sm(type="number", min="0", v-model.number="b.form.gd.vnpost_actual", :disabled="!is_manager", placeholder="nhập tay")
           //- ===== Khối Doanh số kênh (tham chiếu chỉ tiêu kênh) =====
           div(v-if="objectOf(b) === 'channel_revenue'")
             .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
@@ -165,7 +232,8 @@ block script
         busy: false,
         form: Object.assign({
           id: '', kpi: '', owner: '', target: '', source: 'manual', note: '',
-          combos: [], combo_mode: 'per_combo', combo_total: '', revenue_lines: [],
+          combos: [], combo_mode: 'per_combo', combo_total: '', revenue_lines: [], coverage_lines: [], categories: [],
+          gd: { categories: [], t_cat: 0, t_rest: 0, t_vnpost: 0, vnpost_actual: '' },
           channel: { target_id: '', ratio: { oem: 20, khac: 80 } }, channel_amount: ''
         }, form || {})
       };
@@ -178,7 +246,7 @@ block script
         is_manager: #{is_manager ? 'true' : 'false'},
         saleman: '', period: new Date().toISOString().slice(0, 7),
         roleValue: '', roleBusy: false,
-        loaded: false, blocks: [], catalog: [], comboList: [], channelTargets: [],
+        loaded: false, blocks: [], catalog: [], comboList: [], channelTargets: [], categoryList: [],
         storers: [], revenueOpts: REVENUE_OPTS
       },
       methods: {
@@ -202,13 +270,14 @@ block script
         },
         isSpecial: function(b){
           var o = this.objectOf(b);
-          return o === 'combo' || o === 'revenue_collected' || o === 'channel_revenue';
+          return o === 'combo' || o === 'revenue_collected' || o === 'channel_revenue' || o === 'gd_channel';
         },
         specialTarget: function(b){
           var o = this.objectOf(b);
           if (o === 'combo') return (b.form.combo_mode === 'total' || b.form.combo_mode === 'all') ? (Number(b.form.combo_total) || 0) : b.form.combos.reduce(function(s, c){ return s + (Number(c.qty) || 0); }, 0);
           if (o === 'revenue_collected') return b.form.revenue_lines.reduce(function(s, l){ return s + (Number(l.target) || 0); }, 0);
           if (o === 'channel_revenue') return Number(b.form.channel_amount) || 0;
+          if (o === 'gd_channel') return (Number(b.form.gd.t_cat) || 0) + (Number(b.form.gd.t_rest) || 0) + (Number(b.form.gd.t_vnpost) || 0);
           return Number(b.form.target) || 0;
         },
         onPickChannel: function(b){
@@ -235,10 +304,23 @@ block script
                 combo_mode: meta.combo_mode || 'per_combo',
                 combo_total: meta.combo_total != null ? meta.combo_total : '',
                 revenue_lines: Array.isArray(meta.revenue_lines) ? meta.revenue_lines : [],
+                coverage_lines: (Array.isArray(meta.coverage_lines) ? meta.coverage_lines : []).map(function(c){
+                  return { product: c.product, min_qty: c.min_qty, unit: c.unit || '', units: [] };
+                }),
+                categories: Array.isArray(meta.categories) ? meta.categories : (Array.isArray(meta.exclude_categories) ? meta.exclude_categories : []),
+                gd: {
+                  categories: (meta.gd && Array.isArray(meta.gd.categories)) ? meta.gd.categories : [],
+                  t_cat: (meta.gd && meta.gd.targets && meta.gd.targets.cat) || 0,
+                  t_rest: (meta.gd && meta.gd.targets && meta.gd.targets.rest) || 0,
+                  t_vnpost: (meta.gd && meta.gd.targets && meta.gd.targets.vnpost) || 0,
+                  vnpost_actual: (meta.gd && meta.gd.vnpost_actual != null) ? meta.gd.vnpost_actual : ''
+                },
                 channel: { target_id: ch.target_id || '', ratio: { oem: (ch.ratio && ch.ratio.oem != null) ? ch.ratio.oem : 20, khac: (ch.ratio && ch.ratio.khac != null) ? ch.ratio.khac : 80 } },
                 channel_amount: ch.target_id ? a.target : ''
               });
             });
+            // Nạp danh sách đơn vị cho các dòng độ phủ đã lưu (hiển thị đúng select Đơn vị).
+            vm.blocks.forEach(function(b){ (b.form.coverage_lines || []).forEach(function(c){ vm.loadCoverageUnits(c); }); });
             vm.loaded = true;
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải dữ liệu'); });
         },
@@ -270,6 +352,25 @@ block script
           } else if (o === 'revenue_collected') {
             args.meta = { revenue_lines: b.form.revenue_lines };
             args.target = this.specialTarget(b);
+          } else if (o === 'gd_channel') {
+            if (!(b.form.gd.categories || []).length) { b.busy = false; return toastr.error('Chọn ít nhất 1 danh mục sản phẩm cho dòng "Theo danh mục"'); }
+            args.meta = { gd: {
+              categories: b.form.gd.categories,
+              targets: { cat: Number(b.form.gd.t_cat) || 0, rest: Number(b.form.gd.t_rest) || 0, vnpost: Number(b.form.gd.t_vnpost) || 0 },
+              vnpost_actual: b.form.gd.vnpost_actual === '' ? null : (Number(b.form.gd.vnpost_actual) || 0)
+            } };
+            args.target = this.specialTarget(b);
+          } else if (o === 'revenue_category' || o === 'revenue_exclude') {
+            if (!(b.form.categories || []).length) { b.busy = false; return toastr.error('Chọn ít nhất 1 danh mục sản phẩm'); }
+            args.meta = o === 'revenue_exclude' ? { exclude_categories: b.form.categories } : { categories: b.form.categories };
+            args.target = b.form.target;
+          } else if (o === 'coverage') {
+            var covs = (b.form.coverage_lines || []).filter(function(c){ return c.product; });
+            if (!covs.length) { b.busy = false; return toastr.error('Chọn ít nhất 1 mã sản phẩm tính độ phủ'); }
+            if (covs.some(function(c){ return !(Number(c.min_qty) > 0); })) { b.busy = false; return toastr.error('SL tối thiểu của mỗi mã phải > 0'); }
+            // KHÔNG lưu danh sách đơn vị (units) vào meta — chỉ là dữ liệu UI.
+            args.meta = { coverage_lines: covs.map(function(c){ return { product: c.product, min_qty: Number(c.min_qty) || 0, unit: c.unit || null }; }) };
+            args.target = b.form.target;
           } else if (o === 'channel_revenue') {
             if (!b.form.channel.target_id) { b.busy = false; return toastr.error('Chọn chỉ tiêu kênh trước khi lưu'); }
             if (!this.channelRatioOk(b)) { b.busy = false; return toastr.error('Tổng 2 tỉ lệ G20 + Phân phối phải = 100%'); }
@@ -299,6 +400,15 @@ block script
             vm.catalog = res.body.data || [];
           });
         },
+        // Đơn vị tính của 1 dòng độ phủ — nạp theo SP đã chọn (product.get_units).
+        loadCoverageUnits: function(line){
+          if (!line.product) { line.units = []; line.unit = ''; return; }
+          this.$http.post('#{url("common-model-execute")}', { model: 'product', method: 'get_units', args: [line.product] }).then(function(res){
+            line.units = (res.body && res.body.result) || [];
+            // Đơn vị đã lưu không thuộc SP mới chọn → về đơn vị cơ bản.
+            if (line.unit && !line.units.some(function(u){ return u.id == line.unit; })) line.unit = '';
+          });
+        },
         loadCombos: function(){
           var vm = this;
           this.$http.post('#{url("common-model-search")}', { model: 'product', fetchall: true, domains: [['is_combo', '=', true]] }).then(function(res){
@@ -309,6 +419,12 @@ block script
           var vm = this;
           this.$http.post('#{url("common-model-search")}', { model: 'kpi.channel.target', fetchall: true, domains: [] }).then(function(res){
             vm.channelTargets = res.body.data || [];
+          });
+        },
+        loadCategories: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-search")}', { model: 'product.category', fetchall: true, domains: [] }).then(function(res){
+            vm.categoryList = res.body.data || [];
           });
         },
         loadStorers: function(){
@@ -340,5 +456,5 @@ block script
       watch: {
         saleman: function(){ this.loadRole(); }
       },
-      created: function(){ this.loadCatalog(); this.loadCombos(); this.loadChannelTargets(); this.loadStorers(); }
+      created: function(){ this.loadCatalog(); this.loadCombos(); this.loadChannelTargets(); this.loadStorers(); this.loadCategories(); }
     });
