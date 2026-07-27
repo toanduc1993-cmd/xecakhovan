@@ -1,0 +1,171 @@
+extends /layout
+block vars
+  - var title = "Khu vực"
+  - var modelId = "bt.region"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create")
+        i.fa.fa-plus
+        | &nbsp;Thêm khu vực
+      search-box(model=modelId, v-model="domains", :search-fields='["code","name"]')
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Thao tác
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Xuất Excel
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_import")
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Nhập Excel
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Xóa
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable.table-responsive
+              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th Mã
+                        th Tên khu vực
+                        th Chủ hàng
+                        th Kho
+                        th Trạng thái
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.code}}
+                        td(@click="edit(item)").cursor-pointer {{item.name}}
+                        td(@click="edit(item)").cursor-pointer {{item.storer_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.warehouse_name}}
+                        td(@click="edit(item)").cursor-pointer
+                          span.badge.badge-success(v-if="item.status === 'active'") Kinh doanh
+                          span.badge.badge-secondary(v-else) {{item.status}}
+
+    #form_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title {{modal.title}}
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .row
+              .col-md-6
+                .form-group
+                  label Mã khu vực *
+                  input.form-control(type="text", v-model="modal.form.code", placeholder="VD: PT, DN")
+              .col-md-6
+                .form-group
+                  label Tên khu vực *
+                  input.form-control(type="text", v-model="modal.form.name", placeholder="VD: Phú Thọ")
+            .row
+              .col-md-6
+                .form-group
+                  label Chủ hàng (owner đơn hàng)
+                  model-select(model="wh.storer", label="name", v-model="modal.form.storer_id")
+              .col-md-6
+                .form-group
+                  label Kho (tồn theo tỉnh)
+                  model-select(model="wh.warehouse", label="name", v-model="modal.form.warehouse_id")
+            .form-group
+              label Trạng thái
+              select.form-control(v-model="modal.form.status")
+                option(value="active") Kinh doanh
+                option(value="inactive") Ngừng
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="save") Lưu lại
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var templateModel = { id: '', code: '', name: '', storer_id: '', warehouse_id: '', status: 'active' };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: { orderBy: 'code' },
+        domains: [],
+        modelId: '#{modelId}',
+        modal: { title: '', form: Object.assign({}, templateModel) }
+      },
+      methods: {
+        reload: function(){ if (this.$refs.datasource) this.$refs.datasource.read(); },
+        _selectedIds: function(){
+          var ds = this.$refs.datasource;
+          return (ds && ds.items ? ds.items : []).filter(function(i){ return i.selected; }).map(function(i){ return i.id; });
+        },
+        create: function(){
+          this.modal.title = 'Thêm khu vực';
+          this.modal.form = Object.assign({}, templateModel);
+          $('#form_modal').modal('show');
+        },
+        edit: function(item){
+          this.modal.title = 'Sửa khu vực: ' + item.name;
+          this.modal.form = {
+            id: item.id, code: item.code, name: item.name,
+            storer_id: item.storer_id, warehouse_id: item.warehouse_id, status: item.status || 'active'
+          };
+          $('#form_modal').modal('show');
+        },
+        save: function(){
+          if (this.busy) return;
+          var vm = this;
+          this.busy = true;
+          $fn.model.write(this.modelId, this.modal.form).then(function(res){
+            vm.busy = false;
+            $('#form_modal').modal('hide');
+            toastr.success(res.message || 'Đã lưu');
+            vm.reload();
+          }).catch(function(res){
+            vm.busy = false;
+            toastr.error((res && res.message) || 'Lưu thất bại');
+          });
+        },
+        remove: function(){
+          var ids = this._selectedIds();
+          if (!ids.length) { toastr.warning('Chưa chọn khu vực nào'); return; }
+          if (!window.confirm('Xóa ' + ids.length + ' khu vực?')) return;
+          var vm = this;
+          $fn.model.delete(this.modelId, ids).then(function(res){
+            toastr.success(res.message || 'Đã xóa'); vm.reload();
+          }).catch(function(res){ toastr.error((res && res.message) || 'Xóa thất bại (khu vực đang được dùng?)'); });
+        },
+        _export: function(){
+          $fn.model.export_csv(this.modelId, { domains: this.domains, options: this.options }, 'khu-vuc.csv');
+        },
+        _import: function(){
+          toastr.info('Nhập Excel khu vực chưa hỗ trợ — vui lòng dùng "Thêm khu vực".');
+        }
+      }
+    });

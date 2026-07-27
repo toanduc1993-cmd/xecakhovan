@@ -63,7 +63,7 @@ block script
         onImgErr: function(e){ e.target.style.display = 'none'; if (e.target.parentNode) e.target.parentNode.insertAdjacentText('beforeend', '⚠ ảnh lỗi'); },
         load: function(){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'bt.saleman.checkin', method: 'detail', args: [this.filter] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'bt.saleman.checkin', method: 'detail', args: [this.filter] }).then(function(res){
             vm.rows = (res.body && res.body.result) || [];
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải check-in'); });
         }

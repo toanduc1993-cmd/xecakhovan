@@ -1,0 +1,247 @@
+extends /layout
+block vars
+  - var title = 'Bảng quy đổi quà'
+  - var modelId = 'loyalty.reward.item'
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="open_form(null)") Thêm quà
+      search-box(model=modelId, v-model="domains", :search-fields="['name','notes']", ref="searchbox")
+
+block main
+  datasource(model=modelId, ref="datasource", :domains="domains", :options="options", :onread="on_loaded")
+    template(v-slot:default="data")
+      .kt-portlet
+        .kt-portlet__body.kt-portlet__body--fit
+          table.table.table-striped.table-hover
+            thead.my-datatable__head
+              tr.heading
+                th Tên quà
+                th Loại điểm
+                th.text-right Điểm đổi
+                th Sản phẩm (combo)
+                th.text-right Giá trị quà
+                th Chủ hàng
+                th Thời gian áp dụng
+                th Active
+                th
+            tbody
+              tr(v-for="item in data.items")
+                td {{item.name || ('Quà #' + item.id)}}
+                td {{item.point_type_name}}
+                td.text-right {{item.point_cost | number}}
+                td
+                  span(v-if="combo_text(item)") {{combo_text(item)}}
+                  span.text-muted(v-else) —
+                td.text-right {{gift_value(item) | number}}
+                td {{item.owner_name}}
+                td
+                  span(v-if="item.valid_from || item.valid_to")
+                    | {{ vdate(item.valid_from) }} → {{ vdate(item.valid_to) }}
+                    span.badge.badge-secondary.ml-1(v-if="!is_effective(item)") Hết hiệu lực
+                  span.text-muted(v-else) Không giới hạn
+                td {{item.active ? '✓' : ''}}
+                td
+                  button.btn.btn-sm.btn-primary(@click="open_form(item)") Sửa
+                  button.btn.btn-sm.btn-danger.ml-1(@click="remove(item)") Xóa
+
+  el-dialog(:visible.sync="dialog.open", :title="dialog.title", width="640px")
+    .form-group
+      label Tên quà / combo
+      input.form-control(v-model="dialog.form.name", placeholder="VD: Combo 250 điểm")
+    .row
+      .col-md-6.form-group
+        label Chủ hàng
+        model-select(model="wh.storer", v-model="dialog.form.owner", label="name", default="only")
+      .col-md-6.form-group
+        label Loại điểm
+        model-select(model="loyalty.point.type", v-model="dialog.form.point_type", label="name")
+    .form-group
+      label Số điểm cần đổi
+      input.form-control(type="number", v-model.number="dialog.form.point_cost")
+    .row
+      .col-md-6.form-group
+        label Áp dụng từ ngày
+        date-picker(v-model="dialog.form.valid_from")
+        small.text-muted Để trống = không giới hạn
+      .col-md-6.form-group
+        label Áp dụng đến ngày
+        date-picker(v-model="dialog.form.valid_to")
+        small.text-muted Để trống = không giới hạn
+
+    .form-group
+      label Sản phẩm trong quà
+      table.table.table-sm
+        thead: tr
+          th Sản phẩm
+          th(style="width:160px") ĐVT
+          th.text-right(style="width:110px") Số lượng
+          th(style="width:40px")
+        tbody
+          tr(v-if="!dialog.form.products.length")
+            td.text-muted(colspan="4") Chưa có sản phẩm nào.
+          tr(v-for="(p, i) in dialog.form.products", :key="i")
+            td
+              model-search(model="product", :value="p.product", label="display_name", @change="on_prod_change(i, $event)")
+            td
+              model-select(model="product", :domains="p.product", method="get_units", label="name", :value="p.unit", @change="p.unit = $event.id")
+            td
+              input.form-control.form-control-sm.text-right(type="number", min="0", v-model.number="p.quantity")
+            td.text-right
+              button.btn.btn-sm.btn-icon.btn-danger(@click="del_product(i)")
+                i.fa.fa-times
+      button.btn.btn-sm.btn-light(@click="add_product")
+        i.fa.fa-plus
+        | &ensp;Thêm sản phẩm
+
+    .form-group
+      label Ghi chú
+      input.form-control(v-model="dialog.form.notes")
+    .form-group
+      label.kt-checkbox.kt-checkbox--brand
+        input(type="checkbox", v-model="dialog.form.active")
+        | Hoạt động
+        span
+    div(slot="footer")
+      button.btn.btn-secondary(@click="dialog.open = false") Hủy
+      button.btn.btn-primary.ml-2(@click="save") Lưu
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        modelId: '#{modelId}',
+        domains: [],
+        options: {
+          includes: ['owner', 'point_type', 'product'],
+          fields: ['*', 'owner.name', 'point_type.name', 'point_type.value_per_point', 'product.name'],
+          orderBy: 'point_cost ASC',
+        },
+        dialog: {open: false, title: '', form: {active: true, products: []}},
+        comboMap: {}, // reward_item id -> [{product_name, product_code, quantity}]
+      },
+      methods: {
+        gift_value(item){
+          return (Number(item.point_cost) || 0) * (Number(item.point_type_value_per_point) || 0);
+        },
+        is_effective(item){
+          var now = Date.now();
+          if (item.valid_from && new Date(item.valid_from).getTime() > now) return false;
+          if (item.valid_to && new Date(item.valid_to).getTime() < now) return false;
+          return true;
+        },
+        vdate(d){
+          return d ? moment(d).format('DD/MM/YYYY') : '…';
+        },
+        // Sau khi datasource tải xong: nạp đủ SP combo cho các quà đang hiển thị (1 query, gọn theo id).
+        on_loaded(items){
+          var vm = this;
+          var ids = (items || []).map(function(i){ return i.id; });
+          if (!ids.length){ this.comboMap = {}; return; }
+          $fn.model.search({
+            model: 'loyalty.reward.item.product',
+            domains: [['reward_item', 'IN', ids]],
+            options: {
+              includes: ['product'],
+              fields: ['*', 'product.name', 'product.code'],
+              orderBy: 'ordering ASC',
+            },
+            fetchall: true,
+          }).then(function(res){
+            var map = {};
+            (res.data || []).forEach(function(p){
+              (map[p.reward_item] = map[p.reward_item] || []).push({
+                product_name: p.product_name, product_code: p.product_code, quantity: Number(p.quantity),
+              });
+            });
+            vm.comboMap = map;
+          }).catch(function(){ /* giữ nguyên, fallback legacy */ });
+        },
+        combo_text(item){
+          var ps = this.comboMap[item.id];
+          if (ps && ps.length){
+            return ps.map(function(p){
+              return (p.product_name || p.product_code || '?') + ' ×' + p.quantity.toLocaleString('vi');
+            }).join(', ');
+          }
+          // fallback quà cũ 1 SP (cột legacy)
+          if (item.product_name) return item.product_name + ' ×' + Number(item.quantity || 1).toLocaleString('vi');
+          return '';
+        },
+        add_product(){
+          this.dialog.form.products.push({product: null, unit: null, quantity: 1});
+        },
+        del_product(i){
+          this.dialog.form.products.splice(i, 1);
+        },
+        on_prod_change(i, val){
+          var p = this.dialog.form.products[i];
+          p.product = val ? val.id : null;
+          p.unit = null; // đổi SP → chọn lại ĐVT
+        },
+        open_form(item){
+          var vm = this;
+          if (!item){
+            this.dialog.form = {active: true, products: [{product: null, unit: null, quantity: 1}]};
+            this.dialog.title = 'Thêm quà';
+            this.dialog.open = true;
+            return;
+          }
+          // đọc kèm products (combo)
+          $fn.model.read(this.modelId, item.id).then(function(res){
+            var r = res.data || {};
+            var products = (r.products || []).map(function(p){
+              return {id: p.id, product: p.product, unit: p.unit, quantity: Number(p.quantity)};
+            });
+            if (!products.length && r.product){ // quà cũ 1 SP
+              products = [{product: r.product, unit: r.unit, quantity: Number(r.quantity) || 1}];
+            }
+            vm.dialog.form = {
+              id: r.id, owner: r.owner, point_type: r.point_type, name: r.name,
+              point_cost: Number(r.point_cost), notes: r.notes, active: r.active,
+              valid_from: r.valid_from || null, valid_to: r.valid_to || null,
+              products: products.length ? products : [{product: null, unit: null, quantity: 1}],
+            };
+            vm.dialog.title = 'Sửa quà';
+            vm.dialog.open = true;
+          });
+        },
+        save(){
+          var vm = this;
+          var form = this.dialog.form;
+          var products = (form.products || []).filter(function(p){ return p.product; });
+          if (!products.length){ toastr.warning('Quà phải có ít nhất 1 sản phẩm'); return; }
+          var payload = {
+            id: form.id, owner: form.owner, point_type: form.point_type, name: form.name,
+            point_cost: form.point_cost, notes: form.notes, active: form.active,
+            valid_from: form.valid_from || null, valid_to: form.valid_to || null,
+            products: products.map(function(p){ return {id: p.id, product: p.product, unit: p.unit, quantity: p.quantity}; }),
+          };
+          $fn.model.write(this.modelId, payload).then(function(){
+            toastr.success('Đã lưu');
+            vm.dialog.open = false;
+            vm.$refs.datasource.read();
+          }).catch(function(body){
+            toastr.error((body.responseJSON && body.responseJSON.message) || 'Lỗi');
+          });
+        },
+        remove(item){
+          if (!confirm('Xóa quà này?')) return;
+          var vm = this;
+          this.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [item.id]})
+            .then(function(){ toastr.success('Đã xóa'); vm.$refs.datasource.read(); })
+            .catch(function(body){
+              var msg = (body.body && body.body.message) || 'Xóa thất bại';
+              if (msg === 'Access denied!') msg = 'Bạn không có quyền xóa quà';
+              toastr.error(msg);
+            });
+        }
+      }
+    });

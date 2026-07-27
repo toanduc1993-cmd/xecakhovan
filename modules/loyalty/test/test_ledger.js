@@ -165,6 +165,9 @@ function createMockDb(client, txRows = []) {
                                 (!r.expires_at || r.expires_at > now))
                             .reduce((s, r) => s + r.remaining, 0);
                     },
+                    ytd_earned: async () => client._rows
+                        .filter(r => r.points > 0)
+                        .reduce((s, r) => s + r.points, 0),
                 };
             }
             if (name === 'loyalty.tier') {
@@ -431,6 +434,7 @@ describe('ledger.recompute_tier — tier change', () => {
                         tableName: 'loyalty_point_transaction',
                         _write: async (data) => { client._rows.push({ id: 100, ...data }); return { id: 100 }; },
                         available_balance: async () => 500,
+                        ytd_earned: async () => 500,
                     };
                 }
                 if (name === 'loyalty.tier') {
@@ -467,6 +471,9 @@ describe('ledger.recompute_tier — tier change', () => {
         assert.equal(memberTierWritten.tier, 99);
         assert.ok(tierHistoryWritten, 'tier history should be written');
         assert.equal(tierHistoryWritten.new_tier, 99);
+        // Regression: changed_at (required, "Thời điểm thay đổi") phải được set,
+        // nếu không validate() sẽ throw "Trường ... là bắt buộc".
+        assert.ok(tierHistoryWritten.changed_at instanceof Date, 'changed_at must be set');
     });
 
     it('does not update when existing tier matches new tier', async () => {

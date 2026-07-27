@@ -32,6 +32,9 @@ class Product extends Model {
             name: {datatype: DATATYPES.STRING, required: true, label: "Tên"},
             code: {datatype: "VARCHAR(50)", unique: true, required: true, label: "Mã hệ thống"},
             image: {datatype: "VARCHAR(500)", label: "Ảnh"},
+            //Thumbnail của ảnh mặc định (denormalize như `image`) — catalog/app đọc thẳng, khỏi join
+            //product_image. NULL ⇒ ảnh cũ chưa sinh thumb, client tự fallback về `image`.
+            thumb_image: {datatype: "VARCHAR(500)", label: "Ảnh thu nhỏ"},
             category_id: {datatype: "integer", relationship: {to: "product_category", model: 'product.category'}, label: "Danh mục"},
             manufacturer_id: {datatype: "integer", relationship: {to: "product_manufacturer", model: 'product.manufacturer'}, label: "Hãng sản xuất"},
             manufacturer_code: {datatype: DATATYPES.STRING, label: "Mã sản phẩm"},
@@ -351,7 +354,9 @@ tsvector_update_trigger(tsv, 'public.vn', name);
                 r.instock = instock_data.reduce((prev, item) => {return prev + item.quantity}, 0);
                 r.instock_data = instock_data;
             }
-            if (r.default_uom){
+            //dropdown (model-search) chỉ cần code/name để hiển thị — bỏ qua việc
+            //resolve default_uom cho từng dòng (gây N+1 res_unit findById khi gõ tìm).
+            if (!options.dropdown && r.default_uom){
                 let default_uom = await Unit.findById(r.default_uom);
                 r.default_uom_price = r.list_price * default_uom.factor;
                 if (Array.isArray(r.units)){

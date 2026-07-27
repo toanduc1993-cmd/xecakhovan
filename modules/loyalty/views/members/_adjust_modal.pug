@@ -1,0 +1,34 @@
+//- Modal điều chỉnh điểm thủ công. Yêu cầu Vue app khai báo:
+//-   data.adjustForm  (khởi tạo { show: false })
+//-   methods.open_adjust(row), methods.do_adjust(), methods.on_adjusted()
+el-dialog(title="Điều chỉnh điểm thủ công", :visible.sync="adjustForm.show", width="500px")
+  div(v-if="adjustForm.show")
+    .form-group
+      label Khách hàng
+      input.form-control(:value="adjustForm.customer_name", readonly="")
+    .form-group
+      label Loại điểm
+      input.form-control(:value="adjustForm.point_type_name", readonly="")
+    .form-group
+      label Thao tác
+      div
+        .btn-group(role="group")
+          button.btn(type="button", :class="adjustForm.type === 'add' ? 'btn-success' : 'btn-outline-secondary'", @click="adjustForm.type = 'add'")
+            i.la.la-plus
+            | Cộng điểm
+          button.btn(type="button", :class="adjustForm.type === 'sub' ? 'btn-danger' : 'btn-outline-secondary'", @click="adjustForm.type = 'sub'")
+            i.la.la-minus
+            | Trừ điểm
+    .form-group
+      label Số điểm
+      cleave.form-control(numeral="true", v-model="adjustForm.magnitude", placeholder="Nhập số điểm")
+    .form-group
+      label Ghi chú / Lý do
+      textarea.form-control(v-model="adjustForm.note", rows="2", placeholder="Lý do điều chỉnh (hiển thị trong lịch sử)")
+    .form-group
+      label Ngày hết hạn
+      input.form-control(type="date", v-model="adjustForm.expires_at")
+      small.text-muted Để trống nếu điểm không hết hạn.
+  div(slot="footer")
+    button.btn.btn-secondary(@click="adjustForm.show = false") Hủy
+    button.btn.btn-primary.ml-2(:disabled="adjustForm.saving", @click="do_adjust") {{adjustForm.saving ? 'Đang lưu...' : 'Lưu điều chỉnh'}}

@@ -1,3 +1,19 @@
+/**
+ * callApi — gọi API model dùng CHUNG cho các view, CHUẨN HOÁ báo lỗi:
+ * BE trả lỗi nghiệp vụ dạng HTTP 200 + {ok:false, message} (common.js execute) → trước đây
+ * frontend chỉ kiểm mã HTTP nên lệnh THẤT BẠI vẫn hiện toast xanh (báo thành công GIẢ).
+ * Helper reject với CHÍNH object res (cùng shape nhánh lỗi HTTP) khi ok === false
+ * → error-callback sẵn có `(res.body && res.body.message)` chạy đúng, không sót chỗ nào.
+ * Dùng: callApi(this.$http, url, payload).then(onOk, onFail)
+ */
+function callApi(http, url, payload) {
+  return http.post(url, payload).then(function (res) {
+    if (!res.body || res.body.ok === false) { return Promise.reject(res); }
+    return res;
+  });
+}
+window.callApi = callApi;
+
 //vue common components
 //Cache?
 Vue.component('search-box', {
@@ -275,7 +291,7 @@ Vue.component('search-box', {
 
 var __select_cached = {};
 Vue.component('model-select', {
-  template: '<el-select v-model="val" filterable :multiple="multiple" :loading="busy" :placeholder="placeholder" clearable="true" :value-key="valueKey" :disabled="readonly" @change="onChange"><el-option v-for="item in items" :key="item[valueKey]" :label="item[label]" :value="item"></el-option></el-select>',
+  template: '<el-select v-model="val" filterable :multiple="multiple" :collapse-tags="collapseTags" :loading="busy" :placeholder="placeholder" clearable="true" :value-key="valueKey" :disabled="readonly" @change="onChange"><el-option v-for="item in items" :key="item[valueKey]" :label="item[label]" :value="item"></el-option></el-select>',
   props: {
     value: {},
     model: {},
@@ -288,6 +304,7 @@ Vue.component('model-select', {
     domains: {default: []},
     options: {default: {}},
     multiple: {type: Boolean, default: false},
+    collapseTags: {type: Boolean, default: false},
   },
   data: function () {
       var val = {};

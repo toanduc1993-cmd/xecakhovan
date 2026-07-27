@@ -45,6 +45,32 @@ const POINT_COLUMNS = [
  *   - lastVisitByCustomer {custId: checkin_at} — lần check-in gần nhất (MAX) theo KH (#11)
  * @returns {object[]} mỗi dòng có các cột hiển thị + `customer` (id) + `_ext` (giá trị thô để sửa)
  */
+/**
+ * Toạ độ điểm bán — HELPER DUY NHẤT, mọi chỗ đọc toạ độ KH phải đi qua đây.
+ * Nguyên tắc: toạ độ CỬA HÀNG ≠ toạ độ ĐỊA CHỈ hành chính. res_address bị DÙNG CHUNG
+ * (find_or_create tái sử dụng theo ward_id+line1) nên toạ độ per-KH nằm ở rt_customer_ext;
+ * res_address.lat/lng chỉ còn là fallback cho dữ liệu cũ.
+ * @param {object} cust wh.customer (có thể kèm address_lat/address_lng từ join, hoặc lat/lng)
+ * @param {object} ext rt_customer_ext của KH (hoặc null)
+ * @returns {{lat: number|null, lng: number|null, source: string|null}} source: coords_source
+ *          của ext ('sale_gps'|'geocode'|'admin'|'import'|'ext') hoặc 'address' (fallback) hoặc null
+ */
+function customerCoords(cust, ext) {
+    if (ext && ext.lat != null && ext.lng != null) {
+        return { lat: Number(ext.lat), lng: Number(ext.lng), source: ext.coords_source || 'ext' };
+    }
+    // Bị đánh dấu "toạ độ không đáng tin" (address dùng chung → toạ độ của KH khác):
+    // KHÔNG fallback address — trả null để App/web hiện "chưa có toạ độ", sale đi lấy lại.
+    if (ext && ext.coords_untrusted) {
+        return { lat: null, lng: null, source: null };
+    }
+    const c = cust || {};
+    const lat = c.address_lat != null ? c.address_lat : (c.lat != null ? c.lat : null);
+    const lng = c.address_lng != null ? c.address_lng : (c.lng != null ? c.lng : null);
+    if (lat != null && lng != null) return { lat: Number(lat), lng: Number(lng), source: 'address' };
+    return { lat: null, lng: null, source: null };
+}
+
 function buildPointRows(customers, ctx = {}) {
     const extBy = ctx.extByCustomer || {};
     const grpBy = ctx.groupsByCustomer || {};
@@ -53,6 +79,7 @@ function buildPointRows(customers, ctx = {}) {
     return (customers || []).map((c) => {
         const ext = extBy[c.id] || {};
         const lastVisit = lastVisitBy[c.id];
+        const coords = customerCoords(c, ext); // ext ưu tiên, fallback res.address
         return {
             customer: c.id,
             'Mã KH': c.code || '',
@@ -71,9 +98,9 @@ function buildPointRows(customers, ctx = {}) {
             'SĐT': c.contact_number || '',
             'Email': c.email || '',
             'Mã tuyến': rtBy[c.id] || '',
-            // #11 — viếng thăm gần nhất + định vị (toạ độ điểm bán từ res.address)
+            // #11 — viếng thăm gần nhất + định vị (toạ độ per-KH: ext ưu tiên, fallback res.address)
             'Lần thăm gần nhất': lastVisit ? formatVN(lastVisit) : 'Chưa thăm',
-            'Định vị': formatLatLng(c.address_lat, c.address_lng),
+            'Định vị': formatLatLng(coords.lat, coords.lng),
             // #9 — lịch sử tạo/sửa. 'Người cập nhật': wh.customer chưa có updated_by, sys.log nặng → '—'.
             'Ngày tạo': formatVN(c.created_at),
             'Cập nhật': formatVN(c.updated_at),
@@ -99,7 +126,9 @@ function buildPointRows(customers, ctx = {}) {
  */
 const GENERAL_FIELDS = ['name', 'billing_name', 'email', 'contact_number', 'address_raw',
     'notes', 'tax_code', 'birthday'];
-const EXT_FIELDS = ['customer_type', 'status', 'delivery_address', 'area', 'contact_name', 'contact_title'];
+const EXT_FIELDS = ['customer_type', 'status', 'delivery_address', 'area', 'contact_name', 'contact_title',
+    'zalo_phone', 'zalo_account', 'facebook_url'];
+// ⚠ 'segment' KHÔNG đưa vào EXT_FIELDS — nó được resolve thành nhóm thực (groups) TRƯỚC khi ghi.
 
 /** Nhãn hiển thị cho tab Lịch sử (gộp trường chung + ext). */
 const FIELD_LABELS = {
@@ -107,7 +136,46 @@ const FIELD_LABELS = {
     address_raw: 'Địa chỉ', notes: 'Ghi chú', tax_code: 'Mã số thuế', birthday: 'Ngày sinh',
     customer_type: 'Loại KH', status: 'Trạng thái', delivery_address: 'Địa chỉ giao hàng',
     area: 'Khu vực', contact_name: 'Người liên hệ', contact_title: 'Chức vụ',
+    zalo_phone: 'SĐT Zalo', zalo_account: 'Tên TK Zalo', facebook_url: 'Link Facebook',
+    segment: 'Phân khúc', // chỉ để hiển thị diff duyệt/lịch sử — không phải cột bảng
 };
+
+/**
+ * Validate NHẸ các trường KH mới — CHỈ khi có nhập (để trống → bỏ qua, không lỗi).
+ * Trả BẢN SAO đã chuẩn hoá (không mutate arg): facebook_url tự thêm https://,
+ * zalo_phone bỏ khoảng trắng/chấm/gạch. Sai định dạng → ném lỗi tiếng Việt.
+ */
+function normalizeCustomerFields(arg) {
+    const out = Object.assign({}, arg || {});
+    const has = (k) => out[k] != null && String(out[k]).trim() !== '';
+    if (has('email')) {
+        const v = String(out.email).trim();
+        if (!/^\S+@\S+\.\S+$/.test(v)) throw new Error('Email không đúng định dạng');
+        out.email = v;
+    }
+    if (has('tax_code')) {
+        const v = String(out.tax_code).replace(/[\s.-]/g, '');
+        if (!/^\d{10}(\d{3})?$/.test(v)) throw new Error('Mã số thuế phải gồm 10 hoặc 13 chữ số');
+        out.tax_code = v;
+    }
+    if (has('facebook_url')) {
+        let v = String(out.facebook_url).trim();
+        if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
+        try {
+            const u = new URL(v);
+            if (!u.hostname || !u.hostname.includes('.')) throw new Error('bad');
+        } catch (e) {
+            throw new Error('Link Facebook không hợp lệ');
+        }
+        out.facebook_url = v;
+    }
+    if (has('zalo_phone')) {
+        const v = String(out.zalo_phone).replace(/[\s.-]/g, '');
+        if (!/^\+?\d{9,12}$/.test(v)) throw new Error('SĐT Zalo không đúng định dạng');
+        out.zalo_phone = v;
+    }
+    return out;
+}
 
 /**
  * Tách payload sửa của panel thành { general, ext } để ghi ĐÚNG NƠI theo field.
@@ -180,6 +248,7 @@ function buildHistoryRows(logs, edits = []) {
         if (!changes.length && !isCreate) continue; // bản ghi không đổi gì hiển thị được
         // Làm giàu: nếu là cập nhật do duyệt yêu cầu sửa của sale → gắn người gửi.
         let sender = null;
+        let approvedAt = null;
         if (!isCreate) {
             const t = log.created_at ? moment(log.created_at).valueOf() : null;
             let best = null;
@@ -188,12 +257,18 @@ function buildHistoryRows(logs, edits = []) {
                 if (t != null && e.at != null && Math.abs(t - e.at) > 5000) continue; // cùng thời điểm duyệt (±5s)
                 best = e; break;
             }
-            if (best) { best.used = true; sender = best.saleman_name; }
+            if (best) {
+                best.used = true;
+                sender = best.saleman_name;
+                // Mốc DUYỆT (approved_at thật của draft) — để biết "duyệt lúc nào", không chỉ "sửa lúc nào".
+                approvedAt = best.at != null ? formatVN(best.at) : null;
+            }
         }
         rows.push({
             time: formatVN(log.created_at),
             user: log.username || '',
             sender,
+            approved_at: approvedAt,
             action: isCreate ? 'Khởi tạo' : 'Cập nhật',
             changes,
         });
@@ -226,6 +301,7 @@ function buildEditDiff(changes, current = {}) {
 }
 
 module.exports = {
-    POINT_COLUMNS, buildPointRows, statusLabel, formatVN, formatLatLng,
+    POINT_COLUMNS, buildPointRows, statusLabel, formatVN, formatLatLng, customerCoords,
     GENERAL_FIELDS, EXT_FIELDS, FIELD_LABELS, splitCustomerFields, buildHistoryRows, buildEditDiff,
+    normalizeCustomerFields,
 };

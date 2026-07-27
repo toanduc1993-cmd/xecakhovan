@@ -23,6 +23,11 @@ class WhStorer extends Model {
     }
     
     async write(args, options){
+        // address là FK tới res.address. Form gửi 0 khi không chọn địa chỉ,
+        // nhưng không có res.address id=0 → vi phạm FK. Chuẩn hóa về null.
+        if (args && !args.address){
+            args.address = null;
+        }
         return super.write(args, options);
     }
 

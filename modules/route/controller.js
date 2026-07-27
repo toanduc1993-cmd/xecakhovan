@@ -5,74 +5,264 @@
  */
 const moment = require('moment');
 const auth = require('./auth');
-const { COLUMNS, routeLineToRow, rowToRouteLine } = require('./lib/excel');
+const { routeLineToRow, rowToRouteLine } = require('./lib/excel');
+const lineTemplate = require('./lib/line_template');
 const { visitDetailColumns } = require('./lib/reports');
+const importPoints = require('./lib/import_points');
+const routeImport = require('./lib/route_import');
+const routeTemplate = require('./lib/route_template');
 
 const ctrl = {};
 
-/** T-BE-5.3 — Export điểm bán của 1 tuyến ra .xlsx (tái dùng res.printable). */
+/** T-BE-5.3 — Export điểm bán ra .xlsx có border + dòng hướng dẫn (lib/line_template). */
 ctrl.export_lines = async function (req, res, next) {
     try {
         req.required(auth.VIEW);
         const routeId = parseInt(req.query.route || (req.body && req.body.route), 10);
         const Line = req.db.getModel('rt.route.line', { user: req.user });
         const Cust = req.db.getModel('wh.customer', { user: req.user });
+        const Route = req.db.getModel('rt.route', { user: req.user });
         const domains = Number.isInteger(routeId) ? [['route', '=', routeId]] : [];
         const lines = await Line.search(domains, { orderBy: 'sequence ASC' });
         const custIds = [...new Set(lines.map((l) => l.customer))];
-        const custs = custIds.length ? await Cust.search([['id', 'IN', custIds]]) : [];
-        const byId = {};
-        for (const c of custs) byId[c.id] = c;
-        const rows = lines.map((l) => routeLineToRow(l, byId[l.customer] || {}));
-        const Print = req.db.getModel('res.printable', { user: req.user });
-        Print.print_table_to_res(
-            res,
-            { columns: COLUMNS.map((c) => c.key) },
-            rows,
-            { format: 'xlsx', filename: `route-${Number.isInteger(routeId) ? routeId : 'all'}-${moment().unix()}` }
-        );
+        const routeIds = [...new Set(lines.map((l) => l.route))];
+        const [custs, routes] = await Promise.all([
+            custIds.length ? Cust.search([['id', 'IN', custIds]]) : [],
+            routeIds.length ? Route.search([['id', 'IN', routeIds]], { fields: ['id', 'code'] }) : [],
+        ]);
+        const custById = {};
+        for (const c of custs) custById[c.id] = c;
+        const codeById = {};
+        for (const r of routes) codeById[r.id] = r.code;
+        const rows = lines.map((l) => routeLineToRow(l, custById[l.customer] || {}, codeById[l.route] || ''));
+        const buffer = lineTemplate.build_buffer(rows);
+        if (!buffer) {
+            return res.status(501).json({ ok: false, message: 'Xuất Excel cần thư viện aspose.cells.node (chỉ chạy trên server Linux).' });
+        }
+        const filename = `diem-ban-tuyen-${Number.isInteger(routeId) ? routeId : 'all'}-${moment().unix()}.xlsx`;
+        res.setHeader('Content-Type', 'application/vnd.ms-excel');
+        res.setHeader('Content-disposition', 'attachment;filename=' + filename);
+        res.end(buffer);
     } catch (error) {
         next(error);
     }
 };
 
-/** T-BE-5.3 — Import điểm bán từ .xlsx vào 1 tuyến. Resolve customer theo mã. */
+/**
+ * T-BE-5.3 — Import điểm bán từ .xlsx. Cột "Mã tuyến" cho phép up vào NHIỀU tuyến 1 lần:
+ * mỗi dòng resolve tuyến theo route_code; để trống → dùng tuyến đang chọn (req.body.route).
+ * Dòng hướng dẫn ở cuối có customer_code rỗng nên tự bị bỏ qua.
+ */
 ctrl.import_lines = async function (req, res, next) {
     try {
         req.required(auth.MANAGE);
-        const routeId = parseInt(req.body.route, 10);
-        if (!Number.isInteger(routeId)) throw new Error('Thiếu tuyến đích');
         if (!req.file) throw new Error('Chưa chọn file Excel');
+        const dryRun = String(req.body.dry_run || '') === '1' || req.body.dry_run === true;
+        const dRoute = parseInt(req.body.route, 10);
+        const defaultRouteId = Number.isInteger(dRoute) ? dRoute : null; // tuyến mặc định (tuỳ chọn)
 
         const Cell = require('aspose.cells.node');
         const wb = new Cell.Workbook(req.file.path);
         const cells = wb.getWorksheets().get(0).getCells();
         const maxRow = cells.getMaxRow();
-        const order = ['customer_code', 'customer_name', 'freq', 'weekdays', 'sequence'];
+        const order = ['route_code', 'customer_code', 'customer_name', 'freq', 'weekdays', 'sequence'];
 
         const Cust = req.db.getModel('wh.customer', { user: req.user });
         const Line = req.db.getModel('rt.route.line', { user: req.user });
-        let imported = 0;
-        const errors = [];
+        const Route = req.db.getModel('rt.route', { user: req.user });
+        const routeCache = {}; // code → id (giảm query lặp)
+        const resolveRoute = async (code) => {
+            const rc = String(code || '').trim();
+            if (!rc) return defaultRouteId;
+            if (routeCache[rc] === undefined) {
+                const r = await Route.first([['code', '=', rc]]);
+                routeCache[rc] = r ? r.id : null;
+            }
+            return routeCache[rc];
+        };
+
+        // Bước 1: kiểm tra TỪNG DÒNG (không ghi) — resolve tuyến + tìm điểm bán.
+        const items = [];
         for (let i = 1; i <= maxRow; i++) {
             const row = {};
             for (let c = 0; c < order.length; c++) {
                 const cell = cells.checkCell(i, c);
                 row[order[c]] = cell.isNull() ? '' : cell.getValue();
             }
-            if (!row.customer_code) continue;
+            if (!row.customer_code) continue; // dòng trống / dòng hướng dẫn (customer_code rỗng) → bỏ qua
+            const it = { row: i + 1, code: String(row.customer_code).trim(), name: row.customer_name || '', freq: row.freq || '', route_code: String(row.route_code || '').trim() };
             try {
-                const cust = await Cust.first([['code', '=', String(row.customer_code).trim()]]);
+                const rid = await resolveRoute(row.route_code);
+                if (!rid) {
+                    throw new Error(row.route_code
+                        ? `Không tìm thấy tuyến mã ${row.route_code}`
+                        : 'Dòng thiếu "Mã tuyến" và chưa chọn tuyến đích khi upload');
+                }
+                const cust = await Cust.first([['code', '=', it.code]]);
                 if (!cust) throw new Error(`Không tìm thấy điểm bán mã ${row.customer_code}`);
-                await Line.write(rowToRouteLine(row, cust.id, routeId));
+                it.ok = true;
+                it.write_args = rowToRouteLine(row, cust.id, rid);
+                if (!it.name) it.name = cust.name || '';
+            } catch (e) {
+                it.ok = false;
+                it.error = e.message;
+            }
+            items.push(it);
+        }
+        const valid = items.filter((it) => it.ok);
+        const invalid = items.filter((it) => !it.ok);
+
+        // Bước 2a: XEM TRƯỚC — trả trạng thái từng dòng, KHÔNG ghi.
+        if (dryRun) {
+            const preview = items.map((it) => ({ row: it.row, code: it.code, name: it.name, freq: it.freq, target: it.route_code || '(tuyến đang chọn)', status: it.ok ? 'ok' : 'error', message: it.error || '' }));
+            return res.json({ ok: true, message: `Xem trước: ${valid.length} dòng hợp lệ · ${invalid.length} dòng lỗi`, result: { preview, summary: { total: items.length, valid: valid.length, invalid: invalid.length } } });
+        }
+
+        // Bước 2b: GHI các dòng hợp lệ.
+        let imported = 0;
+        const errors = invalid.map((it) => ({ row: it.row, code: it.code, message: it.error }));
+        for (const it of valid) {
+            try {
+                await Line.write(it.write_args);
                 imported += 1;
             } catch (e) {
-                errors.push({ row: i + 1, code: row.customer_code, message: e.message });
+                errors.push({ row: it.row, code: it.code, message: e.message });
             }
         }
         res.json({ ok: true, message: `Đã nhập ${imported} dòng`, result: { imported, errors } });
     } catch (error) {
         res.json({ ok: false, message: error.message });
+    }
+};
+
+/** Import backup DMS (điểm bán) từ .xlsx — tạo điểm bán mới, trùng Mã KH thì bỏ qua. */
+ctrl.import_points = async function (req, res) {
+    try {
+        req.required(auth.MANAGE);
+        if (!req.file) throw new Error('Chưa chọn file Excel');
+
+        const Cell = require('aspose.cells.node');
+        const wb = new Cell.Workbook(req.file.path);
+        const cells = wb.getWorksheets().get(0).getCells();
+        const maxRow = cells.getMaxRow();
+        const maxCol = cells.getMaxColumn();
+
+        // Dòng 0 = header → map tên cột → chỉ số cột.
+        const headerIdx = {};
+        for (let c = 0; c <= maxCol; c++) {
+            const cell = cells.checkCell(0, c);
+            const h = cell.isNull() ? '' : String(cell.getValue()).trim();
+            if (h) headerIdx[h] = c;
+        }
+        for (const h of importPoints.REQUIRED_HEADERS) {
+            if (!(h in headerIdx)) throw new Error(`File không đúng định dạng backup DMS — thiếu cột "${h}"`);
+        }
+
+        const points = [];
+        for (let i = 1; i <= maxRow; i++) {
+            const rowObj = {};
+            for (const [h, c] of Object.entries(headerIdx)) {
+                const cell = cells.checkCell(i, c);
+                rowObj[h] = cell.isNull() ? '' : cell.getValue();
+            }
+            const rec = importPoints.mapRecord(rowObj);
+            if (rec) points.push(rec);
+        }
+        if (!points.length) throw new Error('Không có dòng điểm bán hợp lệ trong file');
+
+        const dryRun = String(req.body.dry_run || '') === '1' || req.body.dry_run === true;
+        const Ext = req.db.getModel('rt.customer.ext', { user: req.user });
+        const result = await Ext.import_points({ rows: points, dryRun });
+        if (dryRun) {
+            const s = result.summary;
+            const msg = `Xem trước: ${s.create} sẽ tạo · ${s.skip} trùng mã (bỏ qua)`
+                + (s.skip_phone ? ` · ${s.skip_phone} trùng SĐT (bỏ qua)` : '')
+                + (s.missing_coords ? ` · ${s.missing_coords} chưa có toạ độ trong file (sẽ thử geocode khi nhập)` : '')
+                + (s.unresolved_address ? ` · ${s.unresolved_address} thiếu địa chỉ hành chính` : '')
+                + (s.invalid || s.error ? ` · ${s.invalid + s.error} lỗi` : '');
+            return res.json({ ok: true, message: msg, result });
+        }
+        const msg = `Đã nhập ${result.created} điểm bán mới · bỏ qua ${result.skipped} (trùng mã)`
+            + (result.dup_phone ? ` · ${result.dup_phone} trùng SĐT (bỏ qua)` : '')
+            + (result.missing_coords ? ` · ${result.missing_coords} KH chưa có toạ độ` : '')
+            + (result.unresolved_address ? ` · ${result.unresolved_address} thiếu địa chỉ hành chính` : '')
+            + (result.errors.length ? ` · ${result.errors.length} lỗi` : '');
+        res.json({ ok: true, message: msg, result });
+    } catch (error) {
+        res.json({ ok: false, message: error.message });
+    }
+};
+
+/**
+ * Import TUYẾN từ .xlsx (bám khuôn import_points: header-mapped + dry-run xem trước).
+ * Trùng mã tuyến → bỏ qua; NV không tìm thấy → tuyến vẫn tạo, không gán, cảnh báo.
+ */
+ctrl.import_routes = async function (req, res) {
+    try {
+        req.required(auth.MANAGE);
+        if (!req.file) throw new Error('Chưa chọn file Excel');
+
+        const Cell = require('aspose.cells.node');
+        const wb = new Cell.Workbook(req.file.path);
+        const cells = wb.getWorksheets().get(0).getCells();
+        const maxRow = cells.getMaxRow();
+        const maxCol = cells.getMaxColumn();
+
+        // Dòng 0 = header → map tên cột → chỉ số cột.
+        const headerIdx = {};
+        for (let c = 0; c <= maxCol; c++) {
+            const cell = cells.checkCell(0, c);
+            const h = cell.isNull() ? '' : String(cell.getValue()).trim();
+            if (h) headerIdx[h] = c;
+        }
+        for (const h of routeImport.ROUTE_REQUIRED_HEADERS) {
+            if (!(h in headerIdx)) throw new Error(`File không đúng mẫu import tuyến — thiếu cột "${h}" (bấm "Tải mẫu" để lấy mẫu chuẩn)`);
+        }
+
+        const rows = [];
+        for (let i = 1; i <= maxRow; i++) {
+            const rowObj = {};
+            for (const [h, c] of Object.entries(headerIdx)) {
+                const cell = cells.checkCell(i, c);
+                rowObj[h] = cell.isNull() ? '' : cell.getValue();
+            }
+            const rec = routeImport.mapRouteRecord(rowObj);
+            if (rec) rows.push(Object.assign(rec, { row: i + 1 }));
+        }
+        if (!rows.length) throw new Error('Không có dòng tuyến hợp lệ trong file');
+
+        const dryRun = String(req.body.dry_run || '') === '1' || req.body.dry_run === true;
+        const Route = req.db.getModel('rt.route', { user: req.user });
+        const result = await Route.import_routes({ rows, dryRun });
+        if (dryRun) {
+            const s = result.summary;
+            const msg = `Xem trước: ${s.create} sẽ tạo · ${s.skip} trùng mã (bỏ qua)`
+                + (s.no_saleman ? ` · ${s.no_saleman} không tìm thấy NV (vẫn tạo, không gán)` : '')
+                + (s.error ? ` · ${s.error} lỗi` : '');
+            return res.json({ ok: true, message: msg, result });
+        }
+        const msg = `Đã tạo ${result.created} tuyến · bỏ qua ${result.skipped} (trùng mã)`
+            + (result.warnings.length ? ` · ${result.warnings.length} cảnh báo NV` : '')
+            + (result.errors.length ? ` · ${result.errors.length} lỗi` : '');
+        res.json({ ok: true, message: msg, result });
+    } catch (error) {
+        res.json({ ok: false, message: error.message });
+    }
+};
+
+/** Tải mẫu Excel import tuyến (header + dòng hướng dẫn, khuôn lib/line_template). */
+ctrl.route_template = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const buffer = routeTemplate.build_buffer([]);
+        if (!buffer) {
+            return res.status(501).json({ ok: false, message: 'Xuất Excel cần thư viện aspose.cells.node (chỉ chạy trên server Linux).' });
+        }
+        res.setHeader('Content-Type', 'application/vnd.ms-excel');
+        res.setHeader('Content-disposition', 'attachment;filename=mau-import-tuyen.xlsx');
+        res.end(buffer);
+    } catch (error) {
+        next(error);
     }
 };
 
@@ -156,13 +346,78 @@ ctrl.heatmap = async function (req, res, next) {
     }
 };
 
+/**
+ * Màn "Rà soát toạ độ điểm bán" (Cài đặt) — người dùng KHÔNG có quyền SQL trên production,
+ * mọi rà soát + dọn dữ liệu toạ độ (dry-run → xác nhận) đi qua giao diện này.
+ */
+ctrl.coords_audit_page = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        res.render('route:coords-audit', {});
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** Xuất Excel báo cáo rà soát toạ độ (summary + nhóm dùng chung địa chỉ). */
+ctrl.export_coords_audit = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Ext = req.db.getModel('rt.customer.ext', { user: req.user });
+        const audit = await Ext.coords_audit();
+        const rows = [];
+        const pushGroup = (scope, s) => {
+            rows.push({
+                'Phạm vi': scope, 'Tổng KH': s.tong_kh, 'Thiếu toạ độ': s.thieu_toa_do,
+                'Toạ độ nghi sai (địa chỉ dùng chung)': s.toa_do_nghi_sai,
+                'Toạ độ đáng tin': s.toa_do_dang_tin, 'Đã lấy bởi sale': s.da_lay_boi_sale,
+                'Địa chỉ dùng chung': '', 'Số KH dùng chung': '', 'Danh sách KH': '',
+            });
+        };
+        pushGroup('Toàn hệ thống', audit.summary);
+        pushGroup('KH trong tuyến', audit.in_route);
+        for (const g of audit.shared_groups) {
+            rows.push({
+                'Phạm vi': '', 'Tổng KH': '', 'Thiếu toạ độ': '', 'Toạ độ nghi sai (địa chỉ dùng chung)': '',
+                'Toạ độ đáng tin': '', 'Đã lấy bởi sale': '',
+                'Địa chỉ dùng chung': [g.line1, g.ward].filter(Boolean).join(', ') || `(address #${g.address_id})`,
+                'Số KH dùng chung': g.so_kh,
+                'Danh sách KH': (g.customers || []).map((c) => `${c.code || c.id} — ${c.name || ''}`).join('; '),
+            });
+        }
+        const columns = ['Phạm vi', 'Tổng KH', 'Thiếu toạ độ', 'Toạ độ nghi sai (địa chỉ dùng chung)', 'Toạ độ đáng tin', 'Đã lấy bởi sale', 'Địa chỉ dùng chung', 'Số KH dùng chung', 'Danh sách KH'];
+        const Print = req.db.getModel('res.printable', { user: req.user });
+        Print.print_table_to_res(res, { columns }, rows, { format: 'xlsx', filename: `ra-soat-toa-do-${moment().unix()}` });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** Xuất Excel danh sách KH cần lấy lại toạ độ (kèm tuyến + NV phụ trách) — giao việc cho sale. */
+ctrl.export_coords_todo = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Ext = req.db.getModel('rt.customer.ext', { user: req.user });
+        const todo = await Ext.coords_todo({ limit: 5000 });
+        const rows = todo.rows.map((r) => ({
+            'Mã KH': r.code || '', 'Khách hàng': r.name || '', 'Lý do': r.ly_do || '',
+            'Tuyến': r.tuyen || '', 'NV phụ trách': r.nhan_vien || '',
+        }));
+        const columns = ['Mã KH', 'Khách hàng', 'Lý do', 'Tuyến', 'NV phụ trách'];
+        const Print = req.db.getModel('res.printable', { user: req.user });
+        Print.print_table_to_res(res, { columns }, rows, { format: 'xlsx', filename: `kh-can-lay-lai-toa-do-${moment().unix()}` });
+    } catch (error) {
+        next(error);
+    }
+};
+
 /** #19/#20 — Màn "Quản lý điểm bán" + panel chi tiết (cần key bản đồ cho tab Thông tin chung). */
 ctrl.points = async function (req, res, next) {
     try {
         req.required(auth.VIEW);
         const Setting = req.db.getModel('res.setting', { user: req.user });
         const goong_maptiles_key = (await Setting.readStr('goong.maptiles_key')) || '';
-        res.render('route:points', { goong_maptiles_key });
+        res.render('route:points', { goong_maptiles_key, is_manager: req.allowTo(auth.MANAGE) });
     } catch (error) {
         next(error);
     }
@@ -343,6 +598,71 @@ ctrl.display_photos_save = async function (req, res, next) {
 };
 
 /**
+ * Màn admin "Phân khúc KH" — gom nhóm thực (sale_customer_group) vào 4 rổ N1–N4 cho App Đi tuyến.
+ * Lưu res.setting 'bt.saleman.segments'; bt.saleman.customer_groups/customers đọc. "Khác" tự suy.
+ */
+ctrl.customer_segments = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const { BUCKET_KEYS, parseSegmentsFull } = require('../btnet/lib/segments');
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        const full = parseSegmentsFull(await Setting.readStr('bt.saleman.segments'));
+        const Group = req.db.getModel('sale.customer.group', { user: req.user });
+        const groups = await Group.search([], { fields: ['id', 'code', 'name'], orderBy: 'code ASC', limit: 100000 });
+        // map mã nhóm → rổ đã gán + nhóm mặc định (ref cấu hình có thể là mã HOẶC id).
+        const codeBucket = {};
+        const codeDefault = {};
+        const warnBuckets = []; // rổ >1 nhóm mà chưa có mặc định hợp lệ → tạo KH theo rổ đó sẽ báo lỗi
+        for (const k of BUCKET_KEYS) {
+            const b = full[k];
+            const refset = new Set(b.groups.map(String));
+            for (const g of groups) {
+                if (refset.has(String(g.code)) || refset.has(String(g.id))) {
+                    codeBucket[g.code] = k;
+                    if (b.default != null && (String(b.default) === String(g.code) || String(b.default) === String(g.id))) {
+                        codeDefault[g.code] = true;
+                    }
+                }
+            }
+            if (b.groups.length > 1 && !(b.default && b.groups.includes(b.default))) warnBuckets.push(k);
+        }
+        res.render('route:customer-segments', {
+            buckets: BUCKET_KEYS, groups, codeBucket, codeDefault, warnBuckets,
+            saved: req.query.saved === '1', prefix: req.baseUrl,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+ctrl.customer_segments_save = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const { BUCKET_KEYS } = require('../btnet/lib/segments');
+        let data = {};
+        try { data = JSON.parse(req.body.segments_json || '{}'); } catch (e) { throw new Error('Dữ liệu không hợp lệ'); }
+        // Nhận cả 2 dạng từ view: mảng cũ hoặc {groups, default}. Lưu dạng mới CHỈ khi có default
+        // (giữ tương thích ngược tối đa cho consumer khác đọc config).
+        const out = {};
+        for (const k of BUCKET_KEYS) {
+            const v = data[k];
+            const rawArr = Array.isArray(v) ? v : (v && Array.isArray(v.groups) ? v.groups : []);
+            const arr = [...new Set(rawArr.map((s) => String(s).trim()).filter(Boolean))];
+            const def = v && !Array.isArray(v) && v.default != null && String(v.default).trim() ? String(v.default).trim() : null;
+            out[k] = def && arr.includes(def) ? { groups: arr, default: def } : arr;
+        }
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        await Setting.write({
+            id: 'bt.saleman.segments', _value: JSON.stringify(out),
+            category: 'btnet', module: 'btnet', datatype: 'json', name: 'Phân khúc KH (N1–N4) cho App Đi tuyến',
+        });
+        res.redirect(req.baseUrl + '/settings/customer-segments?saved=1');
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
  * #12A (15_FIX_8_12_GUIDE) — Màn admin "Thời gian viếng thăm": tối thiểu/tối đa (phút) + chế độ
  * khi chưa đủ tối thiểu lúc check-out (warn/block). Ghi vào res.setting → rt.visit.close áp dụng.
  */
@@ -375,6 +695,45 @@ ctrl.visit_time_save = async function (req, res, next) {
         await S.write({ id: 'route.max_minutes_at_point', _value: String(max), category: 'route', module: 'route', datatype: 'number', name: 'Thời gian tối đa tại điểm (phút)' });
         await S.write({ id: 'route.min_visit_enforce', _value: enforce, category: 'route', module: 'route', datatype: 'string', name: 'Khi chưa đủ thời gian tối thiểu lúc check-out' });
         res.redirect(req.baseUrl + '/settings/visit-time?saved=1');
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * Màn cài đặt BÁN KÍNH CHECK-IN (1 giá trị chung toàn hệ thống). Để TRỐNG hoặc 0 = KHÔNG GIỚI HẠN.
+ * Chưa cấu hình (chưa có row) → hiển thị mặc định 100m (đồng bộ buildRules).
+ */
+ctrl.checkin_radius = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const S = req.db.getModel('res.setting', { user: req.user });
+        const raw = await S.readStr('route.checkin_radius_m');
+        // raw null/undefined = chưa cấu hình → hiệu lực mặc định 100m (KHÔNG phải không giới hạn).
+        const n = parseInt(raw, 10);
+        const unlimited = raw === '' || (Number.isFinite(n) && n <= 0);
+        res.render('route:checkin-radius', {
+            radius: raw == null ? 100 : (unlimited ? '' : n),
+            unlimited,
+            saved: req.query.saved === '1',
+            prefix: req.baseUrl,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** Lưu bán kính check-in: rỗng/0/âm → lưu '0' (không giới hạn); số > 0 → lưu đúng số. */
+ctrl.checkin_radius_save = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const raw = String(req.body.radius == null ? '' : req.body.radius).trim();
+        const n = parseInt(raw, 10);
+        // Rỗng hoặc ≤ 0 → không giới hạn (lưu '0' để buildRules/normRadius hiểu là unlimited).
+        const value = (raw === '' || Number.isNaN(n) || n <= 0) ? '0' : String(n);
+        const S = req.db.getModel('res.setting', { user: req.user });
+        await S.write({ id: 'route.checkin_radius_m', _value: value, category: 'route', module: 'route', datatype: 'number', name: 'Bán kính check-in cho phép (m)' });
+        res.redirect(req.baseUrl + '/settings/checkin-radius?saved=1');
     } catch (error) {
         next(error);
     }

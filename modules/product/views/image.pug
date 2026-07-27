@@ -1,0 +1,149 @@
+extends /layout
+block vars
+  - var title = "Ảnh sản phẩm"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__body
+          .form-group
+            label Chọn sản phẩm
+            model-search(model="product", label="display_name", v-model="productId")
+          .form-group(v-if="productId")
+            label Thêm ảnh (chọn nhiều)
+            .input-group
+              input.form-control(type="file", ref="files", multiple, accept="image/*")
+              .input-group-append
+                button.btn.btn-primary(type="button", :disabled="uploading", @click="upload")
+                  span(v-if="uploading") Đang tải...
+                  span(v-else) Tải lên
+            small.text-muted Ảnh sẽ được nén (tối đa 1200px, vuông 1:1 là đẹp nhất) và lưu trên MinIO. Ảnh đầu tiên tự thành mặc định.
+
+    .col-md-12(v-if="productId")
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Ảnh của sản phẩm ({{images.length}})
+        .kt-portlet__body
+          .row
+            .col-md-3.mb-3(v-for="img in images", :key="img.id")
+              .card
+                img.card-img-top(:src="img.url", style="height:180px; object-fit:contain; background:#f7f7f7")
+                .card-body.p-2.text-center
+                  span.badge.badge-success.mb-2(v-if="img.is_default") Ảnh mặc định
+                  span.badge.badge-light.mb-2(v-else) Ảnh phụ
+                  .btn-group.btn-group-sm.d-flex
+                    button.btn.btn-outline-primary(type="button", v-if="!img.is_default", @click="setDefault(img)") Đặt mặc định
+                    button.btn.btn-outline-danger(type="button", @click="remove(img)") Xoá
+          .text-muted(v-if="!images.length") Chưa có ảnh nào cho sản phẩm này.
+
+    //- Danh sách SP đã có ảnh — để biết SKU nào đã làm ảnh, bấm vào để sửa nhanh.
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Sản phẩm đã có ảnh ({{listTotal}})
+          .kt-portlet__head-toolbar
+            .input-group.input-group-sm(style="width:280px")
+              input.form-control(type="text", v-model="listQ", placeholder="Tìm theo mã hoặc tên...", @keyup.enter="searchList")
+              .input-group-append
+                button.btn.btn-secondary(type="button", @click="searchList") Tìm
+        .kt-portlet__body
+          .text-muted(v-if="listLoading") Đang tải...
+          .text-muted(v-else-if="!list.length") Chưa có sản phẩm nào có ảnh.
+          .row(v-else)
+            .col-md-2.col-sm-4.mb-3(v-for="row in list", :key="row.product_id")
+              .card.h-100(style="cursor:pointer", :class="{'border-primary': row.product_id == productId}", @click="pickProduct(row)")
+                img.card-img-top(:src="row.default_url", style="height:120px; object-fit:contain; background:#f7f7f7")
+                .card-body.p-2
+                  .text-truncate(:title="row.code")
+                    strong {{row.code}}
+                  .text-muted.small.text-truncate(:title="row.name") {{row.name}}
+                  span.badge.badge-info.mt-1 {{row.image_count}} ảnh
+          .d-flex.justify-content-between.align-items-center.mt-2(v-if="listTotal > listLimit")
+            button.btn.btn-sm.btn-outline-secondary(type="button", :disabled="listOffset === 0", @click="pageList(-1)") ← Trước
+            span.text-muted.small {{listOffset + 1}}–{{listTo}} / {{listTotal}}
+            button.btn.btn-sm.btn-outline-secondary(type="button", :disabled="listOffset + listLimit >= listTotal", @click="pageList(1)") Sau →
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        productId: '', images: [], uploading: false,
+        list: [], listTotal: 0, listQ: '', listOffset: 0, listLimit: 24, listLoading: false
+      },
+      watch: {
+        productId: function(v){ if (v) this.loadImages(); else this.images = []; }
+      },
+      mounted: function(){ this.loadList(); },
+      computed: {
+        listTo: function(){ return Math.min(this.listOffset + this.listLimit, this.listTotal); }
+      },
+      methods: {
+        loadList: function(){
+          var vm = this; this.listLoading = true;
+          $fn.model.execute('product.image', 'products_with_images', [{ q: this.listQ, limit: this.listLimit, offset: this.listOffset }])
+            .then(function(res){
+              var d = (res && res.result) || {};
+              vm.list = d.rows || []; vm.listTotal = d.total || 0; vm.listLoading = false;
+            })
+            .catch(function(res){ vm.listLoading = false; toastr.error((res && res.message) || 'Không tải được danh sách'); });
+        },
+        searchList: function(){ this.listOffset = 0; this.loadList(); },
+        pageList: function(dir){
+          this.listOffset = Math.max(0, this.listOffset + dir * this.listLimit);
+          this.loadList();
+        },
+        pickProduct: function(row){
+          this.productId = row.product_id;   // watcher tự loadImages()
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+        loadImages: function(){
+          var vm = this;
+          $fn.model.execute('product.image', 'for_product', [this.productId]).then(function(res){
+            vm.images = (res && res.result) || [];
+          }).catch(function(res){ toastr.error((res && res.message) || 'Không tải được ảnh'); });
+        },
+        upload: function(){
+          if (!this.productId){ toastr.warning('Chọn sản phẩm'); return; }
+          var input = this.$refs.files;
+          if (!input || !input.files.length){ toastr.warning('Chọn ảnh'); return; }
+          var fd = new FormData();
+          fd.append('product_id', this.productId);
+          for (var i = 0; i < input.files.length; i++) fd.append('files', input.files[i]);
+          var vm = this; this.uploading = true;
+          fetch("#{url('product-image-upload')}", { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function(r){ return r.json(); })
+            .then(function(res){
+              vm.uploading = false;
+              if (res.ok){ toastr.success(res.message); input.value = ''; vm.loadImages(); vm.loadList(); }
+              else { toastr.error(res.message || 'Tải ảnh thất bại'); }
+            })
+            .catch(function(e){ vm.uploading = false; toastr.error(e.message || 'Tải ảnh thất bại'); });
+        },
+        setDefault: function(img){
+          var vm = this;
+          $fn.model.execute('product.image', 'set_default', [img.id]).then(function(){
+            toastr.success('Đã đặt ảnh mặc định'); vm.loadImages(); vm.loadList();
+          }).catch(function(res){ toastr.error((res && res.message) || 'Thất bại'); });
+        },
+        remove: function(img){
+          if (!window.confirm('Xoá ảnh này?')) return;
+          var vm = this;
+          $fn.model.delete('product.image', [img.id]).then(function(){
+            toastr.success('Đã xoá'); vm.loadImages(); vm.loadList();
+          }).catch(function(res){ toastr.error((res && res.message) || 'Xoá thất bại'); });
+        }
+      }
+    });

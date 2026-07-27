@@ -6,14 +6,22 @@ block subheader
     .kt-subheader__main
       h3.kt-subheader__title #{title}
 block main
-  .row
+  //- 2 tab: Chờ duyệt (giữ nguyên) + Lịch sử duyệt (mới — tra lại yêu cầu ĐÃ duyệt/từ chối;
+  //- trước đây duyệt/từ chối xong là biến mất, yêu cầu bị từ chối không tra được ở đâu).
+  ul.nav.nav-tabs.mb-3
+    li.nav-item
+      a.nav-link(href="javascript:;", :class="{active: tab==='pending'}", @click="tab='pending'") Chờ duyệt
+    li.nav-item
+      a.nav-link(href="javascript:;", :class="{active: tab==='history'}", @click="goHistory") Lịch sử duyệt
+  .row(v-show="tab==='pending'")
     .col-md-6
       .kt-portlet
         .kt-portlet__head
           .kt-portlet__head-label
             h3.kt-portlet__head-title Đi ngoại tuyến (chờ duyệt)
         .kt-portlet__body
-          datasource(model="rt.offroute", :domains="[['status','=',0]]", ref="offDs", :read-on-mount="true")
+          //- Không hiện id thô — join user (saleman) + wh.customer lấy tên hiển thị.
+          datasource(model="rt.offroute", :domains="[['status','=',0]]", ref="offDs", :read-on-mount="true", :options="{includes: ['saleman', 'customer'], fields: ['*', 'saleman.name', 'customer.name', 'customer.code']}")
             template(v-slot:default="data")
               table.table.table-striped
                 thead: tr
@@ -23,8 +31,8 @@ block main
                   th
                 tbody
                   tr(v-for="item in data.items")
-                    td {{item.saleman}}
-                    td {{item.customer}}
+                    td {{item.saleman_name || item.saleman}}
+                    td {{item.customer_code}} {{item.customer_name ? '— ' + item.customer_name : ''}}
                     td {{item.reason}}
                     td.text-right
                       button.btn.btn-sm.btn-success(@click="act('rt.offroute','approve',item,'offDs')") Duyệt
@@ -64,16 +72,90 @@ block main
                     td {{c.label}}
                     td.kt-font-muted(style="text-decoration:line-through;") {{c.old || '—'}}
                     td.kt-font-success.kt-font-bold {{c.new || '—'}}
+  //- ===== Tab Lịch sử duyệt — gộp CẢ 2 loại (KH mới/sửa + đi ngoại tuyến) =====
+  .row(v-show="tab==='history'")
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Lịch sử duyệt ({{hist.total}})
+        .kt-portlet__body
+          .form-inline.mb-3
+            span.mr-2 Từ
+            input.form-control.form-control-sm.mr-2(type="date", v-model="hist.filter.from")
+            span.mr-2 đến
+            input.form-control.form-control-sm.mr-2(type="date", v-model="hist.filter.to")
+            select.form-control.form-control-sm.mr-2(v-model="hist.filter.status")
+              option(value="") Tất cả kết quả
+              option(value="approved") Đã duyệt
+              option(value="rejected") Đã từ chối
+            span.mr-1 Người đề xuất:
+            model-search.mr-2(model="user", method="suggest", v-model="hist.filter.saleman", label="name", style="min-width:160px;")
+            span.mr-1 Người duyệt:
+            model-search.mr-2(model="user", method="suggest", v-model="hist.filter.approver", label="name", style="min-width:160px;")
+            button.btn.btn-sm.btn-brand(@click="loadHistory") Xem
+          .text-muted(v-if="hist.loading") Đang tải lịch sử duyệt…
+          .table-responsive(v-else)
+            table.table.table-striped.table-sm(style="font-size:13px;")
+              thead: tr
+                th(width="90") Loại
+                th Người đề xuất
+                th Nội dung
+                th Người duyệt
+                th Kết quả
+                th(width="140") Gửi lúc
+                th(width="140") Duyệt lúc
+              tbody
+                tr(v-for="r in hist.rows", :key="r.type + '-' + r.id")
+                  td
+                    span.kt-badge.kt-badge--inline.kt-badge--success(v-if="r.type==='new'") KH mới
+                    span.kt-badge.kt-badge--inline.kt-badge--warning(v-else-if="r.type==='edit'") Sửa KH
+                    span.kt-badge.kt-badge--inline.kt-badge--info(v-else) Đi ngoại tuyến
+                  td {{r.saleman_name || r.saleman}}
+                  td
+                    //- KH mới: tên/SĐT/địa chỉ · Sửa KH: bảng cũ→mới · Ngoại tuyến: KH + lý do
+                    template(v-if="r.type==='new'")
+                      .kt-font-bold {{r.name}}
+                      div(v-if="r.contact_number") SĐT: {{r.contact_number}}
+                      div(v-if="r.address_text") Địa chỉ: {{r.address_text}}
+                    template(v-else-if="r.type==='edit'")
+                      .kt-font-bold {{r.customer_code}} {{r.customer_name ? '— ' + r.customer_name : ''}}
+                      table.table.table-sm.mb-0(v-if="r.changes && r.changes.length", style="font-size:12px;")
+                        tbody
+                          tr(v-for="c in r.changes", :key="c.field")
+                            td(width="120") {{c.label}}
+                            td.kt-font-muted(style="text-decoration:line-through;") {{c.old || '—'}}
+                            td.kt-font-success {{c.new || '—'}}
+                    template(v-else)
+                      .kt-font-bold {{r.customer_code}} {{r.customer_name ? '— ' + r.customer_name : ''}}
+                      div Lý do: {{r.reason || '—'}}
+                  td {{r.approver_name || r.approver || '—'}}
+                  td
+                    span.kt-badge.kt-badge--inline.kt-badge--success(v-if="r.result==='approved'") Đã duyệt
+                    template(v-else)
+                      span.kt-badge.kt-badge--inline.kt-badge--danger Đã từ chối
+                      .kt-font-danger(v-if="r.reject_reason", style="font-size:12px;") Lý do: {{r.reject_reason}}
+                  td {{r.created_at_vn}}
+                  td {{r.approved_at_vn || '—'}}
+                tr(v-if="!hist.rows.length")
+                  td(colspan="7") Chưa có lịch sử duyệt trong bộ lọc này.
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
+  script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
     var app = new Vue({
       el: '#vueapp',
-      data: { drafts: [] },
+      data: {
+        drafts: [],
+        tab: 'pending',
+        hist: { rows: [], total: 0, loading: false, filter: { from: '', to: '', status: '', saleman: '', approver: '' } }
+      },
       methods: {
         loadDrafts: function(){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.draft', method: 'pending', args: [] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.draft', method: 'pending', args: [] }).then(function(res){
             vm.drafts = (res.body && res.body.result) || [];
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải hàng đợi duyệt KH'); });
         },
@@ -83,16 +165,45 @@ block script
         },
         act: function(model, method, item, ref){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: model, method: method, args: [{ id: item.id }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: model, method: method, args: [{ id: item.id }] }).then(function(res){
             toastr.success('Đã ' + (method === 'approve' ? 'duyệt' : 'xử lý'));
             vm.reload(ref);
           }, function(res){ toastr.error((res.body && res.body.message) || 'failed'); });
+        },
+        // ===== Tab Lịch sử duyệt: gộp rt.customer.draft.history + rt.offroute.history =====
+        goHistory: function(){ this.tab = 'history'; this.loadHistory(); },
+        loadHistory: function(){
+          var vm = this;
+          var f = this.hist.filter;
+          var arg = {
+            from: f.from || null, to: f.to || null, status: f.status || null,
+            saleman: f.saleman || null, approver: f.approver || null, limit: 100
+          };
+          vm.hist.loading = true;
+          var call = function(model){
+            return callApi(vm.$http, '#{url("common-model-execute")}', { model: model, method: 'history', args: [arg] });
+          };
+          Promise.all([call('rt.customer.draft'), call('rt.offroute')]).then(function(rs){
+            var draftR = (rs[0].body && rs[0].body.result) || { rows: [], total: 0 };
+            var offR = (rs[1].body && rs[1].body.result) || { rows: [], total: 0 };
+            var rows = (draftR.rows || []).concat(offR.rows || []);
+            // Mới nhất trước — theo mốc DUYỆT (fallback mốc gửi cho bản ghi cũ chưa có approved_at).
+            rows.sort(function(a, b){
+              return new Date(b.approved_at || b.created_at) - new Date(a.approved_at || a.created_at);
+            });
+            vm.hist.rows = rows;
+            vm.hist.total = (draftR.total || 0) + (offR.total || 0);
+            vm.hist.loading = false;
+          }).catch(function(res){
+            vm.hist.loading = false;
+            toastr.error((res.body && res.body.message) || 'Lỗi tải lịch sử duyệt');
+          });
         },
         reject: function(model, item, ref){
           var reason = prompt('Lý do từ chối:');
           if (reason === null) return;
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: model, method: 'reject', args: [{ id: item.id, reason: reason }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: model, method: 'reject', args: [{ id: item.id, reason: reason }] }).then(function(res){
             toastr.success('Đã từ chối'); vm.reload(ref);
           }, function(res){ toastr.error((res.body && res.body.message) || 'failed'); });
         }

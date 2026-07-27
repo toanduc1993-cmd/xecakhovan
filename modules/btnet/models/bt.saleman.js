@@ -4,7 +4,29 @@ const utils = core.utils;
 const moment = require('moment');
 const { haversineMeters } = require('../../route/lib/geo');
 const { assertCheckinPhoto } = require('../../route/lib/checkin_photo');
+const { selectLinesForDay, countByDay } = require('../../route/lib/route_bridge');
 const { dowOf, dowLabel, classifyTier } = require('../lib/pilot');
+const { salePriceForOwner } = require('../lib/sale_price');
+const { explodeToBaseItems } = require('../../sale/lib/combo_stock');
+const { BUCKET_KEYS, OTHER_KEY, parseSegments, splitRefs, allBucketRefs, bucketCatalog, resolveSegmentGroup, applySegmentGroup } = require('../lib/segments');
+const { splitCustomerFields, normalizeCustomerFields } = require('../../route/lib/points');
+const { isCustomerInSalemanRoute } = require('../../route/lib/route_membership');
+const { normalizeLineMoney } = require('../../sale/lib/order_totals');
+const kpiResults = require('../../kpi/lib/results');
+
+/* 44A — my_kpi: cache ngắn theo (saleman, period) — KPI auto chạy SQL tổng hợp từng chỉ tiêu,
+ * App mở màn liên tục sẽ nặng. TTL 90s (giữa 60–120s theo spec); refresh:true bỏ cache. */
+const MY_KPI_TTL_MS = 90 * 1000;
+const MY_KPI_CACHE = new Map(); // `${saleman}|${period}` → { at, data }
+
+/* Nhãn CÁCH TÍNH per-KPI — sale không hiểu "thực thu" sẽ tưởng hệ thống sai
+ * (chốt đơn 10tr mà doanh số không nhảy — vì tính theo NGÀY THU TIỀN). */
+const KPI_BASIS = {
+    REVENUE_COLLECTED: { basis: 'collected', basis_label: 'Tính theo tiền ĐÃ THU của khách (ngày thu tiền) — đơn vừa chốt chưa cộng ngay, tới khi khách thanh toán' },
+    CHANNEL_REVENUE: { basis: 'collected', basis_label: 'Tính theo tiền ĐÃ THU toàn kênh (ngày thu tiền)' },
+    COMBO_KEY: { basis: 'confirmed_paid', basis_label: 'Tính theo đơn đã xác nhận và đã thanh toán ít nhất một phần' },
+    CUST_REPEAT: { basis: 'confirmed_paid', basis_label: 'Tính theo đơn đã xác nhận và đã thanh toán ít nhất một phần' },
+};
 
 const auth = require('../auth');
 // Quyền App đi tuyến dùng CHUNG của module route (route là chủ sở hữu dài hạn).
@@ -12,6 +34,17 @@ const auth = require('../auth');
 const rtauth = require('../../route/auth');
 const required = true;
 const DISCOUNT_PRECISION = 3;
+
+/* F4 — Rule sinh mã KH theo nguồn (member_source).
+ * 'vnpost' → VNP##### 8 ký tự (VNP + 5 số, pad 0). Redis counter atomic, lifetime dài tránh reset TTL.
+ * Các nguồn khác (mặc định 'regular') → dùng sequence 'wh.customer' của hệ thống (wh.customer.write).
+ * ⚠ Format dùng '0' (numeral: bắt buộc pad-zero) — KHÔNG dùng '#' (optional, sinh ra 'VNP1' thay vì 'VNP00001'). */
+const VNPOST_SEQ_DEF = Object.freeze({
+    format: 'VNP{sequence:00000}',
+    key: 'wh.customer.vnpost',
+    start: 1, step: 1,
+    lifetime: 2000000000, // ~63 năm — an toàn int32, không để Redis TTL reset đếm
+});
 
 class BtnetSaleman extends Model {
     constructor(db){
@@ -35,7 +68,9 @@ class BtnetSaleman extends Model {
             cancel_order: rtauth.MOBILE,
             preview: rtauth.MOBILE,
             orders: rtauth.MOBILE,
+            orders_summary: rtauth.MOBILE,
             customers: rtauth.MOBILE,
+            customer_groups: rtauth.MOBILE,
             report: rtauth.MOBILE,
             read_order: rtauth.MOBILE,
             // App CVKD — Pilot DMS (realign): check-in / tuyến / KH / KPI
@@ -44,7 +79,8 @@ class BtnetSaleman extends Model {
             today_route: rtauth.MOBILE,
             routes: rtauth.MOBILE,
             create_customer: rtauth.MOBILE,
-            kpi_report: rtauth.MOBILE,
+            segments_for_create: rtauth.MOBILE,
+            my_kpi: rtauth.MOBILE,
             // App CVKD — chấm công ca (alias → rt.attendance)
             attendance_check_in: rtauth.MOBILE,
             attendance_check_out: rtauth.MOBILE,
@@ -108,118 +144,10 @@ class BtnetSaleman extends Model {
         return aggregateAttendance(rows);
     }
 
-    /**
-     * R-BE-3 (F3) — KPI K1–K5 có trọng số + verdict. body [{start_date, end_date, saleman_id?}]
-     * ASM (admin/bt_manage) có thể truyền saleman_id để xem KPI của CVKD khác (AC5).
-     */
-    async kpi_report(arg) {
-        arg = arg || {};
-        const kpi = require('../lib/kpi');
-        const Setting = this.db.getModel('res.setting');
-        const start = arg.start_date ? moment(arg.start_date).startOf('day').toDate() : moment().startOf('month').toDate();
-        const end = arg.end_date ? moment(arg.end_date).endOf('day').toDate() : moment().endOf('month').toDate();
+    /* 44A — kpi_report (K1–K5 hardcode) ĐÃ GỠ theo quyết định user: App chuyển hẳn sang
+     * my_kpi (module KPI thật — admin gán chỉ tiêu, thực đạt realtime). Chỉ số vận hành ngày
+     * (viếng thăm/độ phủ) vẫn ở rt.mobile.daily_kpi. */
 
-        // Xác định CVKD mục tiêu (mặc định chính mình; ASM xem người khác cần quyền)
-        let targetId = this.user.id;
-        let targetUsername = this.user.username;
-        if (arg.saleman_id && Number(arg.saleman_id) !== Number(this.user.id)) {
-            if (!(this.user.admin === true || this._user_can(auth.MANAGE.id))) {
-                throw new Error('Không có quyền xem KPI của CVKD khác');
-            }
-            const User = this.db.getModel('user');
-            const u = await User.findById(arg.saleman_id);
-            targetId = u.id;
-            targetUsername = u.username;
-        }
-
-        const Order = this.db.getModel('sale.order');
-        const k1_target = await Setting.readInt('bt.saleman.kpi_k1_target', 0);
-        const k4_target = await Setting.readInt('bt.saleman.kpi_k4_target', 0);
-        const k5_target = await Setting.readInt('bt.saleman.kpi_k5_target_wards', 0);
-
-        // ---- K1: doanh số trong kỳ ----
-        const k1_actual = await this._safe_kpi(async () => {
-            const rows = await Order.search([
-                ['created_by', '=', targetUsername],
-                ['created_at', '>=', start], ['created_at', '<=', end],
-                ['status', '<>', Order.STATUS.CANCELED], ['status', '>=', Order.STATUS.CONFIRMED],
-            ], { fields: [{ col: 'total_cost', func: 'SUM', as: 'revenue' }], orderBy: [] });
-            return Number(rows[0] && rows[0].revenue) || 0;
-        }, 0);
-
-        // ---- K2: tỷ lệ KH active (có ≥1 đơn) trong tuyến ----
-        const routeCustomerIds = await this._safe_kpi(async () => {
-            const Route = this.db.getModel('bt.saleman.route');
-            const rows = await Route.search([['saleman_id', '=', targetId]], { fields: ['customer_id'] });
-            return [...new Set(rows.map((r) => r.customer_id))];
-        }, []);
-        const k2_total = routeCustomerIds.length;
-        const k2_actual = await this._safe_kpi(async () => {
-            if (!routeCustomerIds.length) return 0;
-            const rows = await Order.search([
-                ['created_by', '=', targetUsername], ['customer', 'IN', routeCustomerIds],
-                ['created_at', '>=', start], ['created_at', '<=', end],
-                ['status', '<>', Order.STATUS.CANCELED],
-            ], { fields: ['customer'] });
-            return new Set(rows.map((o) => o.customer)).size;
-        }, 0);
-
-        // ---- K3: combo penetration ----
-        const k3_total = await this._safe_kpi(async () => Order.count([
-            ['created_by', '=', targetUsername], ['created_at', '>=', start], ['created_at', '<=', end],
-            ['status', '<>', Order.STATUS.CANCELED],
-        ]), 0);
-        const k3_combo = await this._safe_kpi(async () => {
-            const r = await this.pool.query({
-                text: `SELECT COUNT(DISTINCT o.id) AS c FROM sale_order o
-                       JOIN sale_order_line l ON l.order_id = o.id
-                       JOIN product p ON l.product = p.id
-                       WHERE o.created_by = $1 AND o.created_at BETWEEN $2 AND $3
-                         AND o.status <> $4 AND p.is_combo = true`,
-                values: [targetUsername, start, end, Order.STATUS.CANCELED],
-            });
-            return parseInt(r.rows[0] && r.rows[0].c) || 0;
-        }, 0);
-
-        // ---- K4: thành viên mới (KH do CVKD tạo trong kỳ) ----
-        const k4_actual = await this._safe_kpi(async () => {
-            const Customer = this.db.getModel('wh.customer');
-            return Customer.count([
-                ['created_by_saleman', '=', targetId],
-                ['created_at', '>=', start], ['created_at', '<=', end],
-            ]);
-        }, 0);
-
-        // ---- K5: xã VNPost đã thăm (distinct KH checkin_type=vnpost_xa) ----
-        const k5_actual = await this._safe_kpi(async () => {
-            const Checkin = this.db.getModel('bt.saleman.checkin');
-            const rows = await Checkin.search([
-                ['saleman_id', '=', targetId], ['checkin_type', '=', 'vnpost_xa'],
-                ['checkin_at', '>=', start], ['checkin_at', '<=', end],
-            ], { fields: ['customer_id'] });
-            return new Set(rows.map((r) => r.customer_id)).size;
-        }, 0);
-
-        const k = {
-            k1: { label: 'Doanh số tháng', weight: kpi.WEIGHTS.k1, actual: k1_actual, target: k1_target, pct: kpi.pct(k1_actual, k1_target) },
-            k2: { label: 'Tỷ lệ KH active', weight: kpi.WEIGHTS.k2, actual_count: k2_actual, total_count: k2_total, pct: kpi.pct(k2_actual, k2_total) },
-            k3: { label: 'Combo penetration', weight: kpi.WEIGHTS.k3, combo_orders: k3_combo, total_orders: k3_total, pct: kpi.pct(k3_combo, k3_total) },
-            k4: { label: 'Thành viên mới', weight: kpi.WEIGHTS.k4, actual: k4_actual, target: k4_target, pct: kpi.pct(k4_actual, k4_target) },
-            k5: { label: 'VNPost xã visited', weight: kpi.WEIGHTS.k5, visited_wards: k5_actual, total_wards: k5_target, pct: kpi.pct(k5_actual, k5_target) },
-        };
-        k.total_score = kpi.totalScore(k);
-        k.verdict = kpi.verdict(k.total_score);
-        return k;
-    }
-
-    async _safe_kpi(fn, fallback) {
-        try {
-            return await fn();
-        } catch (e) {
-            this.log.warn({ err: e.message }, 'kpi sub-metric fail → fallback');
-            return fallback;
-        }
-    }
 
     // ---- Pilot helpers (R-BE-2/4) ----
 
@@ -264,6 +192,10 @@ class BtnetSaleman extends Model {
         if (!customerIds.length) return map;
         const Customer = this.db.getModel('wh.customer');
         const rows = await Customer.search([['id', 'IN', customerIds]], { includes: ['address'], fields: ['*', 'address.lat', 'address.lng'] });
+        // Toạ độ per-KH (rt_customer_ext) phủ lên address (today_route App đọc address_lat).
+        try {
+            await this.db.getModel('rt.customer.ext').overlay_coords(rows);
+        } catch (e) { /* thiếu model → dùng address */ }
         for (const c of rows) map[c.id] = c;
         return map;
     }
@@ -288,24 +220,30 @@ class BtnetSaleman extends Model {
         return map;
     }
 
-    async _orders_today_set(customerIds, date) {
-        const set = new Set();
-        if (!customerIds.length) return set;
+    /**
+     * 35A — Đơn HÔM NAY của sale (loại đơn huỷ): set KH có đơn (cờ order_today) + tổng số/giá trị
+     * cho dòng tổng cấp route. Lấy TẤT CẢ đơn của sale trong ngày (kể cả KH ngoài tuyến).
+     */
+    async _orders_today_stats(date) {
+        const out = { set: new Set(), count: 0, value: 0 };
         try {
             const Order = this.db.getModel('sale.order');
             const start = moment(date).startOf('day').toDate();
             const end = moment(date).endOf('day').toDate();
             const rows = await Order.search([
                 ['created_by', '=', this.user.username],
-                ['customer', 'IN', customerIds],
                 ['created_at', '>=', start], ['created_at', '<=', end],
                 ['status', '<>', Order.STATUS.CANCELED],
-            ], { fields: ['customer'] });
-            for (const o of rows) set.add(o.customer);
+            ], { fields: ['id', 'customer', 'total_cost'] });
+            for (const o of rows) {
+                if (o.customer != null) out.set.add(o.customer);
+                out.count += 1;
+                out.value += Number(o.total_cost) || 0;
+            }
         } catch (e) {
-            this.log.warn({ err: e.message }, 'orders_today_set fail');
+            this.log.warn({ err: e.message }, 'orders_today_stats fail');
         }
-        return set;
+        return out;
     }
 
     async _checkins_today_set(customerIds, date) {
@@ -326,39 +264,62 @@ class BtnetSaleman extends Model {
     /**
      * R-BE-2 (F2) — Danh sách KH cần thăm hôm nay theo tuyến. body [{date?}]
      */
+    /**
+     * Đọc thẳng rt.* — tuyến của CVKD HIỆU LỰC vào `date`:
+     * rt.route.assignment (saleman=this.user, from_date≤date≤to_date) → rt.route (unlimited/
+     * visit_weekdays/active) + rt.route.line (active). Trả { routeById, lines } cho lib chiếu ngày.
+     * Nguồn sự thật DUY NHẤT — KHÔNG còn đọc bt_saleman_route.
+     */
+    async _rt_route_context(date) {
+        const d = moment(date).startOf('day');
+        const Assign = this.db.getModel('rt.route.assignment');
+        const assigns = await Assign.search([['saleman', '=', this.user.id]], { fields: ['route', 'from_date', 'to_date'] });
+        const effective = assigns.filter((a) =>
+            (a.from_date == null || !moment(a.from_date).startOf('day').isAfter(d))
+            && (a.to_date == null || !moment(a.to_date).startOf('day').isBefore(d)));
+        const routeIds = [...new Set(effective.map((a) => a.route).filter((x) => x != null))];
+        if (!routeIds.length) return { routeById: {}, lines: [] };
+        const routes = await this.db.getModel('rt.route').search([['id', 'IN', routeIds]], { fields: ['id', 'unlimited', 'visit_weekdays', 'active'] });
+        const routeById = {};
+        for (const r of routes) routeById[r.id] = r;
+        const lines = await this.db.getModel('rt.route.line').search([['route', 'IN', routeIds], ['active', '=', true]], { fields: ['route', 'customer', 'weekdays', 'sequence', 'active'] });
+        return { routeById, lines };
+    }
+
     async today_route(arg) {
         arg = arg || {};
         const date = arg.date ? moment(arg.date) : moment();
         const dow = dowOf(date);
-        const Route = this.db.getModel('bt.saleman.route');
-        const lines = await Route.search([['saleman_id', '=', this.user.id], ['day_of_week', '=', dow]], { orderBy: 'sequence ASC' });
-        const custIds = [...new Set(lines.map((l) => l.customer_id))];
+        const { routeById, lines } = await this._rt_route_context(date);
+        const selected = selectLinesForDay(routeById, lines, dow);
+        const custIds = selected.map((s) => s.customer);
 
-        const [custMap, tierMap, lastMap, orderSet, checkinSet] = await Promise.all([
+        const [custMap, tierMap, lastMap, orderStats, checkinSet] = await Promise.all([
             this._customers_map(custIds),
             this._tier_map(custIds),
             this._last_order_map(custIds),
-            this._orders_today_set(custIds, date),
+            this._orders_today_stats(date),
             this._checkins_today_set(custIds, date),
         ]);
+        const orderSet = orderStats.set;
 
-        const customers = lines.map((l) => {
-            const c = custMap[l.customer_id] || {};
-            const last = lastMap[l.customer_id];
+        const customers = selected.map((s) => {
+            const c = custMap[s.customer] || {};
+            const last = lastMap[s.customer];
             return {
-                id: l.customer_id,
+                id: s.customer,
                 name: c.name,
                 code: c.code,
                 address_raw: c.address_raw || '',
                 contact_number: c.contact_number || null,
                 lat: (c.address_lat != null) ? c.address_lat : (c.lat != null ? c.lat : null),
                 lng: (c.address_lng != null) ? c.address_lng : (c.lng != null ? c.lng : null),
-                tier: tierMap[l.customer_id] || 'C',
+                tier: tierMap[s.customer] || 'C',
                 last_order_date: last ? last.date : null,
                 last_order_value: last ? last.value : 0,
-                checkin_today: checkinSet.has(l.customer_id),
-                order_today: orderSet.has(l.customer_id),
-                sequence: l.sequence,
+                checkin_today: checkinSet.has(s.customer),
+                order_today: orderSet.has(s.customer),
+                sequence: s.sequence,
             };
         });
 
@@ -368,51 +329,107 @@ class BtnetSaleman extends Model {
             customers,
             total: customers.length,
             visited: customers.filter((c) => c.checkin_today).length,
+            // 35A — tổng đơn HÔM NAY của sale ở cấp route (TẤT CẢ đơn, kể cả KH ngoài tuyến;
+            // loại đơn huỷ — cùng tiêu chí cờ order_today từng KH).
+            orders_today: orderStats.count,
+            orders_value_today: orderStats.value,
         };
     }
 
     /**
+     * 44A — KPI THẬT (module KPI) cho App Sale: chỉ tiêu (kpi.assignment) + thực đạt realtime
+     * (auto_metrics) — TÁI DÙNG NGUYÊN results.saleman_scorecard, không viết lại logic tính.
+     * CHỈ ĐỌC. Chỉ số vận hành ngày (viếng thăm/độ phủ) vẫn ở rt.mobile.daily_kpi.
+     * body { period?: 'YYYY-MM', refresh?: true } → { period, saleman, saleman_name, role,
+     *   computed_at, message?, items: [{ code, kpi, unit, target, actual, revenue, pct,
+     *   missing, source, live, owner, owner_name, lines, basis, basis_label }] }
+     */
+    async my_kpi(arg) {
+        arg = arg || {};
+        // GUARD BẢO MẬT: sale CHỈ xem KPI của CHÍNH MÌNH — mọi `saleman` App gửi đều bị bỏ qua.
+        const saleman = this.user.id;
+        const nowPeriod = moment().format('YYYY-MM'); // giờ VN (TZ toàn hệ thống = Asia/Ho_Chi_Minh)
+        const period = arg.period ? String(arg.period).trim() : nowPeriod;
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
+            throw new Error('Kỳ không hợp lệ — định dạng YYYY-MM (vd 2026-07)');
+        }
+        if (period > nowPeriod) {
+            throw new Error('Không xem được KPI của kỳ tương lai');
+        }
+        const key = `${saleman}|${period}`;
+        const hit = MY_KPI_CACHE.get(key);
+        if (arg.refresh !== true && hit && (Date.now() - hit.at) < MY_KPI_TTL_MS) {
+            return hit.data;
+        }
+        const data = await kpiResults.saleman_scorecard(this.db, { period, saleman });
+        const out = {
+            period: data.period,
+            saleman: data.saleman,
+            saleman_name: data.saleman_name,
+            role: data.role,
+            computed_at: new Date().toISOString(),
+            items: (data.items || []).map((it) => Object.assign({}, it, KPI_BASIS[it.code] || { basis: null, basis_label: null })),
+        };
+        // Chưa được gán KPI → thông điệp thân thiện, KHÔNG ném lỗi (App hiện empty-state).
+        if (!out.items.length) out.message = 'Bạn chưa được gán KPI cho kỳ này';
+        MY_KPI_CACHE.set(key, { at: Date.now(), data: out });
+        return out;
+    }
+
+    /**
      * R-BE-2 (F2) — List tuyến T2–T7/CN của CVKD + số KH mỗi ngày. body [{}]
+     * Đọc thẳng rt.* (hiệu lực hôm nay), đếm KH distinct theo từng ngày 2..8. Shape giữ nguyên
+     * (id = `${user.id}-${dow}`) để App không phải đổi.
      */
     async routes() {
-        const Route = this.db.getModel('bt.saleman.route');
-        const rows = await Route.search([['saleman_id', '=', this.user.id]], {
-            fields: [{ col: 'day_of_week', as: 'day_of_week' }, { col: 'id', func: 'COUNT', as: 'customer_count' }],
-            groupby: 'day_of_week', orderBy: 'day_of_week ASC',
-        });
-        return rows.map((r) => ({
-            id: `${this.user.id}-${r.day_of_week}`,
-            name: dowLabel(r.day_of_week),
-            day_of_week: r.day_of_week,
-            customer_count: parseInt(r.customer_count) || 0,
-        }));
+        const { routeById, lines } = await this._rt_route_context(moment());
+        const counts = countByDay(routeById, lines);
+        return Object.keys(counts).map(Number).filter((dow) => counts[dow] > 0).sort((a, b) => a - b)
+            .map((dow) => ({
+                id: `${this.user.id}-${dow}`,
+                name: dowLabel(dow),
+                day_of_week: dow,
+                customer_count: counts[dow],
+            }));
     }
 
     /**
      * R-BE-4 (F4) — Tạo KH mới TRỰC TIẾP (không duyệt), set created_by_saleman (K4).
      * Realign (TechLead): nhóm thành viên quản lý ở sale_customer_group(.member) — KHÔNG set ở đây;
      * toạ độ gắn ở res.address — App BẮT BUỘC gửi `ward_id` (theo core res.address) để dựng địa chỉ chuẩn.
-     * body { name, contact_number, ward_id, address_raw|line1, lat?, lng?, notes } → { id, code, name, lat, lng }
+     * 34A — nhận thêm trường (đều KHÔNG bắt buộc): `segment` (N1–N4, resolve → nhóm thực),
+     * `email`/`tax_code` → wh.customer; `contact_name` (CHỦ CỬA HÀNG)/`zalo_phone`/`zalo_account`/
+     * `facebook_url` → rt_customer_ext. Validate nhẹ chỉ khi có nhập (normalizeCustomerFields).
+     * body { name, contact_number, ward_id, address_raw|line1, lat?, lng?, notes, segment?,
+     *        email?, tax_code?, contact_name?, zalo_phone?, zalo_account?, facebook_url? }
+     * → { id, code, name, lat, lng, segment }
      */
     async create_customer(arg) {
         arg = arg || {};
         if (!arg.name) throw new Error('Thiếu tên cửa hàng');
         if (!arg.contact_number) throw new Error('Thiếu số điện thoại');
+        arg = normalizeCustomerFields(arg); // email/tax_code/zalo/fb — validate nhẹ, trả bản đã chuẩn hoá
         const Customer = this.db.getModel('wh.customer');
         const phone = String(arg.contact_number).trim();
         const dup = await Customer.first([['contact_number', '=', phone]]);
         if (dup) throw new Error(`Số điện thoại đã tồn tại ở KH: ${dup.code} - ${dup.name}`);
         if (!arg.ward_id) throw new Error('Thiếu phường/xã (ward_id) — theo core, KH phải gắn địa chỉ hành chính');
+        // BẮT BUỘC (gói gộp C): Chủ cửa hàng + Nhóm KH khi TẠO. (Import Excel MIỄN TRỪ —
+        // đi đường import_points, không qua đây.)
+        if (!arg.contact_name || !String(arg.contact_name).trim()) throw new Error('Vui lòng nhập Chủ cửa hàng');
+        if (!arg.segment) throw new Error('Vui lòng chọn Nhóm KH (N1–N4)');
+        // Phân khúc: validate SỚM (fail trước khi tạo KH, tránh KH nửa vời không nhóm).
+        await resolveSegmentGroup(this.db, arg.segment);
 
-        // Dựng/khớp địa chỉ chuẩn từ ward_id (tự suy tỉnh/huyện) + lưu toạ độ TRÊN res.address.
+        // Dựng/khớp địa chỉ chuẩn từ ward_id (tự suy tỉnh/huyện). KHÔNG ghi lat/lng vào res_address:
+        // find_or_create TÁI SỬ DỤNG bản ghi (nhiều KH cùng ward+line1 dùng chung 1 res_address)
+        // → ghi vào đó là ĐÈ toạ độ của mọi KH cùng địa chỉ. Toạ độ per-KH nằm ở rt_customer_ext.
         const coords = await this._resolve_customer_coords(arg);
         const Address = this.db.getModel('res.address');
         const addr = await Address.find_or_create({ ward_id: arg.ward_id, line1: arg.line1 || arg.address_raw || '' });
-        if (coords.lat != null && coords.lng != null) {
-            await Address.write({ id: addr.id, lat: coords.lat, lng: coords.lng });
-        }
 
-        const rec = await Customer.write({
+        const { general, ext } = splitCustomerFields(arg);
+        const payload = Object.assign({}, general, {
             name: arg.name,
             contact_number: phone,
             address_raw: arg.address_raw,
@@ -420,8 +437,40 @@ class BtnetSaleman extends Model {
             notes: arg.notes || null,
             created_by_saleman: this.user.id,
         });
+        // member_source='vnpost' → mã VNP##### (sequence riêng). Nguồn khác dùng rule mặc định
+        // của wh.customer (auto khi payload.code trống). Chỉ ĐỔI MÃ, các rule/field khác giữ nguyên.
+        if (String(arg.member_source || '').toLowerCase() === 'vnpost') {
+            const Sequence = this.db.getModel('res.sequence');
+            let code, exist;
+            do {
+                code = await Sequence.generate(VNPOST_SEQ_DEF, {});
+                exist = await Customer.count([['code', '=', code]]);
+            } while (exist > 0);
+            payload.code = code;
+        }
+        const rec = await Customer.write(payload);
         const full = rec.code ? rec : await Customer.findById(rec.id);
-        return { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng };
+
+        // Phân khúc N1–N4 → nhóm thực (HOÁN ĐỔI qua member — KH mới nên chỉ thêm).
+        if (arg.segment) await applySegmentGroup(this.db, full.id, arg.segment);
+
+        // Hồ sơ đi tuyến: trường ext (chủ cửa hàng/Zalo/FB) + toạ độ (nguồn sale_gps).
+        // KHÔNG nuốt lỗi (PHẦN B-2): ghi ext hỏng = MẤT dữ liệu sale vừa nhập (Chủ cửa hàng/
+        // Zalo/FB biến mất không cảnh báo) → để lỗi ném ra cho App biết mà báo lại.
+        const hasCoords = coords.lat != null && coords.lng != null;
+        delete ext.status; // KH mới luôn active — không nhận status từ App
+        if (Object.keys(ext).length || hasCoords) {
+            const Ext = this.db.getModel('rt.customer.ext');
+            const data = Object.assign({}, ext);
+            if (hasCoords) {
+                Object.assign(data, {
+                    lat: coords.lat, lng: coords.lng,
+                    coords_updated_at: new Date(), coords_updated_by: this.user.id, coords_source: 'sale_gps',
+                });
+            }
+            await Ext.upsert_by_customer(full.id, data);
+        }
+        return { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng, segment: arg.segment || null };
     }
 
     /**
@@ -515,7 +564,10 @@ class BtnetSaleman extends Model {
             const rows = await Customer.search([['id', '=', customerId]], { includes: ['address'], fields: ['*', 'address.lat', 'address.lng'] });
             const c = rows[0];
             if (!c) return null;
-            // Toạ độ KH lấy từ res.address (lat/lng không còn trực tiếp trên wh_customer).
+            // Toạ độ per-KH (rt_customer_ext) ưu tiên, fallback res.address (dữ liệu cũ).
+            try {
+                await this.db.getModel('rt.customer.ext').overlay_coords(rows);
+            } catch (e) { /* thiếu model → dùng address */ }
             const clat = c.address_lat != null ? c.address_lat : null;
             const clng = c.address_lng != null ? c.address_lng : null;
             return haversineMeters(lat, lng, clat, clng);
@@ -567,13 +619,6 @@ class BtnetSaleman extends Model {
         const warehouses = await WarehouseUser.mine();
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
         const storers = await StorerUser.mine();
-        const Settings = this.db.getModel('res.setting', this.context);
-        let sale_price = await Settings.readInt('bt.saleman.sale_price', 0);
-
-        //Lấy giá trị bảng giá theo chủ hàng nếu có.
-        if (storers.length > 0){
-            sale_price = await Settings.readInt('bt.saleman.sale_price.' + storers[0].id, sale_price);
-        }
 
         const Party = this.db.getModel('res.party');
         const party = await Party.findById(this.user.party_id);
@@ -583,11 +628,16 @@ class BtnetSaleman extends Model {
             email: this.user.email,
             warehouses,
             storers,
-            sale_price
+            // DEPRECATED — báo cáo 58: bảng giá nay do BE quyết theo `owner` ở TỪNG
+            // lời gọi (lib/sale_price.js), KHÔNG còn suy từ storers[0]. Giữ field để
+            // App bản cũ parse không vỡ; App KHÔNG được dùng giá trị này.
+            sale_price: null
         }
     }
     _calc_cost(lines){
         let c = lines.reduce((prev, cur) => {
+            // Cứng hoá y hệt sale.order._calc_cost: line thiếu vat/discount → 0, tránh preview ra NaN.
+            normalizeLineMoney(cur);
             cur.vat = utils.round(cur.vat, 2);
             if (cur.discount_rate > 0){
                 cur.discount = utils.round(cur.discount_rate * cur.price / 100, DISCOUNT_PRECISION);
@@ -600,6 +650,8 @@ class BtnetSaleman extends Model {
         const Product = this.db.getModel('product');
         const Unit = this.db.getModel('res.unit');
         const Combo = this.db.getModel('product.combo');
+        const SalePrice = this.db.getModel('sale.price');
+        const SalePriceItem = this.db.getModel('sale.price.item');
         let lines = data.lines.filter(l => l.quantity > 0 && l.is_combo_item !== true).map(l => {
             return l;
         });
@@ -624,6 +676,17 @@ class BtnetSaleman extends Model {
             }
             line.qty_base = Unit.to_base_quantity({rate: unit.unit_rate, factor: unit.unit_factor}, line.quantity);
             line.unit_display_name = unit.unit_display_name;
+            //Giá BẬC THANG: preview phải chọn bậc theo số lượng GIỐNG lúc tạo đơn (sale.order._do_write
+            //dùng resolve_tier_price + _assert_line_price). Nếu không, tạm tính lệch với đơn thật —
+            //combo còn bị chặn hẳn ("Không được sửa giá combo"). Chưa cấu hình bậc ⇒ trả đúng giá cơ sở.
+            if (data.sale_price && !line.promotion_status && line.quantity > 0){
+                const spi = await SalePriceItem.first([['sale_price', '=', data.sale_price], ['product', '=', line.product]]);
+                if (spi){
+                    const tier = await SalePrice.resolve_tier_price(spi, line.qty_base);
+                    //tier.price là giá 1 ĐVCB → quy về giá theo ĐVT của dòng.
+                    line.price = tier.price * line.qty_base / line.quantity;
+                }
+            }
             weight += utils.round(product.weight * line.qty_base, 2);
         }
         data.received = 0;
@@ -734,21 +797,52 @@ class BtnetSaleman extends Model {
     async customers(domains, opts){
         const Customer = this.db.getModel('wh.customer');
         const Settings = this.db.getModel('res.setting');
-        let group_id = await Settings.readInt('bt.saleman.customer_group', 0);
+        // Nhóm "toàn cục": giới hạn cứng theo cấu hình hệ thống hoặc nhóm riêng của saleman (hành vi cũ).
+        let global_group = await Settings.readInt('bt.saleman.customer_group', 0);
         const saleman = await this.first([['id', '=', this.user.id]]);
         if (saleman && saleman.customer_group){
             //nếu saleman có nhóm khách hàng riêng thì lấy theo nhóm khách hàng này.
-            group_id = saleman.customer_group;
+            global_group = saleman.customer_group;
         }
 
         domains = domains || [];
+        // Danh sách chọn KH của App CVKD: chỉ KH đang hoạt động (đặt đơn cho KH ngưng bị
+        // sale.order chặn — ẩn từ đây để CVKD không chọn rồi mới báo lỗi).
+        // Caller tự khai ['active', ...] thì tôn trọng, không đè.
+        if (!domains.some(d => Array.isArray(d) && (d[0] === 'active' || d[0] === 'wh_customer.active'))){
+            domains.push(['wh_customer.active', '=', true]);
+        }
         opts = Object.assign({
             joins: [],
             fields: ['*']
         }, opts);
-        if (group_id > 0){
-            opts.joins.push({to: 'sale.customer.group.member', by: 'id', column: 'customer', as: "gm"});
-            domains.push(["gm.customer_group", '=', group_id]);
+        // Lọc theo nhóm KH: chip App (opts.group_id) + nhóm toàn cục — AND nhau. Mỗi ràng buộc 1 alias
+        // join RIÊNG (gm0/gm1) để KH thuộc NHIỀU nhóm vẫn lọc đúng (1 join = 1 dòng thành viên) và
+        // tránh trùng alias khi vừa có nhóm toàn cục vừa chọn chip.
+        const chip_group = parseInt(opts.group_id, 10);
+        delete opts.group_id; // tham số lọc nội bộ — không đẩy xuống wh.customer.search
+        const group_filters = [];
+        if (Number.isInteger(chip_group) && chip_group > 0) group_filters.push(chip_group);
+        if (global_group > 0 && global_group !== chip_group) group_filters.push(global_group);
+        group_filters.forEach((gid, i) => {
+            const alias = `gm${i}`;
+            opts.joins.push({to: 'sale.customer.group.member', by: 'id', column: 'customer', as: alias});
+            domains.push([`${alias}.customer_group`, '=', gid]);
+        });
+        // Lọc theo PHÂN KHÚC (chip App N1–N4 / Khác): gom nhóm thực vào rổ cố định.
+        // N1–N4 → KH thuộc BẤT KỲ nhóm nào trong rổ; KHAC → KH KHÔNG thuộc nhóm nào của N1–N4.
+        const segment = opts.segment ? String(opts.segment).trim().toUpperCase() : '';
+        delete opts.segment; // tham số lọc nội bộ — không đẩy xuống wh.customer.search
+        if (segment) {
+            const custIds = await this._segment_customer_ids(segment);
+            if (segment === OTHER_KEY) {
+                // Khác = phần bù: NOT (id IN N1–N4). ORM không có 'NOT IN' → dùng toán tử phủ định '!'
+                // bọc IN → (NOT id = ANY(...)). Không có ai trong N1–N4 → mọi KH đều "Khác".
+                if (custIds.length) { domains.push('!'); domains.push(['wh_customer.id', 'IN', custIds]); }
+            } else {
+                // N1–N4: rổ rỗng (chưa cấu hình / không có KH) → không KH nào khớp.
+                domains.push(custIds.length ? ['wh_customer.id', 'IN', custIds] : ['wh_customer.id', '=', -1]);
+            }
         }
         if (opts.q){
             let q = opts.q.trim();
@@ -765,7 +859,9 @@ class BtnetSaleman extends Model {
                 includes: ['customer_group'],
                 fields: ['*', 'customer_group.name']
             });
+            // Tương thích ngược: groups = [tên]; thêm group_list = [{id, name}] cho App lọc/render theo id.
             cust.groups = g.map(gg => gg.customer_group_name);
+            cust.group_list = g.map(gg => ({ id: gg.customer_group, name: gg.customer_group_name }));
         }
         // Pilot R-BE-4.3 — gắn tier A/B/C; nhóm thành viên lấy từ sale_customer_group(.member) ở trên.
         const tierMap = await this._tier_map(customers.map(c => c.id));
@@ -775,64 +871,175 @@ class BtnetSaleman extends Model {
         return customers;
     }
 
+    /**
+     * Danh mục chip PHÂN KHÚC cho App: 4 rổ cố định N1–N4 + "Khác" (KHÔNG đổ ~115 nhóm thực).
+     * Nhóm thực (sale_customer_group) được admin gom vào N1–N4 ở màn cấu hình (res.setting
+     * 'bt.saleman.segments'); "Khác" = KH ngoài N1–N4. Trả [{id, code, name}]. args [{}].
+     */
+    async customer_groups(){
+        return bucketCatalog();
+    }
+
+    /**
+     * 34A — Danh mục Ô CHỌN phân khúc khi TẠO/SỬA KH: CHỈ N1–N4, KHÔNG có "Khác"
+     * ("Khác" là rổ phần dư phục vụ LỌC, không phải phân loại để gán). Nhãn giữ nguyên N1..N4.
+     */
+    async segments_for_create(){
+        return BUCKET_KEYS.map((k) => ({ id: k, code: k, name: k }));
+    }
+
+    /** Resolve danh sách ref (mã/ID nhóm) → mảng group id thật (sale_customer_group). */
+    async _resolve_segment_group_ids(refs){
+        const { ids, codes } = splitRefs(refs);
+        if (!ids.length && !codes.length) return [];
+        const Group = this.db.getModel('sale.customer.group');
+        let dom;
+        if (ids.length && codes.length) dom = ['|', ['id', 'IN', ids], ['code', 'IN', codes]];
+        else if (ids.length) dom = [['id', 'IN', ids]];
+        else dom = [['code', 'IN', codes]];
+        const rows = await Group.search(dom, { fields: ['id'], limit: 100000 });
+        return rows.map(r => r.id);
+    }
+
+    /**
+     * Customer ids thuộc 1 phân khúc theo cấu hình res.setting 'bt.saleman.segments':
+     * N1–N4 → KH thuộc nhóm trong rổ đó; KHAC → KH thuộc BẤT KỲ nhóm nào của N1–N4 (để caller NOT IN).
+     */
+    async _segment_customer_ids(segment){
+        const Settings = this.db.getModel('res.setting');
+        const cfg = parseSegments(await Settings.readStr('bt.saleman.segments'));
+        let refs;
+        if (segment === OTHER_KEY) refs = allBucketRefs(cfg);
+        else if (BUCKET_KEYS.includes(segment)) refs = cfg[segment];
+        else return []; // segment lạ → rỗng
+        const groupIds = await this._resolve_segment_group_ids(refs);
+        if (!groupIds.length) return [];
+        const Member = this.db.getModel('sale.customer.group.member');
+        const members = await Member.search([['customer_group', 'IN', groupIds]], { fields: ['customer'], limit: 1000000 });
+        return [...new Set(members.map(m => m.customer))];
+    }
+
+    /**
+     * Điều kiện lọc DÙNG CHUNG cho orders + orders_summary (35A) — App gửi CÙNG {q, from, to}
+     * cho cả 2 để tổng khớp danh sách. from/to dạng yyyy-MM-dd, INCLUSIVE (to = cuối ngày).
+     */
+    _orders_domains(domains, opts) {
+        const out = [['created_by', '=', this.user.username]].concat(domains || []);
+        if (opts && opts.q) {
+            const q = opts.q.trim();
+            out.push('|');
+            out.push('|');
+            out.push(['sale_order.code', 'ilike', q]);
+            out.push(['sale_order.shipping_mobile', 'ilike', q]);
+            out.push(['sale_order.shipping_name', 'ilike', q]);
+        }
+        if (opts && opts.from) out.push(['created_at', '>=', moment(opts.from).startOf('day').toDate()]);
+        if (opts && opts.to) out.push(['created_at', '<=', moment(opts.to).endOf('day').toDate()]);
+        return out;
+    }
+
     async orders(domains, opts){
         const Order = this.db.getModel('sale.order');
-        domains = [
-            ['created_by', '=', this.user.username]
-        ].concat(domains || []);
-        if (opts.q){
-            let q = opts.q.trim();
-            domains.push("|");
-            domains.push("|");
-            domains.push(["sale_order.code", "ilike", q]);
-            domains.push(["sale_order.shipping_mobile", "ilike", q]);
-            domains.push(["sale_order.shipping_name", "ilike", q]);
-        }
+        opts = opts || {};
+        domains = this._orders_domains(domains, opts);
+        delete opts.from; // đã chuyển thành domain — không để lọt vào options ORM
+        delete opts.to;
         opts = Object.assign({
             includes: ["customer"],
             fields: ["sale_order.*", "customer.name", "customer.code"]
         }, opts);
         return Order.search(domains, opts);
     }
+
+    /**
+     * 35A — Tổng đơn khớp DANH SÁCH (cùng domain + q + from/to như orders), LOẠI đơn huỷ (QĐ #1).
+     * body [domain, {q, from, to}] → { count, total_value } (số, không phải chuỗi NUMERIC).
+     */
+    async orders_summary(domains, opts) {
+        const Order = this.db.getModel('sale.order');
+        const dom = this._orders_domains(domains, opts || {});
+        dom.push(['status', '<>', Order.STATUS.CANCELED]);
+        const rows = await Order.search(dom, {
+            fields: [
+                { col: 'id', func: 'COUNT', as: 'count' },
+                { col: 'total_cost', func: 'SUM', as: 'total_value' },
+            ],
+            orderBy: [],
+        });
+        const r = rows[0] || {};
+        return { count: parseInt(r.count, 10) || 0, total_value: Number(r.total_value) || 0 };
+    }
+    /**
+     * Kiểm tồn LẦN CUỐI trước khi xác nhận đơn (63A BE-7 Mức 1 — LƯỚI AN TOÀN).
+     * Quy MỌI dòng giỏ về nhu cầu SP LẺ theo ĐVCB (explodeToBaseItems: combo nở thành
+     * thành phần, CỘNG DỒN mọi dòng dùng chung SP lẻ) rồi so TỪNG SP LẺ với khả dụng
+     * (instock − pending, count_former_pending=true: tính cả pending đơn tạo TRƯỚC đơn này).
+     *
+     * Lỗ hổng cũ (đã vá): (1) so theo line.product — với combo là MÃ ẢO (kho không nhập,
+     * instock luôn 0) trong khi SP lẻ bên trong chỉ được lấy id đưa vào query rồi KHÔNG so;
+     * (2) line.qty_base do App gửi thường thiếu → `undefined > x` luôn false → kiểm vô hiệu;
+     * (3) KHÔNG cộng dồn nhu cầu SP lẻ dùng chung giữa nhiều dòng/combo → kịch bản
+     * "dầu tồn 100: 50×comboA(2 dầu) + 1×comboB(4 dầu)" lọt.
+     *
+     * @returns true (đủ) | { ok:false, shortages:[{product, code?, name?, need, available}],
+     *          message } — message nêu rõ SP lẻ nào thiếu để App báo. Trả `true` thay vì
+     *          object khi đủ để tương thích chỗ gọi/stub cũ kiểu boolean.
+     */
     async check_product_availability(order_id, owner, lines){
         const SaleOrder = this.db.getModel('sale.order');
-        const Combo = this.db.getModel('product.combo');
-        const combo = await Combo.search(
-            [['product', 'IN', lines.map(p => p.product)]], 
-            {});
-        let ids = lines.map(p => p.product).concat(combo.map(c => c.item));
-        const avai = await SaleOrder.check_availability(order_id, owner, ids, {count_former_pending: true});
-        for(let line of lines){
-            const data = avai[line.product];
-            if (!data){
-                return false;
+        const demand = await explodeToBaseItems(this.db, lines);
+        if (!demand.size) return true;
+        const itemIds = [...demand.keys()];
+        const avai = await SaleOrder.check_availability(order_id, owner, itemIds, {count_former_pending: true});
+        const shortages = [];
+        for (const [product, need] of demand){
+            const a = avai[product] || { instock: 0, pending: 0 };
+            const available = (Number(a.instock) || 0) - (Number(a.pending) || 0);
+            if (need > available){
+                shortages.push({ product, need, available: Math.max(0, available) });
             }
-            if (line.qty_base > (data.instock - data.pending)){
-                return false;
-            }   
         }
-        return true;
+        if (!shortages.length) return true;
+        // Lấy mã/tên SP lẻ thiếu — App báo được "thiếu gì, thiếu bao nhiêu" thay vì lỗi chung.
+        try {
+            const Product = this.db.getModel('product');
+            const rows = await Product.search([['id', 'IN', shortages.map(s => s.product)]], { fields: ['id', 'code', 'name'] });
+            for (const s of shortages){
+                const p = rows.find(r => r.id === s.product);
+                if (p){ s.code = p.code; s.name = p.name; }
+            }
+        } catch (e) { /* thiếu tên vẫn báo được bằng id */ }
+        const detail = shortages.map(s => `${s.name || ('#' + s.product)} cần ${s.need}, còn ${s.available}`).join('; ');
+        return { ok: false, shortages, message: `Sản phẩm không đủ tồn để tạo đơn hàng — ${detail}` };
     }
+    /**
+     * PHẦN C — Chi tiết đơn cho App. Phạm vi: đơn do CHÍNH sale tạo HOẶC đơn của KH thuộc
+     * tuyến sale (lịch sử đơn KH ở customer_360 chứa cả đơn admin/back-office lên hộ).
+     * Không tìm thấy / ngoài phạm vi → NÉM LỖI RÕ — tuyệt đối không trả undefined lặng lẽ
+     * (envelope biến thành {ok:true, result:undefined} → App hiện "Exception: Thành công!").
+     */
     async read_order(order_id){
         const Order = this.db.getModel('sale.order');
-        const orders = await Order.read([["id", "=", order_id], ["created_by", "=", this.user.username]], {
+        const orders = await Order.read([["id", "=", order_id]], {
             includes: ["customer"],
             fields: ["sale_order.*", "customer.name", "customer.code"]
         });
-        
-        if (orders.length > 0){
-            const order = orders[0];
-            if (order.shipping_address){
-                const Address = this.db.getModel('res.address');
-                const shipping_address = await Address.findById(order.shipping_address);
-                order.shipping_address_text = Address.format_display_text(shipping_address)
-            }else{
-                order.shipping_address_text = '';
-            }
-            
-            return order;
+        if (!orders.length) throw new Error('Không tìm thấy đơn hàng');
+        const order = orders[0];
+        // Kiểm soát dữ liệu: đơn người khác tạo chỉ xem được khi KH thuộc tuyến của sale.
+        if (order.created_by !== this.user.username) {
+            const inRoute = order.customer != null
+                && await isCustomerInSalemanRoute(this.db, this.user.id, order.customer);
+            if (!inRoute) throw new Error('Không tìm thấy đơn hàng'); // không lộ đơn ngoài phạm vi
         }
-        return null;
+        if (order.shipping_address){
+            const Address = this.db.getModel('res.address');
+            const shipping_address = await Address.findById(order.shipping_address);
+            order.shipping_address_text = Address.format_display_text(shipping_address)
+        }else{
+            order.shipping_address_text = '';
+        }
+        return order;
     }
 
     async cancel_order(order_id){
@@ -852,7 +1059,9 @@ class BtnetSaleman extends Model {
      * hàm này sẽ tạo đơn bán.
      */
     async create_order(order) {
-        const Order = this.db.getModel('sale.order');
+        // Truyền context xuống sale.order để check quyền chủ hàng theo user hiện tại
+        // (App Member gọi với context admin — owner do server quyết theo khu vực).
+        const Order = this.db.getModel('sale.order', this.context);
         const Customer = this.db.getModel('wh.customer');
         const Setting = this.db.getModel('res.setting');
 
@@ -860,8 +1069,10 @@ class BtnetSaleman extends Model {
             order
         }, 'btnet create order');
 
+        // sale_price KHÔNG còn required: BE tự quyết theo order.owner (bên dưới),
+        // App cũ gửi kèm cũng bị ghi đè — báo cáo 58.
         const required = [
-            'customer', 'owner', 'sale_price', 'lines'
+            'customer', 'owner', 'lines'
         ];
         for(let r of required){
             if (!order[r]){
@@ -869,11 +1080,18 @@ class BtnetSaleman extends Model {
             }
         }
 
-        //Tự động đổi bảng giá theo chủ hàng nếu có.
-        const sale_price_by_storer = await Setting.readInt('bt.saleman.sale_price.' + order.owner, 0);
-        if (sale_price_by_storer > 0){
-            order.sale_price = sale_price_by_storer;
-        }
+        // Bảng giá — hai kênh, hai nguồn quyết định:
+        //  · App Member: bảng giá do member_context phân giải theo KHU VỰC × NHÓM, đặt vào
+        //    CONTEXT (server dựng, client không truyền được). Đây chính là bảng giá catalog/
+        //    preview đã hiển thị cho member → đơn phải ghi ĐÚNG bảng giá đó, nếu không member
+        //    thấy một giá mà đơn ghi giá khác (và setting saleman cũ có thể trỏ bảng giá đã xóa).
+        //  · App Saleman: quyết theo chủ hàng của đơn (order.owner) — báo cáo 58. Trước đây chỉ
+        //    ghi đè KHI owner có setting riêng → owner chưa có setting (Phú Thọ) giữ nguyên bảng
+        //    giá App gửi (của chủ hàng KHÁC) và ĐƠN HÀNG THẬT bị ghi sai giá. App gửi gì cũng bỏ qua.
+        const memberSalePrice = Number((this.context && this.context.member_sale_price) || 0);
+        order.sale_price = memberSalePrice > 0
+            ? memberSalePrice
+            : await salePriceForOwner(this.db, order.owner, this.log);
 
         let lines = [];
         for (let line of order.lines) {
@@ -917,26 +1135,39 @@ class BtnetSaleman extends Model {
             sale_price: order.sale_price,
             created_by: this.user ? this.user.username : 'bt_saleman',
             owner: order.owner,
-            notes: 'BTNET Saleman ' + order.notes,
+            expected_delivery: order.expected_delivery || null, // ORD-06 (App Member truyền ngày giao)
+            // Nhãn nguồn + kênh lấy từ payload (App Member truyền 'BTNET'/'bt.member'), mặc định Saleman.
+            notes: (order.source_label || 'BTNET Saleman') + ' ' + (order.notes || ''),
             support: null,
             received: 0,
             cod_amount: 0,
             promotion_status: 0,
             meta: {
-                channel: 'bt.saleman'
+                channel: order.channel || 'bt.saleman'
             },
             receivables: [],
             lines
-        }, { 
+        }, {
             _allow_expired_sale_price: true,
             _set_cod_amount: true,
+            // Đơn App luôn có dòng hàng giá thật — tổng tính ra 0đ/NaN là dữ liệu sai → chặn ngay,
+            // không để tích thành rác (SUM dính 1 đơn hỏng là thanh tổng/KPI/BC ra 0đ).
+            _forbid_zero_total: true,
         });
-        //kiểm tra tồn.
-        if (!await this.check_product_availability(order_.id, order.owner, order.lines)){
-            await Order.remove([['id', '=', order_.id]]);            
-            throw new Error('Sản phẩm không đủ tồn để tạo đơn hàng');
+        //kiểm tra tồn — Mức 1: theo SP LẺ cộng dồn (true = đủ; object {ok:false} = thiếu,
+        //kèm SP lẻ nào thiếu). So lỏng để tương thích stub/bản cũ trả boolean.
+        //Công tắc bt.member.skip_stock_check (màn Cài đặt chung): bật = App Member nhận đơn
+        //kể cả hết tồn (SP lẻ lẫn combo), đơn vẫn tự xác nhận — kho xử lý thiếu hàng sau.
+        //CHỈ áp cho kênh bt.member; kênh Saleman giữ nguyên lưới an toàn bất kể công tắc.
+        const skipStock = order.channel === 'bt.member'
+            && await Setting.readBool('bt.member.skip_stock_check');
+        const stockCheck = skipStock
+            || await this.check_product_availability(order_.id, order.owner, order.lines);
+        if (stockCheck !== true && !(stockCheck && stockCheck.ok)){
+            await Order.remove([['id', '=', order_.id]]);
+            throw new Error((stockCheck && stockCheck.message) || 'Sản phẩm không đủ tồn để tạo đơn hàng');
         }else{
-            await Order.set_status(order_.id, Order.STATUS.CONFIRMED, 'Tự động xác nhận BTNET Saleman');
+            await Order.set_status(order_.id, Order.STATUS.CONFIRMED, 'Tự động xác nhận ' + (order.source_label || 'BTNET Saleman'));
         }
         return order_;
     }

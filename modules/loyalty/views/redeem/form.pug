@@ -1,0 +1,212 @@
+extends /layout
+block vars
+  - var title = 'Đổi quà'
+  - var modelId = 'loyalty.redemption'
+  - var orderFormUrl = url('sale-orders-form')
+
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title Đổi quà tiêu điểm
+
+block main
+  .row
+    .col-md-4
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Chọn khách hàng
+        .kt-portlet__body
+          .form-group
+            label Chủ hàng
+            model-select(model="wh.storer", v-model="owner", label="name", default="only", @change="on_filter_change")
+          .form-group
+            label Khách hàng
+            model-search(model="wh.customer", v-model="customer", label="display_label", @change="on_filter_change")
+          .form-group
+            label Loại điểm (lọc, tuỳ chọn)
+            model-select(model="loyalty.point.type", v-model="point_type", label="name", clearable, @change="on_filter_change")
+          p.text-muted(v-if="!owner || !customer") Chọn chủ hàng và khách hàng để xem quà có thể đổi.
+
+    .col-md-8
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Quà có thể đổi
+          .kt-portlet__head-toolbar
+            span.mr-3.text-muted(v-if="selected_count") Đã chọn {{selected_count}} quà — {{selected_total | number}} điểm
+            button.btn.btn-success.btn-sm(@click="redeem_selected", :disabled="busy || !selected_count") Đổi đã chọn
+        .kt-portlet__body.kt-portlet__body--fit
+          table.table.table-striped
+            thead
+              tr
+                th(style="width:40px")
+                th Tên quà
+                th Loại điểm
+                th Sản phẩm (combo)
+                th.text-center Điểm
+                th.text-center(style="width:90px") Số lần
+                th.text-right Tổng SL
+                th.text-right Tổng điểm
+                th.text-right Số dư
+                th
+            tbody
+              tr(v-if="!items.length")
+                td(colspan="10").text-center.text-muted Không có quà
+              tr(v-for="it in items", :key="it.id")
+                td.text-center
+                  input(type="checkbox", v-model="it.selected", :disabled="!can_select(it)")
+                td {{it.name || ('Quà #' + it.id)}}
+                td {{it.point_type_name}}
+                td
+                  span {{combo_text(it)}}
+                td.text-center {{it.point_cost | number}}
+                td.text-center
+                  input.form-control.form-control-sm.text-center(type="number", min="1", step="1", v-model.number="it.times", @blur="fix_times(it)")
+                td.text-right {{(it.total_quantity * times_of(it)) | number}}
+                td.text-right(:class="{'text-danger': !enough(it)}") {{(it.point_cost * times_of(it)) | number}}
+                td.text-right {{it.balance | number}}
+                td
+                  button.btn.btn-sm.btn-primary(@click="do_redeem(it)", :disabled="busy || !enough(it)") Đổi
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        modelId: '#{modelId}',
+        orderFormUrl: '#{orderFormUrl}',
+        owner: null,
+        customer: null,
+        point_type: null,
+        items: [],
+        busy: false,
+      },
+      computed: {
+        selected_items(){ return this.items.filter(function(it){ return it.selected; }); },
+        selected_count(){ return this.selected_items.length; },
+        selected_pt(){ var s = this.items.find(function(it){ return it.selected; }); return s ? s.point_type : null; },
+        selected_total(){
+          var vm = this;
+          return this.selected_items.reduce(function(s, it){ return s + Number(it.point_cost) * vm.times_of(it); }, 0);
+        },
+      },
+      methods: {
+        on_filter_change(){ this.load_items(); },
+        load_items(){
+          var vm = this;
+          if (!this.owner || !this.customer) { this.items = []; return; }
+          this.$http.post(resources.EXECUTE, {
+            model: this.modelId, method: 'available_items',
+            args: [{owner: this.owner, customer: this.customer, point_type: this.point_type || undefined}],
+          }).then(res => {
+            if (!res.body.ok){
+              vm.items = [];
+              toastr.error(res.body.message || 'Lỗi tải danh sách quà');
+              return;
+            }
+            vm.items = (res.body.result || []).map(function(x){ return Object.assign({times: 1, selected: false}, x); });
+          }).catch(body => {
+            toastr.error((body.body && body.body.message) || 'Lỗi tải danh sách quà');
+          });
+        },
+        combo_text(it){
+          return (it.products || []).map(function(p){
+            return (p.product_name || p.product_code || ('SP#' + p.product)) + '×' + Number(p.quantity).toLocaleString('vi');
+          }).join(', ');
+        },
+        times_of(it){
+          var n = parseInt(it.times);
+          return (isFinite(n) && n > 0) ? n : 1;
+        },
+        fix_times(it){ it.times = this.times_of(it); },
+        enough(it){ return Number(it.balance) >= Number(it.point_cost) * this.times_of(it); },
+        can_select(it){
+          if (!this.enough(it)) return false;
+          // chỉ cho chọn các quà cùng loại điểm
+          return !this.selected_pt || it.point_type === this.selected_pt || it.selected;
+        },
+        do_redeem(it){
+          this.fix_times(it);
+          this.redeem_batch([{reward_item: it.id, times: it.times}]);
+        },
+        redeem_selected(){
+          var vm = this;
+          var sel = this.selected_items;
+          if (!sel.length) return;
+          sel.forEach(function(it){ vm.fix_times(it); });
+          // số dư phải đủ cho tổng
+          var bal = Number(sel[0].balance);
+          if (this.selected_total > bal){ toastr.error('Số dư điểm không đủ cho các quà đã chọn'); return; }
+          this.redeem_batch(sel.map(function(it){ return {reward_item: it.id, times: it.times}; }));
+        },
+        // list = [{reward_item, times}]
+        redeem_batch(list){
+          var vm = this;
+          if (this.busy) return;
+          this.$http.post(resources.EXECUTE, {
+            model: this.modelId, method: 'preview',
+            args: [{owner: this.owner, customer: this.customer, items: list}],
+          }).then(res => {
+            if (!res.body.ok){ toastr.error(res.body.message || 'Lỗi kiểm tra'); return; }
+            var p = res.body.result || {};
+            if (!p.value_per_point_ok){ toastr.error('Loại điểm chưa cấu hình giá trị quy đổi (VNĐ/điểm)'); return; }
+            if (!p.eligible){ toastr.error(p.reason || 'Không đủ điều kiện đổi quà'); return; }
+            if (!p.enough){ toastr.error('Số dư điểm không đủ'); return; }
+            // mô tả quà đổi
+            var byId = {}; vm.items.forEach(function(it){ byId[it.id] = it; });
+            var descs = list.map(function(x){
+              var it = byId[x.reward_item] || {};
+              return (it.name || ('Quà #' + x.reward_item)) + ' ×' + x.times + ' (' + vm.combo_text(it) + ')';
+            });
+            Swal.fire({
+              title: 'Xác nhận đổi quà?',
+              html: descs.join('<br>') + '<hr>'
+                + 'Tiêu <b>' + Number(p.total_point_cost).toLocaleString('vi') + '</b> điểm'
+                + ' — giá trị <b>' + Number(p.total_gift_value).toLocaleString('vi') + 'đ</b><br>'
+                + 'Số dư sau đổi: ' + Number(p.balance - p.total_point_cost).toLocaleString('vi') + ' điểm',
+              type: 'question', showCancelButton: true,
+              confirmButtonText: 'Đổi', cancelButtonText: 'Hủy',
+            }).then(function(r){
+              if (!r.value) return;
+              vm.confirm_redeem(list);
+            });
+          }).catch(body => {
+            toastr.error((body.body && body.body.message) || 'Lỗi kiểm tra');
+          });
+        },
+        confirm_redeem(list){
+          var vm = this;
+          this.busy = true;
+          this.$http.post(resources.EXECUTE, {
+            model: this.modelId, method: 'redeem',
+            args: [{owner: this.owner, customer: this.customer, items: list}],
+          }).then(res => {
+            vm.busy = false;
+            if (!res.body.ok){ toastr.error(res.body.message || 'Lỗi đổi quà'); vm.load_items(); return; }
+            var r = res.body.result || {};
+            var orderUrl = vm.orderFormUrl + '?id=' + r.sale_order_id;
+            Swal.fire({
+              title: 'Đổi quà thành công',
+              html: 'Đã tạo đơn <b>' + (r.order_code || ('#' + r.sale_order_id)) + '</b> (Đã duyệt) — '
+                + r.count + ' quà, tiêu ' + Number(r.total_point_cost).toLocaleString('vi') + ' điểm.',
+              type: 'success',
+              showCancelButton: true,
+              confirmButtonText: 'Mở đơn hàng',
+              cancelButtonText: 'Đóng',
+            }).then(function(rr){
+              if (rr.value && r.sale_order_id) window.open(orderUrl, '_blank');
+            });
+            vm.load_items();
+          }).catch(body => {
+            vm.busy = false;
+            toastr.error((body.body && body.body.message) || 'Lỗi đổi quà');
+          });
+        },
+      }
+    });

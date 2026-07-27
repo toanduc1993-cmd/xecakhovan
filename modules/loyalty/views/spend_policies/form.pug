@@ -1,0 +1,370 @@
+extends /layout
+block vars
+  - var title = 'Chính sách tiêu điểm'
+  - var modelId = 'loyalty.spend.policy'
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url('loyalty-get', {folder: 'spend_policies', file: 'list'}))
+        i.flaticon2-back
+        | Quay lại
+      h3.kt-subheader__title {{model.name}}
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-icon.btn-success(@click="_save", title="Lưu")
+          i.fa.fa-save
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Xóa
+
+block main
+  .kt-portlet.kt-portlet--height-fluid
+    .kt-portlet__body
+      .kt-form
+        .row
+          .col-md-4
+            .lp-section
+              .lp-section__head
+                span.lp-section__title Thông tin chung
+              .lp-section__body
+                .form-group
+                  label Tên chính sách
+                  input.form-control(type="text", v-model="model.name")
+                .form-group
+                  label Chủ hàng
+                  model-select(model="wh.storer", v-model="model.owner", label="name", default="only")
+                .form-group
+                  label Loại điểm
+                  model-select(model="loyalty.point.type", v-model="model.point_type", label="name")
+                .form-group
+                  label Ngày bắt đầu
+                  date-picker(v-model="model.effective_date")
+                .form-group
+                  label Ngày kết thúc
+                  date-picker(v-model="model.expires_date")
+                .form-group
+                  label Ưu tiên
+                  input.form-control(type="number", v-model.number="model.priority")
+                .form-group
+                  label.kt-checkbox.kt-checkbox--brand
+                    input(type="checkbox", v-model="model.active")
+                    span
+                    | Hoạt động
+                .form-group
+                  label Phạm vi áp dụng
+                  select.form-control(v-model="model.applies_to")
+                    option(value="all_spend") Toàn bộ tiêu điểm (đổi quà + trừ điểm vào đơn)
+                    option(value="specific_rewards") Chỉ đổi quà — chọn quà bên dưới
+                .form-group(v-if="model.applies_to === 'specific_rewards'")
+                  label Áp dụng cho quà
+                  el-select(v-model="model.rewards", multiple, filterable, collapse-tags, style="width:100%", :placeholder="reward_placeholder")
+                    el-option(v-for="r in reward_options", :key="r.id", :value="r.id", :label="reward_label(r)")
+                  small.text-muted(v-if="!model.owner || !model.point_type") Chọn *Chủ hàng* và *Loại điểm* trước để nạp danh sách quà.
+                  small.text-muted(v-else-if="!reward_options.length") Không có quà nào khớp chủ hàng + loại điểm này.
+                .form-group
+                  label Ghi chú
+                  textarea.form-control(v-model="model.notes", rows="3")
+
+          .col-md-8
+            .lp-section
+              .lp-section__head
+                span.lp-section__title Điều kiện được tiêu điểm
+                .lp-section__tools
+                  .kt-radio-inline.mr-2
+                    label.kt-radio.mb-0
+                      input(type="radio", v-model="model.conditions_logic", value="AND")
+                      | AND
+                      span
+                    label.kt-radio.mb-0(style="margin-left:10px")
+                      input(type="radio", v-model="model.conditions_logic", value="OR")
+                      | OR
+                      span
+              .lp-section__body
+                .lp-item(v-for="(c, i) in model.conditions", :key="'c'+i", @click="open_condition(i)")
+                  .lp-item__index \#{{i + 1}}
+                  .lp-item__body
+                    span.lp-item__label {{condition_label(c.condition_provider)}}
+                    span.lp-item__notes(v-if="c.notes") &nbsp;·&nbsp;{{c.notes}}
+                  button.btn.btn-sm.btn-icon.btn-danger.lp-item__del(@click.stop="del_condition(i)", title="Xóa")
+                    i.fa.fa-times
+                .lp-add-btn(@click="add_condition")
+                  i.fa.fa-plus
+                  | &ensp;Thêm điều kiện
+
+            //- --- Giới hạn áp dụng (applied) ---
+            .lp-section.mt-4
+              .lp-section__head
+                span.lp-section__title Giới hạn áp dụng (trần điểm/lần)
+              .lp-section__body
+                .lp-item(v-for="(l, i) in model.limits", :key="'l'+i", @click="open_limit(i)")
+                  .lp-item__index \#{{i + 1}}
+                  .lp-item__body
+                    span.lp-item__label {{limit_label(l.limit_provider)}}
+                    span.lp-item__desc(v-if="limit_describe(l)") &nbsp;—&nbsp;{{limit_describe(l)}}
+                    span.lp-item__notes(v-if="l.notes") &nbsp;·&nbsp;{{l.notes}}
+                  button.btn.btn-sm.btn-icon.btn-danger.lp-item__del(@click.stop="del_limit(i)", title="Xóa")
+                    i.fa.fa-times
+                .lp-add-btn(@click="add_limit")
+                  i.fa.fa-plus
+                  | &ensp;Thêm giới hạn
+
+  transition(name="sp-slide")
+    .sp-overlay(v-if="panel.open", @click.self="panel_cancel")
+      .sp-panel(v-if="panel.item")
+        .sp-header
+          span(v-if="panel.kind==='condition'") Điều kiện \#{{panel.index + 1}}
+          span(v-else) Giới hạn \#{{panel.index + 1}}
+          button.btn.btn-sm.btn-icon.btn-light(@click="panel_cancel")
+            i.fa.fa-times
+        .sp-type-row
+          template(v-if="panel.kind==='condition'")
+            .form-group.mb-0
+              label.mb-1 Loại điều kiện
+              el-select(v-model="panel.item.condition_provider", filterable, style="width:100%", @change="on_panel_type_change")
+                el-option(v-for="p in conditions", :key="p.id", :value="p.id", :label="p.label")
+          template(v-else)
+            .form-group.mb-0
+              label.mb-1 Loại giới hạn
+              el-select(v-model="panel.item.limit_provider", filterable, style="width:100%", @change="on_panel_type_change")
+                el-option(v-for="p in limits_meta", :key="p.id", :value="p.id", :label="p.label")
+        .sp-body
+          template(v-if="panel.kind==='condition'")
+            div(
+              v-if="condition_view(panel.item.condition_provider)"
+              :is="condition_view(panel.item.condition_provider)"
+              v-model="panel.item.config"
+            )
+            p.text-muted(v-else) Chọn loại điều kiện để cấu hình.
+          template(v-else)
+            div(
+              v-if="limit_view(panel.item.limit_provider)"
+              :is="limit_view(panel.item.limit_provider)"
+              v-model="panel.item.config"
+            )
+            p.text-muted(v-else) Chọn loại giới hạn để cấu hình.
+        .sp-notes
+          label.sp-notes__label Ghi chú
+          input.form-control.form-control-sm(type="text", v-model="panel.item.notes",
+            placeholder="Mô tả ngắn hiển thị trong danh sách (tuỳ chọn)")
+        .sp-footer
+          button.btn.btn-primary(@click="panel_save") Lưu
+          button.btn.btn-light(@click="panel_cancel") Hủy
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  style.
+    .form-group { margin-bottom: 0.75rem; }
+    .kt-portlet { margin-bottom: 1rem; }
+    .lp-section { border: 1px solid #ebedf2; border-radius: 6px; background: #fff; overflow: hidden; }
+    .lp-section__head { display: flex; align-items: center; justify-content: space-between; padding: 11px 16px; background: #f8f9fa; border-bottom: 1px solid #ebedf2; }
+    .lp-section__title { font-weight: 600; font-size: 13px; color: #434349; }
+    .lp-section__tools { display: flex; align-items: center; gap: 8px; }
+    .lp-section__body { padding: 14px 16px; }
+    .lp-item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid #ebedf2; border-radius: 4px; margin-bottom: 8px; cursor: pointer; background: #fff; transition: border-color .15s, background .15s; }
+    .lp-item:hover { border-color: #5867dd; background: #f8f9ff; }
+    .lp-item__index { font-weight: 600; color: #b5b5c3; min-width: 26px; font-size: 12px; }
+    .lp-item__body { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lp-item__label { font-weight: 500; color: #434349; font-size: 13px; }
+    .lp-item__desc { color: #74788d; font-size: 13px; }
+    .lp-item__notes { color: #a0a0b0; font-size: 12px; font-style: italic; }
+    .lp-item__del { opacity: 0; transition: opacity .15s; flex-shrink: 0; }
+    .lp-item:hover .lp-item__del { opacity: 1; }
+    .lp-add-btn { display: flex; align-items: center; justify-content: center; padding: 8px 12px; border: 1px dashed #d1d5db; border-radius: 4px; color: #74788d; cursor: pointer; font-size: 13px; transition: border-color .15s, color .15s; margin-top: 4px; }
+    .lp-add-btn:hover { border-color: #5867dd; color: #5867dd; background: #f8f9ff; }
+    .sp-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.35); z-index: 1050; }
+    .sp-panel { position: fixed; top: 0; right: 0; width: 520px; height: 100vh; background: #fff; box-shadow: -4px 0 24px rgba(0,0,0,0.12); display: flex; flex-direction: column; overflow: hidden; }
+    .sp-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid #ebedf2; font-size: 15px; font-weight: 600; color: #434349; flex-shrink: 0; }
+    .sp-type-row { padding: 16px 20px; border-bottom: 1px solid #ebedf2; flex-shrink: 0; background: #f8f9fa; }
+    .sp-body { flex: 1; overflow-y: auto; padding: 20px; }
+    .sp-notes { padding: 12px 20px; border-top: 1px solid #ebedf2; background: #fafafa; flex-shrink: 0; }
+    .sp-notes__label { font-size: 12px; color: #74788d; margin-bottom: 4px; display: block; }
+    .sp-footer { padding: 14px 20px; border-top: 1px solid #ebedf2; display: flex; gap: 8px; justify-content: flex-end; flex-shrink: 0; }
+    .sp-slide-enter-active, .sp-slide-leave-active { transition: opacity .2s; }
+    .sp-slide-enter-active .sp-panel, .sp-slide-leave-active .sp-panel { transition: transform .25s cubic-bezier(.4,0,.2,1); }
+    .sp-slide-enter .sp-panel, .sp-slide-leave-to .sp-panel { transform: translateX(100%); }
+    .sp-slide-enter, .sp-slide-leave-to { opacity: 0; }
+
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  include ../programs/cond_customer_group
+  include ../programs/cond_member_tier
+  include ./spend_max_redemptions
+  include ./spend_points_range
+  include ./spend_member_tenure
+  include ./spend_limit_max_points
+  include ./spend_limit_tier_max_points
+  include ./spend_limit_order_value
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        modelId: '#{modelId}',
+        recordId: 0,
+        model: {
+          name: 'Chính sách tiêu điểm',
+          owner: null,
+          active: true,
+          applies_to: 'all_spend',
+          point_type: null,
+          conditions_logic: 'AND',
+          priority: 9,
+          conditions: [],
+          limits: [],
+          rewards: [],
+          notes: '',
+        },
+        conditions: [],
+        limits_meta: [],
+        reward_options: [],
+        panel: { open: false, kind: 'condition', index: -1, item: null },
+      },
+      created(){
+        const params = new URLSearchParams(window.location.search);
+        this.recordId = params.get('id') || 0;
+      },
+      mounted(){
+        var vm = this;
+        this.$http.post(resources.EXECUTE, {model: this.modelId, method: 'providers', args: []})
+          .then(res => {
+            const r = res.body.result || {};
+            vm.conditions = r.spend_condition || [];
+            vm.limits_meta = r.spend_limit || [];
+          });
+        if (this.recordId) this._read();
+        document.addEventListener('keydown', function(e) {
+          if (e.key === 'Escape' && vm.panel.open) vm.panel_cancel();
+        });
+      },
+      computed: {
+        reward_placeholder(){
+          if (!this.model.owner || !this.model.point_type) return 'Chọn Chủ hàng + Loại điểm trước';
+          if (!this.reward_options.length) return 'Chưa có quà nào cho chủ hàng + loại điểm này';
+          return 'Chọn quà (có thể chọn nhiều)';
+        },
+      },
+      watch: {
+        'model.owner': function(){ this._load_rewards(); },
+        'model.point_type': function(){ this._load_rewards(); },
+        'model.applies_to': function(v){ if (v === 'specific_rewards') this._load_rewards(); },
+      },
+      methods: {
+        condition_view(id){
+          const c = this.conditions.find(x => x.id === id);
+          return c ? c.view : null;
+        },
+        condition_label(id){
+          return (this.conditions.find(x => x.id === id) || {}).label || id || '—';
+        },
+        limit_view(id){
+          const l = this.limits_meta.find(x => x.id === id);
+          return l ? l.view : null;
+        },
+        limit_label(id){
+          return (this.limits_meta.find(x => x.id === id) || {}).label || id || '—';
+        },
+        limit_describe(l){
+          const c = l.config || {};
+          if (l.limit_provider === 'max_points'){
+            return c.max_points ? (Number(c.max_points).toLocaleString('vi') + ' điểm/lần') : null;
+          }
+          if (l.limit_provider === 'tier_max_points'){
+            const parts = (c.by_tier || []).map(function(e){
+              return ((e.tier && e.tier.name) || 'Hạng') + '=' + Number(e.max_points).toLocaleString('vi');
+            });
+            if (c.default_max_points != null && c.default_max_points !== '') parts.push('Khác=' + Number(c.default_max_points).toLocaleString('vi'));
+            return parts.length ? parts.join(', ') : null;
+          }
+          if (l.limit_provider === 'order_value_percent'){
+            return c.percent ? ('≤ ' + c.percent + '% giá trị đơn') : null;
+          }
+          return null;
+        },
+        open_condition(i){
+          this.panel = { open: true, kind: 'condition', index: i, item: JSON.parse(JSON.stringify(this.model.conditions[i])) };
+        },
+        open_limit(i){
+          this.panel = { open: true, kind: 'limit', index: i, item: JSON.parse(JSON.stringify(this.model.limits[i])) };
+        },
+        panel_save(){
+          const arr = this.panel.kind === 'condition' ? this.model.conditions : this.model.limits;
+          this.$set(arr, this.panel.index, this.panel.item);
+          this.panel.open = false;
+        },
+        panel_cancel(){ this.panel.open = false; },
+        on_panel_type_change(){ this.panel.item.config = {}; },
+        add_condition(){
+          this.model.conditions.push({condition_provider: 'member_tier', config: {}, ordering: this.model.conditions.length});
+          this.open_condition(this.model.conditions.length - 1);
+        },
+        del_condition(i){ this.model.conditions.splice(i, 1); },
+        add_limit(){
+          if (!this.model.limits) this.$set(this.model, 'limits', []);
+          this.model.limits.push({limit_provider: 'tier_max_points', config: {}, ordering: this.model.limits.length});
+          this.open_limit(this.model.limits.length - 1);
+        },
+        del_limit(i){ this.model.limits.splice(i, 1); },
+        reward_label(r){
+          return r.name + (r.point_cost != null ? ' — ' + Number(r.point_cost).toLocaleString('vi') + ' điểm' : '');
+        },
+        _load_rewards(){
+          var vm = this;
+          if (!this.model.owner || !this.model.point_type){
+            this.reward_options = [];
+            return;
+          }
+          $fn.model.search({
+            model: 'loyalty.reward.item',
+            domains: [
+              ['owner', '=', this.model.owner],
+              ['point_type', '=', this.model.point_type],
+            ],
+            options: { fields: ['id', 'name', 'point_cost', 'active'], orderBy: 'name ASC' },
+            fetchall: true,
+          }).then(function(res){
+            vm.reward_options = (res.data || []).map(function(x){
+              return { id: x.id, name: x.name || ('Quà #' + x.id), point_cost: x.point_cost, active: x.active };
+            });
+          }).catch(function(){ vm.reward_options = []; });
+        },
+        _read(){
+          var self = this;
+          $fn.model.read(this.modelId, this.recordId).then(res => {
+            self.model = Object.assign({conditions: [], limits: [], rewards: [], applies_to: 'all_spend'}, res.data);
+            self._load_rewards();
+          });
+        },
+        async _save(){
+          if (this.busy) return;
+          this.busy = true;
+          const res = await $fn.model.write(this.modelId, this.model).catch(body => {
+            const r = body.responseJSON;
+            toastr.error((r && r.message) || 'Lỗi lưu');
+          });
+          this.busy = false;
+          if (res && res.ok){
+            toastr.success('Đã lưu');
+            if (this.recordId) this._read();
+            else location.href = '?id=' + res.result.id;
+          }
+        },
+        remove(){
+          var vm = this;
+          Swal.fire({title: 'Xóa?', type: 'warning', showCancelButton: true})
+            .then(r => {
+              if (!r.value) return;
+              vm.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [vm.recordId]})
+                .then(() => { location.href = '?'; });
+            });
+        },
+      }
+    });

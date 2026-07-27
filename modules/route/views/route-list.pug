@@ -7,6 +7,9 @@ block subheader
     .kt-subheader__main
       .d-flex.align-items-center
         button.btn.btn-label-success.btn-bold(@click="create") Tạo tuyến
+        button.btn.btn-label-warning.btn-bold.ml-2(v-if="isManager", @click="$refs.xlsx.click()") Import
+        a.btn.btn-label-brand.btn-bold.ml-2(v-if="isManager", href=url('rt-route-template')) Tải mẫu
+        input(ref="xlsx", type="file", accept=".xlsx,.xls", style="display:none", @change="doImport")
         input.form-control.ml-3.mr-2(type="text", v-model="filter.q", placeholder="Tìm mã / tên / địa bàn", @keyup.enter="search", style="max-width:280px;")
         button.btn.btn-brand(@click="search") Tìm
     .kt-subheader__toolbar
@@ -49,7 +52,8 @@ block main
                     span.kt-badge.kt-badge--inline.kt-badge--pill(:class="item.active ? 'kt-badge--success' : 'kt-badge--secondary'") {{item.active ? 'Đang dùng' : 'Đã khóa'}}
                   td
                     a.btn.btn-sm.btn-label-primary.mr-2(:href="rtLineUrl + '?route=' + item.id") Xem điểm bán
-                    button.btn.btn-sm.btn-clean(@click="copyRoute(item)") Sao chép
+                    button.btn.btn-sm.btn-clean.mr-2(@click="copyRoute(item)") Sao chép
+                    button.btn.btn-sm.btn-label-danger(v-if="isManager", @click="askDelete(item)", title="Xóa cứng tuyến — sẽ hỏi xác nhận kèm số liệu") Xóa
                 tr(v-if="!rows.length")
                   td(colspan="9") Không có dữ liệu tuyến.
         .kt-portlet__foot
@@ -102,6 +106,65 @@ block main
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="save") Lưu lại
+    //- Xác nhận XÓA CỨNG tuyến — hộp thoại nêu hậu quả bằng SỐ THẬT (delete_preview), không dùng confirm() trống.
+    #delete_modal.modal(data-backdrop='static', aria-hidden='true')
+      .modal-dialog
+        .modal-content(v-if="del")
+          .modal-header
+            h5.modal-title.kt-font-danger Xóa tuyến {{del.info.route.code}} — {{del.info.route.name}}?
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .alert.alert-danger(v-if="del.info.has_open_visit")
+              | Tuyến đang có #[b {{del.info.open_visit_count}} viếng thăm CHƯA KẾT THÚC] — không thể xóa.
+              |  Cần kết thúc hoặc huỷ các viếng thăm này trước.
+            template(v-else)
+              p Thao tác này sẽ:
+              ul
+                li #[b {{del.info.point_count}} điểm bán] bị gỡ khỏi tuyến (điểm bán vẫn còn trong hệ thống)
+                li #[b {{del.info.assignment_count}} phân công nhân viên] bị xóa
+                li #[b {{del.info.visit_count}} lượt viếng thăm] đã ghi nhận sẽ #[b mất liên kết với tuyến] (lịch sử vẫn giữ)
+              p.kt-font-danger.kt-font-bold Thao tác này KHÔNG hoàn tác được.
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-danger(type='button', @click="confirmDelete", :disabled="del.busy || del.info.has_open_visit") {{del.busy ? 'Đang xóa…' : 'Xóa tuyến'}}
+    //- Import tuyến 2 bước (convention import Excel): chọn file → XEM TRƯỚC (dry_run) → xác nhận nhập.
+    #import_modal.modal(data-backdrop='static', aria-hidden='true')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title Xem trước import tuyến
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            p.mb-3(v-if="imp.summary")
+              | Tổng #[b {{imp.summary.total}}] dòng ·
+              |  #[span.kt-font-success {{imp.summary.create}} sẽ tạo] ·
+              |  #[span.kt-font-warning {{imp.summary.skip}} trùng mã (bỏ qua)] ·
+              |  #[span.kt-font-danger {{imp.summary.error}} lỗi]
+              span(v-if="imp.summary.no_saleman")
+                |  · #[span.kt-font-warning {{imp.summary.no_saleman}} không thấy NV (vẫn tạo, không gán)]
+            .table-responsive(style="max-height:50vh;overflow:auto;")
+              table.table.table-sm.table-bordered
+                thead.my-datatable__head
+                  tr
+                    th Dòng
+                    th Mã tuyến
+                    th Tên tuyến
+                    th NV phụ trách
+                    th Kết quả
+                tbody
+                  tr(v-for="r in imp.rows", :key="r.row")
+                    td {{r.row}}
+                    td {{r.code}}
+                    td {{r.name}}
+                    td {{r.saleman}}
+                    td
+                      span.kt-font-success(v-if="r.status === 'create' && !r.message") Sẽ tạo
+                      span.kt-font-warning(v-else-if="r.status === 'create'") Sẽ tạo — {{r.message}}
+                      span.kt-font-warning(v-else-if="r.status === 'skip'") {{r.message}}
+                      span.kt-font-danger(v-else) {{r.message}}
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="confirmImport", :disabled="imp.busy || !imp.summary || !imp.summary.create") {{imp.busy ? 'Đang nhập…' : 'Tạo ' + (imp.summary ? imp.summary.create : 0) + ' tuyến'}}
     //- Panel chi tiết tuyến (guide 23) — 4 tab
     #detail_modal.modal(data-backdrop="static", aria-hidden="true")
       .modal-dialog.modal-xl(role="document")
@@ -283,7 +346,9 @@ block script
         panel: null, tab: 'general', map: null, markers: [],
         mapInfo: { mode: '', distance_m: 0, duration_s: 0, note: '' },
         optOrder: null, optBusy: false,
-        hist: { from: '', to: '', q: '', rows: [], loading: false, loaded: false }
+        hist: { from: '', to: '', q: '', rows: [], loading: false, loaded: false },
+        del: null,
+        imp: { rows: [], summary: null, file: null, busy: false }
       },
       computed: {
         page: function(){ return Math.floor(this.offset / this.limit) + 1; },
@@ -318,7 +383,7 @@ block script
         fmtDate: function(s){ return s ? String(s).slice(0, 10) : ''; },
         load: function(){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'list', args: [{ q: this.filter.q, limit: this.limit, offset: this.offset }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.route', method: 'list', args: [{ q: this.filter.q, limit: this.limit, offset: this.offset }] }).then(function(res){
             var r = (res.body && res.body.result) || {};
             vm.rows = r.rows || []; vm.total = r.total || 0;
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách tuyến'); });
@@ -328,7 +393,7 @@ block script
         next: function(){ if (this.offset + this.limit < this.total){ this.offset += this.limit; this.load(); } },
         edit: function(item){
           var vm = this;
-          this.$http.post('#{url("common-model-read")}', { model: this.modelId, id: item.id }).then(function(res){
+          callApi(this.$http, '#{url("common-model-read")}', { model: this.modelId, id: item.id }).then(function(res){
             var f = res.body.data || {};
             // Chuẩn hoá cho form: weekdays về mảng số, ngày về YYYY-MM-DD, unlimited boolean.
             f.visit_weekdays = Array.isArray(f.visit_weekdays) ? f.visit_weekdays.map(Number) : [];
@@ -338,12 +403,12 @@ block script
             vm.modal.form = f;
             vm.modal.title = "Cập nhật: " + vm.modal.form.name;
             $('#form_modal').modal('show');
-          });
+          }).catch(function(res){ toastr.error((res.body && res.body.message) || 'Không đọc được tuyến'); });
         },
         save: function(){
           if (this.busy) return;
           var vm = this; this.busy = true;
-          this.$http.post('#{url("common-model-write")}', { model: vm.modelId, args: vm.modal.form }).then(function(res){
+          callApi(this.$http, '#{url("common-model-write")}', { model: vm.modelId, args: vm.modal.form }).then(function(res){
             vm.busy = false; $('#form_modal').modal('hide');
             toastr.success(res.body.message); vm.load();
           }, function(res){ vm.busy = false; toastr.error((res.body && res.body.message) || "failed"); });
@@ -353,18 +418,70 @@ block script
           this.modal.form = newForm();
           $('#form_modal').modal('show');
         },
+        // ===== Xóa tuyến (xóa cứng) — lấy SỐ THẬT trước khi hỏi =====
+        askDelete: function(item){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'delete_preview', args: [{ id: item.id }] }).then(function(res){
+            // BE trả HTTP 200 cả khi lỗi ({ok:false}) → PHẢI kiểm ok trước khi mở hộp xác nhận
+            if (!res.body || res.body.ok === false || !res.body.result){ toastr.error((res.body && res.body.message) || 'Không tải được thông tin tuyến'); return; }
+            vm.del = { info: res.body.result, busy: false };
+            $('#delete_modal').modal('show');
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Không tải được thông tin tuyến'); });
+        },
+        confirmDelete: function(){
+          if (!this.del || this.del.busy) return;
+          var vm = this; this.del.busy = true;
+          this.$http.post('#{url("common-model-delete")}', { model: 'rt.route', ids: [this.del.info.route.id] }).then(function(res){
+            if (!res.body || res.body.ok === false){ vm.del.busy = false; toastr.error((res.body && res.body.message) || 'Xóa thất bại'); return; }
+            $('#delete_modal').modal('hide');
+            toastr.success('Đã xóa tuyến ' + vm.del.info.route.code);
+            vm.del = null; vm.load();
+          }, function(res){ vm.del.busy = false; toastr.error((res.body && res.body.message) || 'Xóa thất bại'); });
+        },
+        // ===== Import tuyến 2 bước: dry-run xem trước → xác nhận =====
+        doImport: function(e){
+          var file = e.target.files[0]; if (!file) return;
+          e.target.value = ''; // cho phép chọn lại đúng file đó sau khi sửa
+          var vm = this;
+          vm.imp = { rows: [], summary: null, file: file, busy: true };
+          var fd = new FormData();
+          fd.append('file', file);
+          fd.append('dry_run', '1');
+          this.$http.post('#{url("rt-route-import")}', fd).then(function(res){
+            vm.imp.busy = false;
+            if (!res.body || res.body.ok === false){ toastr.error((res.body && res.body.message) || 'Không đọc được file'); return; }
+            vm.imp.rows = (res.body.result && res.body.result.preview) || [];
+            vm.imp.summary = (res.body.result && res.body.result.summary) || null;
+            if (vm.imp.summary) vm.imp.summary.total = res.body.result.total;
+            $('#import_modal').modal('show');
+          }, function(res){ vm.imp.busy = false; toastr.error((res.body && res.body.message) || 'Không đọc được file'); });
+        },
+        confirmImport: function(){
+          if (this.imp.busy || !this.imp.file) return;
+          var vm = this; this.imp.busy = true;
+          var fd = new FormData();
+          fd.append('file', vm.imp.file);
+          this.$http.post('#{url("rt-route-import")}', fd).then(function(res){
+            vm.imp.busy = false;
+            if (!res.body || res.body.ok === false){ toastr.error((res.body && res.body.message) || 'Nhập thất bại'); return; }
+            toastr.success(res.body.message);
+            $('#import_modal').modal('hide');
+            vm.imp = { rows: [], summary: null, file: null, busy: false };
+            vm.load();
+          }, function(res){ vm.imp.busy = false; toastr.error((res.body && res.body.message) || 'Nhập thất bại'); });
+        },
         copyRoute: function(item){
           var code = prompt('Mã tuyến mới khi sao chép từ ' + item.code + ':');
           if (!code) return;
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'copy', args: [{ id: item.id, code: code }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.route', method: 'copy', args: [{ id: item.id, code: code }] }).then(function(res){
             toastr.success('Đã sao chép'); vm.load();
           }, function(res){ toastr.error((res.body && res.body.message) || 'failed'); });
         },
         // ===== Panel chi tiết tuyến (guide 23) =====
         openPanel: function(item){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'route_points', args: [{ route: item.id }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.route', method: 'route_points', args: [{ route: item.id }] }).then(function(res){
             vm.panel = (res.body && res.body.result) || null;
             if (!vm.panel) { toastr.error('Không tải được chi tiết tuyến'); return; }
             vm.tab = 'general';
@@ -384,7 +501,7 @@ block script
         loadDirections: function(optimize){
           if (!this.mapKey || !this.panel) return;
           var vm = this; this.optBusy = true;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'route_directions', args: [{ route: this.panel.route.id, optimize: !!optimize }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.route', method: 'route_directions', args: [{ route: this.panel.route.id, optimize: !!optimize }] }).then(function(res){
             vm.optBusy = false;
             var d = (res.body && res.body.result) || { ok: false, reason: 'api_error' };
             vm.optOrder = (optimize && d.ok && d.order) ? d.order : null;
@@ -397,10 +514,10 @@ block script
           var vm = this;
           if (!confirm('Lưu thứ tự ghé tối ưu này cho tuyến? Cột "Thứ tự VT" sẽ được cập nhật.')) return;
           this.optBusy = true;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'optimize', args: [{ route: this.panel.route.id }] }).then(function(){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.route', method: 'optimize', args: [{ route: this.panel.route.id }] }).then(function(){
             toastr.success('Đã lưu thứ tự tối ưu');
             // Tải lại panel (route_points) để lấy seq mới rồi vẽ lại theo thứ tự hiện tại.
-            vm.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'route_points', args: [{ route: vm.panel.route.id }] }).then(function(r2){
+            callApi(vm.$http, '#{url("common-model-execute")}', { model: 'rt.route', method: 'route_points', args: [{ route: vm.panel.route.id }] }).then(function(r2){
               vm.panel = (r2.body && r2.body.result) || vm.panel;
               vm.optOrder = null; vm.optBusy = false;
               vm.$nextTick(function(){ vm.loadDirections(false); });
@@ -416,7 +533,7 @@ block script
         loadHistory: function(){
           if (!this.panel) return;
           var vm = this; this.hist.loading = true;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'route_point_history', args: [{ route: this.panel.route.id, from: this.hist.from || null, to: this.hist.to || null, q: this.hist.q || null }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.route', method: 'route_point_history', args: [{ route: this.panel.route.id, from: this.hist.from || null, to: this.hist.to || null, q: this.hist.q || null }] }).then(function(res){
             var r = (res.body && res.body.result) || {};
             vm.hist.rows = r.rows || []; vm.hist.loaded = true; vm.hist.loading = false;
           }, function(res){ vm.hist.loading = false; toastr.error((res.body && res.body.message) || 'Lỗi tải lịch sử'); });

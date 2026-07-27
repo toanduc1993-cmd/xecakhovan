@@ -13,6 +13,8 @@ const auth = require('../auth');
 const { INVOICE_STATUS } = require('./sale.common');
 const { SALE_PRICE_UPDATE_PRICE, SALE_PRICE_OPT_EXCLUSIVE, PROMO_STATUS } = require('./const');
 const { findTransition, TRANSITIONS: status_flow } = require('../lib/order-state-machine');
+const { normalizeLineMoney, assertFiniteTotals, assertNonZeroTotal } = require('../lib/order_totals');
+const { assertCustomerActive } = require('../lib/customer_active');
 const required = true;
 const DISCOUNT_PRECISION = 3;
 const status = {
@@ -591,6 +593,10 @@ class SaleOrder extends Model {
     }
     _calc_cost(lines){
         let c = lines.reduce((prev, cur) => {
+            // Line thiếu vat/discount (web gửi null/undefined) → utils.round(null) = NaN → tổng NaN
+            // bị LƯU vào DB (float chấp nhận NaN) → mọi SUM dính đơn đó ra NaN → App hiện 0đ.
+            // Chuẩn hoá về 0 (đúng default cột sale_order_line) trước khi tính.
+            normalizeLineMoney(cur);
             cur.vat = utils.round(cur.vat, 2);
             if (cur.discount_rate > 0){
                 cur.discount = utils.round(cur.discount_rate * cur.price / 100, DISCOUNT_PRECISION);
@@ -633,6 +639,50 @@ class SaleOrder extends Model {
             _client.release();
         }
     }
+
+    /**
+     * Kiểm giá 1 dòng đơn so với bảng giá (đơn vị cơ bản). Ném lỗi nếu vi phạm.
+     * - Dòng KM đặt giá (SET_PRICE): bỏ qua mọi kiểm.
+     * - COMBO: KHOÁ giá — giá phải đúng bảng giá (đã chọn bậc), KHÔNG cho sửa tay, bất kể
+     *   opt_change_price của bảng giá.
+     * - SP thường: theo opt_change_price (DISALLOW = cấm sửa; ALLOW_HIGHER = không thấp hơn).
+     * @param {{is_combo?:boolean, code:string, name:string}} product
+     * @param {{opt_change_price:number}} saleprice
+     * @param {number} list_price - giá bảng giá đã chọn bậc (1 ĐVCB)
+     * @param {number} base_price - giá dòng quy về 1 ĐVCB
+     * @param {number} promotion_status
+     */
+    _assert_line_price(product, saleprice, list_price, base_price, promotion_status){
+        if (promotion_status == PROMO_STATUS.SET_PRICE){
+            return;
+        }
+        //Làm tròn 2 vế về 2 chữ số trước khi so — giá bậc theo ĐƠN VỊ quy về ĐVCB là số lặp
+        //(vd 300000/thùng ÷ 10 = 30000, nhưng 290000/15 = 19333.33…) → so thô dễ chặn oan
+        //khi bán ĐÚNG giá bảng giá. Đồng nhất với nhánh combo.
+        const listR = utils.round(list_price, 2);
+        const baseR = utils.round(base_price, 2);
+        if (product.is_combo && baseR !== listR){
+            throw new Error(`Không được sửa giá combo: ${product.code} ${product.name}`);
+        }
+        if (saleprice.opt_change_price != SALE_PRICE_UPDATE_PRICE.ALLOW){
+            if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.DISALLOW && baseR !== listR){
+                throw new Error(`Không được phép sửa giá ${product.code} ${product.name}`);
+            }
+            if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.ALLOW_HIGHER && baseR < listR){
+                throw new Error(`Không được bán giá thấp hơn bảng giá:  ${product.code} ${product.name}`);
+            }
+        }
+    }
+
+    /**
+     * Chặn tạo đơn cho KH đã ngưng hoạt động (wh_customer.active = false).
+     * Đặt ở sale.order vì MỌI kênh đặt hàng (web, App CVKD bt.saleman, App Member
+     * bt.member.order, đồng bộ nhanh.vn/cnv, tp.order) đều đi qua sale.order.write.
+     */
+    async _assert_customer_active(customer_id){
+        return assertCustomerActive(this.db, customer_id, 'tạo đơn hàng');
+    }
+
     async _do_write(data, options={}){
         const Line = this.db.getModel('sale.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
@@ -640,8 +690,14 @@ class SaleOrder extends Model {
         const Hashtag = this.db.getModel('sys.hashtag');
         const Product = this.db.getModel('product');
         const Unit = this.db.getModel('res.unit');
-        const SalePrice = this.db.getModel('sale.price');
-        const SalePriceItem = this.db.getModel('sale.price.item');
+        // PHẢI truyền this.context: sale.price.search lọc theo chủ hàng của user
+        // (wh.storer.user theo party_id) trừ khi user có ALL_STORER. Lấy model KHÔNG
+        // context thì rơi về user của request — App Member không phải storer-user nên
+        // bảng giá gán riêng chủ hàng bị lọc sạch và findById ném "Cannot find
+        // sale.price with id N" dù bảng giá tồn tại. bt.member.order chạy với context
+        // admin chính là để qua được scope này — đừng đánh rơi nó ở đây.
+        const SalePrice = this.db.getModel('sale.price', this.context);
+        const SalePriceItem = this.db.getModel('sale.price.item', this.context);
 
         const saleprice = await SalePrice.findById(data.sale_price);
 
@@ -673,29 +729,28 @@ class SaleOrder extends Model {
                 throw new Error('Không được chọn sản phẩm ngoài bảng giá');
             }
             if (sale_price_item){
-                if (saleprice.opt_change_price != SALE_PRICE_UPDATE_PRICE.ALLOW){
-                    //Nếu dòng này đang được áp dụng chương trình khuyến mãi
-                    //Không check với bảng giá.
-                    if (line.promotion_status == PROMO_STATUS.SET_PRICE){
-                        // line.price = sale_price_item.price * line.quantity / qty_base;
-                        // line.promotion_status = 0;
-                    }else{
-                        const base_price = line.price * qty_base / line.quantity;
-                        if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.DISALLOW && sale_price_item.price != base_price){
-                            throw new Error(`Không được phép sửa giá ${product.code} ${product.name}`);
-                        }
-                        if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.ALLOW_HIGHER && base_price < sale_price_item.price){
-                            throw new Error(`Không được bán giá thấp hơn bảng giá:  ${product.code} ${product.name}`);
-                        }
-                    }
-                }
+                //Giá bảng giá áp dụng = giá đã CHỌN BẬC theo số lượng của dòng (ĐVCB).
+                //Chưa cấu hình bậc ⇒ resolve_tier_price trả đúng sale_price_item.price (như cũ).
+                const tier = await SalePrice.resolve_tier_price(sale_price_item, qty_base);
+                //Quy giá dòng (theo ĐVT) về 1 ĐVCB để so với list_price (đã theo ĐVCB):
+                //base_price = line.price × quantity / qty_base = line.price / factor.
+                //CHÚ Ý: KHÔNG phải × qty_base/quantity (ngược chiều → phồng theo factor, làm
+                //ALLOW_HIGHER lọt giá thấp khi đặt theo thùng — đơn 74239/DAUAN1012).
+                const base_price = line.price * line.quantity / qty_base;
+                this._assert_line_price(product, saleprice, tier.price, base_price, line.promotion_status);
             }
             weight += utils.round(product.weight * qty_base, 2);
         }
         let current_lines = [];
-        
+
         if (data.id){
             let order = await this.findById(data.id);
+            // Đổi KH trên đơn đang sửa cũng là "chọn KH mới" → phải chặn KH ngưng.
+            // Đơn cũ giữ nguyên KH thì KHÔNG chặn: KH ngưng sau khi đơn đã tồn tại vẫn phải
+            // sửa/duyệt/giao được cho xong.
+            if (data.customer && Number(data.customer) !== Number(order.customer)){
+                await this._assert_customer_active(data.customer);
+            }
             if (status._properties[order.status].update !== true){
                 if (data.shipping_carrier && data.shipping_carrier != order.shipping_carrier){
                     const Map = this.db.getModel('sale.tp.order');
@@ -726,10 +781,12 @@ class SaleOrder extends Model {
             data.support = data.support || this.user.party_id;
             data.invoice_issued = false;
             data.invoice_required = !!data.invoice_required;
+            await this._assert_customer_active(data.customer);
         }
         //kiem tra bang gia
         if (options._allow_expired_sale_price !== true){
-            const SalePrice = this.db.getModel('sale.price');
+            // this.context vì is_available đọc qua search — cùng bẫy scope chủ hàng ở trên.
+            const SalePrice = this.db.getModel('sale.price', this.context);
             let is_sale_price_ok = await SalePrice.is_available(data.sale_price, data.owner);
             if (!is_sale_price_ok){
                 throw new Error('E500: Vui lòng chọn bảng giá còn hạn sử dụng');
@@ -777,6 +834,14 @@ class SaleOrder extends Model {
             data.total_receivable = utils.round(data.total_cost + data.receivables.reduce((prev, item) => { return prev + item.amount}, 0) - data.discount, 2);    
         }
 
+        // Chặn NaN vào DB (root cause "0đ"): tổng không hữu hạn → ném lỗi, KHÔNG lưu lặng lẽ.
+        // Lưu ý NaN < 0 là false nên check dưới không bắt được — phải assert riêng.
+        assertFiniteTotals(data, lines);
+        // Kênh App (bt.saleman) bật cờ này: đơn có dòng hàng mà tổng 0đ là vô lý → chặn.
+        // KHÔNG bật mặc định: đơn web tặng hàng/KM 100% có total_cost = 0 hợp lệ.
+        if (options._forbid_zero_total === true){
+            assertNonZeroTotal(data, lines);
+        }
         if (data.total_receivable < 0){
             throw new Error('Giá trị đơn hàng nhỏ hơn 0');
         }
@@ -1059,6 +1124,7 @@ class SaleOrder extends Model {
         const Customer = this.db.getModel('wh.customer');
         const Combo = this.db.getModel('product.combo');
         const Unit = this.db.getModel('res.unit');
+        const SalePrice = this.db.getModel('sale.price');
 
         for(let i=0; i<records.length; i++){
             let record = records[i];
@@ -1154,6 +1220,9 @@ class SaleOrder extends Model {
                     if (sub.length > 0){
                         line.combo_items = [];
                         let i = 0;
+                        //Giá thành phần lấy theo BẢNG GIÁ của đơn (bậc thang → bảng giá TP →
+                        //product_combo). Không đổi giá dòng combo (line.price).
+                        const priceMap = await SalePrice.resolve_combo_item_prices(record.sale_price, line.product, line.qty_base, sub);
                         for(let p of sub){
                             let qty_base = line.qty_base * p.quantity;
                             let quantity = Unit.to_unit_quantity({rate: p.unit_rate, factor: p.unit_factor}, qty_base);
@@ -1177,7 +1246,7 @@ class SaleOrder extends Model {
                                 unit_obj: {rate: p.unit_rate, factor: p.unit_factor, precision: p.unit_precision},
                                 quantity,
                                 qty_base,
-                                price: p.price,
+                                price: (priceMap[p.item] != null ? priceMap[p.item] : p.price),
                                 meta: line.meta,
                                 product_salable: true,
                                 vat: line.vat,
@@ -1551,6 +1620,7 @@ class SaleOrder extends Model {
             //nếu tách combo, bắt buộc phải xuất kho toàn bộ sản phẩm
             if (opts.decompose_combo === true){
                 const ProductCombo = this.db.getModel('product.combo');
+                const SalePrice = this.db.getModel('sale.price');
                 let new_lines = [];
                 for(let line of lines){
                     let combo = await ProductCombo.search([['product', '=', line.product]], {
@@ -1558,12 +1628,16 @@ class SaleOrder extends Model {
                         fields: ['*', 'item.code', 'item.name', 'unit.display_name']
                     });
                     if (combo.length > 0){
+                        //Giá thành phần lấy theo BẢNG GIÁ (bậc thang → bảng giá TP →
+                        //product_combo). Reconciliation vẫn kiểm Σ thành phần == giá dòng combo.
+                        const priceMap = await SalePrice.resolve_combo_item_prices(order.sale_price, line.product, line.qty_base, combo);
                         //phải chuyển sang % thì mới chia đều được.
                         if (line.discount > 0 && !line.discount_rate){
                             line.discount_rate = utils.round(line.discount * 100 / (line.price * line.quantity), 2);
                         }
                         let item_cost = 0;
                         for(let item of combo){
+                            const unit_price = (priceMap[item.item] != null) ? priceMap[item.item] : item.price;
                             new_lines.push({
                                 code: item.item_code,
                                 name: item.item_name,
@@ -1571,7 +1645,7 @@ class SaleOrder extends Model {
                                 unit_id: item.unit,
                                 unit: item.unit_display_name,
                                 quantity: line.qty_base * item.qty_unit,
-                                price: item.price,
+                                price: unit_price,
                                 order_line_id: line.order_line_id,
                                 promotion_status: line.promotion_status,
                                 issue_code: line.issue_code,
@@ -1580,10 +1654,11 @@ class SaleOrder extends Model {
                                 vat: line.vat,
                                 meta: line.meta
                             });
-                            item_cost += item.price * line.qty_base * item.qty_unit;
+                            item_cost += unit_price * line.qty_base * item.qty_unit;
                         }
                         //check giá. giá của combo phải khớp với giá của từng thành phần.
-                        if (item_cost !== line.price * line.quantity) {
+                        //làm tròn 2 vế 2 chữ số để tránh lệch float khi giá bậc = Σ(thành phần).
+                        if (utils.round(item_cost, 2) !== utils.round(line.price * line.quantity, 2)) {
                             throw new Error('Giá của combo không khớp với giá của từng thành phần');
                         }
                     }else{
@@ -1856,7 +1931,20 @@ class SaleOrder extends Model {
                     ]);
                     order_line_id = order_line.id;
                 }
-                lia_line = await LiaLine.first([['liability', '=', lia.id], ['order_line_id', '=', order_line_id]], {_client});
+                //trường hợp đặc biệt với các sản phẩm combo và khi xuất kho chọn tách combo
+                //thì nhiều dòng trong phiếu xuất kho sẽ tương ứng với 1 dòng trong đơn hàng. Do đó cần tìm theo product_code
+                //trong phiếu công nợ sẽ có nhiều dòng cùng order_line_id nhưng product_code khác nhau.
+                //nếu làm chuẩn thì phải lấy inv_line.product -> product.code nhưng sẽ tốn thêm 1 query. 
+                // Do đó tạm thời lấy theo product_code trong phiếu công nợ.
+                if (!line.product_code){
+                    throw new Error('Không thể hủy yêu cầu: Dữ liệu không hợp lệ');
+                }
+                lia_line = await LiaLine.first([
+                    ['liability', '=', lia.id], 
+                    ['order_line_id', '=', order_line_id],
+                    ['code', '=', line.product_code]
+                ], {_client});
+
                 if (lia_line){
                     liability_ids.add(lia_line.liability);
                     if (lia_line.quantity > line.quantity){

@@ -11,7 +11,19 @@ block subheader
         option(value="all") Tất cả
         option(value="assigned") Đã gán tuyến
         option(value="unassigned") Chưa gán tuyến
-      button.btn.btn-brand(@click="search") Tìm
+      select.form-control.mr-2(v-model="filter.status", @change="search", style="max-width:180px;")
+        option(value="active") Đang hoạt động
+        option(value="inactive") Ngừng hoạt động
+        option(value="all") Tất cả trạng thái
+      label.kt-checkbox.mr-2(style="margin-bottom:0;white-space:nowrap;")
+        input(type="checkbox", v-model="filter.coords_missing", @change="search")
+        |  Chưa có toạ độ
+        span
+      button.btn.btn-brand.mr-2(@click="search") Tìm
+      if is_manager
+        button.btn.btn-label-success.btn-bold.mr-2(@click="openCreate") Thêm điểm bán
+        button.btn.btn-label-warning.btn-bold(@click="$refs.importFile.click()", :disabled="importing") {{importing ? 'Đang import…' : 'Import'}}
+        input(ref="importFile", type="file", accept=".xlsx,.xls", style="display:none", @change="doImport")
 block main
   .row
     .col-md-12
@@ -90,6 +102,11 @@ block main
                           th Loại KH
                           td {{detail.ext.customer_type}}
                         tr
+                          th Nhóm KH
+                          td
+                            span.kt-badge.kt-badge--brand.kt-badge--inline.mr-2(v-if="detail.segment") {{detail.segment}}
+                            span {{detail.groups}}
+                        tr
                           th Trạng thái
                           td {{statusLabel(detail.ext.status)}}
                         tr
@@ -102,11 +119,21 @@ block main
                           th Khu vực
                           td {{detail.ext.area}}
                         tr
-                          th Người liên hệ
+                          th Chủ cửa hàng
                           td {{detail.ext.contact_name}} {{detail.ext.contact_title ? '(' + detail.ext.contact_title + ')' : ''}}
                         tr
                           th SĐT
                           td {{detail.customer.contact_number}}
+                        tr
+                          th SĐT Zalo
+                          td {{detail.ext.zalo_phone}}
+                        tr
+                          th Tên TK Zalo
+                          td {{detail.ext.zalo_account}}
+                        tr
+                          th Link Facebook
+                          td
+                            a(v-if="detail.ext.facebook_url", :href="detail.ext.facebook_url", target="_blank", rel="noopener") {{detail.ext.facebook_url}}
                         tr
                           th Email
                           td {{detail.customer.email}}
@@ -116,12 +143,26 @@ block main
                         tr
                           th Ghi chú
                           td {{detail.customer.notes}}
+                    //- BE-5 — toạ độ hiện tại (ext ưu tiên, fallback address) + nguồn + ai/khi nào cập nhật
+                    .d-flex.align-items-center.flex-wrap.mb-2(v-if="detail.coords")
+                      span.mr-3(v-if="detail.coords.lat != null")
+                        b Toạ độ:
+                        |  {{detail.coords.lat}}, {{detail.coords.lng}}
+                        span.text-muted  · Nguồn: {{coordsSourceLabel(detail.coords.source)}}
+                        span.text-muted(v-if="detail.coords.accuracy_m")  (±{{Math.round(detail.coords.accuracy_m)}}m)
+                        span.text-muted(v-if="detail.coords.updated_by")  · {{detail.coords.updated_by}} — {{fmtVN(detail.coords.updated_at)}}
+                      span.text-muted.mr-3(v-else) Chưa có toạ độ cho điểm bán này.
+                      if is_manager
+                        button.btn.btn-sm.btn-label-primary(type="button", @click="toggleCoordsEdit") {{coordsEdit ? 'Đóng' : 'Sửa toạ độ'}}
+                    .form-inline.mb-2(v-if="coordsEdit")
+                      input.form-control.form-control-sm.mr-2(type="number", step="any", v-model.number="coordsForm.lat", placeholder="Vĩ độ (lat)", style="width:170px;")
+                      input.form-control.form-control-sm.mr-2(type="number", step="any", v-model.number="coordsForm.lng", placeholder="Kinh độ (lng)", style="width:170px;")
+                      button.btn.btn-sm.btn-success(type="button", @click="saveCoords", :disabled="coordsSaving") {{coordsSaving ? 'Đang lưu…' : 'Lưu toạ độ'}}
                     //- Bản đồ Goong + chỉ đường
                     div(v-if="hasCoord")
                       #point_map(style="width:100%;height:300px;border-radius:4px;")
                       .mt-2
                         a.btn.btn-sm.btn-label-brand(:href="'https://www.google.com/maps?q=' + detail.customer.lat + ',' + detail.customer.lng", target="_blank", rel="noopener") Chỉ đường
-                    .alert.alert-light(v-else) Chưa có toạ độ cho điểm bán này.
                   //- Sửa
                   div(v-else)
                     .form-row
@@ -135,6 +176,15 @@ block main
                       .form-group.col-md-6
                         label Loại KH
                         input.form-control(type="text", v-model="form.customer_type", placeholder="vd Phân phối")
+                    .form-row
+                      .form-group.col-md-6
+                        label Nhóm KH (phân khúc)
+                        select.form-control(v-model="form.segment")
+                          option(value="") (giữ nguyên)
+                          option(value="N1") N1
+                          option(value="N2") N2
+                          option(value="N3") N3
+                          option(value="N4") N4
                       .form-group.col-md-6
                         label Trạng thái
                         select.form-control(v-model="form.status")
@@ -155,11 +205,21 @@ block main
                         input.form-control(type="text", v-model="form.tax_code")
                     .form-row
                       .form-group.col-md-6
-                        label Người liên hệ
+                        label Chủ cửa hàng
                         input.form-control(type="text", v-model="form.contact_name")
                       .form-group.col-md-6
                         label Chức vụ
                         input.form-control(type="text", v-model="form.contact_title")
+                    .form-row
+                      .form-group.col-md-4
+                        label SĐT Zalo
+                        input.form-control(type="text", v-model="form.zalo_phone")
+                      .form-group.col-md-4
+                        label Tên TK Zalo
+                        input.form-control(type="text", v-model="form.zalo_account")
+                      .form-group.col-md-4
+                        label Link Facebook
+                        input.form-control(type="text", v-model="form.facebook_url", placeholder="fb.com/...")
                     .form-row
                       .form-group.col-md-6
                         label SĐT
@@ -227,24 +287,143 @@ block main
                         td {{fmtVN(v.checkin_at)}}
                         td {{v.staff}}
                         td {{v.checkin_type}}
-                        td {{v.note}}
+                        //- Ghi chú sale ghi tại điểm bán (rt_visit_step) — dài thì cắt gọn, click bung/thu
+                        td(style="max-width:280px;cursor:pointer;", :style="noteOpen === v ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'", :title="v.note", @click="noteOpen = (noteOpen === v ? null : v)") {{v.note}}
                       tr(v-if="!detail.visits.length")
                         td(colspan="4") Chưa có lượt viếng thăm.
           .modal-footer
             template(v-if="tab==='general'")
               button.btn.btn-primary(v-if="!editing", type="button", @click="startEdit") Sửa
+              //- CHỈ ngừng hoạt động (soft) — TUYỆT ĐỐI không có nút xóa cứng KH.
+              button.btn.btn-warning(v-if="!editing && detail.ext.status !== 'inactive'", type="button", @click="deactivatePoint") Ngừng hoạt động
+              button.btn.btn-success(v-if="!editing && detail.ext.status === 'inactive'", type="button", @click="reactivatePoint", title="Không tự gán lại tuyến cũ — cần gán tuyến thủ công") Kích hoạt lại
               button.btn.btn-success(v-if="editing", type="button", @click="saveFull") Lưu lại
               button.btn.btn-default(v-if="editing", type="button", @click="cancelEdit") Hủy
             button.btn.btn-secondary(type="button", @click="closeDetail") Đóng
+    //- Thêm điểm bán lẻ (create_full) — ward_id BẮT BUỘC theo core res.address
+    #create_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title Thêm điểm bán
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .form-row
+              .form-group.col-md-6
+                label Tên điểm bán #[span.text-danger *]
+                input.form-control(type="text", v-model="createForm.name")
+              .form-group.col-md-6
+                label SĐT #[span.text-danger *]
+                input.form-control(type="text", v-model="createForm.contact_number")
+            .form-row
+              .form-group.col-md-6
+                label Tỉnh/Thành phố #[span.text-danger *]
+                model-select(model="res.address.entity", :domains="provinceDomains", v-model="createForm.province_id", label="name", placeholder="Chọn tỉnh/thành", @input="createForm.ward_id = ''")
+              .form-group.col-md-6
+                label Phường/Xã #[span.text-danger *]
+                model-search(model="res.address.entity", :domains="wardDomains", v-model="createForm.ward_id", label="name", :disabled="!createForm.province_id", placeholder="Gõ tên phường/xã")
+            .form-group
+              label Địa chỉ (số nhà, đường)
+              input.form-control(type="text", v-model="createForm.address_raw")
+            .form-row
+              .form-group.col-md-6
+                label Nhóm KH
+                model-select(model="sale.customer.group", v-model="createForm.groups", label="name", :multiple="true", placeholder="Chọn nhóm")
+              .form-group.col-md-6
+                label Loại KH
+                input.form-control(type="text", v-model="createForm.customer_type", placeholder="vd Phân phối")
+            .form-row
+              .form-group.col-md-6
+                label Khu vực
+                input.form-control(type="text", v-model="createForm.area")
+              .form-group.col-md-6
+                label Địa chỉ giao hàng
+                input.form-control(type="text", v-model="createForm.delivery_address")
+            .form-row
+              .form-group.col-md-6
+                label Nhóm KH (phân khúc)
+                select.form-control(v-model="createForm.segment")
+                  option(value="") (chưa chọn)
+                  option(value="N1") N1
+                  option(value="N2") N2
+                  option(value="N3") N3
+                  option(value="N4") N4
+              .form-group.col-md-6
+                label Mã số thuế
+                input.form-control(type="text", v-model="createForm.tax_code", placeholder="10 hoặc 13 chữ số")
+            .form-row
+              .form-group.col-md-6
+                label Chủ cửa hàng
+                input.form-control(type="text", v-model="createForm.contact_name")
+              .form-group.col-md-6
+                label Chức vụ
+                input.form-control(type="text", v-model="createForm.contact_title")
+            .form-row
+              .form-group.col-md-6
+                label Email
+                input.form-control(type="text", v-model="createForm.email")
+              .form-group.col-md-6
+                label SĐT Zalo
+                input.form-control(type="text", v-model="createForm.zalo_phone")
+            .form-row
+              .form-group.col-md-6
+                label Tên TK Zalo
+                input.form-control(type="text", v-model="createForm.zalo_account")
+              .form-group.col-md-6
+                label Link Facebook
+                input.form-control(type="text", v-model="createForm.facebook_url", placeholder="fb.com/...")
+            .form-group
+              label Ghi chú
+              textarea.form-control(rows="2", v-model="createForm.notes")
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="saveCreate", :disabled="creating") {{creating ? 'Đang lưu…' : 'Lưu điểm bán'}}
+    #import_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title Xem trước nhập điểm bán (backup DMS)
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            p.mb-3(v-if="imp.summary")
+              | Tổng #[b {{imp.summary.total}}] dòng ·
+              |  #[span.kt-font-success {{imp.summary.create}} sẽ tạo] ·
+              |  #[span.kt-font-muted {{imp.summary.skip}} trùng mã] ·
+              |  #[span.kt-font-warning(v-if="imp.summary.skip_phone") {{imp.summary.skip_phone}} trùng SĐT · ]
+              |  #[span.kt-font-warning(v-if="imp.summary.missing_coords") {{imp.summary.missing_coords}} chưa có toạ độ trong file · ]
+              |  #[span.kt-font-danger {{(imp.summary.invalid || 0) + (imp.summary.error || 0)}} lỗi]
+            .table-responsive(style="max-height:50vh;overflow:auto;")
+              table.table.table-sm.table-bordered
+                thead.my-datatable__head
+                  tr
+                    th Dòng
+                    th Mã KH
+                    th Tên
+                    th Trạng thái
+                tbody
+                  tr(v-for="r in imp.rows", :key="r.row")
+                    td {{r.row}}
+                    td {{r.code}}
+                    td {{r.name}}
+                    td
+                      span.kt-font-success(v-if="r.status === 'create'") Sẽ tạo{{r.message ? ' — ' + r.message : ''}}
+                      span.kt-font-muted(v-else-if="r.status === 'skip'") {{r.message}}
+                      span.kt-font-danger(v-else) {{r.message}}
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="confirmImport", :disabled="imp.busy || !imp.summary || !imp.summary.create") Nhập {{imp.summary ? imp.summary.create : 0}} điểm bán mới
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
   link(href="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.css", rel="stylesheet")
   script(src="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.js")
+  script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
     var MAPTILES_KEY = '#{goong_maptiles_key}';
     var STATUS_LABELS = { active: 'Đang hoạt động', inactive: 'Ngừng hoạt động' };
     var GENERAL_FIELDS = ['name','billing_name','email','contact_number','address_raw','notes','tax_code'];
-    var EXT_FIELDS = ['customer_type','status','delivery_address','area','contact_name','contact_title'];
+    var EXT_FIELDS = ['customer_type','status','delivery_address','area','contact_name','contact_title','zalo_phone','zalo_account','facebook_url'];
     function pad(n){ return (n < 10 ? '0' : '') + n; }
     function fmtVN(s){
       if (!s) return '';
@@ -255,11 +434,16 @@ block script
     var app = new Vue({
       el: '#vueapp',
       data: {
-        filter: { q: '', route_status: 'all' }, rows: [], total: 0, limit: 50, offset: 0,
+        filter: { q: '', route_status: 'all', status: 'active', coords_missing: false }, rows: [], total: 0, limit: 50, offset: 0,
         columns: ['Mã KH','Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật'],
-        detail: null, tab: 'general', editing: false, form: {},
+        detail: null, tab: 'general', editing: false, form: {}, noteOpen: null,
+        coordsEdit: false, coordsSaving: false, coordsForm: { lat: '', lng: '' },
         history: [], historyLoaded: false, historyLoading: false,
-        map: null,
+        map: null, importing: false,
+        imp: { rows: [], summary: null, file: null, busy: false },
+        creating: false,
+        createForm: { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], segment: '', customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '', email: '', tax_code: '', zalo_phone: '', zalo_account: '', facebook_url: '' },
+        provinceDomains: [['parent', '=', null]],
       },
       computed: {
         page: function(){ return Math.floor(this.offset / this.limit) + 1; },
@@ -271,10 +455,40 @@ block script
         },
         hasCoord: function(){
           return !!(this.detail && this.detail.customer.lat !== '' && this.detail.customer.lng !== '' && MAPTILES_KEY);
+        },
+        wardDomains: function(){
+          // Phường/Xã = con trực tiếp của tỉnh đã chọn (cấu trúc hành chính 2 cấp).
+          return this.createForm.province_id ? [['parent', '=', this.createForm.province_id]] : [['parent', '<>', null]];
         }
       },
       methods: {
         statusLabel: function(s){ return s ? (STATUS_LABELS[s] || s) : ''; },
+        coordsSourceLabel: function(s){
+          var m = { sale_gps: 'Sale GPS', geocode: 'Geocode (Goong)', admin: 'Admin sửa tay', import: 'File import', ext: 'Điểm bán', address: 'Địa chỉ (dữ liệu cũ)' };
+          return s ? (m[s] || s) : '';
+        },
+        toggleCoordsEdit: function(){
+          this.coordsEdit = !this.coordsEdit;
+          if (this.coordsEdit && this.detail && this.detail.coords) {
+            this.coordsForm = { lat: this.detail.coords.lat, lng: this.detail.coords.lng };
+          }
+        },
+        saveCoords: function(){
+          if (this.coordsSaving || !this.detail) return;
+          var f = this.coordsForm;
+          if (f.lat == null || f.lng == null || f.lat === '' || f.lng === '') return toastr.warning('Nhập đủ vĩ độ + kinh độ');
+          var vm = this; this.coordsSaving = true;
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'set_coords', args: [{ customer: this.detail.customer.id, lat: f.lat, lng: f.lng }] }).then(function(){
+            vm.coordsSaving = false; vm.coordsEdit = false;
+            toastr.success('Đã cập nhật toạ độ (nguồn: Admin)');
+            // tải lại chi tiết để map + khối toạ độ cập nhật
+            callApi(vm.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'detail', args: [{ customer: vm.detail.customer.id }] }).then(function(r2){
+              vm.detail = (r2.body && r2.body.result) || vm.detail; vm.historyLoaded = false;
+              vm.$nextTick(function(){ vm.drawMap(); });
+            });
+            vm.load();
+          }, function(res){ vm.coordsSaving = false; toastr.error((res.body && res.body.message) || 'Cập nhật toạ độ thất bại'); });
+        },
         fmtVN: fmtVN,
         dayLabel: function(d){ var m = {2:'T2',3:'T3',4:'T4',5:'T5',6:'T6',7:'T7',8:'CN'}; return d ? (m[d] || '') : ''; },
         link: function(kind){
@@ -289,20 +503,77 @@ block script
         },
         load: function(){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'points', args: [{ q: this.filter.q, route_status: this.filter.route_status, limit: this.limit, offset: this.offset }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'points', args: [{ q: this.filter.q, route_status: this.filter.route_status, status: this.filter.status, coords: this.filter.coords_missing ? 'missing' : undefined, limit: this.limit, offset: this.offset }] }).then(function(res){
             var r = (res.body && res.body.result) || {};
             vm.rows = r.rows || []; vm.total = r.total || 0;
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách điểm bán'); });
         },
         search: function(){ this.offset = 0; this.load(); },
+        openCreate: function(){
+          this.createForm = { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], segment: '', customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '', email: '', tax_code: '', zalo_phone: '', zalo_account: '', facebook_url: '' };
+          $('#create_modal').modal('show');
+        },
+        saveCreate: function(){
+          if (this.creating) return;
+          var f = this.createForm;
+          if (!f.name || !String(f.name).trim()) return toastr.warning('Nhập tên điểm bán');
+          if (!f.contact_number || !String(f.contact_number).trim()) return toastr.warning('Nhập số điện thoại');
+          if (!f.ward_id) return toastr.warning('Chọn phường/xã');
+          var vm = this; this.creating = true;
+          var payload = {
+            name: f.name, contact_number: f.contact_number, ward_id: f.ward_id,
+            address_raw: f.address_raw, groups: f.groups, customer_type: f.customer_type,
+            area: f.area, delivery_address: f.delivery_address,
+            contact_name: f.contact_name, contact_title: f.contact_title, notes: f.notes,
+            segment: f.segment || '', email: f.email, tax_code: f.tax_code,
+            zalo_phone: f.zalo_phone, zalo_account: f.zalo_account, facebook_url: f.facebook_url,
+          };
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'create_full', args: [payload] }).then(function(res){
+            vm.creating = false;
+            var r = (res.body && res.body.result) || {};
+            toastr.success('Đã tạo điểm bán ' + (r.code || '') + (r.lat == null ? ' (chưa có toạ độ — kiểm tra địa chỉ)' : ''));
+            $('#create_modal').modal('hide');
+            vm.offset = 0; vm.load();
+          }, function(res){ vm.creating = false; toastr.error((res.body && res.body.message) || 'Tạo điểm bán thất bại'); });
+        },
+        // Nhập Excel 2 bước (convention): chọn file → XEM TRƯỚC (dry_run, không tạo) → xác nhận nhập.
+        doImport: function(e){
+          var file = e.target.files[0]; if (!file) return;
+          var vm = this;
+          vm.imp = { rows: [], summary: null, file: file, busy: true };
+          var fd = new FormData(); fd.append('file', file); fd.append('dry_run', '1');
+          this.importing = true;
+          this.$http.post('#{url("rt-points-import")}', fd).then(function(res){
+            vm.importing = false; vm.imp.busy = false;
+            if (!res.body.ok) return toastr.error(res.body.message || 'Không đọc được file');
+            vm.imp.rows = (res.body.result && res.body.result.preview) || [];
+            vm.imp.summary = (res.body.result && res.body.result.summary) || null;
+            $('#import_modal').modal('show');
+          }, function(res){ vm.importing = false; vm.imp.busy = false; toastr.error((res.body && res.body.message) || 'Không đọc được file'); });
+          e.target.value = '';
+        },
+        confirmImport: function(){
+          if (this.imp.busy || !this.imp.file) return;
+          var vm = this; vm.imp.busy = true; this.importing = true;
+          var fd = new FormData(); fd.append('file', vm.imp.file);
+          this.$http.post('#{url("rt-points-import")}', fd).then(function(res){
+            vm.importing = false; vm.imp.busy = false;
+            if (!res.body.ok) return toastr.error(res.body.message || 'Import thất bại');
+            toastr.success(res.body.message);
+            $('#import_modal').modal('hide');
+            vm.imp = { rows: [], summary: null, file: null, busy: false };
+            vm.offset = 0; vm.load();
+          }, function(res){ vm.importing = false; vm.imp.busy = false; toastr.error((res.body && res.body.message) || 'Import thất bại'); });
+        },
         prev: function(){ if (this.offset > 0){ this.offset -= this.limit; this.load(); } },
         next: function(){ if (this.offset + this.limit < this.total){ this.offset += this.limit; this.load(); } },
         openDetail: function(row){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'detail', args: [{ customer: row.customer }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'detail', args: [{ customer: row.customer }] }).then(function(res){
             vm.detail = (res.body && res.body.result) || null;
             if (!vm.detail) { toastr.error('Không tải được chi tiết'); return; }
             vm.tab = 'general'; vm.editing = false; vm.history = []; vm.historyLoaded = false;
+            vm.coordsEdit = false; vm.coordsSaving = false;
             $('#detail_modal').modal('show');
             vm.$nextTick(function(){ vm.drawMap(); });
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải chi tiết điểm bán'); });
@@ -315,7 +586,7 @@ block script
         },
         loadHistory: function(){
           var vm = this; this.historyLoading = true;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'history', args: [{ customer: this.detail.customer.id }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'history', args: [{ customer: this.detail.customer.id }] }).then(function(res){
             var r = (res.body && res.body.result) || {};
             vm.history = r.rows || []; vm.historyLoaded = true; vm.historyLoading = false;
           }, function(res){ vm.historyLoading = false; toastr.error((res.body && res.body.message) || 'Lỗi tải lịch sử'); });
@@ -326,20 +597,42 @@ block script
             name: c.name, billing_name: c.billing_name, email: c.email, contact_number: c.contact_number,
             address_raw: c.address_raw, notes: c.notes, tax_code: c.tax_code,
             customer_type: e.customer_type, status: e.status, delivery_address: e.delivery_address,
-            area: e.area, contact_name: e.contact_name, contact_title: e.contact_title
+            area: e.area, contact_name: e.contact_name, contact_title: e.contact_title,
+            zalo_phone: e.zalo_phone, zalo_account: e.zalo_account, facebook_url: e.facebook_url,
+            segment: this.detail.segment || ''
           };
           this.editing = true;
         },
         cancelEdit: function(){ this.editing = false; },
+        deactivatePoint: function(){
+          if (!this.detail) return;
+          var c = this.detail.customer;
+          if (!window.confirm('Ngừng hoạt động điểm bán "' + (c.code || '') + ' — ' + (c.name || '') + '"?\n\nKH sẽ bị gỡ khỏi tất cả tuyến và biến mất khỏi App. Lịch sử/đơn/công nợ giữ nguyên.')) return;
+          this._setStatus('inactive', 'Đã ngừng hoạt động — điểm bán đã được gỡ khỏi tất cả tuyến');
+        },
+        reactivatePoint: function(){
+          if (!this.detail) return;
+          if (!window.confirm('Kích hoạt lại điểm bán này?\n\nLưu ý: KHÔNG tự gán lại tuyến cũ — cần gán tuyến thủ công ở màn "Điểm bán trong tuyến".')) return;
+          this._setStatus('active', 'Đã kích hoạt lại (chưa gán tuyến — gán thủ công nếu cần)');
+        },
+        _setStatus: function(status, okMsg){
+          var vm = this;
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'set_status', args: [{ customer: this.detail.customer.id, status: status }] }).then(function(){
+            toastr.success(okMsg);
+            vm.detail.ext.status = status;
+            vm.historyLoaded = false;
+            vm.load();
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Đổi trạng thái thất bại'); });
+        },
         saveFull: function(){
           var vm = this;
-          var payload = { customer: this.detail.customer.id };
+          var payload = { customer: this.detail.customer.id, segment: this.form.segment || '' };
           GENERAL_FIELDS.concat(EXT_FIELDS).forEach(function(f){ payload[f] = vm.form[f]; });
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'save_full', args: [payload] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'save_full', args: [payload] }).then(function(res){
             toastr.success((res.body && res.body.message) || 'Đã lưu');
             vm.editing = false;
             // tải lại chi tiết + danh sách
-            vm.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'detail', args: [{ customer: vm.detail.customer.id }] }).then(function(r2){
+            callApi(vm.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'detail', args: [{ customer: vm.detail.customer.id }] }).then(function(r2){
               vm.detail = (r2.body && r2.body.result) || vm.detail; vm.historyLoaded = false;
               vm.$nextTick(function(){ vm.drawMap(); });
             });

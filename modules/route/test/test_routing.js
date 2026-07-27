@@ -176,7 +176,9 @@ describe('E-BE-8 · rt.customer.draft.approve', () => {
         // RtCustomerExt thật: save_full tách trường chung → wh.customer (contact_number là trường chung).
         const ext = new RtCustomerExt(baseDb({ 'wh.customer': Cust }));
         ext.context = { user: { id: 7 } };
-        ext.first = async () => null;
+        // gói gộp C: KH đã đủ Chủ cửa hàng + phân khúc (kiểm hiệu lực sau khi áp changes)
+        ext.first = async () => ({ id: 1, customer: 115, contact_name: 'Chị Hiền', status: 'active' });
+        ext._customer_segment = async () => 'N3';
         ext.write = async () => ({ id: 1 });
         const m = new RtDraft(baseDb({ 'wh.customer': Cust, 'rt.customer.ext': ext }));
         m.context = { user: { id: 7 } };

@@ -1,6 +1,7 @@
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 const auth = require('../auth');
+const { assertCustomerActive } = require('../lib/customer_active');
 const required = true;
 const utils = core.utils;
 
@@ -162,6 +163,11 @@ class SaleQuotation extends Model {
         //chi lay gia tri bo qua check salable tu options hoac database.
         if (data.id){
             order = await this.findById(data.id);
+            // Đổi KH trên báo giá đang sửa = chọn KH mới → chặn KH ngưng. Báo giá cũ giữ nguyên
+            // KH thì KHÔNG chặn: vẫn phải sửa/duyệt/gửi cho xong dù KH ngưng sau đó.
+            if (data.customer && Number(data.customer) !== Number(order.customer)){
+                await assertCustomerActive(this.db, data.customer, 'tạo báo giá');
+            }
             if (order.meta){
                 data.meta.allow_not_salable = order.meta.allow_not_salable;
             }else{
@@ -169,6 +175,7 @@ class SaleQuotation extends Model {
             }
         } else{
             data.meta.allow_not_salable = options._allow_not_salable;
+            await assertCustomerActive(this.db, data.customer, 'tạo báo giá');
         }
         //Option cho phep tao bao gia voi san pham khong duoc ban.
         if (data.meta.allow_not_salable !== true){

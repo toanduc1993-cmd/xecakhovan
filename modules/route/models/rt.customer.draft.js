@@ -1,7 +1,8 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
+const moment = require('moment');
 const auth = require('../auth');
-const { buildEditDiff, GENERAL_FIELDS, EXT_FIELDS } = require('../lib/points');
+const { buildEditDiff, GENERAL_FIELDS, EXT_FIELDS, FIELD_LABELS, formatVN } = require('../lib/points');
 const required = true;
 
 /**
@@ -24,6 +25,9 @@ class RtCustomerDraft extends Model {
             license_data: { datatype: DATATYPES.JSONB, label: 'Dữ liệu ĐKKD' },
             status: { datatype: DATATYPES.INTEGER, required, default: '0', label: 'Trạng thái duyệt' },
             approver: { datatype: DATATYPES.INTEGER, label: 'Người duyệt', relationship: { model: 'user' } },
+            // Mốc duyệt/từ chối — KHÔNG dùng updated_at (bị ghi đè bởi mọi lần write).
+            // Nhất quán với rt_offroute (vốn đã có cột này).
+            approved_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Thời điểm duyệt' },
             created_customer: { datatype: DATATYPES.INTEGER, label: 'KH đã tạo', relationship: { model: 'wh.customer', ondelete: 'SET NULL' } },
             reject_reason: { datatype: DATATYPES.STRING_LONG, label: 'Lý do từ chối' },
         }, db);
@@ -36,6 +40,7 @@ class RtCustomerDraft extends Model {
             pending: auth.VIEW,
             approve: auth.APPROVE,
             reject: auth.APPROVE,
+            history: auth.APPROVE,
         };
     }
 
@@ -109,7 +114,7 @@ class RtCustomerDraft extends Model {
             // chặn trùng SĐT. sys_log tự ghi old→new → hiện ở tab Lịch sử (kèm người gửi từ draft).
             const Ext = this.db.getModel('rt.customer.ext', { user: this.user });
             await Ext.save_full(Object.assign({ customer: editFor }, changes));
-            const rec = await this.write({ id: draft.id, status: 1, approver: this.user.id, created_customer: editFor });
+            const rec = await this.write({ id: draft.id, status: 1, approver: this.user.id, approved_at: new Date(), created_customer: editFor });
             return { id: rec.id, status: 1, customer: editFor };
         }
 
@@ -121,15 +126,95 @@ class RtCustomerDraft extends Model {
             address_raw: draft.address_text,
             meta: { lat: draft.lat, lng: draft.lng, from_draft: draft.id },
         });
-        const rec = await this.write({ id: draft.id, status: 1, approver: this.user.id, created_customer: cust.id });
+        const rec = await this.write({ id: draft.id, status: 1, approver: this.user.id, approved_at: new Date(), created_customer: cust.id });
         return { id: rec.id, status: 1, customer: cust.id };
     }
 
-    /** Từ chối KH mới / yêu cầu sửa. */
+    /** Từ chối KH mới / yêu cầu sửa. approved_at = mốc RA QUYẾT ĐỊNH (kể cả từ chối). */
     async reject(arg) {
         arg = arg || {};
-        const rec = await this.write({ id: arg.id, status: 2, approver: this.user.id, reject_reason: arg.reason || null });
+        const rec = await this.write({ id: arg.id, status: 2, approver: this.user.id, approved_at: new Date(), reject_reason: arg.reason || null });
         return { id: rec.id, status: 2 };
+    }
+
+    /**
+     * Tab "Lịch sử duyệt" (màn Phê duyệt) — yêu cầu ĐÃ duyệt/từ chối (status ≠ 0), mới nhất trước.
+     * Trước đây duyệt/từ chối xong là yêu cầu BIẾN MẤT (pending chỉ lọc status=0); yêu cầu bị
+     * TỪ CHỐI không đổi dữ liệu KH nên không nằm ở lịch sử KH → mất dấu hoàn toàn. Đây là chỗ tra lại.
+     * arg { from?, to?, status?('approved'|'rejected'), saleman?, approver?, limit?, offset? }.
+     * Nội dung sửa: bị TỪ CHỐI → diff cũ→mới (KH chưa đổi, giá trị cũ còn nguyên);
+     * đã DUYỆT → chỉ giá trị mới (giá trị cũ đã bị ghi đè — cũ→mới chuẩn xem ở tab Lịch sử của KH).
+     */
+    async history(arg) {
+        arg = arg || {};
+        const limit = Math.min(parseInt(arg.limit, 10) || 50, 200);
+        const offset = parseInt(arg.offset, 10) || 0;
+        const statuses = arg.status === 'approved' ? [1] : (arg.status === 'rejected' ? [2] : [1, 2]);
+        const domains = [['status', 'IN', statuses]];
+        if (arg.saleman) domains.push(['saleman', '=', parseInt(arg.saleman, 10)]);
+        if (arg.approver) domains.push(['approver', '=', parseInt(arg.approver, 10)]);
+        // Lọc kỳ theo created_at (mọi bản ghi đều có — approved_at chỉ có từ khi thêm cột).
+        if (arg.from) domains.push(['created_at', '>=', moment(arg.from).startOf('day').toDate()]);
+        if (arg.to) domains.push(['created_at', '<=', moment(arg.to).endOf('day').toDate()]);
+
+        const [drafts, total] = await Promise.all([
+            this.search(domains, { orderBy: 'id DESC', limit, offset }),
+            this.count(domains),
+        ]);
+        if (!drafts.length) return { rows: [], total: 0, limit, offset };
+
+        // Gom tên user (saleman + approver) + KH của các draft sửa — mỗi loại 1 truy vấn, tránh N+1.
+        const userIds = [...new Set([].concat(...drafts.map((d) => [d.saleman, d.approver])).filter((x) => x != null))];
+        const custIds = [...new Set(drafts.map((d) => d.license_data && d.license_data.edit_for).filter(Boolean))];
+        const [users, custs, exts] = await Promise.all([
+            userIds.length ? this.db.getModel('user').search([['id', 'IN', userIds]], { fields: ['id', 'username', 'name'], limit: 1000 }) : [],
+            custIds.length ? this.db.getModel('wh.customer').search([['id', 'IN', custIds]], { limit: 1000 }) : [],
+            custIds.length ? this.db.getModel('rt.customer.ext').search([['customer', 'IN', custIds]], { limit: 1000 }) : [],
+        ]);
+        const userById = {}; for (const u of users) userById[u.id] = u.name || u.username || '';
+        const custById = {}; for (const c of custs) custById[c.id] = c;
+        const extByCust = {}; for (const e of exts) extByCust[e.customer] = e;
+
+        const rows = drafts.map((d) => {
+            const editFor = d.license_data && d.license_data.edit_for;
+            const base = {
+                id: d.id,
+                saleman: d.saleman, saleman_name: userById[d.saleman] || '',
+                approver: d.approver, approver_name: userById[d.approver] || '',
+                status: d.status,
+                result: d.status === 1 ? 'approved' : 'rejected',
+                reject_reason: d.reject_reason || '',
+                created_at: d.created_at, created_at_vn: formatVN(d.created_at),
+                approved_at: d.approved_at || null, approved_at_vn: formatVN(d.approved_at),
+            };
+            if (!editFor) {
+                return Object.assign(base, { type: 'new', name: d.name || '', contact_number: d.contact_number || '', address_text: d.address_text || '' });
+            }
+            const changes = (d.license_data && d.license_data.changes) || {};
+            const cust = custById[editFor];
+            let diff;
+            if (d.status === 2) {
+                // Bị từ chối → KH chưa đổi: diff với giá trị hiện hành cho ra cũ→mới thật.
+                const ext = extByCust[editFor];
+                const current = {};
+                for (const f of GENERAL_FIELDS) current[f] = cust ? cust[f] : '';
+                for (const f of EXT_FIELDS) current[f] = ext ? ext[f] : '';
+                diff = buildEditDiff(changes, current);
+            } else {
+                // Đã duyệt → giá trị cũ đã bị ghi đè, chỉ liệt kê giá trị đề xuất (mới).
+                diff = Object.keys(FIELD_LABELS)
+                    .filter((f) => Object.prototype.hasOwnProperty.call(changes, f))
+                    .map((f) => ({ field: f, label: FIELD_LABELS[f], old: null, new: changes[f] }));
+            }
+            return Object.assign(base, {
+                type: 'edit',
+                customer: editFor,
+                customer_code: (cust && cust.code) || '',
+                customer_name: (cust && cust.name) || '',
+                changes: diff,
+            });
+        });
+        return { rows, total, limit, offset };
     }
 }
 

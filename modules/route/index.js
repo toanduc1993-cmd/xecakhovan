@@ -159,12 +159,27 @@ rt.get('rt-line-export', '/lines/export', controller.export_lines);
 // Guide 23 — Xuất Excel lịch sử thêm/bớt KH của tuyến (tab Lịch sử KH panel tuyến).
 rt.get('rt-route-history-export', '/routes/history/export', controller.export_route_history);
 rt.post('rt-line-import', '/lines/import', [xlsxUpload.single('file'), controller.import_lines]);
+// Import backup DMS (điểm bán) từ .xlsx — tạo điểm bán mới, trùng Mã KH thì bỏ qua.
+rt.post('rt-points-import', '/points/import', [xlsxUpload.single('file'), controller.import_points]);
+// Import TUYẾN từ .xlsx (dry-run xem trước → xác nhận) + tải mẫu — màn Quản lý tuyến.
+rt.post('rt-route-import', '/routes/import', [xlsxUpload.single('file'), controller.import_routes]);
+rt.get('rt-route-template', '/routes/template', controller.route_template);
 // B4 (13_DISPLAY_PHOTOS_GUIDE) — màn admin cấu hình "Loại ảnh viếng thăm" (route.display_photo_types).
 rt.get('rt-display-photos', '/settings/display-photos', controller.display_photos);
 rt.post('rt-display-photos-save', '/settings/display-photos', controller.display_photos_save);
 // #12A (15_FIX_8_12_GUIDE) — màn admin "Thời gian viếng thăm" (min/max phút + chế độ ép check-out).
 rt.get('rt-visit-time', '/settings/visit-time', controller.visit_time);
 rt.post('rt-visit-time-save', '/settings/visit-time', controller.visit_time_save);
+// Màn admin "Bán kính check-in" — 1 giá trị chung; để trống/0 = không giới hạn (route.checkin_radius_m).
+rt.get('rt-checkin-radius', '/settings/checkin-radius', controller.checkin_radius);
+rt.post('rt-checkin-radius-save', '/settings/checkin-radius', controller.checkin_radius_save);
+// Màn admin "Phân khúc KH" — gom nhóm thực vào 4 rổ N1–N4 (App hiện 5 chip N1–N4 + Khác).
+rt.get('rt-customer-segments', '/settings/customer-segments', controller.customer_segments);
+rt.post('rt-customer-segments-save', '/settings/customer-segments', controller.customer_segments_save);
+// Màn "Rà soát toạ độ điểm bán" — rà + dọn toạ độ dùng chung qua web (user không có quyền SQL prod).
+rt.get('rt-coords-audit', '/settings/coords-audit', controller.coords_audit_page);
+rt.get('rt-coords-audit-export', '/settings/coords-audit/export', controller.export_coords_audit);
+rt.get('rt-coords-todo-export', '/settings/coords-audit/todo-export', controller.export_coords_todo);
 rt.build(root.router);
 
 nav.register([
@@ -177,6 +192,9 @@ nav.register([
     { parent: 'rt-settings-group', id: 'rt-assignment', url: 'rt-assignment', text: 'Phân công nhân sự', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-display-photos', url: 'rt-display-photos', text: 'Loại ảnh viếng thăm', p: p.MANAGE },
     { parent: 'rt-settings-group', id: 'rt-visit-time', url: 'rt-visit-time', text: 'Thời gian viếng thăm', p: p.MANAGE },
+    { parent: 'rt-settings-group', id: 'rt-checkin-radius', url: 'rt-checkin-radius', text: 'Bán kính check-in', p: p.MANAGE },
+    { parent: 'rt-settings-group', id: 'rt-customer-segments', url: 'rt-customer-segments', text: 'Phân khúc khách hàng', p: p.MANAGE },
+    { parent: 'rt-settings-group', id: 'rt-coords-audit', url: 'rt-coords-audit', text: 'Rà soát toạ độ điểm bán', p: p.MANAGE },
     // "Theo dõi" = nhóm dropdown gom vận hành/giám sát (cha đăng ký TRƯỚC con).
     { parent: 'root', id: 'rt-watch-group', url: '#', text: 'Theo dõi', p: p.VIEW },
     { parent: 'rt-watch-group', id: 'rt-attendance', url: 'rt-attendance', text: 'Chấm công', p: p.VIEW },

@@ -112,6 +112,10 @@ class RtTrack extends Model {
         if (!custIds.length) return [];
         const Cust = this.db.getModel('wh.customer');
         const custs = await Cust.search([['id', 'IN', custIds]], { includes: ['address'], fields: ['*', 'address.lat', 'address.lng'] });
+        // Toạ độ per-KH (rt_customer_ext) phủ lên address — vùng cho phép (out-of-zone).
+        try {
+            await this.db.getModel('rt.customer.ext').overlay_coords(custs);
+        } catch (e) { /* thiếu model → dùng address */ }
         return custs.map((c) => ({ lat: c.address_lat ?? c.lat ?? null, lng: c.address_lng ?? c.lng ?? null }));
     }
 }

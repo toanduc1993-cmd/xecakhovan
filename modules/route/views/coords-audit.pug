@@ -1,0 +1,181 @@
+extends /layout
+block vars
+  - var title = "Rà soát toạ độ điểm bán"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        a.btn.btn-label-brand.btn-bold(href=url('rt-coords-audit-export')) Xuất Excel báo cáo
+        a.btn.btn-label-brand.btn-bold.ml-2(href=url('rt-coords-todo-export')) Xuất DS KH cần lấy lại toạ độ
+        button.btn.btn-label-warning.btn-bold.ml-2(@click="startCleanup", :disabled="cleaning") {{cleaning ? 'Đang kiểm tra…' : 'Tách toạ độ về từng điểm bán'}}
+block main
+  .row
+    .col-md-12
+      //- Vì sao có màn này
+      .alert.alert-secondary
+        b Vì sao cần rà soát?
+        |  Dữ liệu cũ lưu toạ độ trên bản ghi địa chỉ DÙNG CHUNG (nhiều điểm bán cùng phường/xã dồn vào một địa chỉ)
+        |  → điểm bán trong nhóm đó mang toạ độ của điểm bán khác, gần như chắc chắn sai.
+        |  Toạ độ đúng phải thuộc về TỪNG điểm bán (đã chuyển sang lưu riêng). Màn này giúp thấy quy mô và dọn nhóm đáng tin
+        |  — #[b không cần chạy SQL trên production].
+  //- KH TRONG TUYẾN — nhóm quan trọng nhất (sale đi thăm hằng ngày)
+  .row
+    .col-md-12
+      h5.mb-2 KH trong tuyến (sale đi thăm hằng ngày — quan trọng nhất)
+  .row(v-if="audit")
+    .col-md-3
+      .kt-portlet.kt-portlet--solid-danger
+        .kt-portlet__body
+          .kt-font-lg Toạ độ nghi sai (dùng chung)
+          h2 {{audit.in_route.toa_do_nghi_sai}}
+          .small trên {{audit.in_route.tong_kh}} KH trong tuyến
+    .col-md-3
+      .kt-portlet.kt-portlet--solid-warning
+        .kt-portlet__body
+          .kt-font-lg Thiếu toạ độ
+          h2 {{audit.in_route.thieu_toa_do}}
+    .col-md-3
+      .kt-portlet.kt-portlet--solid-success
+        .kt-portlet__body
+          .kt-font-lg Toạ độ đáng tin
+          h2 {{audit.in_route.toa_do_dang_tin}}
+    .col-md-3
+      .kt-portlet.kt-portlet--solid-brand
+        .kt-portlet__body
+          .kt-font-lg Đã lấy bởi sale (GPS)
+          h2 {{audit.in_route.da_lay_boi_sale}}
+  //- Toàn hệ thống
+  .row
+    .col-md-12
+      h5.mb-2 Toàn hệ thống
+  .row(v-if="audit")
+    .col-md-3
+      .kt-portlet
+        .kt-portlet__body
+          .text-muted Toạ độ nghi sai (dùng chung)
+          h3.kt-font-danger {{audit.summary.toa_do_nghi_sai}}
+          .small trên {{audit.summary.tong_kh}} KH
+    .col-md-3
+      .kt-portlet
+        .kt-portlet__body
+          .text-muted Thiếu toạ độ
+          h3.kt-font-warning {{audit.summary.thieu_toa_do}}
+    .col-md-3
+      .kt-portlet
+        .kt-portlet__body
+          .text-muted Toạ độ đáng tin
+          h3.kt-font-success {{audit.summary.toa_do_dang_tin}}
+    .col-md-3
+      .kt-portlet
+        .kt-portlet__body
+          .text-muted Đã lấy bởi sale (GPS)
+          h3.kt-font-brand {{audit.summary.da_lay_boi_sale}}
+  //- Kết quả dọn (sau khi chạy)
+  .row(v-if="cleanupResult")
+    .col-md-12
+      .alert.alert-success
+        b Đã tách toạ độ:
+        |  chép {{cleanupResult.da_chep_toa_do}} điểm bán (địa chỉ riêng) ·
+        |  đánh dấu {{cleanupResult.da_danh_dau_can_lay_lai}} điểm bán cần lấy lại toạ độ ·
+        |  {{cleanupResult.khong_doi}} không đổi.
+        |  #[a(href=url('rt-coords-todo-export')) Xuất danh sách KH cần lấy lại toạ độ] để giao cho sale.
+  //- Bảng nhóm dùng chung
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Nhóm điểm bán dùng chung một địa chỉ ({{audit ? audit.shared_groups.length : 0}} nhóm)
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section__content.table-responsive
+            table.table.table-striped.table-hover
+              thead
+                tr
+                  th Địa chỉ dùng chung
+                  th.text-right Số KH
+                  th Toạ độ trên địa chỉ
+                  th Danh sách KH
+              tbody
+                tr(v-for="g in (audit ? audit.shared_groups : [])", :key="g.address_id")
+                  td {{[g.line1, g.ward].filter(Boolean).join(', ') || ('(địa chỉ #' + g.address_id + ')')}}
+                  td.text-right
+                    span.kt-badge.kt-badge--danger.kt-badge--inline {{g.so_kh}}
+                  td
+                    span(v-if="g.lat != null") {{g.lat}}, {{g.lng}} #[span.kt-font-danger — dùng chung, nghi sai]
+                    span.text-muted(v-else) (chưa có)
+                  td
+                    span.mr-2(v-for="c in g.customers", :key="c.id") {{c.code}}#[span.text-muted  {{c.name}}];
+                tr(v-if="audit && !audit.shared_groups.length")
+                  td(colspan="4") Không có nhóm nào dùng chung địa chỉ — dữ liệu sạch.
+    //- Modal xem trước dọn dữ liệu (khuôn dry-run như Import)
+    #cleanup_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title Xem trước — Tách toạ độ về từng điểm bán
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body(v-if="dry")
+            p
+              | Sẽ chép toạ độ cho #[b.kt-font-success {{dry.se_chep_toa_do}}] điểm bán có địa chỉ riêng (toạ độ đáng tin).
+              br
+              | Sẽ đánh dấu #[b.kt-font-warning {{dry.se_danh_dau_can_lay_lai}}] điểm bán đang dùng chung địa chỉ là
+              |  #[b chưa có toạ độ] — nhóm này cần sale đi lấy lại tại chỗ.
+              br
+              | {{dry.khong_doi}} điểm bán không đổi. #[b KHÔNG có dữ liệu nào bị xoá] — bản ghi địa chỉ giữ nguyên.
+            .table-responsive(style="max-height:40vh;overflow:auto;", v-if="dry.preview && dry.preview.length")
+              table.table.table-sm.table-bordered
+                thead
+                  tr
+                    th Mã KH
+                    th Tên
+                    th Hành động
+                tbody
+                  tr(v-for="p in dry.preview", :key="p.customer")
+                    td {{p.code}}
+                    td {{p.name}}
+                    td
+                      span.kt-font-success(v-if="p.action === 'copy'") Chép toạ độ ({{p.lat}}, {{p.lng}})
+                      span.kt-font-warning(v-else) Đánh dấu cần lấy lại toạ độ
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-warning(type='button', @click="confirmCleanup", :disabled="cleaning") {{cleaning ? 'Đang chạy…' : 'Xác nhận chạy thật'}}
+block script
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: { audit: null, dry: null, cleaning: false, cleanupResult: null },
+      methods: {
+        load: function(){
+          var vm = this;
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'coords_audit', args: [] }).then(function(res){
+            vm.audit = (res.body && res.body.result) || null;
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải báo cáo'); });
+        },
+        // Khuôn dry-run như Import: xem trước (không ghi) → xác nhận → chạy thật.
+        startCleanup: function(){
+          if (this.cleaning) return;
+          var vm = this; this.cleaning = true;
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'coords_cleanup', args: [{ dryRun: true }] }).then(function(res){
+            vm.cleaning = false;
+            vm.dry = (res.body && res.body.result) || null;
+            if (!vm.dry) return toastr.error('Không lấy được số liệu xem trước');
+            $('#cleanup_modal').modal('show');
+          }, function(res){ vm.cleaning = false; toastr.error((res.body && res.body.message) || 'Lỗi kiểm tra'); });
+        },
+        confirmCleanup: function(){
+          if (this.cleaning) return;
+          var vm = this; this.cleaning = true;
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'coords_cleanup', args: [{}] }).then(function(res){
+            vm.cleaning = false;
+            $('#cleanup_modal').modal('hide');
+            vm.cleanupResult = (res.body && res.body.result) || null;
+            toastr.success('Đã tách toạ độ xong');
+            vm.load();
+          }, function(res){ vm.cleaning = false; toastr.error((res.body && res.body.message) || 'Chạy thất bại'); });
+        }
+      },
+      created: function(){ this.load(); }
+    });

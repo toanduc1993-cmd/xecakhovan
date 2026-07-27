@@ -22,7 +22,7 @@ script(type="text/x-template", id="tpl-row-edit")
         :readonly="item.meta.lock_product === true",
         method="get_units", label="display_name")
     td.editable
-      cleave(v-model.number="item.price", numeral="true", vnstyle="true", @keyup="price_keyup").text-right
+      cleave(v-model.number="item.price", numeral="true", vnstyle="true", @keyup="price_keyup", :disabled="is_combo_line").text-right
     td.editable
       cleave(v-model.number="item.discount", numeral="true", vnstyle="true", :disabled="item.combo_items && item.combo_items.length > 0").text-right
     td.editable
@@ -54,9 +54,22 @@ script.
         change_product: !this.item.product,
       }
     },
+    mounted: function(){
+      //Dòng ĐÃ LƯU (có product, chưa nạp _tiers) → nạp lịch bậc thang để đổi số lượng
+      //tự tính lại giá (giống dòng mới). KHÔNG đổi giá đang lưu ở bước này.
+      if (this.item.product && this.item._tiers === undefined){
+        this.load_tiers();
+      }
+    },
     computed: {
       issue_codes(){
         return issue_codes;
+      },
+      //Dòng combo: khoá sửa giá tay. Nhận biết qua cờ _is_combo (khi chọn SP) hoặc
+      //combo_items đã nổ (đơn đã lưu). Giá lấy theo bảng giá, không cho gõ tay.
+      is_combo_line(){
+        return this.item._is_combo === true ||
+          (Array.isArray(this.item.combo_items) && this.item.combo_items.length > 0);
       },
       product_args(){
         let args = [[['salable', '=', true]], {limit: 25, owner: this.owner}];
@@ -111,6 +124,31 @@ script.
             sub.quantity = this.item.qty_base * sub._corelation;
           }
         }
+        //Giá bậc thang: đổi số lượng → chọn lại giá theo bậc (nếu bảng giá có cấu hình).
+        this.apply_tier_price();
+      },
+      //Chọn giá 1 ĐVCB theo bậc: bậc có min_qty lớn nhất mà <= qty_base; không có → giá cơ sở.
+      tier_unit_price(qty_base){
+        var tiers = this.item._tiers || [];
+        var chosen = null;
+        for (var i = 0; i < tiers.length; i++){
+          var t = tiers[i];
+          if (t.price == null) continue;
+          if (qty_base >= t.min_qty && (!chosen || t.min_qty > chosen.min_qty)){
+            chosen = t;
+          }
+        }
+        return chosen ? chosen.price : this.item._base_list_price;
+      },
+      //Áp giá theo bậc vào dòng — bỏ qua nếu user tự sửa giá hoặc dòng KM (issue_code != 0).
+      apply_tier_price(){
+        if (this.item._user_price) return;
+        if (this.item._tiers === undefined) return;
+        if (this.item.issue_code && this.item.issue_code != 0) return;
+        var base = this.tier_unit_price(this.item.qty_base || 0);
+        if (base == null) return;
+        this.item.base_price = base;
+        this.item.price = $fn.round(base * (this.unit.factor || 1), 2);
       },
       vat_change(val){
         if (Array.isArray(this.item.combo_items)){
@@ -133,15 +171,22 @@ script.
         this.item.product_name = p.name;
         this.item.vat = p.vat;
         this.change_product = false;
-        this.item.base_price = this.product_price(p);
+        //Chọn SP mới → bỏ cờ user tự sửa giá + nạp lịch bậc thang của bảng giá.
+        this.item._user_price = false;
+        this.item._is_combo = p.is_combo === true;
+        this.item._tiers = p.tiers || [];
+        this.item._base_list_price = this.product_price(p);
+        this.item.base_price = this.item._base_list_price;
         this.item.price = $fn.round(this.item.base_price * p.unit_factor, 4);
-        //Chỉ cập nhật đơn vị tính nếu sản phẩm thay đổi, 
+        //Chỉ cập nhật đơn vị tính nếu sản phẩm thay đổi,
         //tránh trường hợp người dùng chọn lại cùng một sản phẩm rồi đơn vị tính bị reset về mặc định.
         if (p.id != this.item.product || !this.item.unit){
           this.item.unit = p.default_uom;
           this.item.quantity = 1;
           this.unit = { factor: p.unit_factor, rate: p.unit_rate };
         }
+        this.item.qty_base = $fn.to_base_quantity(this.unit, this.item.quantity);
+        this.apply_tier_price();
         if (this.onproductchange){
           this.onproductchange(p);
         }
@@ -168,17 +213,39 @@ script.
         }
         this.unit = unit;
       },
+      //Nạp bậc thang cho dòng đã lưu — CHỈ set _tiers/_base_list_price, KHÔNG đụng giá hiện tại.
+      //Sau đó quantity_change → apply_tier_price sẽ tính lại giá theo bậc như dòng mới.
+      load_tiers(){
+        if (!this.item.product || !this.sale_price) return;
+        if (this.item._tiers !== undefined) return;
+        var vm = this;
+        this.$http.post(resources.EXECUTE, {
+          model: 'sale.price',
+          method: 'products',
+          args: [[['id', '=', this.item.product]], {sale_price: this.sale_price, owner: this.owner}]
+        }).then(function(res){
+          if (res.body.ok && res.body.result && res.body.result[0]){
+            var p = res.body.result[0];
+            vm.$set(vm.item, '_tiers', p.tiers || []);
+            vm.$set(vm.item, '_base_list_price', vm.product_price(p));
+          }
+        }, function(){ /* lỗi tải bậc → bỏ qua, giữ giá đã lưu */ });
+      },
       refresh_product(){
         let item = this.item;
         this.$http.post(resources.EXECUTE, {
-          model: 'sale.price', 
-          method: 'products', 
+          model: 'sale.price',
+          method: 'products',
           args: [[['id', '=', this.item.product]], {sale_price: this.sale_price, owner: this.owner}]
         }).then(res => {
           if (res.body.ok){
             let product = res.body.result[0];
+            item._tiers = product.tiers || [];
+            item._base_list_price = this.product_price(product);
+            item.qty_base = $fn.to_base_quantity(this.unit, item.quantity);
             item.base_price = this.product_price(product);
             item.price = $fn.round(item.base_price * product.unit_factor, 4);
+            this.apply_tier_price();
           }
         })
       },

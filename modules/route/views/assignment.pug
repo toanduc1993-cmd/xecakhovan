@@ -13,6 +13,7 @@ block main
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section
             .kt-section__content.my-datatable.table-responsive
+              search-box(model=modelId, v-model="domains", :search-fields="search_fields", ref="searchbox")
               datasource(model=modelId, :domains="domains", ref="datasource", :options="options", :read-on-mount="true")
                 template(v-slot:default="data")
                   table.table.table-striped.table-hover
@@ -20,15 +21,14 @@ block main
                       tr.heading(role='row')
                         th Tuyến
                         th Nhân viên
-                        th Tên nhân viên
                         th Ca
                         th Từ ngày
                         th Đến ngày
                     tbody
                       tr(v-for="item in data.items")
-                        td(@click="edit(item)").cursor-pointer {{item.route}}
-                        td(@click="edit(item)").cursor-pointer {{item.saleman}}
-                        td(@click="edit(item)").cursor-pointer {{item.saleman_name}}
+                        //- Không hiện id thô — join rt.route + user (saleman) lấy mã/tên hiển thị.
+                        td(@click="edit(item)").cursor-pointer {{item.route_code}} {{item.route_name ? '— ' + item.route_name : ''}}
+                        td(@click="edit(item)").cursor-pointer {{item.saleman_name || item.saleman}}
                         td(@click="edit(item)").cursor-pointer {{item.shift}}
                         td(@click="edit(item)").cursor-pointer {{item.from_date | date}}
                         td(@click="edit(item)").cursor-pointer {{item.to_date | date}}
@@ -68,7 +68,8 @@ block script
     var app = new Vue({
       el: '#vueapp',
       data: {
-        busy: false, options: { includes: ['saleman'], fields: ['*', 'saleman.name'] }, domains: [],
+        busy: false, options: { includes: ['saleman', 'route'], fields: ['*', 'saleman.name', 'route.name', 'route.code'] }, domains: [],
+        search_fields: ['saleman.name'],
         modelId: '#{modelId}',
         modal: { title: "", form: Object.assign({}, templateModel) }
       },
@@ -76,15 +77,15 @@ block script
         remove: function(){ this.$refs.datasource.remove(); },
         edit: function(item){
           var vm = this;
-          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
+          callApi(this.$http, '#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
             vm.modal.form = res.body.data; vm.modal.title = "Cập nhật phân công";
             $('#form_modal').modal('show');
-          });
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Không đọc được bản ghi'); });
         },
         save: function(){
           if (this.busy) return;
           var vm = this; this.busy = true;
-          this.$http.post('#{url("common-model-write")}', { model: vm.modelId, args: vm.modal.form }).then(function(res){
+          callApi(this.$http, '#{url("common-model-write")}', { model: vm.modelId, args: vm.modal.form }).then(function(res){
             vm.busy = false; $('#form_modal').modal('hide'); toastr.success(res.body.message); vm._read();
           }, function(res){ vm.busy = false; toastr.error(res.body.message || "failed"); });
         },

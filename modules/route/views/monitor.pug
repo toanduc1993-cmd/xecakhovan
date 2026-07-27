@@ -51,7 +51,8 @@ block main
           .kt-portlet__head-label
             h3.kt-portlet__head-title Cảnh báo
         .kt-portlet__body
-          datasource(model="rt.alert", :domains="[['resolved','=',false]]", ref="alertDs", :read-on-mount="true")
+          //- Không hiện id thô — join user (saleman) lấy tên hiển thị.
+          datasource(model="rt.alert", :domains="[['resolved','=',false]]", ref="alertDs", :read-on-mount="true", :options="{includes: ['saleman'], fields: ['*', 'saleman.name']}")
             template(v-slot:default="data")
               table.table.table-striped
                 thead: tr
@@ -61,7 +62,7 @@ block main
                 tbody
                   tr(v-for="item in data.items")
                     td {{item.type}}
-                    td {{item.saleman}}
+                    td {{item.saleman_name || item.saleman}}
                     td {{item.at}}
 block css
   link(href="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.css", rel="stylesheet")
@@ -124,10 +125,10 @@ block script
         trieu: trieu,
         loadBoard: function(){
           var vm = this;
-          Vue.http.post(EXEC, { model: 'rt.dashboard', method: 'monitor_board', args: [{}] }).then(function(res){
+          callApi(Vue.http, EXEC, { model: 'rt.dashboard', method: 'monitor_board', args: [{}] }).then(function(res){
             vm.board = (res.body && res.body.result) || vm.board;
             vm.drawStaff();
-          });
+          }).catch(function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải bảng giám sát'); });
         },
         drawStaff: function(){
           if (!map) return;
@@ -149,14 +150,14 @@ block script
         },
         loadCheckins: function(){
           if (!mapReady) return;
-          Vue.http.post(EXEC, { model: 'rt.dashboard', method: 'checkin_points', args: [{}] }).then(function(res){
+          callApi(Vue.http, EXEC, { model: 'rt.dashboard', method: 'checkin_points', args: [{}] }).then(function(res){
             var pts = (res.body && res.body.result) || [];
             var fc = { type: 'FeatureCollection', features: pts.map(function(p){
               return { type: 'Feature', geometry: { type: 'Point', coordinates: [p.lng, p.lat] }, properties: { customer: p.customer, name: p.name, at: p.at, checkin_type: p.checkin_type } };
             }) };
             var src = map.getSource('checkins');
             if (src) src.setData(fc);
-          });
+          }).catch(function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải điểm check-in'); });
         }
       },
       mounted: function(){

@@ -56,6 +56,7 @@ block main
                         th(is="sorting-cell", title="Email", field="email", @sorting="data.sort")
                         th(is="sorting-cell", title="Địa chỉ", field="address", @sorting="data.sort")
                         th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
+                        th(is="sorting-cell", title="Trạng thái", field="active", @sorting="data.sort")
                         th Ngày tạo
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
@@ -72,6 +73,10 @@ block main
                           span(v-if="item.address") {{[item.address_line1, item.address_ward, item.address_province].filter(a => !!a).join(', ')}}
                           span(v-if="!item.address") [{{item.address_raw}}]
                         td {{item.notes}}
+                        td
+                          //- active === false mới là "ngưng"; null (KH tạo trước khi có cột) coi như đang hoạt động.
+                          span.kt-badge.kt-badge--inline.kt-badge--danger(v-if="item.active === false") Ngừng hoạt động
+                          span.kt-badge.kt-badge--inline.kt-badge--success(v-else) Hoạt động
                         td {{item.created_at | datetime}}
     //- 
     el-dialog(:title="modal.title", :visible.sync="modal.visible", append-to-body)
@@ -106,11 +111,15 @@ block main
         label Địa chỉ 
         address-input(v-model="modal.form.address")
       .form-group
-        label Tuyến giao hàng
-        model-select(v-model="modal.form.route", model="tp.route", label="name", :domains="[['active','=',true]]")
-      .form-group
         label Ghi chú
         textarea.form-control(v-model="modal.form.notes", rows="3")
+      .form-group
+        label.kt-checkbox
+          //- Bỏ tick = ngưng giao dịch: KH biến mất khỏi mọi ô chọn KH và không đặt đơn mới được.
+          //- KH cũ (active = null) hiện đang hoạt động → ép về boolean khi mở form (xem edit()).
+          input(type="checkbox", v-model="modal.form.active")
+          |  Đang hoạt động
+          span
       span.dialog-footer(slot="footer")
         button.btn.btn-primary(type='button', @click="_save") Lưu lại
     //- form tạo mơi địa chỉ
@@ -156,7 +165,7 @@ block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
-    var templateModel = { name: '', code: '', email: '', address: 0, groups: []};
+    var templateModel = { name: '', code: '', email: '', address: 0, groups: [], active: true};
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -218,6 +227,8 @@ block script
           this.$refs.datasource.get(item.id).then(function(res){
             vm.modal._origin = _.cloneDeep(res.body.data);
             vm.modal.form = Object.assign({groups: []},res.body.data);
+            //KH tạo trước migration active có thể null → checkbox cần boolean, mặc định đang hoạt động.
+            vm.modal.form.active = vm.modal.form.active !== false;
             vm.modal.title = "Cập nhật: " + vm.modal.form.name;
             vm.modal.visible = true;
           });

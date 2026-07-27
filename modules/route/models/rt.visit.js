@@ -68,8 +68,35 @@ class RtVisit extends Model {
         });
         const c = rows[0];
         if (!c) return { lat: null, lng: null };
-        // Toạ độ KH lấy từ res.address (lat/lng không còn trực tiếp trên wh_customer).
+        // Toạ độ per-KH (rt_customer_ext) ưu tiên, fallback res.address (dữ liệu cũ).
+        try {
+            await this.db.getModel('rt.customer.ext').overlay_coords(rows);
+        } catch (e) { /* thiếu model → dùng address */ }
         return { lat: c.address_lat ?? null, lng: c.address_lng ?? null };
+    }
+
+    /**
+     * Ghi vị trí check-in của sale thành TOẠ ĐỘ MỚI của điểm bán — vào rt_customer_ext (per-KH).
+     * KHÔNG ghi res_address: find_or_create tái sử dụng bản ghi địa chỉ (nhiều KH cùng ward+line1
+     * dùng chung 1 res_address) → ghi vào đó là đè toạ độ cả loạt KH khác.
+     * Dùng ở "pha thu thập toạ độ" (bán kính = không giới hạn): sale đi 1 vòng, check-in để lấy/hiệu
+     * chỉnh toạ độ, sau đó admin đặt lại bán kính để khoá. Ghi THẲNG (không qua duyệt) vì GPS thực địa.
+     * Best-effort: thiếu GPS → bỏ qua, trả { updated:false, reason }.
+     */
+    async _capture_customer_latlng(customerId, lat, lng) {
+        if (lat == null || lng == null || Number.isNaN(Number(lat)) || Number.isNaN(Number(lng))) {
+            return { updated: false, reason: 'no_gps' };
+        }
+        const Ext = this.db.getModel('rt.customer.ext');
+        await Ext.upsert_by_customer(customerId, {
+            lat: Number(lat),
+            lng: Number(lng),
+            coords_updated_at: new Date(),
+            coords_updated_by: this.user ? this.user.id : null,
+            coords_source: 'sale_gps',
+            coords_untrusted: false, // GPS thực địa → bỏ cờ "không đáng tin"
+        });
+        return { updated: true, customer: customerId };
     }
 
     async _by_uuid(clientUuid) {
@@ -90,7 +117,7 @@ class RtVisit extends Model {
             return {
                 id: existed.id,
                 status: existed.status,
-                in_radius: isWithinRadius(existed.checkin_distance_m, rules.checkin_radius_m),
+                in_radius: rules.checkin_radius_unlimited ? true : isWithinRadius(existed.checkin_distance_m, rules.checkin_radius_m),
                 distance_m: existed.checkin_distance_m,
                 required_steps: rules.required_steps,
             };
@@ -103,10 +130,11 @@ class RtVisit extends Model {
         const isOffroute = arg.is_offroute === true;
         const cust = await this._customer_latlng(arg.customer);
         const distance = haversineMeters(arg.lat, arg.lng, cust.lat, cust.lng);
-        const inRadius = isWithinRadius(distance, rules.checkin_radius_m);
+        // Bán kính "không giới hạn" (admin để trống/0) → coi như luôn trong bán kính, bỏ geofence.
+        const inRadius = rules.checkin_radius_unlimited ? true : isWithinRadius(distance, rules.checkin_radius_m);
         // KH chưa có toạ độ → distance null → KHÔNG áp bán kính (cho check-in qua),
         // nhất quán với bt.saleman/checkin (chỉ ghi distance_m=null, không chặn). Geofence chỉ áp khi đo được.
-        if (!isOffroute && distance != null && !inRadius) {
+        if (!isOffroute && !rules.checkin_radius_unlimited && distance != null && !inRadius) {
             throw new Error(`Ngoài bán kính cho phép (${distance}m > ${rules.checkin_radius_m}m)`);
         }
         const rec = await this.write({
@@ -125,6 +153,17 @@ class RtVisit extends Model {
         });
         // QD-16 (R-BE-9.1) — Bridge: giữ MỘT nguồn bt_saleman_checkin cho K5/checkin_today/dashboard
         await this._bridge_checkin(arg, distance);
+        // PHA THU THẬP TOẠ ĐỘ: chỉ khi bán kính = KHÔNG GIỚI HẠN, ghi vị trí check-in thành toạ độ mới
+        // của điểm bán. Có giới hạn (đã khoá) → KHÔNG đụng toạ độ. Best-effort, không chặn check-in.
+        let locationCaptured = false;
+        if (rules.checkin_radius_unlimited) {
+            try {
+                const cap = await this._capture_customer_latlng(arg.customer, arg.lat, arg.lng);
+                locationCaptured = !!cap.updated;
+            } catch (e) {
+                if (this.log) this.log.warn({ err: e.message }, 'capture customer latlng fail');
+            }
+        }
         // Cache địa chỉ check-in (reverse-geocode Goong) vào meta để báo cáo khỏi geocode lại.
         // Best-effort: không có key/lỗi → bỏ qua, KHÔNG chặn check-in.
         const checkinAddress = await this._reverse_checkin_address(arg.lat, arg.lng);
@@ -141,6 +180,7 @@ class RtVisit extends Model {
             in_radius: inRadius,
             distance_m: distance,
             required_steps: rules.required_steps,
+            location_captured: locationCaptured, // true = đã ghi vị trí này thành toạ độ mới của điểm bán
         };
     }
 

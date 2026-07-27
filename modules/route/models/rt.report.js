@@ -3,6 +3,7 @@ const { DATATYPES, Model } = core.models;
 const moment = require('moment');
 const auth = require('../auth');
 const { aggregateAttendance, aggregateVisits, summarizeSales, buildVisitDetailRows, photoIdOf } = require('../lib/reports');
+const { notesByVisit } = require('../lib/visit_notes');
 
 /**
  * rt.report — Model "service" báo cáo đi tuyến tại Lilog (E-BE-9, KHÔNG có bảng).
@@ -83,12 +84,13 @@ class RtReport extends Model {
         const visitIds = visits.map((v) => v.id);
         const custIds = [...new Set(visits.map((v) => v.customer).filter((x) => x != null))];
 
-        const [displayPhotosByVisit, groupsByCustomer] = await Promise.all([
+        const [displayPhotosByVisit, groupsByCustomer, notesBy] = await Promise.all([
             this._display_photos(visitIds),
             this._customer_groups(custIds),
+            notesByVisit(this.db, visitIds), // cột 14 Ghi chú — 1 truy vấn cho cả kỳ
         ]);
 
-        return buildVisitDetailRows(visits, { displayPhotosByVisit, groupsByCustomer, photoBase: filter.photo_base });
+        return buildVisitDetailRows(visits, { displayPhotosByVisit, groupsByCustomer, notesByVisit: notesBy, photoBase: filter.photo_base });
     }
 
     /** Gom ảnh trưng bày (rt.visit.step step=display_photo) theo visit → {visitId: [fileId..]}. */

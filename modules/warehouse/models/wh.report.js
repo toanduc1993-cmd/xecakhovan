@@ -20,7 +20,144 @@ class WhReport extends Model {
             combo: auth.REPORT_CARD.id,
             read: auth.REPORT_XNT.id,
             inv_check: auth.REPORT_XNT.id,
+            instock_value: auth.REPORT_XNT.id,
         }
+    }
+
+    /**
+     * Báo cáo tồn kho theo giá trị (theo lô).
+     * Bỏ pivot theo kho: gộp SL/giá trị vào 1 bộ cột chung, lọc theo chủ hàng + kho.
+     * Mỗi dòng = 1 lô (nhóm theo product + expired_date, cộng gộp qua các location/kho).
+     * Số bán kỳ trước cố định = tháng trước (T-1), không cho chọn kỳ.
+     * @param {*} args domains: {warehouse, owner, category, price_type: 'po'|'list'}
+     * @returns {items, meta}
+     */
+    async instock_value(args, opts){
+        const {warehouse, owner, category, price_type, product} = args;
+        //--- 1. Tồn theo lô, cộng gộp qua location/kho ---
+        let params = [3]; //status = 3 (Đã nhận)
+        let _domains = [];
+        if (Array.isArray(warehouse) && warehouse.length > 0){
+            _domains.push(['w.warehouse', 'IN', warehouse.map(w => w.id)]);
+        }else if (warehouse > 0){
+            _domains.push(['w.warehouse', '=', warehouse]);
+        }
+        if (Array.isArray(owner) && owner.length > 0){
+            _domains.push(['l.owner', 'IN', owner.map(o => o.id)]);
+        }else if (owner > 0){
+            _domains.push(['l.owner', '=', owner]);
+        }
+        if (product > 0){
+            _domains.push(['l.product', '=', product]);
+        }
+        if (category > 0){
+            _domains.push('|');
+            _domains.push(['p.category_id', '=', category]);
+            _domains.push(['c.ancestor_id', '=', category]);
+        }
+        let _where = this.db.utils.evalPrefix(_domains, params);
+
+        //đơn giá 1 đơn vị cơ bản: PO (giá nhập) hoặc niêm yết
+        let po_join = '';
+        let price_expr;
+        if (price_type == 'po'){
+            po_join = 'LEFT JOIN pu_order_line po ON l.order_line_id = po.id';
+            price_expr = 'COALESCE(po.price * po.quantity / NULLIF(po.qty_base, 0), l.price, 0)';
+        }else{
+            price_expr = 'COALESCE(p.list_price, 0)';
+        }
+
+        let sql = `
+        SELECT
+            l.product,
+            p.code,
+            p.name,
+            p.items_per_box,
+            l.expired_date,
+            SUM(l.qty_instock) as qty_instock,
+            SUM(l.qty_instock * (${price_expr})) as value,
+            MIN(l.receive_date) as receive_date,
+            (now()::date - MIN(l.receive_date)::date) as age
+        FROM wh_inventory_line l
+        JOIN wh_location w ON l.location = w.id
+        JOIN product p ON l.product = p.id
+        ${po_join}
+        ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=${parseInt(category)}` : ''}
+        WHERE l.status=$1 AND l.qty_instock > 0 AND ${_where.text}
+        GROUP BY l.product, p.code, p.name, p.items_per_box, l.expired_date
+        ORDER BY p.code, l.expired_date`;
+        let rows = await this._query(sql, params);
+
+        //--- 2. Số bán kỳ trước theo mã: cố định tháng trước (T-1) ---
+        let sale_start = moment().subtract(1, 'month').startOf('month').toDate();
+        let sale_end = moment().subtract(1, 'month').endOf('month').toDate();
+        let sparams = [sale_start, sale_end];
+        let s_domains = [];
+        if (Array.isArray(warehouse) && warehouse.length > 0){
+            s_domains.push(['sw.warehouse', 'IN', warehouse.map(w => w.id)]);
+        }else if (warehouse > 0){
+            s_domains.push(['sw.warehouse', '=', warehouse]);
+        }
+        if (Array.isArray(owner) && owner.length > 0){
+            s_domains.push(['si.owner', 'IN', owner.map(o => o.id)]);
+        }else if (owner > 0){
+            s_domains.push(['si.owner', '=', owner]);
+        }
+        if (product > 0){
+            s_domains.push(['si.product', '=', product]);
+        }
+        let s_where = this.db.utils.evalPrefix(s_domains, sparams);
+        //Nguồn số bán = phiếu xuất bán (wh_inventory type=20), lấy đúng sản phẩm trên phiếu.
+        //Combo thường đã được tách thành phần khi tạo yêu cầu xuất kho (create_request).
+        //Phiếu nào còn để nguyên combo sẽ đếm ở mức combo (coi là vấn đề dữ liệu / luồng riêng).
+        let sale_sql = `
+        SELECT si.product, SUM(so.quantity) as sold
+        FROM wh_inventory_line si
+        JOIN wh_inventory st ON si.inventory = st.id
+        JOIN wh_location sw ON si.loc_from = sw.id
+        JOIN wh_inventory_line_out so ON si.id = so.line
+        WHERE st.type = 20 AND si.ship_date >= $1 AND si.ship_date <= $2 AND si.status IN (2, 3) AND ${s_where.text}
+        GROUP BY si.product`;
+        let sale_rows = await this._query(sale_sql, sparams);
+        let sold_by_product = {};
+        for(let s of sale_rows){
+            sold_by_product[s.product] = parseFloat(s.sold) || 0;
+        }
+
+        //--- 3. Ghép: đơn giá bình quân, SL thùng, số tháng còn date, doanh số (dòng đầu mỗi mã) ---
+        let total_instock = {};
+        for(let r of rows){
+            total_instock[r.product] = (total_instock[r.product] || 0) + (parseFloat(r.qty_instock) || 0);
+        }
+        let seen = {};
+        let now = moment();
+        for(let r of rows){
+            let qty = parseFloat(r.qty_instock) || 0;
+            let value = parseFloat(r.value) || 0;
+            r.qty_instock = qty;
+            r.value = value;
+            r.unit_price = qty > 0 ? value / qty : 0;
+            r.qty_box = r.items_per_box > 0 ? qty / r.items_per_box : 0;
+            r.months_to_expire = r.expired_date
+                ? moment(r.expired_date).diff(now, 'months', true) : null;
+            if (!seen[r.product]){
+                seen[r.product] = true;
+                r.first = true;
+                let sold = sold_by_product[r.product] || 0;
+                r.sold = sold;
+                r.months_of_stock = sold > 0 ? (total_instock[r.product] / sold) : null;
+            }else{
+                r.first = false;
+                r.sold = null;
+                r.months_of_stock = null;
+            }
+        }
+        return {
+            items: rows,
+            meta: {
+                total: rows.length
+            }
+        };
     }
 
     /**
