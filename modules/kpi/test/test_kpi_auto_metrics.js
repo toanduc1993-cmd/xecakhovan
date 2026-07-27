@@ -513,9 +513,14 @@ describe('auto_metrics · RUOU_NUOC_REVENUE / NHOM3_REVENUE (thực thu theo dan
         assert.match(cap[1].text, /COALESCE\(pr\.category_id = ANY\(\$5::int\[\]\), false\)/);
         const sql = cap[0].text;
         assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, [3, 4]]);
-        // phân bổ theo tỉ lệ giá trị dòng công nợ thuộc danh mục / tổng phiếu công nợ, chặn [0..1]
-        assert.match(sql, /LEAST\(1, GREATEST\(0, cat\.val \/ NULLIF\(sl\.amount, 0\)\)\)/);
+        // phân bổ theo tỉ lệ SỐ PHẢI THU THẬT: (giá trị danh mục − hàng trả danh mục) /
+        // (tổng công nợ − tổng hàng trả), chặn [0..1] — chốt 2026-07-27 (ca đơn 1503)
+        assert.match(sql, /LEAST\(1, GREATEST\(0, \(cat\.val - ret\.cat\) \/ NULLIF\(sl\.amount - ret\.total, 0\)\)\)/);
         assert.match(sql, /pr\.category_id = ANY\(\$5::int\[\]\)/);
+        // trừ hàng trả: dòng phiếu trả không huỷ, khớp phiếu công nợ qua inventory
+        assert.match(sql, /sale_order_return_line/);
+        assert.match(sql, /r\.status <> 2/);
+        assert.match(sql, /rl\.inventory = sl\.inventory/);
         // theo ngày thu + phiếu thu còn hiệu lực + chỉ line trả công nợ
         assert.match(sql, /pay\.effective_date >= \$3 AND pay\.effective_date <= \$4/);
         assert.match(sql, /pay\.deleted = false/);
@@ -530,7 +535,7 @@ describe('auto_metrics · RUOU_NUOC_REVENUE / NHOM3_REVENUE (thực thu theo dan
         const ctx = { username: 'nv1', party_id: 12, assignment: { meta: { exclude_categories: [7] } }, start: START, end: END };
         const r = await METRICS.NHOM3_REVENUE(queryDb([{ thu: 500 }], cap), ctx);
         assert.equal(r.value, 500);
-        assert.match(cap[0].text, /\(1 - COALESCE\(LEAST\(1, GREATEST\(0, cat\.val \/ NULLIF\(sl\.amount, 0\)\)\), 0\)\)/);
+        assert.match(cap[0].text, /\(1 - COALESCE\(LEAST\(1, GREATEST\(0, \(cat\.val - ret\.cat\) \/ NULLIF\(sl\.amount - ret\.total, 0\)\)\), 0\)\)/);
         assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, [7]]);
         // vế doanh số sau CK: phần còn lại GỒM SP chưa gắn danh mục (NOT COALESCE(...))
         assert.match(cap[1].text, /NOT COALESCE\(pr\.category_id = ANY\(\$5::int\[\]\), false\)/);

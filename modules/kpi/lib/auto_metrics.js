@@ -504,6 +504,10 @@ async function RUOU_COVERAGE(db, ctx) {
  *   (order_line_id NULL) và SP chưa gắn danh mục KHÔNG thuộc danh mục nào → rơi vào "phần còn lại".
  * - mode 'include': thu phần thuộc danh mục chọn; 'exclude': thu phần còn lại (1 − tỉ lệ loại trừ).
  * - Tỉ lệ chặn [0..1] (LEAST/GREATEST) phòng lệch số liệu liability.amount vs tổng line.
+ * - HÀNG TRẢ (chốt 2026-07-27): tỉ lệ tính trên số PHẢI THU THẬT — trừ giá trị dòng trả
+ *   (sale_order_return_line, phiếu trả không huỷ r.status <> 2, khớp phiếu công nợ qua
+ *   inventory) khỏi CẢ tử lẫn mẫu. Không trừ thì phần tiền của dòng đã trả lại (không ai
+ *   trả tiền cho nó) vẫn hút phân bổ → danh mục thật bị hụt (ca đơn 1503 lab, lệch 42,7tr).
  * - Gắn NVKD qua đơn của phiếu công nợ (so.created_by/support — cùng quy ước KPI khác);
  *   lọc chủ hàng theo sl.owner (chủ hàng phiếu công nợ).
  */
@@ -533,7 +537,7 @@ async function collected_by_categories(db, ctx, { categories, exclude, channelWi
     values.push(ids);
     const pIds = `$${values.length}`;
     const ownerClause = owner_clause(ctx, values, 'sl');
-    const ratio = 'LEAST(1, GREATEST(0, cat.val / NULLIF(sl.amount, 0)))';
+    const ratio = 'LEAST(1, GREATEST(0, (cat.val - ret.cat) / NULLIF(sl.amount - ret.total, 0)))';
     const share = exclude ? `(1 - COALESCE(${ratio}, 0))` : `COALESCE(${ratio}, 0)`;
     const r = await db.pool.query({
         text: `SELECT COALESCE(SUM(d.amount * ${share}), 0) AS thu
@@ -548,6 +552,16 @@ async function collected_by_categories(db, ctx, { categories, exclude, channelWi
                  JOIN product pr ON pr.id = ol.product
                  WHERE ll.liability = sl.id AND pr.category_id = ANY(${pIds}::int[])
                ) cat ON true
+               LEFT JOIN LATERAL (
+                 SELECT COALESCE(SUM(rl.quantity_return * (rl.price - COALESCE(rl.discount, 0)) * (1 + COALESCE(rl.vat, 0) / 100)), 0) AS total,
+                        COALESCE(SUM(CASE WHEN COALESCE(pr2.category_id = ANY(${pIds}::int[]), false)
+                                          THEN rl.quantity_return * (rl.price - COALESCE(rl.discount, 0)) * (1 + COALESCE(rl.vat, 0) / 100)
+                                          ELSE 0 END), 0) AS cat
+                 FROM sale_order_return_line rl
+                 JOIN sale_order_return r ON r.id = rl.order_return_id AND r.status <> 2
+                 LEFT JOIN product pr2 ON pr2.id = rl.product
+                 WHERE rl.inventory = sl.inventory
+               ) ret ON true
                WHERE pay.deleted = false
                  AND d.sale_liability > 0
                  AND d.amount > 0
