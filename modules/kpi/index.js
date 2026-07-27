@@ -79,13 +79,20 @@ async function seed_settings(db) {
 async function seed_definitions(db) {
     const Definition = db.getModel('kpi.definition');
     for (const d of SEED_DEFINITIONS) {
-        const existing = await Definition.first([['code', '=', d.code]], { fields: ['id'] });
+        const existing = await Definition.first([['code', '=', d.code]], { fields: ['id', 'active'] });
         if (existing) {
             // Trùng code → cập nhật loại KPI hệ thống về đúng cấu hình seed (vd source='auto').
-            await Definition.write(Object.assign({ id: existing.id }, d));
+            const patch = Object.assign({ id: existing.id }, d);
+            // Backfill active=NULL (seed cũ quên set → màn Gán lọc active=true bỏ sót, bug prod
+            // 2026-07-27). CHỈ backfill NULL — active=false do admin chủ động tắt thì giữ nguyên.
+            if (existing.active == null) {
+                patch.active = true;
+            }
+            await Definition.write(patch);
         } else {
             try {
-                await Definition.write(Object.assign({}, d));
+                // active=true tường minh — field không có default, thiếu là thành NULL.
+                await Definition.write(Object.assign({ active: true }, d));
             } catch (e) {
                 // 23505 = unique_violation: tien trinh khac (init boot song song)
                 // vua seed xong code nay -> idempotent, bo qua.
