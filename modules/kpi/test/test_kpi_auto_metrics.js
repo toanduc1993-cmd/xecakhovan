@@ -524,9 +524,6 @@ describe('auto_metrics · RUOU_NUOC_REVENUE / NHOM3_REVENUE (thực thu theo dan
         assert.match(sql, /so\.created_by = ANY\(\$1::text\[\]\) OR so\.support = ANY\(\$2::int\[\]\)/);
         // include: KHÔNG có vế (1 - tỉ lệ)
         assert.ok(!/1 - COALESCE/.test(sql));
-        // CHỈ tính đơn ĐÃ THANH TOÁN ĐỦ (chốt 2026-07-27) — cả vế thu lẫn vế doanh số sau CK
-        assert.match(sql, /so\.payment_status = 80/);
-        assert.match(cap[1].text, /so\.payment_status = 80/);
     });
     it('exclude (Nhóm 3): thu phần còn lại = detail.amount × (1 − tỉ lệ danh mục loại trừ)', async () => {
         const cap = [];
@@ -562,8 +559,6 @@ describe('auto_metrics · GD_CHANNEL_REVENUE (chỉ tiêu toàn kênh GĐ — 1 
         for (const q of cap) {
             assert.ok(!/created_by/.test(q.text));
             assert.deepEqual(q.values, [START, END, [3]]);
-            // toàn kênh vẫn CHỈ tính đơn đã thanh toán đủ
-            assert.match(q.text, /so\.payment_status = 80/);
         }
         // thứ tự: thu include → thu exclude → dt include → dt exclude
         assert.match(cap[0].text, /lia_customer_payment_detail/);

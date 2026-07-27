@@ -154,8 +154,8 @@ block main
             .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
             h6 {{objectOf(b) === 'revenue_exclude' ? 'Danh mục SP LOẠI TRỪ khỏi doanh số' : 'Danh mục SP tính doanh số'}}
             .kt-font-muted(style="font-size:11px;")
-              template(v-if="objectOf(b) === 'revenue_exclude'") Thực thu = tiền thu trong kỳ TRỪ phần thuộc các danh mục chọn (phí/chiết khấu và SP chưa gắn danh mục thuộc phần còn lại). Chỉ tính đơn ĐÃ THANH TOÁN ĐỦ.
-              template(v-else) Thực thu = tiền thu trong kỳ phân bổ cho các dòng hàng thuộc danh mục chọn (theo ngày thu). Chỉ tính đơn ĐÃ THANH TOÁN ĐỦ.
+              template(v-if="objectOf(b) === 'revenue_exclude'") Thực thu = tiền thu trong kỳ TRỪ phần thuộc các danh mục chọn (phí/chiết khấu và SP chưa gắn danh mục thuộc phần còn lại).
+              template(v-else) Thực thu = tiền thu trong kỳ phân bổ cho các dòng hàng thuộc danh mục chọn (theo ngày thu).
             .form-group(style="max-width:520px;")
               el-select(v-model="b.form.categories", multiple, filterable, placeholder="-- chọn danh mục sản phẩm --", size="small", :disabled="!is_manager", style="width:100%;")
                 el-option(v-for="c in categoryList", :key="c.id", :value="c.id", :label="c.name")
@@ -163,7 +163,7 @@ block main
           div(v-if="objectOf(b) === 'gd_channel'")
             .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
             h6 Chỉ tiêu toàn kênh — 3 thành phần (% tách riêng từng dòng)
-            .kt-font-muted(style="font-size:11px;") Tính TOÀN KÊNH theo Chủ hàng đã chọn ở trên (để "Tất cả chủ hàng" = toàn hệ thống), không lọc theo nhân viên. Chỉ tính đơn ĐÃ THANH TOÁN ĐỦ. Dòng VNPOST nhập tay số thực đạt tại đây.
+            .kt-font-muted(style="font-size:11px;") Tính TOÀN KÊNH theo Chủ hàng đã chọn ở trên (để "Tất cả chủ hàng" = toàn hệ thống), không lọc theo nhân viên. Dòng VNPOST nhập tay số thực đạt tại đây.
             .form-group(style="max-width:520px;")
               label Danh mục SP (cho dòng "Theo danh mục")
               el-select(v-model="b.form.gd.categories", multiple, filterable, placeholder="-- chọn danh mục sản phẩm --", size="small", :disabled="!is_manager", style="width:100%;")
