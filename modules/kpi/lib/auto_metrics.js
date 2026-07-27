@@ -506,6 +506,8 @@ async function RUOU_COVERAGE(db, ctx) {
  * - Tỉ lệ chặn [0..1] (LEAST/GREATEST) phòng lệch số liệu liability.amount vs tổng line.
  * - Gắn NVKD qua đơn của phiếu công nợ (so.created_by/support — cùng quy ước KPI khác);
  *   lọc chủ hàng theo sl.owner (chủ hàng phiếu công nợ).
+ * - CHỈ tính đơn ĐÃ THANH TOÁN ĐỦ (sale_order.payment_status = 80 — chốt 2026-07-27):
+ *   phiếu thu của đơn còn nợ một phần KHÔNG vào số cho tới khi đơn trả đủ.
  */
 async function collected_by_categories(db, ctx, { categories, exclude, channelWide }) {
     const ids = [...new Set((categories || []).map(Number).filter(Boolean))];
@@ -551,6 +553,7 @@ async function collected_by_categories(db, ctx, { categories, exclude, channelWi
                WHERE pay.deleted = false
                  AND d.sale_liability > 0
                  AND d.amount > 0
+                 AND so.payment_status = 80
                  AND pay.effective_date >= ${pStart} AND pay.effective_date <= ${pEnd}
                  AND ${personClause}${ownerClause}`,
         values,
@@ -562,6 +565,7 @@ async function collected_by_categories(db, ctx, { categories, exclude, channelWi
  * DOANH SỐ SAU CK (gồm VAT, theo NGÀY CÔNG NỢ) theo DANH MỤC SP — cột THAM KHẢO cạnh thực thu
  * (không dùng tính %). Nguồn vw_sale_report_combo (đã tách combo về SP con → phân loại danh mục
  * chuẩn). exclude=true → phần còn lại, GỒM dòng SP chưa gắn danh mục (COALESCE false).
+ * CHỈ tính đơn ĐÃ THANH TOÁN ĐỦ (payment_status = 80 — đồng bộ vế thực thu, chốt 2026-07-27).
  */
 async function dt_by_categories(db, ctx, { categories, exclude, channelWide }) {
     const ids = [...new Set((categories || []).map(Number).filter(Boolean))];
@@ -570,7 +574,8 @@ async function dt_by_categories(db, ctx, { categories, exclude, channelWide }) {
     }
     const values = [];
     let personClause;
-    let joinSO = '';
+    // LUÔN join sale_order — cần payment_status cho điều kiện "đã thanh toán đủ".
+    const joinSO = 'JOIN sale_order so ON so.id = g.sale_order_id';
     if (channelWide) {
         personClause = 'TRUE';
     } else {
@@ -579,7 +584,6 @@ async function dt_by_categories(db, ctx, { categories, exclude, channelWide }) {
             return 0;
         }
         values.push(sa.usernames, sa.party_ids);
-        joinSO = 'JOIN sale_order so ON so.id = g.sale_order_id';
         personClause = '(so.created_by = ANY($1::text[]) OR g.support = ANY($2::int[]))';
     }
     values.push(ctx.start);
@@ -596,6 +600,7 @@ async function dt_by_categories(db, ctx, { categories, exclude, channelWide }) {
                LEFT JOIN product pr ON pr.id = g.product
                ${joinSO}
                WHERE ${personClause}
+                 AND so.payment_status = 80
                  AND g.order_date >= ${pStart} AND g.order_date <= ${pEnd}
                  AND ${catClause}${ownerClause}`,
         values,
