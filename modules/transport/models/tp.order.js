@@ -447,8 +447,8 @@ class TpOrder extends Model {
             throw new Error('Invalid call')
         }
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
-        if (!(await StorerUser.has_access(data.owner))){
-            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+        if (!(await StorerUser.has_access(org.owner))){
+            throw new Error('E002: Bạn không có quyền thực hiện với chủ hàng này');
         }
 
         let _client = await this.pool.connect();
@@ -513,6 +513,7 @@ class TpOrder extends Model {
             //TODO: check trang thai.
             let inv = await this.findById(data.id);
             if (inv.status != this.statuses.DRAFT.id){
+                data.owner = inv.owner;
                 return this._write_after_draft(data, options);
             }
             current_lines = await this.lines().search([['tporder', '=', data.id]], {
@@ -540,7 +541,7 @@ class TpOrder extends Model {
 
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
         if (!(await StorerUser.has_access(data.owner))){
-            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+            throw new Error('E002: Bạn không có quyền thực hiện với chủ hàng này');
         }
 
         //prepare lines
