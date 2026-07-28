@@ -21,7 +21,316 @@ class WhReport extends Model {
             read: auth.REPORT_XNT.id,
             inv_check: auth.REPORT_XNT.id,
             instock_value: auth.REPORT_XNT.id,
+            instock_dashboard: auth.REPORT_XNT.id,
         }
+    }
+
+    /**
+     * Dashboard tồn kho — gộp KPI, phân bố theo tổng kho / chủ hàng / tuổi lô / HSD / cover.
+     * Dùng chung nguồn với instock_value (per-lot), thêm warehouse + owner để pivot.
+     * @param {*} args {warehouse, owner, category, product, price_type: 'po'|'list'}
+     */
+    async instock_dashboard(args, opts){
+        const {warehouse, owner, category, product, price_type} = args || {};
+        //--- 1. Tồn theo lô, gộp qua location, giữ warehouse+owner để pivot ---
+        let params = [3];
+        let _domains = [];
+        if (Array.isArray(warehouse) && warehouse.length > 0){
+            _domains.push(['w.warehouse', 'IN', warehouse.map(x => x.id || x)]);
+        }else if (warehouse > 0){
+            _domains.push(['w.warehouse', '=', warehouse]);
+        }
+        if (Array.isArray(owner) && owner.length > 0){
+            _domains.push(['l.owner', 'IN', owner.map(x => x.id || x)]);
+        }else if (owner > 0){
+            _domains.push(['l.owner', '=', owner]);
+        }
+        if (product > 0){
+            _domains.push(['l.product', '=', product]);
+        }
+        if (category > 0){
+            _domains.push('|');
+            _domains.push(['p.category_id', '=', category]);
+            _domains.push(['c.ancestor_id', '=', category]);
+        }
+        let _where = this.db.utils.evalPrefix(_domains, params);
+
+        let po_join = '';
+        let price_expr;
+        if (price_type == 'po'){
+            po_join = 'LEFT JOIN pu_order_line po ON l.order_line_id = po.id';
+            price_expr = 'COALESCE(po.price * po.quantity / NULLIF(po.qty_base, 0), l.price, 0)';
+        }else{
+            price_expr = 'COALESCE(p.list_price, 0)';
+        }
+
+        let sql = `
+        WITH base AS (
+            SELECT
+                l.product, p.code, p.name, p.items_per_box,
+                l.owner, wh.id AS warehouse, wh.name AS warehouse_name,
+                s.name AS owner_name,
+                l.expired_date,
+                SUM(l.qty_instock) AS qty_instock,
+                SUM(l.qty_instock * (${price_expr})) AS value,
+                MIN(l.receive_date) AS receive_date,
+                (now()::date - MIN(l.receive_date)::date) AS age
+            FROM wh_inventory_line l
+            JOIN wh_location w ON l.location = w.id
+            JOIN wh_warehouse wh ON w.warehouse = wh.id
+            JOIN product p ON l.product = p.id
+            LEFT JOIN wh_storer s ON s.id = l.owner
+            ${po_join}
+            ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=${parseInt(category)}` : ''}
+            WHERE l.status=$1 AND l.qty_instock > 0 AND ${_where.text}
+            GROUP BY l.product, p.code, p.name, p.items_per_box, l.owner, wh.id, wh.name, s.name, l.expired_date
+        )
+        SELECT base.*, u.display_name AS unit_name
+        FROM base
+        LEFT JOIN LATERAL (
+            SELECT ru.display_name
+            FROM product_units pu
+            JOIN res_unit ru ON pu.unit = ru.id AND ru.factor = 1
+            WHERE pu.product = base.product
+            LIMIT 1
+        ) u ON true
+        ORDER BY base.code, base.expired_date`;
+        let rows = await this._query(sql, params);
+
+        //--- 2. Số bán tháng trước theo product (cho cover) ---
+        let sale_start = moment().subtract(1, 'month').startOf('month').toDate();
+        let sale_end = moment().subtract(1, 'month').endOf('month').toDate();
+        let sparams = [sale_start, sale_end];
+        let s_domains = [];
+        if (Array.isArray(warehouse) && warehouse.length > 0){
+            s_domains.push(['sw.warehouse', 'IN', warehouse.map(x => x.id || x)]);
+        }else if (warehouse > 0){
+            s_domains.push(['sw.warehouse', '=', warehouse]);
+        }
+        if (Array.isArray(owner) && owner.length > 0){
+            s_domains.push(['si.owner', 'IN', owner.map(x => x.id || x)]);
+        }else if (owner > 0){
+            s_domains.push(['si.owner', '=', owner]);
+        }
+        if (product > 0){
+            s_domains.push(['si.product', '=', product]);
+        }
+        let s_where = this.db.utils.evalPrefix(s_domains, sparams);
+        let sale_sql = `
+        SELECT si.product, sw.warehouse, si.owner, SUM(so.quantity) AS sold
+        FROM wh_inventory_line si
+        JOIN wh_inventory st ON si.inventory = st.id
+        JOIN wh_location sw ON si.loc_from = sw.id
+        JOIN wh_inventory_line_out so ON si.id = so.line
+        WHERE st.type = 20 AND si.ship_date >= $1 AND si.ship_date <= $2 AND si.status IN (2, 3) AND ${s_where.text}
+        GROUP BY si.product, sw.warehouse, si.owner`;
+        let sale_rows = await this._query(sale_sql, sparams);
+        let sold_key = (product, warehouse, owner) => `${product}|${warehouse}|${owner}`;
+        let sold_map = {};
+        let sold_by_product = {};
+        for(let s of sale_rows){
+            let q = parseFloat(s.sold) || 0;
+            sold_map[sold_key(s.product, s.warehouse, s.owner)] = q;
+            sold_by_product[s.product] = (sold_by_product[s.product] || 0) + q;
+        }
+
+        //--- 3. Aggregate cho các block ---
+        let today = moment().startOf('day');
+        let now = moment();
+
+        //KPIs
+        let total_value = 0, total_qty = 0, expired_lots = 0;
+        let sku_set = new Set();
+        //By warehouse: {warehouse_name -> {sku:Set, qty, value}}
+        let by_wh = {};
+        //By owner: {owner_name -> value}
+        let by_owner = {};
+        //Matrix: {warehouse_name -> {owner_name -> value}}
+        let matrix = {};
+        //Cover per (product, warehouse, owner)
+        let cover_group = {};
+
+        for(let r of rows){
+            let qty = parseFloat(r.qty_instock) || 0;
+            let val = parseFloat(r.value) || 0;
+            r.qty_instock = qty;
+            r.value = val;
+            r.unit_price = qty > 0 ? val / qty : 0;
+            r.qty_box = r.items_per_box > 0 ? qty / r.items_per_box : 0;
+            r.months_to_expire = r.expired_date ? moment(r.expired_date).diff(now, 'months', true) : null;
+            r.remaining_days = r.expired_date ? moment(r.expired_date).startOf('day').diff(today, 'days') : null;
+
+            total_value += val;
+            total_qty += qty;
+            sku_set.add(r.product);
+            if (r.expired_date && r.remaining_days < 0) expired_lots++;
+
+            let whName = r.warehouse_name || '(N/A)';
+            let whId = r.warehouse || 0;
+            if (!by_wh[whName]) by_wh[whName] = {warehouse: whName, warehouse_id: whId, sku: new Set(), qty: 0, value: 0};
+            by_wh[whName].sku.add(r.product);
+            by_wh[whName].qty += qty;
+            by_wh[whName].value += val;
+
+            let owName = r.owner_name || '(N/A)';
+            let owId = r.owner || 0;
+            if (!by_owner[owName]) by_owner[owName] = {owner: owName, owner_id: owId, value: 0};
+            by_owner[owName].value += val;
+
+            if (!matrix[whName]) matrix[whName] = {warehouse_id: whId, owners: {}};
+            if (!matrix[whName].owners[owName]) matrix[whName].owners[owName] = {owner_id: owId, value: 0};
+            matrix[whName].owners[owName].value += val;
+
+            let ck = sold_key(r.product, r.warehouse, r.owner);
+            if (!cover_group[ck]){
+                cover_group[ck] = {
+                    product: r.product,
+                    code: r.code,
+                    name: r.name,
+                    unit_name: r.unit_name,
+                    warehouse: whName,
+                    owner: owName,
+                    qty: 0,
+                    value: 0,
+                    sold: sold_map[ck] || 0,
+                };
+            }
+            cover_group[ck].qty += qty;
+            cover_group[ck].value += val;
+        }
+
+        //Convert by_wh
+        let by_warehouse = Object.values(by_wh).map(w => ({
+            warehouse: w.warehouse,
+            warehouse_id: w.warehouse_id,
+            sku: w.sku.size,
+            qty: w.qty,
+            value: w.value,
+        })).sort((a,b) => b.value - a.value);
+
+        //By owner
+        let by_owner_arr = Object.values(by_owner).sort((a,b) => b.value - a.value);
+
+        //Matrix
+        let owner_cols = by_owner_arr.map(o => ({name: o.owner, id: o.owner_id}));
+        let matrix_rows = Object.entries(matrix).map(([wh, obj]) => {
+            let row = {warehouse: wh, warehouse_id: obj.warehouse_id, total: 0, values: {}};
+            for(let o of owner_cols){
+                let v = (obj.owners[o.name] && obj.owners[o.name].value) || 0;
+                row.values[o.name] = v;
+                row.total += v;
+            }
+            return row;
+        }).sort((a,b) => a.warehouse.localeCompare(b.warehouse, 'vi'));
+
+        //Age buckets — theo LÔ (per row)
+        let age_buckets = [
+            {label: '0-30 ngày', count: 0},
+            {label: '31-60 ngày', count: 0},
+            {label: '61-90 ngày', count: 0},
+            {label: '>90 ngày', count: 0},
+        ];
+        for(let r of rows){
+            let a = parseFloat(r.age) || 0;
+            if (a <= 30) age_buckets[0].count++;
+            else if (a <= 60) age_buckets[1].count++;
+            else if (a <= 90) age_buckets[2].count++;
+            else age_buckets[3].count++;
+        }
+        //Age details — full theo lô, sort theo warehouse rồi code
+        let age_details = rows.map(r => ({
+            code: r.code, name: r.name,
+            warehouse: r.warehouse_name,
+            age: parseFloat(r.age) || 0,
+            qty: r.qty_instock,
+        })).sort((a,b) => {
+            let c = (a.warehouse || '').localeCompare(b.warehouse || '', 'vi');
+            if (c !== 0) return c;
+            return (a.code || '').localeCompare(b.code || '');
+        });
+
+        //Expiry buckets — theo LÔ có expired_date
+        let expiry_buckets = [
+            {label: 'Đã hết hạn', count: 0},
+            {label: '≤30 ngày', count: 0},
+            {label: '>30-60 ngày', count: 0},
+            {label: '>60-90 ngày', count: 0},
+            {label: '>3-6 tháng', count: 0},
+            {label: '>6 tháng', count: 0},
+        ];
+        for(let r of rows){
+            if (r.remaining_days == null) continue;
+            let d = r.remaining_days;
+            if (d < 0) expiry_buckets[0].count++;
+            else if (d <= 30) expiry_buckets[1].count++;
+            else if (d <= 60) expiry_buckets[2].count++;
+            else if (d <= 90) expiry_buckets[3].count++;
+            else if (d <= 180) expiry_buckets[4].count++;
+            else expiry_buckets[5].count++;
+        }
+        //Expiry details — bao gồm tất cả lô có HSD (để double-click chart lọc được bucket bất kỳ).
+        //Sort tăng dần remaining_days để lô nguy cấp nhất lên đầu (view "ưu tiên xử lý").
+        let expiry_details = rows.filter(r => r.remaining_days != null)
+            .map(r => ({
+                code: r.code, name: r.name,
+                owner: r.owner_name, warehouse: r.warehouse_name,
+                expired_date: r.expired_date,
+                remaining_days: r.remaining_days,
+            }))
+            .sort((a,b) => a.remaining_days - b.remaining_days);
+
+        //Cover details + buckets
+        let cover_arr = Object.values(cover_group).map(g => {
+            let months = g.sold > 0 ? (g.qty / g.sold) : null;
+            return {
+                code: g.code, name: g.name,
+                unit_name: g.unit_name,
+                owner: g.owner, warehouse: g.warehouse,
+                sold: g.sold,
+                months_of_stock: months,
+                value: g.value,
+                qty: g.qty,
+            };
+        });
+        let cover_buckets = [
+            {label: '≤0.3 tháng', sku: 0, value: 0},
+            {label: '0.3-0.5 tháng', sku: 0, value: 0},
+            {label: '0.5-1 tháng', sku: 0, value: 0},
+            {label: '1-3 tháng', sku: 0, value: 0},
+            {label: '>3 tháng', sku: 0, value: 0},
+        ];
+        for(let c of cover_arr){
+            let m = c.months_of_stock;
+            if (m == null) continue;
+            if (m <= 0.3) { cover_buckets[0].sku++; cover_buckets[0].value += c.value; }
+            else if (m <= 0.5) { cover_buckets[1].sku++; cover_buckets[1].value += c.value; }
+            else if (m <= 1) { cover_buckets[2].sku++; cover_buckets[2].value += c.value; }
+            else if (m <= 3) { cover_buckets[3].sku++; cover_buckets[3].value += c.value; }
+            else { cover_buckets[4].sku++; cover_buckets[4].value += c.value; }
+        }
+        cover_arr.sort((a,b) => (a.code || '').localeCompare(b.code || ''));
+
+        return {
+            kpis: {
+                total_value,
+                total_qty,
+                sku_active: sku_set.size,
+                expired_lots,
+            },
+            by_warehouse,
+            by_owner: by_owner_arr,
+            matrix: {
+                owners: owner_cols,
+                rows: matrix_rows,
+                total: total_value,
+            },
+            age_buckets,
+            age_details,
+            expiry_buckets,
+            expiry_details,
+            cover_buckets,
+            cover_details: cover_arr,
+        };
     }
 
     /**

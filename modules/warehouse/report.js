@@ -66,4 +66,14 @@ ctrl.instock_list = async function (req, res, next) {
         next(e)
     }
 }
+ctrl.instock_dashboard = async function (req, res, next) {
+    try {
+        req.required(_actions.REPORT_XNT);
+        res.render('warehouse:report/instock_dashboard', {
+            title: 'Dashboard kiểm soát tồn tổng kho',
+        });
+    } catch (e) {
+        next(e)
+    }
+}
 module.exports = ctrl;
