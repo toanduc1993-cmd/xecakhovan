@@ -92,9 +92,10 @@ describe('Ghi chú viếng thăm · notesByClientUuid (map check-in → visit)',
 
 /* ===================== BE-2 · báo cáo viếng thăm cột Ghi chú ===================== */
 describe('Ghi chú viếng thăm · báo cáo chi tiết (BE-2)', () => {
-    it('VISIT_DETAIL_BASE_COLUMNS có cột 14 "Ghi chú" (sau Địa chỉ checkin)', () => {
-        assert.equal(VISIT_DETAIL_BASE_COLUMNS.length, 14);
-        assert.equal(VISIT_DETAIL_BASE_COLUMNS[13], 'Ghi chú');
+    it('VISIT_DETAIL_BASE_COLUMNS có cột cuối "Ghi chú" (64A.3 thêm "Kết cục" → 15 cột)', () => {
+        assert.equal(VISIT_DETAIL_BASE_COLUMNS.length, 15);
+        assert.equal(VISIT_DETAIL_BASE_COLUMNS[14], 'Ghi chú');
+        assert.equal(VISIT_DETAIL_BASE_COLUMNS[12], 'Kết cục');
     });
     it('buildVisitDetailRows đổ ghi chú theo visit; không có → rỗng', () => {
         const rows = buildVisitDetailRows(
@@ -106,7 +107,7 @@ describe('Ghi chú viếng thăm · báo cáo chi tiết (BE-2)', () => {
     });
     it('visitDetailColumns (Excel) chứa Ghi chú trước các cột Ảnh', () => {
         const cols = visitDetailColumns([{ photos: ['a', 'b'] }]);
-        assert.ok(cols.indexOf('Ghi chú') === 13);
+        assert.ok(cols.indexOf('Ghi chú') === 14); // 64A.3: sau khi thêm "Kết cục"
         assert.ok(cols.indexOf('Ảnh 1') > cols.indexOf('Ghi chú'));
     });
 });
