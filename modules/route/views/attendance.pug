@@ -1,4 +1,5 @@
 extends /layout
+include lib/lightbox
 block vars
   - var title = "Chấm công chi tiết"
 block subheader
@@ -10,6 +11,7 @@ block subheader
       input.form-control.mr-2(type="date", v-model="filter.to")
       button.btn.btn-brand(@click="load") Xem
 block main
+  +lightbox-overlay
   .row
     .col-md-12
       .kt-portlet
@@ -37,13 +39,12 @@ block main
                     span.kt-badge.kt-badge--inline(:class="r.type === 'leave' ? 'kt-badge--warning' : 'kt-badge--success'") {{r.type === 'leave' ? 'Nghỉ' : 'Ca'}}
                   td {{fmt(r.check_in_at)}}
                   td
-                    a(v-if="r.check_in_photo", :href="photo(r.check_in_photo)", target="_blank")
-                      img(:src="photo(r.check_in_photo)", style="width:48px;height:48px;object-fit:cover;border-radius:4px;")
+                    //- 64A.5 — lightbox thay tab mới
+                    img(v-if="r.check_in_photo", :src="photo(r.check_in_photo)", style="width:48px;height:48px;object-fit:cover;border-radius:4px;cursor:zoom-in;", @click="openLightbox(photo(r.check_in_photo))")
                     span(v-else) —
                   td {{fmt(r.check_out_at)}}
                   td
-                    a(v-if="r.check_out_photo", :href="photo(r.check_out_photo)", target="_blank")
-                      img(:src="photo(r.check_out_photo)", style="width:48px;height:48px;object-fit:cover;border-radius:4px;")
+                    img(v-if="r.check_out_photo", :src="photo(r.check_out_photo)", style="width:48px;height:48px;object-fit:cover;border-radius:4px;cursor:zoom-in;", @click="openLightbox(photo(r.check_out_photo))")
                     span(v-else) —
                   td.text-right {{r.worked_minutes || 0}}
                   td
@@ -54,9 +55,11 @@ block main
                   td(colspan="9") Không có dữ liệu trong kỳ.
 block script
   script(src="/themes/metronic/app/components.js")
+  +lightbox-js
   script.
     var app = new Vue({
       el: '#vueapp',
+      mixins: [window.RtLightbox],
       data: { filter: { from: '', to: '' }, rows: [] },
       methods: {
         fmt: function(t){ return t ? moment(t).format('DD/MM/YYYY HH:mm') : '—'; },

@@ -1,0 +1,34 @@
+//- 64A.5 — Lightbox xem ảnh DÙNG CHUNG cho các màn route (attendance, checkin-list,
+//- reports, points). KHÔNG mở tab mới: bấm ảnh → overlay phủ trang, ảnh phóng to giữa
+//- màn; bấm nền hoặc Esc → đóng; ảnh lỗi → toastr nhẹ, không vỡ trang.
+//- Cách dùng trong 1 màn:
+//-   include /lib/lightbox   (đường dẫn theo views của module route)
+//-   1. đặt `+lightbox-overlay` NGAY TRONG phần tử gốc Vue (#vueapp)
+//-   2. đặt `+lightbox-js` TRƯỚC script tạo Vue, thêm `mixins: [window.RtLightbox]`
+//-   3. ảnh: img(@click="openLightbox(photo(fid))") — bỏ thẻ a target="_blank"
+
+mixin lightbox-overlay
+  div(v-if="lightboxSrc", @click.self="lightboxSrc = null",
+      style="position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.78);z-index:2000;display:flex;align-items:center;justify-content:center;cursor:zoom-out;")
+    img(:src="lightboxSrc", @error="lightboxErr",
+        style="max-width:92vw;max-height:92vh;border-radius:6px;box-shadow:0 8px 40px rgba(0,0,0,.5);cursor:default;")
+
+mixin lightbox-js
+  script.
+    // Vue mixin lightbox dùng chung (64A.5) — thêm `mixins: [window.RtLightbox]` vào new Vue({...})
+    window.RtLightbox = {
+      data: function(){ return { lightboxSrc: null }; },
+      methods: {
+        openLightbox: function(src){ if (src) this.lightboxSrc = src; },
+        lightboxErr: function(){
+          this.lightboxSrc = null;
+          if (window.toastr && toastr.warning) toastr.warning('Ảnh lỗi hoặc không tải được');
+        }
+      },
+      mounted: function(){
+        var vm = this;
+        this._lbEsc = function(e){ if (e.key === 'Escape') vm.lightboxSrc = null; };
+        document.addEventListener('keydown', this._lbEsc);
+      },
+      beforeDestroy: function(){ document.removeEventListener('keydown', this._lbEsc); }
+    };

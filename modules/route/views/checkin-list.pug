@@ -1,4 +1,5 @@
 extends /layout
+include lib/lightbox
 block vars
   - var title = "Check-in điểm bán"
 block subheader
@@ -14,6 +15,7 @@ block subheader
         option(value="vnpost_xa") GĐ bưu điện xã
       button.btn.btn-brand(@click="load") Xem
 block main
+  +lightbox-overlay
   .row
     .col-md-12
       .kt-portlet
@@ -41,8 +43,8 @@ block main
                     span.kt-badge.kt-badge--inline(:class="r.checkin_type === 'vnpost_xa' ? 'kt-badge--primary' : 'kt-badge--success'") {{r.checkin_type === 'vnpost_xa' ? 'GĐ BĐ xã' : 'Điểm bán'}}
                   td {{fmt(r.checkin_at)}}
                   td
-                    a(v-if="r.photo_id", :href="photo(r.photo_id)", target="_blank")
-                      img(:src="photo(r.photo_id)", style="width:48px;height:48px;object-fit:cover;border-radius:4px;", @error="onImgErr")
+                    //- 64A.5 — lightbox thay tab mới
+                    img(v-if="r.photo_id", :src="photo(r.photo_id)", style="width:48px;height:48px;object-fit:cover;border-radius:4px;cursor:zoom-in;", @error="onImgErr", @click="openLightbox(photo(r.photo_id))")
                     span(v-else).kt-font-danger ✗ thiếu
                   td.text-right(:class="{'kt-font-danger': r.distance_m > 100}") {{r.distance_m == null ? '—' : Math.round(r.distance_m)}}
                   td
@@ -53,9 +55,11 @@ block main
                   td(colspan="8") Không có check-in trong kỳ.
 block script
   script(src="/themes/metronic/app/components.js")
+  +lightbox-js
   script.
     var app = new Vue({
       el: '#vueapp',
+      mixins: [window.RtLightbox],
       data: { filter: { from: '', to: '', checkin_type: '' }, rows: [] },
       methods: {
         fmt: function(t){ return t ? moment(t).format('DD/MM/YYYY HH:mm') : '—'; },

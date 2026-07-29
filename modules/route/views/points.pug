@@ -1,4 +1,5 @@
 extends /layout
+include lib/lightbox
 block vars
   - var title = "Quản lý điểm bán"
 block subheader
@@ -25,6 +26,7 @@ block subheader
         button.btn.btn-label-warning.btn-bold(@click="$refs.importFile.click()", :disabled="importing") {{importing ? 'Đang import…' : 'Import'}}
         input(ref="importFile", type="file", accept=".xlsx,.xls", style="display:none", @change="doImport")
 block main
+  +lightbox-overlay
   .row
     .col-md-12
       .kt-portlet
@@ -298,8 +300,8 @@ block main
                           span.badge.badge-warning(v-if="v.outcome === 'store_closed'") Điểm bán đóng cửa
                         //- 64A.2A — ảnh check-in (viền xanh) + ảnh trưng bày theo lượt ghé
                         td
-                          img(v-if="v.checkin_photo", :src="photo(v.checkin_photo)", style="width:44px;height:44px;object-fit:cover;border-radius:4px;margin:0 4px 4px 0;border:2px solid #5d78ff;cursor:pointer;", title="Ảnh check-in", @error="onImgErr")
-                          img(v-for="(p, pi) in v.display_photos", :key="pi", :src="photo(p)", style="width:44px;height:44px;object-fit:cover;border-radius:4px;margin:0 4px 4px 0;cursor:pointer;", title="Ảnh trưng bày", @error="onImgErr")
+                          img(v-if="v.checkin_photo", :src="photo(v.checkin_photo)", style="width:44px;height:44px;object-fit:cover;border-radius:4px;margin:0 4px 4px 0;border:2px solid #5d78ff;cursor:zoom-in;", title="Ảnh check-in", @error="onImgErr", @click="openLightbox(photo(v.checkin_photo))")
+                          img(v-for="(p, pi) in v.display_photos", :key="pi", :src="photo(p)", style="width:44px;height:44px;object-fit:cover;border-radius:4px;margin:0 4px 4px 0;cursor:zoom-in;", title="Ảnh trưng bày", @error="onImgErr", @click="openLightbox(photo(p))")
                         //- Ghi chú sale ghi tại điểm bán (rt_visit_step) — dài thì cắt gọn, click bung/thu
                         td(style="max-width:280px;cursor:pointer;", :style="noteOpen === v ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'", :title="v.note", @click="noteOpen = (noteOpen === v ? null : v)") {{v.note}}
                       tr(v-if="!detail.visits.length")
@@ -432,6 +434,7 @@ block script
   script(src="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.js")
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
+  +lightbox-js
   script.
     var MAPTILES_KEY = '#{goong_maptiles_key}';
     var STATUS_LABELS = { active: 'Đang hoạt động', inactive: 'Ngừng hoạt động' };
@@ -446,6 +449,7 @@ block script
     }
     var app = new Vue({
       el: '#vueapp',
+      mixins: [window.RtLightbox],
       data: {
         filter: { q: '', route_status: 'all', status: 'active', coords_missing: false }, rows: [], total: 0, limit: 50, offset: 0,
         columns: ['Mã KH','Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật'],
