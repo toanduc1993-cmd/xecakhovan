@@ -70,7 +70,8 @@ ctrl.execute = async function(req, res, next){
     } catch (error) {
         req.core.logger.error({detail: error.message, model: req.body && req.body.model, method: req.body && req.body.method, request_id: req.id}, 'execute error');
         const code = error instanceof ApiError ? 'API_ERROR' : 'EXECUTE_ERROR';
-        res.json(fail(code, error.message || 'Unknown error', {request_id: req.id}));
+        // 64B-BE — forward err.details (nếu có) như execute2, cho App máy-đọc lỗi structured.
+        res.json(fail(code, error.message || 'Unknown error', {request_id: req.id, details: error.details}));
     }
 }
 

@@ -139,7 +139,20 @@ class RtVisit extends Model {
                 if (oc) openName = oc.name || oc.code || openName;
             } catch (e) { /* không resolve được tên → dùng id, vẫn chặn */ }
             const err = new Error(`Cần check-out điểm "${openName}" trước khi viếng thăm điểm mới.`);
-            err.details = { open_visit_id: openVisit.id, open_customer_name: openName };
+            // 64B-BE — STRUCTURED để App máy-đọc (v1_adapter trải details lên top-level):
+            // App cài lại máy (mất DB local) vẫn điều hướng được về lượt treo thay vì kẹt
+            // ở snackbar. Giữ 2 khoá cũ 64A (open_visit_id/open_customer_name) cho tương thích.
+            err.details = {
+                error_code: 'visit_in_progress',
+                open_visit: {
+                    id: openVisit.id,
+                    customer: openVisit.customer,
+                    customer_name: openName,
+                    opened_at: openVisit.checkin_at || null,
+                },
+                open_visit_id: openVisit.id,
+                open_customer_name: openName,
+            };
             throw err;
         }
         // QD-09 — bước check-in trong luồng ép ảnh mới (camera, chống ảnh cũ); cấu hình từ rules

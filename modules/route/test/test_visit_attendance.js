@@ -402,15 +402,21 @@ describe('64A.4 · rt.visit.open chặn khi còn visit IN_PROGRESS (chưa check-
     }
     const PHOTO = { photo_id: 'rt/2026/06/v.jpg', photo_taken_at: '2026-06-01T02:00:00Z' };
 
-    it('còn visit IN_PROGRESS → mở điểm khác BỊ CHẶN, báo tên điểm + details điều hướng', async () => {
-        const m = makeVisit({ openVisits: [{ id: 88, customer: 99, status: 1 }] });
+    it('còn visit IN_PROGRESS → mở điểm khác BỊ CHẶN, details STRUCTURED (64B-BE)', async () => {
+        const m = makeVisit({ openVisits: [{ id: 88, customer: 99, status: 1, checkin_at: '2026-07-25T02:10:00Z' }] });
         let caught = null;
         try {
             await m.open(Object.assign({ client_uuid: 'new-1', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO));
         } catch (e) { caught = e; }
         assert.ok(caught, 'phải ném lỗi');
         assert.match(caught.message, /check-out điểm "Tạp hoá A"/);
-        assert.deepEqual(caught.details, { open_visit_id: 88, open_customer_name: 'Tạp hoá A' });
+        // 64B-BE: error_code + open_visit máy-đọc; giữ 2 khoá cũ 64A tương thích
+        assert.equal(caught.details.error_code, 'visit_in_progress');
+        assert.deepEqual(caught.details.open_visit, {
+            id: 88, customer: 99, customer_name: 'Tạp hoá A', opened_at: '2026-07-25T02:10:00Z',
+        });
+        assert.equal(caught.details.open_visit_id, 88);
+        assert.equal(caught.details.open_customer_name, 'Tạp hoá A');
         assert.equal(m._written.length, 0, 'không được tạo visit mới');
     });
 

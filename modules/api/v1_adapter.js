@@ -39,8 +39,14 @@ function v1Adapter(kind) {
                         return origJson({});
                     case 'auth-refresh':
                         return origJson({ message: 'Unauthenticated' });
-                    default:
-                        return origJson({ ok: false, message: body.error.message });
+                    default: {
+                        // 64B-BE — error.details (object, model đính qua err.details) trải lên
+                        // top-level để App máy-đọc (vd error_code + open_visit khi open() bị chặn).
+                        // ok/message đặt SAU nên không thể bị details ghi đè — App cũ không đổi.
+                        const details = body.error.details;
+                        const extra = (details && typeof details === 'object' && !Array.isArray(details)) ? details : {};
+                        return origJson(Object.assign({}, extra, { ok: false, message: body.error.message }));
+                    }
                 }
             }
             switch (kind) {
