@@ -337,14 +337,36 @@ class WhReport extends Model {
      * Báo cáo tồn kho theo giá trị (theo lô).
      * Bỏ pivot theo kho: gộp SL/giá trị vào 1 bộ cột chung, lọc theo chủ hàng + kho.
      * Mỗi dòng = 1 lô (nhóm theo product + expired_date, cộng gộp qua các location/kho).
-     * Số bán kỳ trước cố định = tháng trước (T-1), không cho chọn kỳ.
-     * @param {*} args domains: {warehouse, owner, category, price_type: 'po'|'list'}
+     *
+     * Ngày chốt (args.date, mặc định hôm nay): tồn đếm đến HẾT ngày đó. Tuổi tồn, tuổi kho,
+     * số tháng còn date và kỳ "số bán kỳ trước" (T-1 của ngày chốt) đều quy chiếu theo ngày này.
+     *  - Ngày chốt là hôm nay hoặc tương lai: dùng thẳng l.qty_instock (nhanh, đúng số hiện tại).
+     *  - Ngày chốt trong quá khứ: dựng lại tồn theo pattern instock_to_date
+     *    (status=3 + receive_date < mốc + last_instock_date >= mốc, trừ phần đã xuất trước mốc).
+     *    Lưu ý: hàng đang tạm giữ (status 9) chưa có ship_date nên không trừ được ở nhánh quá khứ,
+     *    giống hệt instock_to_date / báo cáo XNT.
+     *
+     * Hai loại tuổi:
+     *  - age (Tuổi tồn): tính từ ngày nhập kho ĐẦU TIÊN của lô — dòng gốc trỏ bởi l.batch_id.
+     *  - age_wh (Tuổi kho): tính từ ngày nhập vào chính kho đang xét (l.receive_date).
+     * Điều chuyển nội bộ giữ nguyên batch_id nên hai mốc này lệch nhau khi hàng đã chuyển kho.
+     *
+     * @param {*} args domains: {warehouse, owner, category, product, price_type: 'po'|'list', date}
      * @returns {items, meta}
      */
     async instock_value(args, opts){
         const {warehouse, owner, category, price_type, product} = args;
+        //--- 0. Ngày chốt tồn ---
+        let as_of = args.date ? moment(args.date) : moment();
+        if (!as_of.isValid()) as_of = moment();
+        as_of = as_of.startOf('day');
+        //Mốc chặn = 00:00 ngày kế tiếp => "tính đến hết ngày as_of".
+        const boundary = as_of.clone().add(1, 'day').toDate();
+        const historical = as_of.isBefore(moment().startOf('day'));
+
         //--- 1. Tồn theo lô, cộng gộp qua location/kho ---
-        let params = [3]; //status = 3 (Đã nhận)
+        //$1 = status, $2 = mốc chặn, $3 = ngày chốt (dùng cho phép trừ ngày).
+        let params = [3, boundary, as_of.format('YYYY-MM-DD')]; //status = 3 (Đã nhận)
         let _domains = [];
         if (Array.isArray(warehouse) && warehouse.length > 0){
             _domains.push(['w.warehouse', 'IN', warehouse.map(w => w.id)]);
@@ -376,6 +398,23 @@ class WhReport extends Model {
             price_expr = 'COALESCE(p.list_price, 0)';
         }
 
+        //Số lượng tồn tại ngày chốt: hiện tại lấy thẳng qty_instock, quá khứ dựng lại từ lịch sử xuất.
+        //LATERAL để phần đã xuất chỉ quét 1 lần/dòng dù qty_expr dùng lại ở SELECT lẫn HAVING.
+        let shipped_join = historical ? `
+        LEFT JOIN LATERAL (
+            SELECT SUM(o.quantity) as qty
+            FROM wh_inventory_line_out o
+            JOIN wh_inventory_line t1 ON t1.id = o.line
+            WHERE o.line_source = l.id AND t1.ship_date < $2 AND t1.status <> 9
+        ) sh ON TRUE` : '';
+        let qty_expr = historical
+            ? '(l.qty_base - COALESCE(sh.qty, 0))'
+            : 'l.qty_instock';
+        //Dòng còn tồn tại thời điểm chốt.
+        let stock_filter = historical
+            ? 'l.receive_date < $2 AND l.last_instock_date >= $2'
+            : 'l.receive_date < $2 AND l.qty_instock > 0';
+
         let sql = `
         SELECT
             l.product,
@@ -383,23 +422,29 @@ class WhReport extends Model {
             p.name,
             p.items_per_box,
             l.expired_date,
-            SUM(l.qty_instock) as qty_instock,
-            SUM(l.qty_instock * (${price_expr})) as value,
+            p.life_time as shelf_life,
+            SUM(${qty_expr}) as qty_instock,
+            SUM((${qty_expr}) * (${price_expr})) as value,
             MIN(l.receive_date) as receive_date,
-            (now()::date - MIN(l.receive_date)::date) as age
+            MIN(COALESCE(bl.receive_date, l.receive_date)) as first_receive_date,
+            ($3::date - MIN(COALESCE(bl.receive_date, l.receive_date))::date) as age,
+            ($3::date - MIN(l.receive_date)::date) as age_wh
         FROM wh_inventory_line l
         JOIN wh_location w ON l.location = w.id
         JOIN product p ON l.product = p.id
+        LEFT JOIN wh_inventory_line bl ON l.batch_id = bl.id
+        ${shipped_join}
         ${po_join}
         ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=${parseInt(category)}` : ''}
-        WHERE l.status=$1 AND l.qty_instock > 0 AND ${_where.text}
-        GROUP BY l.product, p.code, p.name, p.items_per_box, l.expired_date
+        WHERE l.status=$1 AND ${stock_filter} AND ${_where.text}
+        GROUP BY l.product, p.code, p.name, p.items_per_box, p.life_time, l.expired_date
+        HAVING SUM(${qty_expr}) > 0
         ORDER BY p.code, l.expired_date`;
         let rows = await this._query(sql, params);
 
-        //--- 2. Số bán kỳ trước theo mã: cố định tháng trước (T-1) ---
-        let sale_start = moment().subtract(1, 'month').startOf('month').toDate();
-        let sale_end = moment().subtract(1, 'month').endOf('month').toDate();
+        //--- 2. Số bán kỳ trước theo mã: tháng liền trước ngày chốt (T-1) ---
+        let sale_start = as_of.clone().subtract(1, 'month').startOf('month').toDate();
+        let sale_end = as_of.clone().subtract(1, 'month').endOf('month').toDate();
         let sparams = [sale_start, sale_end];
         let s_domains = [];
         if (Array.isArray(warehouse) && warehouse.length > 0){
@@ -439,7 +484,6 @@ class WhReport extends Model {
             total_instock[r.product] = (total_instock[r.product] || 0) + (parseFloat(r.qty_instock) || 0);
         }
         let seen = {};
-        let now = moment();
         for(let r of rows){
             let qty = parseFloat(r.qty_instock) || 0;
             let value = parseFloat(r.value) || 0;
@@ -448,7 +492,9 @@ class WhReport extends Model {
             r.unit_price = qty > 0 ? value / qty : 0;
             r.qty_box = r.items_per_box > 0 ? qty / r.items_per_box : 0;
             r.months_to_expire = r.expired_date
-                ? moment(r.expired_date).diff(now, 'months', true) : null;
+                ? moment(r.expired_date).diff(as_of, 'months', true) : null;
+            //Thời hạn sử dụng (tháng) khai báo trên sản phẩm; chưa khai báo thì để trống.
+            r.shelf_life = r.shelf_life > 0 ? parseInt(r.shelf_life) : null;
             if (!seen[r.product]){
                 seen[r.product] = true;
                 r.first = true;
@@ -464,7 +510,9 @@ class WhReport extends Model {
         return {
             items: rows,
             meta: {
-                total: rows.length
+                total: rows.length,
+                date: as_of.format('YYYY-MM-DD'),
+                sale_period: as_of.clone().subtract(1, 'month').format('MM/YYYY'),
             }
         };
     }
