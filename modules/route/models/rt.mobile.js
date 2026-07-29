@@ -674,14 +674,17 @@ class RtMobile extends Model {
     async sync_bootstrap(arg) {
         const serverTime = new Date().toISOString();
         const rules = await this._rules();
+        // 64B-BE.2 — lượt IN_PROGRESS của CHÍNH sale: App cài lại máy/đổi máy mất DB local
+        // vẫn thấy lượt treo ngay sau đăng nhập → mirror local, resume/check-out được.
+        const open_visit = await this._open_visit();
         const routeIds = await this._my_route_ids();
         if (!routeIds.length) {
             // Vẫn tính trạng thái giá — App cần biết bảng giá có áp được không kể cả khi chưa có tuyến.
             const sp0 = await this._salable_products();
-            return buildBootstrap({
+            return Object.assign(buildBootstrap({
                 serverTime, rules, routes: [], route_lines: [], customers: [], products: [], surveys: [],
                 price_source: sp0.price_source, price_error: sp0.price_error,
-            });
+            }), { open_visit });
         }
         const Route = this.db.getModel('rt.route');
         const Line = this.db.getModel('rt.route.line');
@@ -691,10 +694,40 @@ class RtMobile extends Model {
         const customers = await this._customers_by_ids(customerIds);
         const sp = await this._salable_products();
         const surveys = await this._active_surveys();
-        return buildBootstrap({
+        return Object.assign(buildBootstrap({
             serverTime, rules, routes, route_lines, customers, products: sp.products, surveys,
             price_source: sp.price_source, price_error: sp.price_error,
-        });
+        }), { open_visit });
+    }
+
+    /**
+     * 64B-BE.2 — Lượt viếng thăm ĐANG MỞ của chính sale đăng nhập (null nếu không có).
+     * CHỈ trả visit của this.user.id — không lộ lượt của sale khác. Soft-fail → null
+     * (không làm vỡ bootstrap nếu bảng visit lỗi).
+     */
+    async _open_visit() {
+        return this._safe(async () => {
+            const Visit = this.db.getModel('rt.visit');
+            const v = (await Visit.search(
+                [['saleman', '=', this.user.id], ['status', '=', Visit.STATUS.IN_PROGRESS]],
+                { orderBy: 'checkin_at DESC', limit: 1 }
+            ))[0];
+            if (!v) return null;
+            let customer_name = '';
+            try {
+                const c = await this.db.getModel('wh.customer').findById(v.customer);
+                customer_name = (c && (c.name || c.code)) || '';
+            } catch (e) { /* tên chỉ để hiển thị — thiếu vẫn trả lượt */ }
+            return {
+                id: v.id,
+                client_uuid: v.client_uuid || null,
+                customer: v.customer,
+                customer_name,
+                opened_at: v.checkin_at || null,
+                lat: v.checkin_lat != null ? v.checkin_lat : null,
+                lng: v.checkin_lng != null ? v.checkin_lng : null,
+            };
+        }, null);
     }
 
     /**

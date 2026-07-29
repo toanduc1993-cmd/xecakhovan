@@ -201,3 +201,69 @@ describe('E-BE-4 · rt.survey.forms/submit (mock db)', () => {
         assert.equal(m._answerStore.rows.length, 1); // không tạo mới
     });
 });
+
+/* ===================== 64B-BE.2 · bootstrap trả lượt IN_PROGRESS ===================== */
+describe('64B-BE.2 · rt.mobile._open_visit + sync_bootstrap.open_visit', () => {
+    function makeM({ visits = [], customer = null } = {}) {
+        const captured = { domains: null };
+        const db = baseDb({
+            'rt.visit': {
+                STATUS: { OPEN: 0, IN_PROGRESS: 1, DONE: 2, CANCELED: 9 },
+                search: async (domains) => { captured.domains = domains; return visits; },
+            },
+            'wh.customer': { findById: async () => customer },
+        });
+        const m = new RtMobile(db);
+        m.context = { user: { id: 7 } };
+        m._captured = captured;
+        return m;
+    }
+
+    it('không có lượt treo → null', async () => {
+        const m = makeM({ visits: [] });
+        assert.equal(await m._open_visit(), null);
+    });
+
+    it('có lượt treo → payload đủ id/client_uuid/customer/tên/opened_at/lat/lng; CHỈ lọc theo chính sale', async () => {
+        const m = makeM({
+            visits: [{ id: 123, client_uuid: 'u-goc', customer: 456, checkin_at: '2026-07-25T02:10:00Z', checkin_lat: 21.0, checkin_lng: 105.8 }],
+            customer: { id: 456, name: 'KH Vinamilk' },
+        });
+        const r = await m._open_visit();
+        assert.deepEqual(r, {
+            id: 123, client_uuid: 'u-goc', customer: 456, customer_name: 'KH Vinamilk',
+            opened_at: '2026-07-25T02:10:00Z', lat: 21.0, lng: 105.8,
+        });
+        // domain phải khoá theo sale đăng nhập + IN_PROGRESS (không lộ visit người khác)
+        assert.deepEqual(m._captured.domains, [['saleman', '=', 7], ['status', '=', 1]]);
+    });
+
+    it('không resolve được tên KH → vẫn trả lượt, tên rỗng', async () => {
+        const m = makeM({ visits: [{ id: 9, customer: 5, checkin_at: 't' }] });
+        m.db.getModel('wh.customer').findById = async () => { throw new Error('down'); };
+        const r = await m._open_visit();
+        assert.equal(r.id, 9);
+        assert.equal(r.customer_name, '');
+        assert.equal(r.client_uuid, null);
+    });
+
+    it('sync_bootstrap (chưa có tuyến) vẫn kèm open_visit', async () => {
+        const m = makeM({ visits: [{ id: 77, customer: 5, checkin_at: 't' }], customer: { name: 'A' } });
+        m._rules = async () => ({});
+        m._my_route_ids = async () => [];
+        m._salable_products = async () => ({ products: [], price_source: 'fallback', price_error: null });
+        const out = await m.sync_bootstrap({});
+        assert.equal(out.open_visit.id, 77);
+        assert.ok('routes' in out && 'customers' in out, 'contract cũ giữ nguyên');
+    });
+
+    it('sync_bootstrap không lượt treo → open_visit = null (khoá LUÔN có mặt)', async () => {
+        const m = makeM({ visits: [] });
+        m._rules = async () => ({});
+        m._my_route_ids = async () => [];
+        m._salable_products = async () => ({ products: [], price_source: 'fallback', price_error: null });
+        const out = await m.sync_bootstrap({});
+        assert.equal(out.open_visit, null);
+        assert.ok('open_visit' in out);
+    });
+});
