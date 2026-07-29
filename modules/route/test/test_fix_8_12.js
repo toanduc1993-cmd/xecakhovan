@@ -76,7 +76,7 @@ function makeVisit(rules) {
     const m = new RtVisit(baseDb({ 'rt.visit.step': { search: async () => [{ step: 'checkin' }, { step: 'checkout' }] } }));
     m.context = { user: { id: 7 } };
     m._rules = async () => rules;
-    m.findById = async () => ({ id: 1, checkin_at: '2026-06-17T00:00:00Z' });
+    m.findById = async () => ({ id: 1, saleman: 7, checkin_at: '2026-06-17T00:00:00Z' });
     m.write = async (a) => Object.assign({ id: a.id }, a);
     return m;
 }

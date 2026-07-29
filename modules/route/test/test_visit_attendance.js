@@ -278,7 +278,7 @@ describe('E-BE-4 · rt.visit.save_step + close', () => {
         };
         const m = new RtVisit(baseDb(models));
         m.context = { user: { id: 7 } };
-        m.findById = async () => ({ id: 501, checkin_at: '2026-06-01T02:00:00Z' });
+        m.findById = async () => ({ id: 501, saleman: 7, checkin_at: '2026-06-01T02:00:00Z' });
         m._written = [];
         m.write = async (a) => { m._written.push(a); return Object.assign({ id: 501 }, a); };
         return m;
@@ -322,7 +322,7 @@ describe('64A.3 · rt.visit.close outcome=store_closed (điểm bán đóng cử
         };
         const m = new RtVisit(baseDb(models));
         m.context = { user: { id: 7 } };
-        m.findById = async () => ({ id: 501, checkin_at: '2026-06-01T02:00:00Z', checkin_photo: checkinPhoto });
+        m.findById = async () => ({ id: 501, saleman: 7, checkin_at: '2026-06-01T02:00:00Z', checkin_photo: checkinPhoto });
         if (rules) m._rules = async () => rules;
         m._written = [];
         m.write = async (a) => { m._written.push(a); return Object.assign({ id: 501 }, a); };
@@ -444,5 +444,42 @@ describe('64A.4 · rt.visit.open chặn khi còn visit IN_PROGRESS (chưa check-
             () => m.open(Object.assign({ client_uuid: 'new-3', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO)),
             /check-out điểm "77"/
         );
+    });
+});
+
+describe('64B-BE.3 · rt.visit.close theo SERVER ID + kiểm quyền chủ visit', () => {
+    function makeVisit({ visit = null } = {}) {
+        const models = {
+            'res.setting': { search: async () => [] },
+            'wh.customer': { search: async () => [] },
+            'rt.visit.step': { first: async () => null, search: async () => [], write: async (a) => a },
+        };
+        const m = new RtVisit(baseDb(models));
+        m.context = { user: { id: 7 } };
+        m.findById = async () => visit;
+        m._written = [];
+        m.write = async (a) => { m._written.push(a); return Object.assign({ id: 501 }, a); };
+        return m;
+    }
+
+    it('sale KHÁC gọi close → từ chối, không ghi gì', async () => {
+        const m = makeVisit({ visit: { id: 501, saleman: 99, checkin_at: '2026-06-01T02:00:00Z', checkin_photo: 'rt/x.jpg' } });
+        await assert.rejects(
+            () => m.close({ visit: 501, at: '2026-06-01T02:12:00Z', outcome: 'store_closed' }),
+            /Không có quyền/
+        );
+        assert.equal(m._written.length, 0);
+    });
+
+    it('visit không tồn tại → lỗi rõ ràng (không crash TypeError)', async () => {
+        const m = makeVisit({ visit: null });
+        await assert.rejects(() => m.close({ visit: 404 }), /Không tìm thấy/);
+    });
+
+    it('chính chủ close theo server id + outcome=store_closed (không cần client_uuid) → DONE', async () => {
+        const m = makeVisit({ visit: { id: 501, saleman: 7, checkin_at: '2026-06-01T02:00:00Z', checkin_photo: 'rt/x.jpg' } });
+        const r = await m.close({ visit: 501, at: '2026-06-01T02:05:00Z', outcome: 'store_closed' });
+        assert.equal(r.status, 2);
+        assert.equal(r.outcome, 'store_closed');
     });
 });

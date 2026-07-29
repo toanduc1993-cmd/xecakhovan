@@ -310,6 +310,15 @@ class RtVisit extends Model {
     async close(arg) {
         arg = arg || {};
         const visit = await this.findById(arg.visit);
+        if (!visit) {
+            throw new Error('Không tìm thấy lượt viếng thăm');
+        }
+        // 64B-BE.3 — App có thể close bằng SERVER ID (lấy từ open_visit của bootstrap /
+        // lỗi chặn open, không cần client_uuid gốc) → phải kiểm quyền: CHỈ chính sale
+        // chủ visit được đóng, sale khác bị từ chối.
+        if (this.user && Number(visit.saleman) !== Number(this.user.id)) {
+            throw new Error('Không có quyền: lượt viếng thăm thuộc sale khác');
+        }
         const rules = await this._rules();
         const storeClosed = arg.outcome === 'store_closed';
         if (storeClosed) {
