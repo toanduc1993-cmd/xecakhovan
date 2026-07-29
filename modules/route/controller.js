@@ -321,6 +321,80 @@ ctrl.export_visit_detail = async function (req, res, next) {
     }
 };
 
+/**
+ * 64A.2B — Tải toàn bộ ảnh của MỘT điểm bán (.zip): ảnh check-in + trưng bày theo từng
+ * lượt ghé. Tên file `{yyyy-mm-dd}_{ma_KH}_{loai}_{n}.jpg` (loai = checkin/trung_bay).
+ * Nguồn ảnh hỗn hợp: URL MinIO (tải HTTP) + file ổ đĩa cũ (đọc trực tiếp) — ảnh lỗi
+ * bỏ qua + log, KHÔNG vỡ cả zip. Quyền như báo cáo viếng thăm (VIEW).
+ */
+ctrl.export_point_photos = async function (req, res, next) {
+    const path = require('path');
+    const fs = require('fs');
+    const archiver = require('archiver');
+    try {
+        req.required(auth.VIEW);
+        const customer = parseInt(req.query.customer, 10);
+        if (!customer) throw new Error('Thiếu điểm bán');
+        const Cust = req.db.getModel('wh.customer', { user: req.user });
+        const c = await Cust.findById(customer);
+        if (!c) throw new Error('Không tìm thấy điểm bán');
+        const code = String(c.code || customer).replace(/[^\w.-]/g, '_');
+
+        const Visit = req.db.getModel('rt.visit', { user: req.user });
+        const visits = await Visit.search([['customer', '=', customer]], {
+            fields: ['id', 'checkin_at', 'checkin_photo'], orderBy: 'checkin_at ASC', limit: 5000,
+        });
+        const Ext = req.db.getModel('rt.customer.ext', { user: req.user });
+        const displayBy = await Ext._display_photos(visits.map((v) => v.id));
+
+        const app = req.db.app;
+        const publicDir = (app.config && app.config.public_dir) || path.join(app.app_dir, 'public');
+        // Đọc 1 ảnh (URL MinIO hoặc file local) → Buffer | null (lỗi → null + log).
+        async function readPhoto(fid) {
+            try {
+                if (/^https?:\/\//i.test(fid)) {
+                    const r = await fetch(fid);
+                    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                    return Buffer.from(await r.arrayBuffer());
+                }
+                const full = path.join(publicDir, String(fid).replace(/^\/+/, ''));
+                // Chống path traversal: file phải nằm trong publicDir.
+                if (!full.startsWith(publicDir + path.sep)) throw new Error('đường dẫn không hợp lệ');
+                return fs.readFileSync(full);
+            } catch (e) {
+                req.db.app.logger.warn({ err: e.message, fid }, 'export_point_photos: bỏ qua ảnh lỗi');
+                return null;
+            }
+        }
+
+        res.setHeader('Content-Type', 'application/zip');
+        res.setHeader('Content-Disposition', `attachment; filename="anh-diem-ban-${code}-${moment().unix()}.zip"`);
+        const archive = archiver('zip', { zlib: { level: 6 } });
+        archive.on('error', (e) => next(e));
+        archive.pipe(res);
+
+        const counters = {}; // {`${date}_${loai}`: n} — không đụng tên khi 2 lượt cùng ngày
+        function entryName(at, loai) {
+            const d = moment(at).format('YYYY-MM-DD');
+            const key = `${d}_${loai}`;
+            counters[key] = (counters[key] || 0) + 1;
+            return `${d}_${code}_${loai}_${counters[key]}.jpg`;
+        }
+        for (const v of visits) {
+            const jobs = [];
+            if (v.checkin_photo) jobs.push({ fid: v.checkin_photo, loai: 'checkin' });
+            for (const fid of displayBy[v.id] || []) jobs.push({ fid, loai: 'trung_bay' });
+            for (const j of jobs) {
+                const buf = await readPhoto(j.fid);
+                if (buf) archive.append(buf, { name: entryName(v.checkin_at, j.loai) });
+            }
+        }
+        await archive.finalize();
+    } catch (error) {
+        next(error);
+    }
+};
+
 /** E-BE-6.2 — Dashboard giám sát real-time (Goong). Key bản đồ lấy từ Cấu hình Admin chung. */
 ctrl.monitor = async function (req, res, next) {
     try {

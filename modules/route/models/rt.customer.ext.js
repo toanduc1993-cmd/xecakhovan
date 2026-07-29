@@ -7,7 +7,8 @@ const { parseSegments, segmentOfCustomer, resolveSegmentGroup, applySegmentGroup
 const { normalizeAdmin } = require('../lib/import_points');
 const { resolveCoords, sleep, GEOCODE_THROTTLE_MS } = require('../lib/geocode');
 const { routesOfCustomer } = require('../lib/route_membership');
-const { notesByClientUuid } = require('../lib/visit_notes');
+const { notesByVisit } = require('../lib/visit_notes');
+const { photoIdOf } = require('../lib/reports');
 const required = true;
 
 /**
@@ -886,21 +887,61 @@ class RtCustomerExt extends Model {
                 includes: ['saleman_id'], fields: ['*', 'saleman_id.name'],
                 orderBy: 'checkin_at DESC', limit: Math.min(limit || 20, 200),
             });
-            // Ghi chú thật của sale nằm ở rt_visit_step (bước 5) — bt_saleman_checkin.note luôn
-            // rỗng (App không có ô nhập lúc check-in). Map qua client_uuid, 2 truy vấn cho cả list.
-            const notes = await notesByClientUuid(this.db, rows.map((r) => r.client_uuid));
+            // 64A.2 — cầu nối checkin ↔ rt_visit qua client_uuid, MỘT truy vấn visit dùng
+            // chung cho cả ghi chú lẫn ảnh (trước dùng notesByClientUuid — nó tự query visit
+            // lần nữa). Ghi chú thật nằm ở rt_visit_step bước 5 (bt_saleman_checkin.note rỗng).
+            const visitBy = await this._visits_by_client_uuid(rows.map((r) => r.client_uuid));
+            const visitIds = Object.values(visitBy).map((v) => v.id);
+            const [notes, displayBy] = await Promise.all([
+                notesByVisit(this.db, visitIds),
+                this._display_photos(visitIds),
+            ]);
             return rows.map((r) => {
-                const n = r.client_uuid != null ? notes[r.client_uuid] : undefined;
+                const v = r.client_uuid != null ? visitBy[r.client_uuid] : undefined;
+                const n = v ? notes[v.id] : undefined;
                 return {
                     checkin_at: r.checkin_at, staff: r.saleman_id_name || '',
                     checkin_type: r.checkin_type || '',
                     note: n !== undefined ? n : (r.note || ''),
+                    visit_id: v ? v.id : null,
+                    checkout_at: (v && v.checkout_at) || null,
+                    checkin_photo: (v && v.checkin_photo) || null,
+                    display_photos: v ? (displayBy[v.id] || []) : [],
                 };
             });
         } catch (e) {
             this.log.warn({ err: e.message }, 'rt.customer.ext.detail viếng thăm soft-fail');
             return [];
         }
+    }
+
+    /** 64A.2 — rt_visit theo client_uuid (MỘT truy vấn) → {client_uuid: {id, checkout_at, checkin_photo}}. */
+    async _visits_by_client_uuid(clientUuids) {
+        const out = {};
+        const uuids = [...new Set((clientUuids || []).filter(Boolean))];
+        if (!uuids.length) return out;
+        const Visit = this.db.getModel('rt.visit');
+        const visits = await Visit.search([['client_uuid', 'IN', uuids]], {
+            fields: ['id', 'client_uuid', 'checkout_at', 'checkin_photo'], limit: 500,
+        });
+        for (const v of visits) {
+            out[v.client_uuid] = v;
+        }
+        return out;
+    }
+
+    /** 64A.2 — Ảnh trưng bày theo visit, MỘT truy vấn (mẫu rt.report._display_photos). */
+    async _display_photos(visitIds) {
+        const out = {};
+        const ids = (visitIds || []).filter(Boolean);
+        if (!ids.length) return out;
+        const Step = this.db.getModel('rt.visit.step');
+        const steps = await Step.search([['visit', 'IN', ids], ['step', '=', 'display_photo']], { limit: 20000 });
+        for (const s of steps) {
+            const ph = (Array.isArray(s.photos) ? s.photos : []).map(photoIdOf).filter(Boolean);
+            out[s.visit] = (out[s.visit] || []).concat(ph);
+        }
+        return out;
     }
 
     /**

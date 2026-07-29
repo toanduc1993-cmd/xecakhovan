@@ -275,22 +275,32 @@ block main
                         td(colspan="4") Điểm bán chưa được gán tuyến.
                 //- ===== Viếng thăm =====
                 div(v-show="tab==='visits'")
+                  //- 64A.2B — tải zip toàn bộ ảnh (check-in + trưng bày) của điểm bán
+                  .text-right(style="margin-bottom:6px;")
+                    a.btn.btn-sm.btn-label-brand(:href="exportPhotosUrl + '?customer=' + detail.customer.id") Tải ảnh điểm bán
                   table.table.table-sm.table-striped
                     thead
                       tr
-                        th(width="170") Giờ check-in
+                        th(width="170") Giờ vào / ra
                         th NV viếng thăm
                         th Loại
+                        th(width="220") Ảnh (check-in · trưng bày)
                         th Ghi chú
                     tbody
                       tr(v-for="v in detail.visits")
-                        td {{fmtVN(v.checkin_at)}}
+                        td
+                          div {{fmtVN(v.checkin_at)}}
+                          .kt-font-muted(v-if="v.checkout_at", style="font-size:11px;") ra: {{fmtVN(v.checkout_at)}}
                         td {{v.staff}}
                         td {{v.checkin_type}}
+                        //- 64A.2A — ảnh check-in (viền xanh) + ảnh trưng bày theo lượt ghé
+                        td
+                          img(v-if="v.checkin_photo", :src="photo(v.checkin_photo)", style="width:44px;height:44px;object-fit:cover;border-radius:4px;margin:0 4px 4px 0;border:2px solid #5d78ff;cursor:pointer;", title="Ảnh check-in", @error="onImgErr")
+                          img(v-for="(p, pi) in v.display_photos", :key="pi", :src="photo(p)", style="width:44px;height:44px;object-fit:cover;border-radius:4px;margin:0 4px 4px 0;cursor:pointer;", title="Ảnh trưng bày", @error="onImgErr")
                         //- Ghi chú sale ghi tại điểm bán (rt_visit_step) — dài thì cắt gọn, click bung/thu
                         td(style="max-width:280px;cursor:pointer;", :style="noteOpen === v ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'", :title="v.note", @click="noteOpen = (noteOpen === v ? null : v)") {{v.note}}
                       tr(v-if="!detail.visits.length")
-                        td(colspan="4") Chưa có lượt viếng thăm.
+                        td(colspan="5") Chưa có lượt viếng thăm.
           .modal-footer
             template(v-if="tab==='general'")
               button.btn.btn-primary(v-if="!editing", type="button", @click="startEdit") Sửa
@@ -437,6 +447,7 @@ block script
         filter: { q: '', route_status: 'all', status: 'active', coords_missing: false }, rows: [], total: 0, limit: 50, offset: 0,
         columns: ['Mã KH','Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật'],
         detail: null, tab: 'general', editing: false, form: {}, noteOpen: null,
+        exportPhotosUrl: '#{url("rt-point-photos-export")}',
         coordsEdit: false, coordsSaving: false, coordsForm: { lat: '', lng: '' },
         history: [], historyLoaded: false, historyLoading: false,
         map: null, importing: false,
@@ -462,6 +473,9 @@ block script
         }
       },
       methods: {
+        //- 64A.2A — helper ảnh (cùng quy ước checkin-list): URL tuyệt đối giữ nguyên, còn lại ghép '/'
+        photo: function(fid){ if(!fid) return ''; return (/^https?:\/\//.test(fid) || fid.charAt(0) === '/') ? fid : ('/' + fid); },
+        onImgErr: function(e){ e.target.style.display = 'none'; if (e.target.parentNode) e.target.parentNode.insertAdjacentText('beforeend', '⚠ ảnh lỗi'); },
         statusLabel: function(s){ return s ? (STATUS_LABELS[s] || s) : ''; },
         coordsSourceLabel: function(s){
           var m = { sale_gps: 'Sale GPS', geocode: 'Geocode (Goong)', admin: 'Admin sửa tay', import: 'File import', ext: 'Điểm bán', address: 'Địa chỉ (dữ liệu cũ)' };
