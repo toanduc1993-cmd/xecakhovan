@@ -75,8 +75,15 @@ class MinioStorage extends BaseProvider {
 
     /** Upload buffer → { key, url }. */
     async putObject(productId, buffer, { ext = 'jpg', contentType = 'image/jpeg' } = {}) {
+        return this.putObjectAt(this.keyFor(productId, ext), buffer, { contentType });
+    }
+
+    /**
+     * Upload buffer với key TUỲ Ý (prefix do nơi gọi quyết — vd `visits/...` cho ảnh
+     * viếng thăm 64A) → { key, url }. Cùng bucket/cấu hình với ảnh sản phẩm.
+     */
+    async putObjectAt(key, buffer, { contentType = 'image/jpeg' } = {}) {
         await this.ensureBucket();
-        const key = this.keyFor(productId, ext);
         await this._cli().putObject(this.opts.bucket, key, buffer, buffer.length, { 'Content-Type': contentType });
         return { key, url: this.publicUrl(key) };
     }

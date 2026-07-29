@@ -11,6 +11,7 @@ const { parseSegments, segmentOfCustomer } = require('../../btnet/lib/segments')
 const { isCustomerInSalemanRoute } = require('../lib/route_membership');
 const { comboAvailable, explodeToBaseItems } = require('../../sale/lib/combo_stock');
 const { isAllowedMime, normalizeContext, buildFileId, MAX_EDGE } = require('../lib/upload');
+const { getProvider } = require('../../product/lib/image_storage');
 const Jimp = require('jimp');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -372,6 +373,9 @@ class RtMobile extends Model {
     /**
      * §7 — Xử lý + lưu ảnh hiện trường. Nén/resize cạnh dài ≤ 1600px (jimp), xuất JPEG.
      * Gọi từ route multipart trong index.js (không qua execute2). Trả file_id (url dựng ở route).
+     * 64A: ảnh MỚI ưu tiên MinIO (prefix `visits/`, file_id = URL đầy đủ — photoUrl giữ nguyên
+     * URL tuyệt đối nên hiển thị không cần sửa view); MinIO chưa cấu hình/lỗi → ghi ổ đĩa
+     * như cũ (file_id tương đối, ghép photo_base). Ảnh cũ KHÔNG di trú — hai cơ chế song song.
      * @param {{buffer:Buffer, mimetype:string}} file
      * @param {{context?:string, ref?:string}} opts
      */
@@ -386,6 +390,27 @@ class RtMobile extends Model {
         const out = await img.getBufferAsync(Jimp.MIME_JPEG);
 
         const now = new Date();
+        const meta = {
+            width: img.bitmap.width,
+            height: img.bitmap.height,
+            bytes: out.length,
+            context: normalizeContext(opts.context),
+            ref: opts.ref || null,
+        };
+
+        const provider = await this._safe(() => getProvider(this.db, this.context), null);
+        if (provider && provider.isConfigured()) {
+            try {
+                const mm = String(now.getMonth() + 1).padStart(2, '0');
+                const key = `visits/${now.getFullYear()}/${mm}/${crypto.randomUUID()}.jpg`;
+                const { url } = await provider.putObjectAt(key, out, { contentType: 'image/jpeg' });
+                return Object.assign({ file_id: url }, meta);
+            } catch (e) {
+                // MinIO lỗi lúc chạy (mạng/bucket) → không chặn hiện trường, rơi về ổ đĩa.
+                if (this.log) this.log.warn({ err: e.message, model: 'rt.mobile' }, 'minio upload failed, fallback local');
+            }
+        }
+
         const fileId = buildFileId(now.getFullYear(), now.getMonth() + 1, crypto.randomUUID(), 'jpg');
         const app = this.db.app;
         const publicDir = (app.config && app.config.public_dir) || path.join(app.app_dir, 'public');
@@ -393,14 +418,7 @@ class RtMobile extends Model {
         fs.mkdirSync(path.dirname(fullPath), { recursive: true });
         fs.writeFileSync(fullPath, out);
 
-        return {
-            file_id: fileId,
-            width: img.bitmap.width,
-            height: img.bitmap.height,
-            bytes: out.length,
-            context: normalizeContext(opts.context),
-            ref: opts.ref || null,
-        };
+        return Object.assign({ file_id: fileId }, meta);
     }
 
     /** Chạy fn, nuốt lỗi tích hợp (model phụ trợ có thể chưa nạp) → trả fallback. */

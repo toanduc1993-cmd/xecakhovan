@@ -63,3 +63,70 @@ describe('E-BE-4.7 · rt.mobile.upload (jimp + lưu file)', () => {
         await assert.rejects(() => m.upload(null), /Thiếu file/);
     });
 });
+
+describe('64A.1 · rt.mobile.upload chọn backend MinIO / local', () => {
+    function makeMobileWithProvider(tmpDir, provider) {
+        const logger = { info() {}, debug() {}, warn() {}, error() {} };
+        const db = {
+            pool: {},
+            app: { logger, app_dir: tmpDir, config: { public_dir: tmpDir }, getContext: () => ({}) },
+            getModel: (name) => {
+                if (name === 'sys.service.provider') {
+                    return { get_provider: async () => provider };
+                }
+                throw new Error('no');
+            },
+        };
+        const m = new RtMobile(db);
+        m.context = { user: { id: 7 } };
+        return m;
+    }
+
+    async function smallJpeg() {
+        const img = new Jimp(10, 10, 0x00ff00ff);
+        return img.getBufferAsync(Jimp.MIME_JPEG);
+    }
+
+    it('MinIO cấu hình → key prefix visits/, file_id là URL đầy đủ, KHÔNG ghi ổ đĩa', async () => {
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rtupload-'));
+        const puts = [];
+        const provider = {
+            isConfigured: () => true,
+            putObjectAt: async (key, buf, opts) => {
+                puts.push({ key, bytes: buf.length, opts });
+                return { key, url: `https://minio.test/btnet-products/${key}` };
+            },
+        };
+        const m = makeMobileWithProvider(tmp, provider);
+        const r = await m.upload({ buffer: await smallJpeg(), mimetype: 'image/jpeg' }, { context: 'selfie' });
+        assert.equal(puts.length, 1);
+        assert.match(puts[0].key, /^visits\/\d{4}\/\d{2}\/[0-9a-f-]+\.jpg$/);
+        assert.ok(r.file_id.startsWith('https://minio.test/'), 'file_id phải là URL đầy đủ');
+        assert.ok(r.bytes > 0);
+        // Không có file nào rơi xuống thư mục local
+        assert.ok(!fs.existsSync(path.join(tmp, 'rt')), 'không được ghi ổ đĩa khi MinIO ok');
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
+    it('MinIO cấu hình nhưng lỗi lúc put → fallback ghi ổ đĩa như cũ', async () => {
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rtupload-'));
+        const provider = {
+            isConfigured: () => true,
+            putObjectAt: async () => { throw new Error('network down'); },
+        };
+        const m = makeMobileWithProvider(tmp, provider);
+        const r = await m.upload({ buffer: await smallJpeg(), mimetype: 'image/jpeg' }, {});
+        assert.ok(r.file_id.startsWith('rt/'), 'fallback về file_id tương đối');
+        assert.ok(fs.existsSync(path.join(tmp, r.file_id)), 'file đã ghi ổ đĩa');
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
+    it('provider chưa cấu hình (isConfigured=false) → đi thẳng ổ đĩa', async () => {
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rtupload-'));
+        const provider = { isConfigured: () => false, putObjectAt: async () => { throw new Error('không được gọi'); } };
+        const m = makeMobileWithProvider(tmp, provider);
+        const r = await m.upload({ buffer: await smallJpeg(), mimetype: 'image/jpeg' }, {});
+        assert.ok(r.file_id.startsWith('rt/'));
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+});
