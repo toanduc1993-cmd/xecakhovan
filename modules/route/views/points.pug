@@ -292,7 +292,10 @@ block main
                           div {{fmtVN(v.checkin_at)}}
                           .kt-font-muted(v-if="v.checkout_at", style="font-size:11px;") ra: {{fmtVN(v.checkout_at)}}
                         td {{v.staff}}
-                        td {{v.checkin_type}}
+                        td
+                          div {{v.checkin_type}}
+                          //- 64A.3C — nhãn lượt đóng cửa (vẫn tính độ phủ, chỉ để quản lý phân biệt)
+                          span.badge.badge-warning(v-if="v.outcome === 'store_closed'") Điểm bán đóng cửa
                         //- 64A.2A — ảnh check-in (viền xanh) + ảnh trưng bày theo lượt ghé
                         td
                           img(v-if="v.checkin_photo", :src="photo(v.checkin_photo)", style="width:44px;height:44px;object-fit:cover;border-radius:4px;margin:0 4px 4px 0;border:2px solid #5d78ff;cursor:pointer;", title="Ảnh check-in", @error="onImgErr")

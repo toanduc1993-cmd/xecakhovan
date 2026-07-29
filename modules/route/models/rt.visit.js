@@ -28,6 +28,8 @@ class RtVisit extends Model {
             checkin_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Giờ check-in' },
             checkin_distance_m: { datatype: DATATYPES.FLOAT, label: 'Khoảng cách check-in (m)' },
             checkin_photo: { datatype: DATATYPES.STRING, label: 'Ảnh check-in' },
+            // 64A.3 — 'normal' | 'store_closed' (điểm bán đóng cửa — vẫn tính độ phủ)
+            outcome: { datatype: DATATYPES.STRING, label: 'Kết cục viếng thăm' },
             photo_taken_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Thời điểm chụp ảnh check-in' },
             checkout_lat: { datatype: DATATYPES.FLOAT, label: 'Check-out Lat' },
             checkout_lng: { datatype: DATATYPES.FLOAT, label: 'Check-out Lng' },
@@ -269,23 +271,34 @@ class RtVisit extends Model {
 
     /**
      * §4.3 — Đóng viếng thăm. Kiểm đủ required_steps. Tính duration.
-     * Body: { visit, lat, lng, at }
+     * Body: { visit, lat, lng, at, outcome? }
+     * 64A.3 — outcome='store_closed' (điểm bán đóng cửa): BỎ QUA bước bắt buộc và thời gian
+     * tối thiểu (cửa đóng thì không có tồn/đơn/trưng bày là đúng), nhưng BẮT BUỘC có ảnh
+     * check-in làm bằng chứng đã đến. Visit vẫn DONE → VẪN TÍNH độ phủ.
      */
     async close(arg) {
         arg = arg || {};
         const visit = await this.findById(arg.visit);
         const rules = await this._rules();
-        const Step = this.db.getModel('rt.visit.step');
-        const steps = await Step.search([['visit', '=', arg.visit]]);
-        const savedSteps = [...new Set(steps.map((s) => s.step))];
-        const missing = missingRequiredSteps(rules.required_steps, savedSteps);
-        if (missing.length) {
-            throw new Error(`Thiếu bước bắt buộc: ${missing.join(', ')}`);
+        const storeClosed = arg.outcome === 'store_closed';
+        if (storeClosed) {
+            if (!visit.checkin_photo) {
+                throw new Error('Cần ảnh check-in làm bằng chứng đã đến điểm trước khi báo đóng cửa');
+            }
+        } else {
+            const Step = this.db.getModel('rt.visit.step');
+            const steps = await Step.search([['visit', '=', arg.visit]]);
+            const savedSteps = [...new Set(steps.map((s) => s.step))];
+            const missing = missingRequiredSteps(rules.required_steps, savedSteps);
+            if (missing.length) {
+                throw new Error(`Thiếu bước bắt buộc: ${missing.join(', ')}`);
+            }
         }
         const at = arg.at || new Date();
         const duration = computeDurationMinutes(visit.checkin_at, at);
         // #12B — ép thời gian tối thiểu tại điểm. block: chặn (không đóng). warn: vẫn đóng + đính cảnh báo.
-        const min = rules.min_minutes_at_point || 0;
+        // Lượt đóng cửa KHÔNG áp thời gian tối thiểu (đến nơi thấy đóng là đi luôn).
+        const min = storeClosed ? 0 : (rules.min_minutes_at_point || 0);
         const enforce = rules.min_visit_enforce || 'warn';
         let underMin = false;
         if (min > 0 && duration < min) {
@@ -301,11 +314,13 @@ class RtVisit extends Model {
             checkout_lng: arg.lng,
             checkout_at: at,
             duration_minutes: duration,
+            outcome: storeClosed ? 'store_closed' : 'normal',
         });
         return {
             id: rec.id,
             status: this.STATUS.DONE,
             duration_minutes: duration,
+            outcome: storeClosed ? 'store_closed' : 'normal',
             ...(underMin ? { warning: 'under_min', min_minutes: min } : {}),
         };
     }

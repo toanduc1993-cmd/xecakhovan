@@ -907,6 +907,7 @@ class RtCustomerExt extends Model {
                     checkout_at: (v && v.checkout_at) || null,
                     checkin_photo: (v && v.checkin_photo) || null,
                     display_photos: v ? (displayBy[v.id] || []) : [],
+                    outcome: (v && v.outcome) || 'normal',
                 };
             });
         } catch (e) {
@@ -922,7 +923,7 @@ class RtCustomerExt extends Model {
         if (!uuids.length) return out;
         const Visit = this.db.getModel('rt.visit');
         const visits = await Visit.search([['client_uuid', 'IN', uuids]], {
-            fields: ['id', 'client_uuid', 'checkout_at', 'checkin_photo'], limit: 500,
+            fields: ['id', 'client_uuid', 'checkout_at', 'checkin_photo', 'outcome'], limit: 500,
         });
         for (const v of visits) {
             out[v.client_uuid] = v;

@@ -307,3 +307,66 @@ describe('E-BE-4 · rt.visit.save_step + close', () => {
         assert.equal(r.duration_minutes, 12);
     });
 });
+
+describe('64A.3 · rt.visit.close outcome=store_closed (điểm bán đóng cửa)', () => {
+    function makeVisit({ steps = [], checkinPhoto = null, rules = null } = {}) {
+        const stepStore = { rows: steps.slice() };
+        const models = {
+            'res.setting': { search: async () => [] },
+            'wh.customer': { search: async () => [] },
+            'rt.visit.step': {
+                first: async () => null,
+                search: async () => stepStore.rows,
+                write: async (a) => { stepStore.rows.push(a); return a; },
+            },
+        };
+        const m = new RtVisit(baseDb(models));
+        m.context = { user: { id: 7 } };
+        m.findById = async () => ({ id: 501, checkin_at: '2026-06-01T02:00:00Z', checkin_photo: checkinPhoto });
+        if (rules) m._rules = async () => rules;
+        m._written = [];
+        m.write = async (a) => { m._written.push(a); return Object.assign({ id: 501 }, a); };
+        return m;
+    }
+
+    it('đóng cửa + có ảnh check-in → DONE + outcome=store_closed, BỎ QUA bước bắt buộc', async () => {
+        const m = makeVisit({ steps: [], checkinPhoto: 'rt/2026/06/proof.jpg' }); // thiếu HẾT bước
+        const r = await m.close({ visit: 501, at: '2026-06-01T02:03:00Z', outcome: 'store_closed' });
+        assert.equal(r.status, 2);
+        assert.equal(r.outcome, 'store_closed');
+        assert.equal(m._written[0].outcome, 'store_closed');
+        assert.equal(m._written[0].status, 2);
+    });
+
+    it('đóng cửa KHÔNG có ảnh check-in → chặn (cần bằng chứng đã đến)', async () => {
+        const m = makeVisit({ steps: [], checkinPhoto: null });
+        await assert.rejects(
+            () => m.close({ visit: 501, at: '2026-06-01T02:03:00Z', outcome: 'store_closed' }),
+            /ảnh check-in/
+        );
+        assert.equal(m._written.length, 0);
+    });
+
+    it('đóng cửa KHÔNG áp thời gian tối thiểu (enforce=block, dưới min vẫn đóng)', async () => {
+        const m = makeVisit({
+            steps: [], checkinPhoto: 'rt/x.jpg',
+            rules: { required_steps: ['stock_check'], min_minutes_at_point: 30, min_visit_enforce: 'block' },
+        });
+        const r = await m.close({ visit: 501, at: '2026-06-01T02:03:00Z', outcome: 'store_closed' }); // 3 phút < 30
+        assert.equal(r.status, 2);
+        assert.equal(r.warning, undefined, 'không cảnh báo under_min cho lượt đóng cửa');
+    });
+
+    it('close thường (không outcome) giữ nguyên hành vi + ghi outcome=normal', async () => {
+        const m = makeVisit({ steps: [{ step: 'checkin' }, { step: 'stock_check' }, { step: 'display_photo' }, { step: 'checkout' }] });
+        const r = await m.close({ visit: 501, at: '2026-06-01T02:12:00Z' });
+        assert.equal(r.status, 2);
+        assert.equal(r.outcome, 'normal');
+        assert.equal(m._written[0].outcome, 'normal');
+    });
+
+    it('close thường vẫn bị chặn khi thiếu bước (không bị nhánh đóng cửa nới lỏng)', async () => {
+        const m = makeVisit({ steps: [{ step: 'checkin' }], checkinPhoto: 'rt/x.jpg' });
+        await assert.rejects(() => m.close({ visit: 501, at: '2026-06-01T02:12:00Z' }), /Thiếu bước/);
+    });
+});

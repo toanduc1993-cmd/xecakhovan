@@ -54,7 +54,7 @@ function photoUrl(base, fileId) {
 const VISIT_DETAIL_BASE_COLUMNS = [
     'STT', 'Nhân viên', 'Ngày', 'Thứ',
     'Mã KH', 'Tên KH', 'Nhóm KH', 'SĐT', 'Địa chỉ',
-    'Check in', 'Check out', 'Số giờ', 'Địa chỉ checkin', 'Ghi chú',
+    'Check in', 'Check out', 'Số giờ', 'Kết cục', 'Địa chỉ checkin', 'Ghi chú',
 ];
 // Giữ tên cũ cho tương thích import — nay = đúng 13 cột gốc (ảnh tách riêng, không giới hạn 4).
 const VISIT_DETAIL_COLUMNS = VISIT_DETAIL_BASE_COLUMNS;
@@ -111,6 +111,8 @@ function buildVisitDetailRows(visits, ctx = {}) {
             'Check in': v.checkin_at ? local(v.checkin_at).format('HH:mm') : '',
             'Check out': v.checkout_at ? local(v.checkout_at).format('HH:mm') : '',
             'Số giờ': hoursMinutes(v.duration_minutes),
+            // 64A.3C — lượt đóng cửa vẫn là visit hợp lệ (tính độ phủ), chỉ dán nhãn phân biệt
+            'Kết cục': v.outcome === 'store_closed' ? 'Điểm bán đóng cửa' : '',
             'Địa chỉ checkin': checkinAddr,
             'Ghi chú': notesBy[v.id] || '',
             photos,
