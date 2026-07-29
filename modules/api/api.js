@@ -134,7 +134,9 @@ ctrl.execute2 = async function(req, res, next){
     } catch (error) {
         req.core.logger.error({detail: error.message, model: req.params && req.params.model, method: req.params && req.params.method, request_id: req.id}, 'execute2 error');
         const code = error instanceof ApiError ? 'API_ERROR' : 'EXECUTE_ERROR';
-        res.json(fail(code, error.message || 'Unknown error', {request_id: req.id}));
+        // 64A.4 — model có thể đính err.details (object) để App nhận dữ liệu điều hướng
+        // (vd open_visit_id khi chặn mở điểm mới). fail() chỉ nhét khi có — tương thích cũ.
+        res.json(fail(code, error.message || 'Unknown error', {request_id: req.id, details: error.details}));
     }
 }
 

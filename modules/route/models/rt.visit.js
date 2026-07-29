@@ -124,6 +124,24 @@ class RtVisit extends Model {
                 required_steps: rules.required_steps,
             };
         }
+        // 64A.4 — CHẶN CỨNG: phải check-out (hoặc báo đóng cửa) điểm đang mở trước khi mở
+        // điểm mới. Đặt SAU bước idempotent: retry cùng client_uuid trả visit cũ ở trên,
+        // KHÔNG coi là vi phạm. Kèm details để App điều hướng về điểm đang mở.
+        const openVisit = (await this.search(
+            [['saleman', '=', this.user.id], ['status', '=', this.STATUS.IN_PROGRESS]],
+            { limit: 1 }
+        ))[0];
+        if (openVisit) {
+            let openName = String(openVisit.customer || '');
+            try {
+                const Cust = this.db.getModel('wh.customer');
+                const oc = await Cust.findById(openVisit.customer);
+                if (oc) openName = oc.name || oc.code || openName;
+            } catch (e) { /* không resolve được tên → dùng id, vẫn chặn */ }
+            const err = new Error(`Cần check-out điểm "${openName}" trước khi viếng thăm điểm mới.`);
+            err.details = { open_visit_id: openVisit.id, open_customer_name: openName };
+            throw err;
+        }
         // QD-09 — bước check-in trong luồng ép ảnh mới (camera, chống ảnh cũ); cấu hình từ rules
         assertCheckinPhoto(
             { required: rules.checkin_photo_required, maxAgeSec: rules.checkin_photo_max_age_sec },

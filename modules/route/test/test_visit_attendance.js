@@ -370,3 +370,73 @@ describe('64A.3 · rt.visit.close outcome=store_closed (điểm bán đóng cử
         await assert.rejects(() => m.close({ visit: 501, at: '2026-06-01T02:12:00Z' }), /Thiếu bước/);
     });
 });
+
+describe('64A.4 · rt.visit.open chặn khi còn visit IN_PROGRESS (chưa check-out)', () => {
+    // search domain-aware: phân biệt truy vấn idempotent (client_uuid) vs guard (saleman+status)
+    function makeVisit({ existingByUuid = null, openVisits = [], customerName = 'Tạp hoá A' } = {}) {
+        const models = {
+            'res.setting': { search: async () => [] },
+            'wh.customer': {
+                search: async () => [{ id: 115, address_lat: 21.0376, address_lng: 105.7825 }],
+                findById: async () => (customerName ? { id: 99, name: customerName } : null),
+            },
+            'res.address': { write: async (a) => a },
+            'rt.customer.ext': { first: async () => null, upsert_by_customer: async () => ({ id: 1 }) },
+            'rt.visit.step': { first: async () => null, search: async () => [], write: async (a) => a },
+            'bt.saleman.checkin': { first: async () => null, write: async (a) => a },
+        };
+        const m = new RtVisit(baseDb(models));
+        m.context = { user: { id: 7 } };
+        m.search = async (domains) => {
+            if (domains.some((d) => Array.isArray(d) && d[0] === 'client_uuid')) {
+                return existingByUuid ? [existingByUuid] : [];
+            }
+            if (domains.some((d) => Array.isArray(d) && d[0] === 'saleman')) {
+                return openVisits;
+            }
+            return [];
+        };
+        m._written = [];
+        m.write = async (a) => { m._written.push(a); return Object.assign({ id: a.id || 601, meta: {} }, a); };
+        return m;
+    }
+    const PHOTO = { photo_id: 'rt/2026/06/v.jpg', photo_taken_at: '2026-06-01T02:00:00Z' };
+
+    it('còn visit IN_PROGRESS → mở điểm khác BỊ CHẶN, báo tên điểm + details điều hướng', async () => {
+        const m = makeVisit({ openVisits: [{ id: 88, customer: 99, status: 1 }] });
+        let caught = null;
+        try {
+            await m.open(Object.assign({ client_uuid: 'new-1', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO));
+        } catch (e) { caught = e; }
+        assert.ok(caught, 'phải ném lỗi');
+        assert.match(caught.message, /check-out điểm "Tạp hoá A"/);
+        assert.deepEqual(caught.details, { open_visit_id: 88, open_customer_name: 'Tạp hoá A' });
+        assert.equal(m._written.length, 0, 'không được tạo visit mới');
+    });
+
+    it('retry cùng client_uuid của visit đang mở → trả visit cũ, KHÔNG chặn nhầm', async () => {
+        const m = makeVisit({
+            existingByUuid: { id: 88, status: 1, checkin_distance_m: 30 },
+            openVisits: [{ id: 88, customer: 99, status: 1 }],
+        });
+        const r = await m.open({ client_uuid: 'dup-88', customer: 99, lat: 21, lng: 105 });
+        assert.equal(r.id, 88);
+        assert.equal(m._written.length, 0);
+    });
+
+    it('không có visit đang mở → tạo visit mới bình thường', async () => {
+        const m = makeVisit({ openVisits: [] });
+        const r = await m.open(Object.assign({ client_uuid: 'new-2', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO));
+        assert.ok(r.id, 'tạo được visit');
+        assert.ok(m._written.length >= 1);
+    });
+
+    it('không resolve được tên KH (findById lỗi) → vẫn chặn, tên = id', async () => {
+        const m = makeVisit({ openVisits: [{ id: 89, customer: 77, status: 1 }] });
+        m.db.getModel('wh.customer').findById = async () => { throw new Error('db down'); };
+        await assert.rejects(
+            () => m.open(Object.assign({ client_uuid: 'new-3', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO)),
+            /check-out điểm "77"/
+        );
+    });
+});
