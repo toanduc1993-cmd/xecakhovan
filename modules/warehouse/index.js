@@ -63,6 +63,23 @@ root.init = function(app){
  */
 var nav = new NavigationBuilder();
 var rt = new RouteBuilder(root.prefix);
+
+//- Public demo dashboard (BỎ AUTH — chỉ để review UI với dữ liệu mẫu).
+//- Đặt TRƯỚC middleware authenticated để bypass. Chỉ render pug + inject demo data,
+//- không có endpoint API kèm nên không lộ data thật.
+//- TODO: gỡ khi kết thúc pha review UI.
+const {demoInstockDashboard} = require('./models/wh.report');
+root.router.get('/report/instock-dashboard-public', function(req, res, next){
+    try {
+        res.locals.user = {name: 'DEMO', avatar: '/themes/metronic/media/users/blank.png'};
+        res.locals.moduleName = 'Warehouse — Demo';
+        res.locals.moduleNavigations = [];
+        res.locals.homeUrl = '';
+        res.locals.demo_data_json = JSON.stringify(demoInstockDashboard());
+        res.render('warehouse:report/instock_dashboard');
+    } catch (err) { next(err); }
+});
+
 root.router.use(core.auth.authenticated);
 root.router.use(function(req, res, next){
     res.locals.moduleNavigations = nav.build(req);

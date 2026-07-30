@@ -113,6 +113,29 @@ class WhCustomer extends Model {
         if (options && options.dropdown === true){
             domains = WhCustomer.apply_active_filter(domains);
         }
+        // Search KH có dấu tiếng Việt: người dùng thường gõ không dấu ("ha manh") nhưng name
+        // trong DB có dấu ("Hà Mạnh"). ILIKE phân biệt dấu → miss. Pre-filter id qua unaccent()
+        // rồi tắt options.q để base.search không add ILIKE gốc nữa.
+        if (options && options.q && typeof options.q === 'string' && options.q.trim()){
+            try {
+                const q = `%${options.q.trim()}%`;
+                const rs = await this.pool.query(
+                    `SELECT id FROM wh_customer
+                     WHERE unaccent(name) ILIKE unaccent($1)
+                        OR unaccent(code) ILIKE unaccent($1)
+                        OR contact_number ILIKE $1
+                     LIMIT 1000`,
+                    [q]
+                );
+                const ids = rs.rows.map(r => r.id);
+                domains = (Array.isArray(domains) ? domains.slice() : []);
+                domains.push(['id', 'IN', ids.length ? ids : [0]]);
+                options = Object.assign({}, options);
+                delete options.q;
+            } catch (e){
+                // Fallback im lặng nếu extension unaccent chưa cài — dùng ILIKE mặc định của base.
+            }
+        }
         let rs = await super.search(domains, options);
         for(let r of rs){
             r.display_label = '['+r.code + '] ' + r.name + ( r.contact_number ? ' / ' + r.contact_number : '');

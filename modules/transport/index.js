@@ -121,7 +121,11 @@ rt.get('tp-cost-vehicle-report', '/cost/vehicle/report', costing.vehicleReport);
 const fs = require('fs');
 rt.get('tp-get', '/:folder/:file', function(req, res, next){
     try {
-        req.required('tp_manage', 'tp_' + req.params.folder, `tp_${req.params.folder}_${req.params.file}`);
+        let permIds = ['tp_manage', 'tp_' + req.params.folder, `tp_${req.params.folder}_${req.params.file}`];
+        if (req.params.folder === 'settings' && req.params.file === 'routes'){
+            permIds.push(p.ROUTE_DELETE.id);
+        }
+        req.required(...permIds);
         let file = path.join(__dirname, 'views', req.params.folder, req.params.file + '.pug');
         if (!fs.existsSync(file)){
             var e = new Error('Not Found');
@@ -151,7 +155,7 @@ nav.register([
     },
     {parent: 'root', id: 'tp-setting', url: "#", text: 'Cài đặt', p: p.INV_INBOUND, children: [
             {text: 'Xe', id: 'tp-setting-vehicle', url: 'tp-get', params: {folder: 'settings', file: 'vehicles'}},
-            {text: 'Tuyến', id: 'tp-setting-route', url: 'tp-get', params: {folder: 'settings', file: 'routes'}},
+            {text: 'Tuyến', id: 'tp-setting-route', url: 'tp-get', params: {folder: 'settings', file: 'routes'}, p: p.ROUTE_MANAGE},
             {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},
             {text: 'Thông báo', id: 'tp-setting-noti', url: 'tp-get', params: {folder: 'settings', file: 'notifications'}},
             {text: 'Đơn vị vận chuyển', id: 'tp-setting-carrier', url: 'tp-get', params: {folder: 'settings', file: 'carriers'}},

@@ -17,10 +17,17 @@ class TpRoute extends Model {
 
     permissions(){
         return {
-            read: auth.VIEW.id,
-            write: auth.MANAGE.id,
-            delete: auth.MANAGE.id,
+            read: auth.ROUTE_MANAGE.id,
+            write: auth.ROUTE_MANAGE.id,
+            delete: true,
         }
+    }
+
+    async delete(...args){
+        if (!this._user_can(auth.ROUTE_MANAGE.id) && !this._user_can(auth.ROUTE_DELETE.id)){
+            throw new Error("Access denied");
+        }
+        return super.delete(...args);
     }
 }
 

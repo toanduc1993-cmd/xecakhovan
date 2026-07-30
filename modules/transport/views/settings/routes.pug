@@ -131,7 +131,13 @@ block script
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   script.
-    var templateModel = { active: true };
+    var templateModel = {
+      code: '',
+      name: '',
+      description: '',
+      default_vehicle: null,
+      active: true,
+    };
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -227,9 +233,9 @@ block script
         async removeArea(a){
           if (!confirm('Xóa vùng này?')) return;
           try {
-            var res = await this.$http.post(resources.REMOVE, {
+            var res = await this.$http.post(resources.DELETE, {
               model: 'tp.route.area',
-              domains: [['id','=',a.id]],
+              ids: [a.id],
             });
             if (res.body && res.body.ok){
               await this.loadAreas(this.modal.form.id);
