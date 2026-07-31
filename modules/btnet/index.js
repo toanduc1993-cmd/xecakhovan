@@ -100,6 +100,13 @@ root.init = function(app){
     root.install(app.db);
 }
 root.loaded = function(){
+    // Bề mặt API của App BTNET Member: POLICY do btnet sở hữu, CƠ CHẾ thực thi ở module api.
+    // Đăng ký tại `loaded` (mọi module đã nạp, trước request đầu tiên) — module api không cần
+    // biết gì về app di động.
+    const { registerScope } = require('../api/api_scope');
+    const { MEMBER_API_SCOPE, MEMBER_ACCOUNT_TYPE } = require('./lib/member_api_scope');
+    registerScope(MEMBER_ACCOUNT_TYPE, MEMBER_API_SCOPE);
+
     const loyalty = require('../loyalty/providers');
     loyalty.register(
         'condition',

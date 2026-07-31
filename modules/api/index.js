@@ -82,6 +82,7 @@ const { validateLogin, validateRefreshToken, validateExecute, validateExecute2Pa
 const { validateBody, validateParams } = require('./validation');
 const { idempotency } = require('./idempotency');
 const { v1Adapter } = require('./v1_adapter');
+const { denyScoped, scopeGuard } = require('./api_scope');
 const { fail } = require('template-core/lib/response');
 
 // Login rate limit stays BEFORE auth — it's the gate against credential stuffing.
@@ -144,15 +145,18 @@ root.router.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
 const v1Router = express.Router();
 v1Router.use(limitBodySize(API_MAX_BODY));
 const v1Routes = new RouteBuilder('/v1');
+// v1 nằm ngoài bề mặt của mọi tài khoản bị giới hạn (account_type khác 'system') — các client
+// đó dùng v2. Guard đặt ngay sau passport.authenticate, TRƯỚC idempotency để request bị từ chối
+// không sinh cache. Cơ chế: api_scope.js; danh sách cho phép do module chủ quản đăng ký.
 v1Routes.post('api-v1-login', '/login', [apiLoginRateLimit, validateBody(validateLogin), v1Adapter('auth-login'), authentication.login]);
 v1Routes.post('api-v1-refresh-token', '/refresh-token', [validateBody(validateRefreshToken), v1Adapter('auth-refresh'), authentication.refreshToken]);
 // Middleware order matters — idempotency wraps res.json BEFORE v1Adapter, so v1Adapter
 // transforms the envelope FIRST (LIFO), then idempotency caches the legacy-shaped body.
 // Do not reorder without updating v1_adapter.js + idempotency.js notes.
-v1Routes.post('api-v1-model-execute', '/execute', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic', 'authtoken'], { session: false, params: true }), apiExecuteRateLimit, idempotency({ scope: 'v1-execute' }), validateBody(validateExecute), v1Adapter('execute'), common.execute]);
+v1Routes.post('api-v1-model-execute', '/execute', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic', 'authtoken'], { session: false, params: true }), denyScoped({ route: 'v1-execute', legacy: true }), apiExecuteRateLimit, idempotency({ scope: 'v1-execute' }), validateBody(validateExecute), v1Adapter('execute'), common.execute]);
 // Upload nhiều ảnh hiện trường (field 'files') — đặt TRƯỚC catch-all /:model/:method.
-v1Routes.post('api-v1-upload', '/upload', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic'], { session: false }), apiUpload.middleware, apiUpload.handler]);
-v1Routes.post('api-v1-model-execute2', '/:model/:method', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic'], { session: false, params: true }), apiExecuteRateLimit, idempotency({ scope: 'v1-execute2' }), validateParams(validateExecute2Params), validateBody(validateExecute2Body), v1Adapter('execute2'), common.execute2]);
+v1Routes.post('api-v1-upload', '/upload', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic'], { session: false }), denyScoped({ route: 'v1-upload', legacy: true }), apiUpload.middleware, apiUpload.handler]);
+v1Routes.post('api-v1-model-execute2', '/:model/:method', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic'], { session: false, params: true }), denyScoped({ route: 'v1-execute2', legacy: true }), apiExecuteRateLimit, idempotency({ scope: 'v1-execute2' }), validateParams(validateExecute2Params), validateBody(validateExecute2Body), v1Adapter('execute2'), common.execute2]);
 
 v1Routes.build(v1Router);
 root.router.use('/v1', v1Router);
@@ -168,9 +172,13 @@ v2Routes.post('api-v2-login', '/login', [apiLoginRateLimit, validateBody(validat
 v2Routes.post('api-v2-refresh-token', '/refresh-token', [validateBody(validateRefreshToken), authentication.refreshToken]);
 // scope ('v2-execute') must stay distinct from v1 scope — they cache different response shapes
 // under the same Idempotency-Key. See v1_adapter.js.
-v2Routes.post('api-v2-model-execute', '/execute', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic', 'authtoken'], { session: false, params: true }), apiExecuteRateLimit, idempotency({ scope: 'v2-execute' }), validateBody(validateExecute), common.execute]);
-v2Routes.post('api-v2-upload', '/upload', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic'], { session: false }), apiUpload.middleware, apiUpload.handler]);
-v2Routes.post('api-v2-model-execute2', '/:model/:method', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic'], { session: false, params: true }), apiExecuteRateLimit, idempotency({ scope: 'v2-execute2' }), validateParams(validateExecute2Params), validateBody(validateExecute2Body), common.execute2]);
+// /execute (dạng body {model, method, args}) và /upload là API vận hành nội bộ — không nằm
+// trong bề mặt của tài khoản bị giới hạn. Chặn thẳng.
+v2Routes.post('api-v2-model-execute', '/execute', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic', 'authtoken'], { session: false, params: true }), denyScoped({ route: 'v2-execute' }), apiExecuteRateLimit, idempotency({ scope: 'v2-execute' }), validateBody(validateExecute), common.execute]);
+v2Routes.post('api-v2-upload', '/upload', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic'], { session: false }), denyScoped({ route: 'v2-upload' }), apiUpload.middleware, apiUpload.handler]);
+// Tài khoản bị giới hạn chỉ gọi được (model, method) trong scope module chủ quản đã đăng ký
+// qua api_scope.registerScope() — vd btnet đăng ký scope 'member' cho App BTNET Member.
+v2Routes.post('api-v2-model-execute2', '/:model/:method', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic'], { session: false, params: true }), scopeGuard(), apiExecuteRateLimit, idempotency({ scope: 'v2-execute2' }), validateParams(validateExecute2Params), validateBody(validateExecute2Body), common.execute2]);
 v2Routes.build(v2Router);
 root.router.use('/v2', v2Router);
 
