@@ -1129,7 +1129,9 @@ class BtnetSaleman extends Model {
             billing_address: customer.address,
             billing_notes: '',
 
-            shipping_name: customer.name,
+            // Người nhận: ưu tiên giá trị gửi kèm (App Member lấy theo địa chỉ giao đã chọn),
+            // không có thì dùng tên khách hàng như trước.
+            shipping_name: order.shipping_name || customer.name,
             shipping_address: order.address || customer.address,
             shipping_notes: '',
             shipping_mobile: order.mobile || customer.contact_number,

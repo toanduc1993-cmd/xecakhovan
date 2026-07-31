@@ -25,6 +25,10 @@ class BtMemberAddress extends Model {
             customer_id: { datatype: DATATYPES.INTEGER, required, label: 'Thành viên', relationship: { model: 'wh.customer', ondelete: 'CASCADE' } },
             address_id: { datatype: DATATYPES.INTEGER, required, label: 'Địa chỉ', relationship: { model: 'res.address', ondelete: 'CASCADE' } },
             label: { datatype: DATATYPES.SHORT_STRING, label: 'Nhãn (Nhà/Kho...)' },
+            // Người nhận theo TỪNG địa chỉ (mỗi điểm giao có thể khác người/số máy).
+            // NULL ⇒ lúc tạo đơn fallback về tên/SĐT của khách hàng.
+            contact_name: { datatype: DATATYPES.STRING, label: 'Người nhận' },
+            contact_number: { datatype: DATATYPES.SHORT_STRING, label: 'SĐT người nhận' },
             is_default: { datatype: DATATYPES.BOOLEAN, label: 'Mặc định' },
         }, db);
     }
@@ -76,6 +80,8 @@ class BtMemberAddress extends Model {
                 id: l.id,
                 address_id: l.address_id,
                 label: l.label || '',
+                contact_name: l.contact_name || '',
+                contact_number: l.contact_number || '',
                 is_default: !!l.is_default,
                 line1: a.line1 || '',
                 ward: a.ward || '',
@@ -106,6 +112,8 @@ class BtMemberAddress extends Model {
             customer_id: customerId,
             address_id: addr.id,
             label: arg.label || null,
+            contact_name: arg.contact_name || null,
+            contact_number: arg.contact_number || null,
             is_default: !!arg.is_default,
         });
         if (arg.is_default) await this._clear_default(customerId, link.id);
@@ -136,6 +144,8 @@ class BtMemberAddress extends Model {
             patch.address_id = addr.id;
         }
         if (arg.label !== undefined) patch.label = arg.label || null;
+        if (arg.contact_name !== undefined) patch.contact_name = arg.contact_name || null;
+        if (arg.contact_number !== undefined) patch.contact_number = arg.contact_number || null;
         if (arg.is_default !== undefined) patch.is_default = !!arg.is_default;
         await this.write(patch);
         if (arg.is_default) await this._clear_default(customerId, id);
@@ -167,6 +177,21 @@ class BtMemberAddress extends Model {
         if (!addressId) return false;
         const link = await this.first([['customer_id', '=', customerId], ['address_id', '=', addressId]]);
         return !!link;
+    }
+
+    /**
+     * Thông tin GIAO HÀNG của 1 địa chỉ trong sổ member: người nhận + SĐT.
+     * Dùng lúc tạo đơn để lấy đúng người nhận của địa chỉ đã chọn (thay vì 1 liên hệ chung).
+     * → { contact_name, contact_number } | null nếu địa chỉ không thuộc member.
+     */
+    async delivery_contact(customerId, addressId) {
+        if (!addressId) return null;
+        const link = await this.first([['customer_id', '=', customerId], ['address_id', '=', addressId]]);
+        if (!link) return null;
+        return {
+            contact_name: link.contact_name || '',
+            contact_number: link.contact_number || '',
+        };
     }
 
     async _one(customerId, id) {

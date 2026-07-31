@@ -54,10 +54,11 @@ class MinioStorage extends BaseProvider {
         return this._client;
     }
 
-    /** Key: products/{productId}/{uuid}.{ext}. */
-    keyFor(productId, ext) {
+    /** Key: {prefix}/{id}/{uuid}.{ext} — prefix mặc định 'products' (giữ nguyên đường dẫn ảnh SP cũ). */
+    keyFor(productId, ext, prefix) {
         const clean = String(ext || 'jpg').replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg';
-        return `products/${productId}/${crypto.randomUUID()}.${clean}`;
+        const folder = String(prefix || 'products').replace(/[^a-z0-9_-]/gi, '') || 'products';
+        return `${folder}/${productId}/${crypto.randomUUID()}.${clean}`;
     }
 
     /** URL public (path-style / CDN): {publicUrl}/{bucket}/{key}. */
@@ -73,10 +74,10 @@ class MinioStorage extends BaseProvider {
         if (!exists) await cli.makeBucket(this.opts.bucket);
     }
 
-    /** Upload buffer → { key, url }. */
-    async putObject(productId, buffer, { ext = 'jpg', contentType = 'image/jpeg' } = {}) {
+    /** Upload buffer → { key, url }. `prefix` để lưu ngoài thư mục products (vd 'banners', 'posts'). */
+    async putObject(productId, buffer, { ext = 'jpg', contentType = 'image/jpeg', prefix } = {}) {
         await this.ensureBucket();
-        const key = this.keyFor(productId, ext);
+        const key = this.keyFor(productId, ext, prefix);
         await this._cli().putObject(this.opts.bucket, key, buffer, buffer.length, { 'Content-Type': contentType });
         return { key, url: this.publicUrl(key) };
     }
