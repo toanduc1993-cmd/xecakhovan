@@ -17,7 +17,13 @@
  *    quyền quản trị do dữ liệu link sai).
  *  - KHÔNG đụng password, role, active.
  *
- * Chạy: đăng ký sys.schedule với script path `btnet/classify-member-accounts` [--apply]
+ * CHẠY — hai cách, cùng một hàm classify():
+ *   1) CLI (dùng khi deploy, ngay sau `npm run migrate`):
+ *        node modules/btnet/scripts/classify-member-accounts.js            # xem trước
+ *        node modules/btnet/scripts/classify-member-accounts.js --apply    # chạy thật
+ *   2) sys.schedule (System → Scheduled tasks), ô `task`:
+ *        btnet/scripts/classify-member-accounts --apply
+ *      (đường dẫn tính từ thư mục `modules/`).
  */
 const yargs = require('yargs');
 
@@ -94,6 +100,43 @@ function execute(context) {
             console.error('[classify-member-accounts] FAILED:', err.message);
             throw err;
         });
+}
+
+/**
+ * Chạy trực tiếp từ dòng lệnh (không qua sys.schedule) — chỉ cần kết nối DB, script dùng SQL
+ * thuần nên không phải nạp models/modules.
+ */
+async function main() {
+    const apply = process.argv.includes('--apply');
+    const config = require('../../../config');
+    const core = require('template-core');
+    const DB = require('template-core/db');
+    const logger = require('template-core/services/logger');
+
+    const app = { config };
+    app.getContext = () => undefined;
+    app.attachContext = (_c, next) => next();
+    process.env.NODE_ENV = config.env;
+    core.current_app = app;
+    app.log = logger;
+    app.config.log.path = 'console';
+    app.log.init(app.config.log);
+    app.logger = app.log.getLogger('classify-member-accounts');
+
+    const db = new DB(app);
+    await db.connect(app.config.database);
+
+    const report = await classify(db, { apply });
+    console.log('[classify-member-accounts]', JSON.stringify(report, null, 2));
+    if (!apply) {
+        console.log(`\n${report.mislabeled} tài khoản sẽ được đánh nhãn 'member', ${report.flag_drift} tài khoản đồng bộ cờ đổi MK.`);
+        console.log('DRY-RUN — KHÔNG ghi. Chạy lại với --apply sau khi đã duyệt danh sách.');
+    }
+    process.exit(0);
+}
+
+if (require.main === module) {
+    main().catch((e) => { console.error('[classify-member-accounts] Fatal:', e.message); process.exit(1); });
 }
 
 module.exports = { execute, classify, SQL_MISLABELED, SQL_FLAG_DRIFT };
