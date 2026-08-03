@@ -23,6 +23,7 @@ const root = {
         'btd.target.monthly',
         'btd.member.channel.monthly',
         'btd.collection.detail',
+        'btd.collection.product',
     ],
 };
 
