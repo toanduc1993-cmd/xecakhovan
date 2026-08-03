@@ -199,14 +199,28 @@ describe('Báo cáo đối soát KPI BTNet — seed 4 report trên view sản ph
             'gom theo line thu để bảng giữ đúng hình dạng 1 dòng / lần thu');
     });
 
-    it('should group the new product table by product and its 3 category levels', async () => {
+    it('should group the product table by payment line AND product so it stays traceable', async () => {
         const { basics } = await runSeed();
         const product = basics.find(b => b.name === 'BTNET-COLLECTION - Chi tiết sản phẩm');
         assert.ok(product, 'thiếu report chi tiết theo sản phẩm');
         const groupby = product.groupby.split(',').map(s => s.trim());
-        assert.deepEqual(groupby, ['product_code', 'product_name', 'category_level1', 'category_level2', 'category_level3']);
+        for (const col of ['payment_detail_id', 'product_code', 'product_name',
+            'category_level1', 'category_level2', 'category_level3']) {
+            assert.ok(groupby.includes(col), `groupby thiếu ${col}`);
+        }
         // quantity lặp trên mỗi lần thu của cùng phiếu -> SUM sẽ đếm trùng.
         assert.ok(!product.fields.find(f => f.as === 'quantity'), 'không được cộng số lượng ở bảng này');
+    });
+
+    it('should carry the same document columns as the payment-level table', async () => {
+        const { basics } = await runSeed();
+        const detail = basics.find(b => b.name === 'BTNET-COLLECTION - Chi tiết phiếu');
+        const product = basics.find(b => b.name === 'BTNET-COLLECTION - Chi tiết sản phẩm');
+        const docCols = detail.fields.filter(f => !f.func && f.computed !== true).map(f => f.as);
+        const productCols = product.fields.map(f => f.as);
+        for (const col of docCols) {
+            assert.ok(productCols.includes(col), `bảng theo sản phẩm thiếu cột chứng từ "${col}"`);
+        }
     });
 
     it('should offer both the leaf category filter and the level-1 text filter', async () => {
@@ -230,7 +244,8 @@ describe('Báo cáo đối soát KPI BTNet — seed 4 report trên view sản ph
         // rp.basic được write trước rp.dashboard/rp.visual nên id = thứ tự write, bắt đầu từ 1.
         assert.equal(visual.options.data[0].report, productBasicIndex + 1);
         const keys = visual.options.columns.map(c => c.key);
-        for (const k of ['product_code', 'product_name', 'category_level1', 'collected_amount']) {
+        for (const k of ['payment_code', 'inventory_code', 'order_code', 'return_code', 'customer_code',
+            'effective_date', 'sale_name', 'product_code', 'product_name', 'category_level1', 'collected_amount']) {
             assert.ok(keys.includes(k), `bảng theo sản phẩm thiếu cột ${k}`);
         }
     });

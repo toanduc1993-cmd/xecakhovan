@@ -20,7 +20,8 @@
  *   Row 1 — 4 KPI cards: Số phiếu / Tổng phiếu xuất H / Thu tiền M / Công nợ còn lại N.
  *   Row 2 — Table "Đối soát tiền thu theo 3 cặp nhóm" (9 nhóm + 3 dòng Tổng cặp).
  *   Row 3 — Table "Chi tiết tiền thu" (gom theo line thu).
- *   Row 4 — Table "Chi tiết tiền thu theo sản phẩm" (gom theo sản phẩm).
+ *   Row 4 — Table "Chi tiết tiền thu theo sản phẩm" (gom theo line thu × sản phẩm) — cùng bộ
+ *           cột chứng từ với Row 3, tách thêm một cấp theo sản phẩm/danh mục để truy vết.
  * chart-table tải toàn bộ rows (fetchall) rồi phân trang + tìm kiếm ở client.
  */
 
@@ -263,15 +264,28 @@ module.exports = async function seedCollection(db) {
     });
 
     // ── rp.basic: Chi tiết theo sản phẩm ─────────────────────────────────────
-    // Gom theo sản phẩm trong kỳ. KHÔNG cộng `quantity`: số lượng dòng hàng lặp lại trên mỗi lần
-    // thu của cùng phiếu công nợ nên SUM sẽ đếm trùng — bảng này chỉ nói về tiền.
+    // Cùng bộ cột chứng từ với bảng "Chi tiết tiền thu", tách thêm một cấp theo sản phẩm →
+    // 1 dòng / (line thu × sản phẩm). Đây là bảng truy vết: từ một dòng phiếu thu nhìn được
+    // tiền rơi vào sản phẩm/danh mục nào.
+    // KHÔNG cộng `quantity`: số lượng dòng hàng lặp lại trên mỗi lần thu của cùng phiếu công nợ
+    // nên SUM sẽ đếm trùng — bảng này chỉ nói về tiền.
     const productId = await upsertBasic(Basic, BASIC_PRODUCT_NAME, {
         name: BASIC_PRODUCT_NAME,
         model: SOURCE_MODEL,
-        orderby: 'collected_amount, desc',
-        groupby: 'product_code, product_name, category_level1, category_level2, category_level3',
+        orderby: 'effective_date, desc',
+        groupby: 'payment_detail_id, doc_type, customer_code, effective_date, payment_code, return_code, order_code, inventory_code, customer_name, sale_name, product_code, product_name, category_level1, category_level2, category_level3',
         timestamp: 'effective_date',
         fields: [
+            { col: 'payment_detail_id', as: 'payment_detail_id', label: 'ID line thu' },
+            { col: 'doc_type',         as: 'doc_type',         label: 'Loại CT' },
+            { col: 'customer_code',    as: 'customer_code',    label: 'Mã KH' },
+            { col: 'effective_date',   as: 'effective_date',   label: 'Ngày ghi nhận' },
+            { col: 'payment_code',     as: 'payment_code',     label: 'Mã phiếu thu' },
+            { col: 'return_code',      as: 'return_code',      label: 'Phiếu trả hàng' },
+            { col: 'order_code',       as: 'order_code',       label: 'Mã đơn hàng' },
+            { col: 'inventory_code',   as: 'inventory_code',   label: 'Phiếu xuất' },
+            { col: 'customer_name',    as: 'customer_name',    label: 'Tên KH' },
+            { col: 'sale_name',        as: 'sale_name',        label: 'Sale' },
             { col: 'product_code',     as: 'product_code',     label: 'Mã SP' },
             { col: 'product_name',     as: 'product_name',     label: 'Tên sản phẩm' },
             { col: 'category_level1',  as: 'category_level1',  label: 'Ngành hàng' },
@@ -298,7 +312,7 @@ module.exports = async function seedCollection(db) {
         read_options: {},
         roles: [],
         script: PRODUCT_SCRIPT,
-        description: 'Tiền thu gom theo sản phẩm, kèm 3 cấp danh mục.',
+        description: 'Chi tiết tiền thu tách theo sản phẩm — cột chứng từ như bảng chi tiết tiền thu, kèm 3 cấp danh mục.',
     });
 
     // ── rp.dashboard ─────────────────────────────────────────────────────────
@@ -451,11 +465,23 @@ module.exports = async function seedCollection(db) {
             data: [{ report: productId }],
             page_size: 20,
             searchable: true,
-            search_fields: ['product_code', 'product_name', 'category_level1', 'category_level2', 'category_level3'],
+            search_fields: [
+                'customer_code', 'customer_name', 'order_code', 'inventory_code', 'payment_code', 'return_code',
+                'product_code', 'product_name', 'category_level1', 'category_level2', 'category_level3',
+            ],
             exportable: true,
             export_filename: 'bao-cao-doi-soat-kpi-btnet-theo-san-pham',
             columns: [
                 { key: 'stt',              label: 'STT',            align: 'center', width: '50px' },
+                { key: 'doc_type',         label: 'LOẠI CT' },
+                { key: 'customer_code',    label: 'MÃ KH' },
+                { key: 'effective_date',   label: 'NGÀY GHI NHẬN',  format: 'date' },
+                { key: 'payment_code',     label: 'MÃ PHIẾU THU' },
+                { key: 'return_code',      label: 'PHIẾU TRẢ HÀNG' },
+                { key: 'order_code',       label: 'MÃ ĐƠN HÀNG' },
+                { key: 'inventory_code',   label: 'PHIẾU XUẤT' },
+                { key: 'customer_name',    label: 'TÊN KH' },
+                { key: 'sale_name',        label: 'SALE' },
                 { key: 'product_code',     label: 'MÃ SP' },
                 { key: 'product_name',     label: 'TÊN SẢN PHẨM' },
                 { key: 'category_level1',  label: 'NGÀNH HÀNG' },
