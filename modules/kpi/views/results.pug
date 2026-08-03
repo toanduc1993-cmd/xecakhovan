@@ -17,7 +17,7 @@ block subheader
         option(v-for="s in storers", :value="s.id") {{s.name}}
       button.btn.btn-sm.btn-brand.mr-2(@click="load", :disabled="!period || busy", :class="{'kt-spinner kt-spinner--sm kt-spinner--light kt-spinner--right': busy}") {{ busy ? 'Đang tải…' : 'Xem' }}
       a.btn.btn-sm.btn-label-success.mr-2(:href="exportUrl", :class="{'disabled': busy}") Xuất Excel
-      a.btn.btn-sm.btn-success(:href="reportUrl", :class="{'disabled': busy}", title="Mẫu in kết quả: chỉ tiêu + thực đạt + % (giám đốc + NVKD)") Xuất bản kết quả
+      button.btn.btn-sm.btn-success(@click="exportReport", :disabled="!period || busy", title="Mẫu in kết quả: chỉ tiêu + thực đạt + % (giám đốc + NVKD)") Xuất bản kết quả
 block main
   .row
     .col-md-12
@@ -141,6 +141,16 @@ block script
       methods: {
         fmt: fmtVN,
         roleLabel: function(role){ return { GDKD: 'GĐKD', GSBH: 'GSBH', NVKD: 'NVBH' }[role] || 'NVBH'; },
+        // Mẫu in "Kết quả KPI" qua hệ thống Mẫu In (print_post → Buffer xlsx, tải blob).
+        exportReport: function(){
+          if (!this.period) return toastr.error('Chọn kỳ trước khi xuất Excel');
+          this.$http.post('#{url("common-model-print-post")}', { model: 'kpi.assignment', method: 'print_results', template_category: 'kpi.results', format: 'xlsx', args: [{ period: this.period, from: this.from, to: this.to, owner: this.owner }] }, { responseType: 'blob' }).then(function(res){
+            var fn = res.headers.get('x-filename'); fn = fn ? decodeURIComponent(fn) : 'ket-qua-kpi.xlsx';
+            var u = window.URL.createObjectURL(res.body);
+            var a = document.createElement('a'); a.href = u; a.download = fn;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a); window.URL.revokeObjectURL(u);
+          }, function(){ toastr.error('Lỗi xuất file (kiểm tra server/aspose)'); });
+        },
         // KPI doanh số (combo/loại hàng) có dòng mang doanh số sau CK → hiện cột đó trong breakdown.
         hasRevenue: function(r){
           return (r.lines || []).some(function(ln){ return ln.revenue !== null && ln.revenue !== undefined; });

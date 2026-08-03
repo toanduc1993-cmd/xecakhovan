@@ -130,7 +130,8 @@ function build_section2(assignments, period, nameMap) {
                 const labels = combos.map((c) => names[Number(c.product)] || ('SP#' + c.product));
                 p.kpi2_text = labels.length ? `Tổng số lượng ${labels.join(' + ')}: ${num(a.target) || 0} combo` : '';
             }
-        } else if (a.def_object === 'revenue_collected') {
+        // Cặp 1 dùng chung 2 key combo/bac_thang với loại "Doanh số" cũ (4 rổ, ngưng dùng).
+        } else if (a.def_object === 'revenue_collected' || a.def_object === 'revenue_pair1') {
             const lines = (a.meta && Array.isArray(a.meta.revenue_lines)) ? a.meta.revenue_lines : [];
             for (const l of lines) {
                 if (l.key === 'combo') p.kpi3_combo = num(l.target);

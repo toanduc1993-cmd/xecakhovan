@@ -23,6 +23,41 @@ const { parse_exclude_codes } = require('./settings');
 const REVENUE_LABELS = { combo: 'Combo', bac_thang: 'Bậc thang', oem: 'G20', khac: 'Phân phối' };
 
 /**
+ * HAI CẶP NHÓM của "Báo cáo đối soát KPI BTNet" (btnet-dashboards).
+ *
+ * Mỗi cặp là một phép chia ĐỘC LẬP và ĐẦY ĐỦ trên cùng số tiền thu — tổng mỗi cặp bằng nhau và
+ * bằng tổng thu. Vì vậy TUYỆT ĐỐI không cộng chéo hai cặp (combo + G20 = phồng gần gấp đôi):
+ * mỗi cặp là một KPI riêng.
+ *
+ * `col`  — cột thực thu trên view (đã phân bổ tới dòng hàng, đã trừ phiếu trả hàng).
+ * `dt`   — biểu thức phân loại dòng hàng ở vế "doanh số sau CK" (vw_sale_report_combo). PHẢI khớp
+ *          từng chữ với CASE của view thì tử số và mẫu số mới cùng ngữ nghĩa.
+ *
+ * Cặp 1 áp ưu tiên combo > bậc thang (giống view). Cặp 2 KHÔNG áp ưu tiên — sản phẩm bật cả hai
+ * cờ bị chặn ở khâu cấu hình (bt.product.category._assert_group_exclusive); dữ liệu cũ sai thì
+ * để tổng cặp 2 lệch cho nghiệp vụ thấy mà sửa nguồn, không che bằng ưu tiên ngầm.
+ */
+const IS_COMBO_SQL = "EXISTS (SELECT 1 FROM product_combo pcx WHERE pcx.product = g.product)";
+const REVENUE_PAIRS = {
+    pair1: {
+        label: 'Combo / Bậc thang',
+        keys: [
+            { key: 'combo', label: 'Combo', col: 'thu_c1_combo', dt: IS_COMBO_SQL },
+            { key: 'bac_thang', label: 'Bậc thang', col: 'thu_c1_bac_thang', dt: `COALESCE(cat.is_bac_thang, false) AND NOT ${IS_COMBO_SQL}` },
+            { key: 'chua_phan_loai', label: 'Chưa phân loại', col: 'thu_c1_chua_phan_loai', dt: `NOT ${IS_COMBO_SQL} AND NOT COALESCE(cat.is_bac_thang, false)` },
+        ],
+    },
+    pair2: {
+        label: 'G20 / Phân phối',
+        keys: [
+            { key: 'g20', label: 'G20', col: 'thu_c2_g20', dt: 'COALESCE(cat.is_oem, false)' },
+            { key: 'phan_phoi', label: 'Phân phối', col: 'thu_c2_phan_phoi', dt: 'COALESCE(cat.is_other, false)' },
+            { key: 'chua_phan_loai', label: 'Chưa phân loại', col: 'thu_c2_chua_phan_loai', dt: 'NOT COALESCE(cat.is_oem, false) AND NOT COALESCE(cat.is_other, false)' },
+        ],
+    },
+};
+
+/**
  * Mệnh đề lọc chủ hàng cho metric. Nếu bản gán gắn chủ hàng cụ thể (ctx.owner) → đẩy
  * tham số vào `values` (giữ truy vấn tham số hoá) và trả ` AND <alias>.owner = $N`.
  * Không gắn chủ hàng (NULL = "Tất cả chủ hàng") → trả '' (giữ hành vi gộp như cũ).
@@ -313,6 +348,119 @@ async function REVENUE_COLLECTED(db, ctx) {
 }
 
 /**
+ * THỰC THU của một cặp nhóm — đọc thẳng view đã phân bổ tới dòng hàng
+ * (vw_bt_collection_product). Dùng view này thay view mức phiếu để KPI và "Báo cáo đối soát KPI
+ * BTNet" cùng một nguồn: tổng hai bên khớp tuyệt đối, và phiếu trả hàng (dòng âm) đã được trừ sẵn.
+ * Ngày lọc là `effective_date` của view — đúng ngày phiếu thu, trừ phiếu trả trước lấy ngày
+ * chứng từ công nợ (chênh nhiều nhất 1 ngày, không lệch tháng trên dữ liệu hiện có).
+ */
+async function collected_pair(db, ctx, pairId) {
+    const pair = REVENUE_PAIRS[pairId];
+    const { usernames, party_ids } = sale_arrays(ctx);
+    if (!usernames.length && !party_ids.length) {
+        return {};
+    }
+    const values = [usernames, party_ids, ctx.start, ctx.end];
+    const ownerClause = owner_clause(ctx, values, 'v');
+    const cols = pair.keys.map((k) => `COALESCE(SUM(v.${k.col}), 0) AS ${k.key}`).join(', ');
+    const r = await db.pool.query({
+        text: `SELECT ${cols}
+               FROM vw_bt_collection_product v
+               JOIN sale_order so ON so.id = v.sale_order_id
+               WHERE (so.created_by = ANY($1::text[]) OR so.support = ANY($2::int[]))
+                 AND v.effective_date >= $3 AND v.effective_date <= $4${ownerClause}`,
+        values,
+    });
+    return r.rows[0] || {};
+}
+
+/**
+ * DOANH SỐ SAU CK của một cặp nhóm (cột tham khảo cạnh thực thu) — vẫn lấy ở vw_sale_report_combo
+ * theo NGÀY CÔNG NỢ, nhưng phân loại bằng đúng biểu thức của cặp (xem REVENUE_PAIRS) để so được
+ * với vế thực thu. Loại trừ mã SP (cấu hình chung) áp như KPI Doanh số cũ.
+ */
+async function dt_pair(db, ctx, pairId) {
+    const pair = REVENUE_PAIRS[pairId];
+    const { usernames, party_ids } = sale_arrays(ctx);
+    if (!usernames.length && !party_ids.length) {
+        return {};
+    }
+    const values = [ctx.start, ctx.end, usernames, party_ids];
+    let personClause = '(so.created_by = ANY($3::text[]) OR g.support = ANY($4::int[]))';
+    if (ctx.owner != null) {
+        values.push(Number(ctx.owner));
+        personClause += ` AND g.owner = $${values.length}`;
+    }
+    let excludeClause = '';
+    const codes = ctx.excludeCodes || [];
+    if (codes.length) {
+        values.push(codes);
+        excludeClause = ` AND NOT (COALESCE(g.product_code, '') = ANY($${values.length}::text[]))`;
+    }
+    const line = 'g.price_discounted * g.quantity * (1 + g.vat / 100)';
+    const cols = pair.keys
+        .map((k) => `COALESCE(SUM(CASE WHEN ${k.dt} THEN ${line} ELSE 0 END), 0) AS ${k.key}`)
+        .join(', ');
+    const r = await db.pool.query({
+        text: `SELECT ${cols}
+               FROM vw_sale_report_combo g
+               LEFT JOIN bt_product_category cat ON cat.id = g.product
+               JOIN sale_order so ON so.id = g.sale_order_id
+               WHERE ${personClause}
+                 AND g.order_date >= $1 AND g.order_date <= $2${excludeClause}`,
+        values,
+    });
+    return r.rows[0] || {};
+}
+
+/**
+ * KPI Doanh số theo MỘT cặp nhóm. Thay cho KPI "Doanh số" bốn rổ gộp (giữ song song, ngưng dùng):
+ * bốn rổ cũ thực chất trộn hai chiều phân loại khác nhau nên cộng lại bị trùng tiền.
+ * Cấu hình assignment.meta.revenue_lines = [{ key, target }] với key thuộc đúng cặp.
+ */
+async function revenue_pair_metric(db, ctx, pairId) {
+    const pair = REVENUE_PAIRS[pairId];
+    const allowed = new Set(pair.keys.map((k) => k.key));
+    const cfg = ((ctx.assignment && ctx.assignment.meta && ctx.assignment.meta.revenue_lines) || [])
+        .filter((c) => allowed.has(c.key));
+    const { usernames, party_ids } = sale_arrays(ctx);
+    if ((!usernames.length && !party_ids.length) || !cfg.length) {
+        return { value: 0, revenue: 0, lines: [] };
+    }
+    const thu = await collected_pair(db, ctx, pairId);
+    const dt = await dt_pair(db, ctx, pairId);
+    const labels = Object.fromEntries(pair.keys.map((k) => [k.key, k.label]));
+    let value = 0;
+    let revenue = 0;
+    const lines = cfg.map((c) => {
+        const actual = Number(thu[c.key]) || 0;
+        const rev = Number(dt[c.key]) || 0;
+        const target = Number(c.target) || 0;
+        value += actual;
+        revenue += rev;
+        return {
+            key: c.key,
+            label: labels[c.key] || c.key,
+            target,
+            actual,
+            revenue: rev,
+            pct: target > 0 ? Math.round((actual / target) * 1000) / 10 : 0,
+        };
+    });
+    return { value, revenue, lines };
+}
+
+/** KPI "Doanh số Combo/Bậc thang" (cặp 1). */
+async function REVENUE_PAIR1(db, ctx) {
+    return revenue_pair_metric(db, ctx, 'pair1');
+}
+
+/** KPI "Doanh số G20/Phân phối" (cặp 2). */
+async function REVENUE_PAIR2(db, ctx) {
+    return revenue_pair_metric(db, ctx, 'pair2');
+}
+
+/**
  * KPI "Doanh số kênh" (gán cho giám đốc kênh) — tham chiếu 1 chỉ tiêu kênh (kpi.channel.target).
  * Chỉ tiêu loại hàng suy theo tỉ lệ (mặc định G20 20% / Phân phối 80%) trên TỔNG chỉ tiêu kênh.
  * Doanh số sau CK: G20 = 'oem'; Hàng Phân phối = 'khac' + 'other' → tổng kênh = oem+khac+other.
@@ -494,22 +642,19 @@ async function RUOU_COVERAGE(db, ctx) {
 }
 
 /**
- * THỰC THU theo DANH MỤC SẢN PHẨM (product.category) — nguồn gốc: bộ phiếu thu
- * lia_customer_payment(_detail) + phiếu công nợ sale_liability(_line), CÙNG quy tắc phân bổ
- * của vw_bt_collection_detail (thu_X = dt_X_full × detail.amount / liability.amount) nhưng
- * phân loại theo product.category_id thay vì 4 nhóm BTNET cố định.
- * - Tiền thu tính theo NGÀY THU (payment.effective_date), phiếu deleted loại, chỉ line trả
- *   công nợ (sale_liability > 0 — bỏ đặt cọc/hoàn/kết chuyển).
- * - Giá trị dòng công nợ = quantity × (price − discount) × (1 + vat/100); dòng phí/chiết khấu
- *   (order_line_id NULL) và SP chưa gắn danh mục KHÔNG thuộc danh mục nào → rơi vào "phần còn lại".
- * - mode 'include': thu phần thuộc danh mục chọn; 'exclude': thu phần còn lại (1 − tỉ lệ loại trừ).
- * - Tỉ lệ chặn [0..1] (LEAST/GREATEST) phòng lệch số liệu liability.amount vs tổng line.
- * - HÀNG TRẢ (chốt 2026-07-27): tỉ lệ tính trên số PHẢI THU THẬT — trừ giá trị dòng trả
- *   (sale_order_return_line, phiếu trả không huỷ r.status <> 2, khớp phiếu công nợ qua
- *   inventory) khỏi CẢ tử lẫn mẫu. Không trừ thì phần tiền của dòng đã trả lại (không ai
- *   trả tiền cho nó) vẫn hút phân bổ → danh mục thật bị hụt (ca đơn 1503 lab, lệch 42,7tr).
+ * THỰC THU theo DANH MỤC SẢN PHẨM (product.category) — đọc vw_bt_collection_product.
+ *
+ * View này đã bổ tiền thu xuống TỪNG DÒNG HÀNG (cột product + collected_amount), nên chỉ cần
+ * join sang product để lấy category_id rồi cộng — không phải tự dựng lại phép phân bổ như trước.
+ * Đổi lại KPI dùng chung nguồn với "Báo cáo đối soát KPI BTNet": số hai bên đối chiếu được, và
+ * phiếu trả hàng đã nằm sẵn trong view dưới dạng dòng ÂM nên tự trừ, không cần tính bù tay.
+ *
+ * - Ngày: `effective_date` của view (ngày phiếu thu; phiếu trả trước lấy ngày chứng từ công nợ).
+ * - mode 'include': tiền thu của dòng hàng thuộc danh mục chọn.
+ *   mode 'exclude' : phần còn lại. Dòng KHÔNG gắn sản phẩm (phiếu công nợ không có dòng hàng) và
+ *   sản phẩm chưa gắn danh mục đều thuộc "phần còn lại" — COALESCE(..., false) lo việc đó.
  * - Gắn NVKD qua đơn của phiếu công nợ (so.created_by/support — cùng quy ước KPI khác);
- *   lọc chủ hàng theo sl.owner (chủ hàng phiếu công nợ).
+ *   channelWide bỏ lọc người, chỉ còn phạm vi Chủ hàng.
  */
 async function collected_by_categories(db, ctx, { categories, exclude, channelWide }) {
     const ids = [...new Set((categories || []).map(Number).filter(Boolean))];
@@ -518,6 +663,7 @@ async function collected_by_categories(db, ctx, { categories, exclude, channelWi
     }
     const values = [];
     let personClause;
+    let joinSO = '';
     if (channelWide) {
         // TOÀN KÊNH (giám đốc): KHÔNG lọc người — phạm vi theo Chủ hàng bản gán (owner_clause
         // bên dưới); owner trống = "Tất cả chủ hàng" = toàn hệ thống.
@@ -528,6 +674,7 @@ async function collected_by_categories(db, ctx, { categories, exclude, channelWi
             return 0;
         }
         values.push(usernames, party_ids);
+        joinSO = 'JOIN sale_order so ON so.id = v.sale_order_id';
         personClause = '(so.created_by = ANY($1::text[]) OR so.support = ANY($2::int[]))';
     }
     values.push(ctx.start);
@@ -536,36 +683,16 @@ async function collected_by_categories(db, ctx, { categories, exclude, channelWi
     const pEnd = `$${values.length}`;
     values.push(ids);
     const pIds = `$${values.length}`;
-    const ownerClause = owner_clause(ctx, values, 'sl');
-    const ratio = 'LEAST(1, GREATEST(0, (cat.val - ret.cat) / NULLIF(sl.amount - ret.total, 0)))';
-    const share = exclude ? `(1 - COALESCE(${ratio}, 0))` : `COALESCE(${ratio}, 0)`;
+    const ownerClause = owner_clause(ctx, values, 'v');
+    const inCat = `COALESCE(pr.category_id = ANY(${pIds}::int[]), false)`;
+    const catClause = exclude ? `NOT ${inCat}` : inCat;
     const r = await db.pool.query({
-        text: `SELECT COALESCE(SUM(d.amount * ${share}), 0) AS thu
-               FROM lia_customer_payment_detail d
-               JOIN lia_customer_payment pay ON pay.id = d.payment
-               JOIN sale_liability sl ON sl.id = d.sale_liability
-               JOIN sale_order so ON so.id = sl.sale_order
-               LEFT JOIN LATERAL (
-                 SELECT COALESCE(SUM(ll.quantity * (ll.price - COALESCE(ll.discount, 0)) * (1 + COALESCE(ll.vat, 0) / 100)), 0) AS val
-                 FROM sale_liability_line ll
-                 JOIN sale_order_line ol ON ol.id = ll.order_line_id
-                 JOIN product pr ON pr.id = ol.product
-                 WHERE ll.liability = sl.id AND pr.category_id = ANY(${pIds}::int[])
-               ) cat ON true
-               LEFT JOIN LATERAL (
-                 SELECT COALESCE(SUM(rl.quantity_return * (rl.price - COALESCE(rl.discount, 0)) * (1 + COALESCE(rl.vat, 0) / 100)), 0) AS total,
-                        COALESCE(SUM(CASE WHEN COALESCE(pr2.category_id = ANY(${pIds}::int[]), false)
-                                          THEN rl.quantity_return * (rl.price - COALESCE(rl.discount, 0)) * (1 + COALESCE(rl.vat, 0) / 100)
-                                          ELSE 0 END), 0) AS cat
-                 FROM sale_order_return_line rl
-                 JOIN sale_order_return r ON r.id = rl.order_return_id AND r.status <> 2
-                 LEFT JOIN product pr2 ON pr2.id = rl.product
-                 WHERE rl.inventory = sl.inventory
-               ) ret ON true
-               WHERE pay.deleted = false
-                 AND d.sale_liability > 0
-                 AND d.amount > 0
-                 AND pay.effective_date >= ${pStart} AND pay.effective_date <= ${pEnd}
+        text: `SELECT COALESCE(SUM(v.collected_amount), 0) AS thu
+               FROM vw_bt_collection_product v
+               LEFT JOIN product pr ON pr.id = v.product
+               ${joinSO}
+               WHERE ${catClause}
+                 AND v.effective_date >= ${pStart} AND v.effective_date <= ${pEnd}
                  AND ${personClause}${ownerClause}`,
         values,
     });
@@ -674,7 +801,11 @@ async function GD_CHANNEL_REVENUE(db, ctx) {
 const METRICS = {
     CUST_REPEAT,
     COMBO_KEY,
+    // Bốn rổ gộp — NGƯNG DÙNG cho bản gán mới (trộn 2 chiều phân loại nên cộng bị trùng tiền).
+    // Giữ lại để số các kỳ đã chốt không đổi hồi tố; bản gán mới dùng 2 KPI cặp bên dưới.
     REVENUE_COLLECTED,
+    REVENUE_PAIR1,
+    REVENUE_PAIR2,
     CHANNEL_REVENUE,
     VNPOST_MEMBER_NEW,
     RUOU_COVERAGE,
@@ -789,17 +920,30 @@ async function team_accounts(db, { gsbh, owner }) {
  * Dựng tập tài khoản gắn đơn cho 1 assignment: cá nhân, HOẶC cả đội nếu role = GSBH (Cách B).
  * Trả null nếu không tìm thấy account. ctx kèm usernames/party_ids/salemanIds (mảng) + owner.
  */
-async function build_sale_context(db, { definition, assignment, salemanId, excludeCodes: excludeCodesIn }) {
-    const acc = await db.getModel('user').first([['id', '=', salemanId]], { fields: ['id', 'username', 'party_id'] });
+async function build_sale_context(db, { definition, assignment, salemanId, excludeCodes: excludeCodesIn, preload }) {
+    // `preload` (tuỳ chọn) — caller tính nhiều assignment một lượt nạp sẵn dùng chung, tránh
+    // lặp 2 truy vấn/dòng (tài khoản + chức vụ tường minh) và lặp truy vấn đội của cùng 1 GSBH.
+    // Không truyền preload thì hành vi y như cũ (tự tra từng cái).
+    const pre = preload || {};
+    const acc = (pre.accounts && pre.accounts[salemanId])
+        || await db.getModel('user').first([['id', '=', salemanId]], { fields: ['id', 'username', 'party_id'] });
     if (!acc) {
         return null;
     }
     const owner = assignment && assignment.owner != null ? assignment.owner : null;
-    const explicit = await roles.explicit_map(db, [salemanId]);
+    const explicit = pre.explicitRoles || await roles.explicit_map(db, [salemanId]);
     const role = explicit[salemanId] || roles.derive([{ definition }]);
     let accounts = [acc];
     if (role === 'GSBH') {
-        const team = await team_accounts(db, { gsbh: acc, owner });
+        // Một GSBH thường có nhiều assignment trong cùng lần xem → đội chỉ cần tra 1 lần.
+        const key = `${salemanId}|${owner == null ? '' : owner}`;
+        let team = pre.teamCache && pre.teamCache.get(key);
+        if (!team) {
+            team = await team_accounts(db, { gsbh: acc, owner });
+            if (pre.teamCache) {
+                pre.teamCache.set(key, team);
+            }
+        }
         accounts = accounts.concat(team);
     }
     // Mã SP loại trừ khỏi "Doanh số sau CK" (setting KPI chung). Lỗi/thiếu → [].
@@ -826,11 +970,11 @@ async function build_sale_context(db, { definition, assignment, salemanId, exclu
  * Tính thực đạt tự động cho 1 assignment. Trả null nếu loại KPI chưa có hàm tự động.
  * GSBH (role) → cuộn trên tập đơn {GSBH + đội NVKD cùng chủ hàng} (Cách B).
  */
-async function compute(db, { definition, assignment, salemanId, start, end, excludeCodes }) {
+async function compute(db, { definition, assignment, salemanId, start, end, excludeCodes, preload }) {
     if (!definition || !definition.code || !METRICS[definition.code]) {
         return null;
     }
-    const sc = await build_sale_context(db, { definition, assignment, salemanId, excludeCodes });
+    const sc = await build_sale_context(db, { definition, assignment, salemanId, excludeCodes, preload });
     if (!sc) {
         return 0;
     }

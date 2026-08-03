@@ -92,10 +92,82 @@ async function map_limit(items, limit, fn) {
 }
 
 /**
+ * CACHE NGẮN cho màn Kết quả + App (chốt với nghiệp vụ: số được phép trễ tối đa 15 phút).
+ *
+ * KPI nguồn 'auto' tính LIVE mỗi lần xem — mỗi dòng vài truy vấn tổng hợp trên view thu tiền và
+ * view bán hàng, nên mở đi mở lại rất tốn. Cache theo đúng bộ tham số lọc; `refresh: true` bỏ qua
+ * cache (nút làm mới). Ghi thực đạt / khoá kỳ gọi `invalidate(period)` để không đọc phải số cũ.
+ *
+ * Cố ý dùng Map trong tiến trình (giống cache my_kpi của App): số này rẻ để tính lại, không đáng
+ * kéo thêm Redis; nhiều tiến trình thì mỗi tiến trình tự giữ bản của mình, lệch nhau tối đa 1 TTL.
+ */
+const RESULT_CACHE_TTL_MS = 5 * 60 * 1000;
+const RESULT_CACHE = new Map(); // key → { at, data }
+const RESULT_CACHE_MAX = 200; // chặn phình bộ nhớ khi nhiều kỳ × nhiều bộ lọc
+
+function cache_key(p) {
+    return [p.period, p.from || '', p.to || '', p.owner == null ? '' : p.owner, p.saleman || ''].join('|');
+}
+
+function cache_get(key) {
+    const hit = RESULT_CACHE.get(key);
+    if (!hit) {
+        return null;
+    }
+    if (Date.now() - hit.at > RESULT_CACHE_TTL_MS) {
+        RESULT_CACHE.delete(key);
+        return null;
+    }
+    return hit.data;
+}
+
+function cache_set(key, data) {
+    if (RESULT_CACHE.size >= RESULT_CACHE_MAX) {
+        RESULT_CACHE.clear();
+    }
+    RESULT_CACHE.set(key, { at: Date.now(), data });
+}
+
+/** Xoá cache của 1 kỳ (gọi sau khi ghi thực đạt / khoá kỳ). Không truyền kỳ → xoá tất cả. */
+function invalidate(period) {
+    if (!period) {
+        RESULT_CACHE.clear();
+        return;
+    }
+    for (const k of [...RESULT_CACHE.keys()]) {
+        if (k.startsWith(`${period}|`)) {
+            RESULT_CACHE.delete(k);
+        }
+    }
+}
+
+/**
+ * Nạp sẵn dữ liệu DÙNG CHUNG cho cả lượt tính, truyền xuống auto_metrics.compute.
+ *
+ * Trước đây mỗi dòng tự tra tài khoản NVKD và chức vụ tường minh → N dòng tốn 2N truy vấn thừa,
+ * mà màn hình vốn đã có sẵn danh sách NVKD. `teamCache` để một GSBH nhiều chỉ tiêu chỉ phải
+ * dựng danh sách đội một lần. KHÔNG đổi cách tính: vẫn là chức vụ TƯỜNG MINH (không phải chức vụ
+ * đã suy), đúng như build_sale_context tra lẻ trước đây.
+ */
+async function build_preload(db, assignments) {
+    const ids = [...new Set((assignments || []).map((a) => a.saleman).filter((v) => v != null))];
+    const preload = { accounts: {}, explicitRoles: {}, teamCache: new Map() };
+    if (!ids.length) {
+        return preload;
+    }
+    const accs = await db.getModel('user').search([['id', 'IN', ids]], { fields: ['id', 'username', 'party_id'] });
+    for (const r of accs) {
+        preload.accounts[r.id] = r;
+    }
+    preload.explicitRoles = await roles.explicit_map(db, ids);
+    return preload;
+}
+
+/**
  * Dựng 1 dòng kết quả cho màn ⑤ từ 1 assignment (tính LIVE nếu nguồn 'auto' & chưa chốt).
  * Tách khỏi vòng lặp để chạy song song. `excludeCodes` nạp sẵn 1 lần (dùng chung mọi dòng).
  */
-async function build_row(db, { a, roleBySaleman, excludeCodes, start, end }) {
+async function build_row(db, { a, roleBySaleman, excludeCodes, start, end, preload }) {
     let actualValue = a.actual && a.actual.value != null ? a.actual.value : null;
     let pct = a.result.missing ? null : a.result.pct;
     // Breakdown (combo từng cái / loại hàng) + doanh số sau CK — null nếu KPI thường.
@@ -110,7 +182,7 @@ async function build_row(db, { a, roleBySaleman, excludeCodes, start, end }) {
     if (sourceOf(a) === 'auto' && !keepStored) {
         try {
             const val = await auto_metrics.compute(db, {
-                definition: a.definition, assignment: a, salemanId: a.saleman, start, end, excludeCodes,
+                definition: a.definition, assignment: a, salemanId: a.saleman, start, end, excludeCodes, preload,
             });
             if (val !== null) {
                 const v = (val && typeof val === 'object') ? val.value : val;
@@ -152,7 +224,16 @@ async function build_row(db, { a, roleBySaleman, excludeCodes, start, end }) {
  * Mỗi dòng: saleman, saleman_name, kpi, kpi_name, unit, target, actual_value, pct,
  * missing, source.
  */
-async function by_saleman(db, { period, from, to, owner, saleman }) {
+async function by_saleman(db, { period, from, to, owner, saleman, cache, refresh }) {
+    // Cache BẬT THEO YÊU CẦU của tầng gọi (HTTP/App), không bật ngầm: hàm này còn được dùng cho
+    // xuất báo cáo và trong test, những chỗ luôn cần số tính tươi.
+    const ckey = cache ? cache_key({ period, from, to, owner, saleman }) : null;
+    if (ckey && !refresh) {
+        const hit = cache_get(ckey);
+        if (hit) {
+            return hit;
+        }
+    }
     const assignments = await collect(db, { period, saleman });
     const { start, end } = range_of(period, from, to);
     // Chức vụ theo người (GĐKD/GSBH/NVKD) — tường minh hoặc suy mặc định.
@@ -163,17 +244,24 @@ async function by_saleman(db, { period, from, to, owner, saleman }) {
     const picked = ownerFilter ? assignments.filter((a) => Number(a.owner) === ownerFilter) : assignments;
     // Nạp MỘT LẦN mã SP loại trừ (dùng chung mọi assignment) — tránh đọc res.setting lặp lại.
     const excludeCodes = await auto_metrics.read_exclude_codes(db);
+    // Cũng nạp MỘT LẦN tài khoản + chức vụ tường minh của các NVKD trong danh sách. Trước đây
+    // mỗi dòng tự tra lại 2 thứ này (N dòng = 2N truy vấn thừa) dù màn hình đã có sẵn danh sách.
+    const preload = await build_preload(db, picked);
     // Mỗi assignment tính ĐỘC LẬP → chạy song song có giới hạn (thay vòng lặp tuần tự N+1).
     // Thứ tự dựng không quan trọng vì rows được sort lại ngay bên dưới.
     const rows = await map_limit(picked, RESULT_CONCURRENCY, (a) => build_row(db, {
-        a, roleBySaleman, excludeCodes, start, end,
+        a, roleBySaleman, excludeCodes, start, end, preload,
     }));
     // Sắp theo chức vụ trước: GĐKD → GSBH → NVKD; trong mỗi nhóm theo tên rồi KPI.
     rows.sort((x, y) =>
         ((roles.ORDER[x.role] != null ? roles.ORDER[x.role] : 9) - (roles.ORDER[y.role] != null ? roles.ORDER[y.role] : 9))
         || String(x.saleman_name || '').localeCompare(String(y.saleman_name || ''), 'vi')
         || String(x.kpi_name || '').localeCompare(String(y.kpi_name || ''), 'vi'));
-    return { period, from: from || null, to: to || null, rows };
+    const out = { period, from: from || null, to: to || null, rows };
+    if (ckey) {
+        cache_set(ckey, out);
+    }
+    return out;
 }
 
 /**
@@ -209,14 +297,14 @@ async function scorecard(db, { period, saleman }) {
  * (live + breakdown), reshape gọn cho mobile. items kèm `code` (CUST_REPEAT/COMBO_KEY/
  * REVENUE_COLLECTED/...) để App map vào slot/giao diện của mình.
  */
-async function saleman_scorecard(db, { period, saleman, from, to }) {
+async function saleman_scorecard(db, { period, saleman, from, to, cache, refresh }) {
     if (!period) {
         throw new Error('Thiếu kỳ (period)');
     }
     if (!saleman) {
         throw new Error('Thiếu nhân viên (saleman)');
     }
-    const { rows } = await by_saleman(db, { period, from, to, saleman });
+    const { rows } = await by_saleman(db, { period, from, to, saleman, cache, refresh });
     return {
         period,
         from: from || null,
@@ -308,6 +396,7 @@ async function lock(db, { period, locked, user }) {
         await Actual.write({ assignment: a.id, locked: !!locked });
         changed += 1;
     }
+    invalidate(period); // khoá/mở khoá đổi cách hiển thị số → không để cache trả bản cũ
     return { total: assignments.length, changed };
 }
 
@@ -367,7 +456,8 @@ async function compute_period(db, { period, saleman, user }) {
         await Actual.write(args, { system_compute: true });
         computed += 1;
     }
+    invalidate(period); // vừa ghi thực đạt → màn Kết quả phải đọc số mới, không lấy cache
     return { total: assignments.length, computed, skipped, skipped_override };
 }
 
-module.exports = { collect, by_saleman, scorecard, saleman_scorecard, grid, preview, lock, compute_period };
+module.exports = { collect, by_saleman, scorecard, saleman_scorecard, grid, preview, lock, compute_period, invalidate };

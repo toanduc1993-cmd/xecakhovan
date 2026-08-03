@@ -13,7 +13,14 @@ const { DEFAULT_SETTINGS } = require('./lib/settings');
 const SEED_DEFINITIONS = [
     { code: 'CUST_REPEAT', name: 'Số lượng khách hàng mua lại', kind: 'SALESMAN', kpi_group: 'Khách hàng', object: 'member', agg: 'distinct', unit: 'khách hàng', source: 'auto' },
     { code: 'COMBO_KEY', name: 'Số lượng Combo trọng điểm', kind: 'SALESMAN', kpi_group: 'Sản phẩm', object: 'combo', agg: 'sum', unit: 'combo', source: 'auto' },
-    { code: 'REVENUE_COLLECTED', name: 'Doanh số', kind: 'SALESMAN', kpi_group: 'Doanh thu', object: 'revenue_collected', agg: 'sum', unit: 'VNĐ', source: 'auto' },
+    // NGƯNG DÙNG cho bản gán mới — bốn rổ (Combo/Bậc thang/G20/Phân phối) thực chất trộn HAI
+    // chiều phân loại khác nhau của "Báo cáo đối soát KPI BTNet" nên cộng lại bị trùng tiền.
+    // Giữ định nghĩa để bản gán các kỳ đã chốt không đổi hồi tố; thay bằng 2 KPI cặp bên dưới.
+    { code: 'REVENUE_COLLECTED', name: 'Doanh số (cũ — ngưng dùng)', kind: 'SALESMAN', kpi_group: 'Doanh thu', object: 'revenue_collected', agg: 'sum', unit: 'VNĐ', source: 'auto' },
+    // Hai cặp nhóm LOẠI TRỪ của báo cáo đối soát. Mỗi cặp chia trọn số tiền thu nên tổng hai cặp
+    // bằng nhau — gán riêng từng cặp, KHÔNG cộng chéo. Thực thu đã trừ phiếu trả hàng.
+    { code: 'REVENUE_PAIR1', name: 'Doanh số Combo / Bậc thang', kind: 'SALESMAN', kpi_group: 'Doanh thu', object: 'revenue_pair1', agg: 'sum', filter_scope: 'Thực thu theo cặp Combo / Bậc thang', unit: 'VNĐ', source: 'auto' },
+    { code: 'REVENUE_PAIR2', name: 'Doanh số G20 / Phân phối', kind: 'SALESMAN', kpi_group: 'Doanh thu', object: 'revenue_pair2', agg: 'sum', filter_scope: 'Thực thu theo cặp G20 / Phân phối', unit: 'VNĐ', source: 'auto' },
     { code: 'CUST_NEW_QUALIFIED', name: 'Khách hàng mới', kind: 'SALESMAN', kpi_group: 'Khách hàng', object: 'member', agg: 'count', unit: 'khách hàng', source: 'manual' },
     { code: 'CHANNEL_REVENUE', name: 'Doanh số kênh (giám đốc)', kind: 'SALESMAN', kpi_group: 'Doanh thu', object: 'channel_revenue', agg: 'sum', unit: 'VNĐ', source: 'auto' },
     // ── KPI theo kênh/nhóm (đợt 2026-07). Doanh số VNPOST nhập tay là THIẾT KẾ (chốt user);
@@ -104,9 +111,33 @@ async function seed_definitions(db) {
     }
 }
 
+/**
+ * Đăng ký 2 "Mẫu In" KPI (render bằng CODE — combined_report/results_report trả Buffer).
+ * Hiện trong System Settings → Mẫu In; in qua print_post với template_category tương ứng.
+ * Idempotent theo category. template/definition là placeholder (mẫu code không dùng tới).
+ */
+async function seed_printables(db) {
+    const Printable = db.getModel('res.printable');
+    const recs = [
+        { category: 'kpi.overview', name: 'Tổng hợp KPI', model: 'kpi.assignment' },
+        { category: 'kpi.results', name: 'Kết quả KPI', model: 'kpi.assignment' },
+    ];
+    for (const r of recs) {
+        const ex = await Printable.first([['category', '=', r.category]], { fields: ['id'] });
+        if (ex) {
+            continue;
+        }
+        await Printable.write({
+            name: r.name, template: '-', sheet: 0, definition: [], read_options: {},
+            module: 'kpi', model: r.model, category: r.category,
+        });
+    }
+}
+
 root.install = async function (db) {
     await seed_settings(db);
     await seed_definitions(db);
+    await seed_printables(db);
 };
 
 root.init = function (app) {
@@ -122,6 +153,9 @@ root.loaded = function (app) {
     // loaded() chạy SAU khi tất cả model (gồm kpi.definition) đã register → seed danh mục an toàn.
     seed_definitions(app.db).catch((e) => {
         app.logger.warn({ err: e.message, module: 'kpi' }, 'kpi definitions seed failed');
+    });
+    seed_printables(app.db).catch((e) => {
+        app.logger.warn({ err: e.message, module: 'kpi' }, 'kpi printables seed failed');
     });
 };
 

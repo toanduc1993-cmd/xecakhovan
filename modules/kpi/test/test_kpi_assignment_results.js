@@ -56,13 +56,20 @@ describe('kpi.assignment.write · combo 2 chế độ', () => {
     });
 });
 
+describe('kpi.assignment · print_overview/print_results (mẫu in code→Buffer)', () => {
+    it('thiếu kỳ → lỗi', async () => {
+        await assert.rejects(() => makeModel().print_overview({}), /period/);
+        await assert.rejects(() => makeModel().print_results({}), /period/);
+    });
+});
+
 describe('results.by_saleman · tính LIVE cho KPI auto chưa có số chốt', () => {
     function db({ assignments, defs, rows }) {
         return {
             getModel: (n) => {
                 if (n === 'kpi.assignment') return { read: async () => assignments };
                 if (n === 'kpi.definition') return { search: async () => defs };
-                if (n === 'user') return { first: async () => ({ id: 7, username: 'nv1', party_id: 12 }) };
+                if (n === 'user') return { first: async () => ({ id: 7, username: 'nv1', party_id: 12 }), search: async () => [{ id: 7, username: 'nv1', party_id: 12 }] };
                 return { search: async () => [] };
             },
             pool: { query: async () => ({ rows: rows || [{}] }) },

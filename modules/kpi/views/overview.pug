@@ -126,10 +126,19 @@ block script
           if (this.filter.owner) u += '&owner=' + encodeURIComponent(this.filter.owner);
           window.location.href = u;
         },
-        // Xuất 1 file GỘP: Sheet I chỉ tiêu kênh (giám đốc) + Sheet II KPI NVKD (cả kỳ).
+        // Mẫu in qua hệ thống "Mẫu In" (print_post, render code → Buffer xlsx, tải blob).
+        printTpl: function(method, category, payload){
+          this.$http.post('#{url("common-model-print-post")}', { model: 'kpi.assignment', method: method, template_category: category, format: 'xlsx', args: [payload] }, { responseType: 'blob' }).then(function(res){
+            var fn = res.headers.get('x-filename'); fn = fn ? decodeURIComponent(fn) : 'kpi.xlsx';
+            var u = window.URL.createObjectURL(res.body);
+            var a = document.createElement('a'); a.href = u; a.download = fn;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a); window.URL.revokeObjectURL(u);
+          }, function(){ toastr.error('Lỗi xuất file (kiểm tra server/aspose)'); });
+        },
+        // Xuất 1 file GỘP: Mục I chỉ tiêu kênh (giám đốc) + Mục II KPI NVKD (qua Mẫu In).
         exportCombined: function(){
           if (!this.filter.period) return toastr.error('Chọn kỳ trước khi xuất Excel');
-          window.location.href = '#{url("kpi-combined-export")}' + '?period=' + encodeURIComponent(this.filter.period);
+          this.printTpl('print_overview', 'kpi.overview', { period: this.filter.period });
         },
         loadStorers: function(){
           var vm = this;

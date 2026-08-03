@@ -96,7 +96,7 @@ describe('results_report · build_workbook', () => {
             getModel: (n) => {
                 if (n === 'kpi.assignment') return { read: async () => assignments };
                 if (n === 'kpi.definition') return { search: async () => defs };
-                if (n === 'user') return { first: async () => null };
+                if (n === 'user') return { first: async () => null, search: async () => [] };
                 return { search: async () => [], first: async () => null, read: async () => [] };
             },
             pool: { query: async () => ({ rows: [{}] }) },

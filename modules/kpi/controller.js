@@ -96,6 +96,9 @@ ctrl.results_data = async function (req, res) {
             from: req.body.from,
             to: req.body.to,
             owner: req.body.owner,
+            // Số auto được cache ngắn (xem RESULT_CACHE_TTL_MS); nút làm mới gửi refresh:true.
+            cache: true,
+            refresh: !!req.body.refresh,
         });
         res.json({ ok: true, result: r });
     } catch (e) {
