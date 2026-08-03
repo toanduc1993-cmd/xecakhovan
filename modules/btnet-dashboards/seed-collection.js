@@ -32,16 +32,21 @@ function stringifyJson(obj, keys) {
     return out;
 }
 
+/**
+ * KHÔNG dùng option { write_only: true }: trong template-core (db/models/base.js) option đó
+ * biến nhánh UPDATE thành no-op (chỉ cho phép INSERT) — bản ghi rp_basic cũ sẽ không bao giờ
+ * được cập nhật fields/script, dashboard hiển thị định nghĩa cũ dù seed đã chạy.
+ */
 async function upsertBasic(Basic, matchName, payload) {
     const jsonKeys = ['fields', 'joins', 'domains', 'read_options', 'meta'];
     const data = stringifyJson(payload, jsonKeys);
     const existing = await Basic.search([['name', '=', matchName]]);
     if (existing.length > 0) {
         const id = existing[0].id;
-        await Basic.write(Object.assign({ id }, data), { write_only: true });
+        await Basic.write(Object.assign({ id }, data));
         return id;
     }
-    const created = await Basic.write(data, { write_only: true });
+    const created = await Basic.write(data);
     if (created && created.id) return created.id;
     const again = await Basic.search([['name', '=', matchName]]);
     return again[0] && again[0].id;
@@ -66,10 +71,10 @@ async function upsertDashboard(Dashboard, matchName, payload) {
     }
     if (existing.length > 0) {
         const id = existing[0].id;
-        await Dashboard.write(Object.assign({ id }, data), { write_only: true });
+        await Dashboard.write(Object.assign({ id }, data));
         return id;
     }
-    const created = await Dashboard.write(data, { write_only: true });
+    const created = await Dashboard.write(data);
     if (created && created.id) return created.id;
     const again = await Dashboard.search([['name', '=', matchName]]);
     return again[0] && again[0].id;
