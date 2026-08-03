@@ -30,7 +30,7 @@ const root = {
 root.install = async function(db){
     const log = db.app.logger;
     try {
-        //await require('./seed-collection')(db);
+        await require('./seed-collection')(db);
     } catch (e) {
         log.error({err: e && e.message, stack: e && e.stack}, 'btnet-dashboards seed-collection failed');
     }
