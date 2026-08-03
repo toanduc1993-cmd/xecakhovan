@@ -158,6 +158,7 @@ const PRODUCT_SCRIPT = `
 for (let i = 0; i < rows.length; i++) {
     rows[i].stt = i + 1;
     if (!rows[i].product_code) rows[i].product_code = '(không có dòng hàng)';
+    if (!rows[i].product_category_name) rows[i].product_category_name = '(chưa phân loại)';
     if (!rows[i].category_level1) rows[i].category_level1 = '(chưa phân loại)';
 }
 `.trim();
@@ -273,7 +274,7 @@ module.exports = async function seedCollection(db) {
         name: BASIC_PRODUCT_NAME,
         model: SOURCE_MODEL,
         orderby: 'effective_date, desc',
-        groupby: 'payment_detail_id, doc_type, customer_code, effective_date, payment_code, return_code, order_code, inventory_code, customer_name, sale_name, product_code, product_name, category_level1, category_level2, category_level3',
+        groupby: 'payment_detail_id, doc_type, customer_code, effective_date, payment_code, return_code, order_code, inventory_code, customer_name, sale_name, product_code, product_name, product_category_name, category_level1, category_level2, category_level3',
         timestamp: 'effective_date',
         fields: [
             { col: 'payment_detail_id', as: 'payment_detail_id', label: 'ID line thu' },
@@ -288,6 +289,7 @@ module.exports = async function seedCollection(db) {
             { col: 'sale_name',        as: 'sale_name',        label: 'Sale' },
             { col: 'product_code',     as: 'product_code',     label: 'Mã SP' },
             { col: 'product_name',     as: 'product_name',     label: 'Tên sản phẩm' },
+            { col: 'product_category_name', as: 'product_category_name', label: 'Danh mục sản phẩm' },
             { col: 'category_level1',  as: 'category_level1',  label: 'Ngành hàng' },
             { col: 'category_level2',  as: 'category_level2',  label: 'Nhóm hàng' },
             { col: 'category_level3',  as: 'category_level3',  label: 'Nhóm sản phẩm' },
@@ -327,11 +329,15 @@ module.exports = async function seedCollection(db) {
                 { label: 'Chủ hàng', field: 'owner', ops: ['='], operator: '=', relationship: { model: 'wh.storer' }, ops_type: 'model-select', display_field: 'name' },
                 { label: 'Khách hàng', field: 'customer', ops: ['='], operator: '=', relationship: { model: 'wh.customer' }, ops_type: 'model-select', display_field: 'name' },
                 { label: 'Sale', field: 'support', ops: ['='], operator: '=', relationship: { model: 'res.party' }, ops_type: 'model-select', display_field: 'name' },
-                // Danh mục là cây 3 cấp: lọc theo `category` chỉ trúng đúng 1 nhóm sản phẩm lá,
-                // nên kèm thêm lọc theo tên Ngành hàng (cấp 1) cho các câu hỏi rộng hơn.
+                // Hai cây danh mục khác nhau, cả hai đều lọc được:
+                //  - product_category: danh mục trên hồ sơ sản phẩm (product.category_id), phủ rộng
+                //    và là cây người dùng quen tra -> đặt tên "Danh mục sản phẩm".
+                //  - bt_category: cây 3 cấp khai tay của BTNET, chỉ phủ các sản phẩm đã cấu hình.
+                //    Lọc `category` chỉ trúng 1 nhóm lá nên kèm lọc theo tên Ngành hàng (cấp 1).
                 // Text filter BẮT BUỘC khai datatype — searchBox gọi f.datatype.toLowerCase()
                 // và sẽ ném lỗi nếu thiếu (field không có relationship thì không có đường fallback).
-                { label: 'Danh mục sản phẩm', field: 'category', ops: ['='], operator: '=', relationship: { model: 'bt.category' }, ops_type: 'model-select', display_field: 'name' },
+                { label: 'Danh mục sản phẩm', field: 'product_category', ops: ['='], operator: '=', relationship: { model: 'product.category' }, ops_type: 'model-select', display_field: 'name' },
+                { label: 'Danh mục BTNET', field: 'category', ops: ['='], operator: '=', relationship: { model: 'bt.category' }, ops_type: 'model-select', display_field: 'name' },
                 { label: 'Ngành hàng', field: 'category_level1', ops: ['=', 'iLIKE'], operator: 'iLIKE', datatype: 'varchar', ops_type: 'other' },
             ],
         },
@@ -467,7 +473,8 @@ module.exports = async function seedCollection(db) {
             searchable: true,
             search_fields: [
                 'customer_code', 'customer_name', 'order_code', 'inventory_code', 'payment_code', 'return_code',
-                'product_code', 'product_name', 'category_level1', 'category_level2', 'category_level3',
+                'product_code', 'product_name', 'product_category_name',
+                'category_level1', 'category_level2', 'category_level3',
             ],
             exportable: true,
             export_filename: 'bao-cao-doi-soat-kpi-btnet-theo-san-pham',
@@ -484,6 +491,7 @@ module.exports = async function seedCollection(db) {
                 { key: 'sale_name',        label: 'SALE' },
                 { key: 'product_code',     label: 'MÃ SP' },
                 { key: 'product_name',     label: 'TÊN SẢN PHẨM' },
+                { key: 'product_category_name', label: 'DANH MỤC SP' },
                 { key: 'category_level1',  label: 'NGÀNH HÀNG' },
                 { key: 'category_level2',  label: 'NHÓM HÀNG' },
                 { key: 'category_level3',  label: 'NHÓM SẢN PHẨM' },

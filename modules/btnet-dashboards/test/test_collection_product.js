@@ -146,6 +146,7 @@ describe('btd.collection.product — schema', () => {
         for (const col of [
             'product', 'product_code', 'product_name',
             'category', 'category_level1', 'category_level2', 'category_level3',
+            'product_category', 'product_category_name',
             'payment_detail_id', 'doc_type', 'return_code',
             'thu_c1_combo', 'thu_c1_bac_thang', 'thu_c1_chua_phan_loai',
             'thu_c2_g20', 'thu_c2_phan_phoi', 'thu_c2_chua_phan_loai',
@@ -153,9 +154,22 @@ describe('btd.collection.product — schema', () => {
         ]) {
             assert.ok(model.fields[col], `schema thiếu ${col}`);
         }
+        // Hai cây danh mục khác nhau, không được trỏ nhầm về cùng một model.
         assert.equal(model.fields.category.relationship.model, 'bt.category');
+        assert.equal(model.fields.product_category.relationship.model, 'product.category');
+    });
+
+    it('should read the product category from the product master, not from the BTNET mapping', async () => {
+        const sql = await buildSql();
+        assert.ok(sql.includes('p_self.category_id                     AS product_category'),
+            'nhánh PCN phải lấy danh mục từ hồ sơ sản phẩm');
+        assert.ok(sql.includes('pr.category_id                   AS product_category'),
+            'nhánh trả hàng phải lấy danh mục từ hồ sơ sản phẩm');
+        assert.ok(sql.includes('LEFT JOIN product_category pcat ON pcat.id = pcn.product_category'));
+        assert.ok(sql.includes('LEFT JOIN product_category rpcat ON rpcat.id = ret.product_category'));
     });
 });
+
 
 describe('Báo cáo đối soát KPI BTNet — seed 4 report trên view sản phẩm', () => {
     it('should point every report at the product-level model', async () => {
@@ -223,12 +237,22 @@ describe('Báo cáo đối soát KPI BTNet — seed 4 report trên view sản ph
         }
     });
 
-    it('should offer both the leaf category filter and the level-1 text filter', async () => {
+    it('should filter "Danh mục sản phẩm" through the product master category', async () => {
+        const { dashboards } = await runSeed();
+        const f = dashboards[0].options.filters.find(x => x.label === 'Danh mục sản phẩm');
+        assert.ok(f, 'thiếu lọc theo danh mục sản phẩm');
+        // bt.category chỉ phủ các sản phẩm đã cấu hình tay -> người dùng gõ tên danh mục quen
+        // thuộc sẽ không ra kết quả. Cây danh mục trên hồ sơ sản phẩm mới là cây họ tra.
+        assert.equal(f.field, 'product_category');
+        assert.equal(f.relationship.model, 'product.category');
+    });
+
+    it('should still offer the BTNET category and level-1 text filters', async () => {
         const { dashboards } = await runSeed();
         const filters = dashboards[0].options.filters;
         const byCat = filters.find(f => f.field === 'category');
         const byLv1 = filters.find(f => f.field === 'category_level1');
-        assert.ok(byCat, 'thiếu lọc theo danh mục sản phẩm');
+        assert.ok(byCat, 'thiếu lọc theo danh mục BTNET');
         assert.equal(byCat.relationship.model, 'bt.category');
         assert.ok(byLv1, 'thiếu lọc theo ngành hàng');
         // searchBox gọi f.datatype.toLowerCase() cho field không có relationship -> thiếu là ném lỗi.
@@ -245,7 +269,8 @@ describe('Báo cáo đối soát KPI BTNet — seed 4 report trên view sản ph
         assert.equal(visual.options.data[0].report, productBasicIndex + 1);
         const keys = visual.options.columns.map(c => c.key);
         for (const k of ['payment_code', 'inventory_code', 'order_code', 'return_code', 'customer_code',
-            'effective_date', 'sale_name', 'product_code', 'product_name', 'category_level1', 'collected_amount']) {
+            'effective_date', 'sale_name', 'product_code', 'product_name', 'product_category_name',
+            'category_level1', 'collected_amount']) {
             assert.ok(keys.includes(k), `bảng theo sản phẩm thiếu cột ${k}`);
         }
     });

@@ -60,10 +60,17 @@ class BtdCollectionProduct extends Model {
             product:            { datatype: DATATYPES.INTEGER, label: 'Sản phẩm', relationship: { model: 'product' } },
             product_code:       { datatype: DATATYPES.STRING, label: 'Mã sản phẩm' },
             product_name:       { datatype: DATATYPES.STRING, label: 'Tên sản phẩm' },
-            category:           { datatype: DATATYPES.INTEGER, label: 'Danh mục sản phẩm', relationship: { model: 'bt.category' } },
+            //Hai cây danh mục KHÁC NHAU, giữ cả hai vì phục vụ 2 câu hỏi khác nhau:
+            //  - category (bt_category)      : cây 3 cấp của BTNET, khai tay qua bt_product_category,
+            //                                  chỉ phủ ~556 sản phẩm. Đi kèm 3 cặp nhóm đối soát.
+            //  - product_category            : danh mục trên hồ sơ sản phẩm (product.category_id),
+            //                                  phủ rộng hơn nhiều. Đây là cây người dùng quen tra.
+            category:           { datatype: DATATYPES.INTEGER, label: 'Danh mục BTNET', relationship: { model: 'bt.category' } },
             category_level1:    { datatype: DATATYPES.STRING, label: 'Ngành hàng' },
             category_level2:    { datatype: DATATYPES.STRING, label: 'Nhóm hàng' },
             category_level3:    { datatype: DATATYPES.STRING, label: 'Nhóm sản phẩm' },
+            product_category:      { datatype: DATATYPES.INTEGER, label: 'Danh mục sản phẩm', relationship: { model: 'product.category' } },
+            product_category_name: { datatype: DATATYPES.STRING, label: 'Tên danh mục sản phẩm' },
             quantity:           { datatype: DATATYPES.FLOAT, label: 'Số lượng' },
             amount:             { datatype: DATATYPES.FLOAT, label: 'Giá trị PX (H, sum)' },
             amount_display:     { datatype: DATATYPES.FLOAT, label: 'Giá trị PX (H)' },
@@ -84,7 +91,7 @@ class BtdCollectionProduct extends Model {
         }, db);
         this.name = 'btd.collection.product';
         this._depends_on = [
-            'bt.category', 'bt.product.category',
+            'bt.category', 'bt.product.category', 'product.category',
             'sale.liability', 'sale.liability.line', 'sale.order.line',
             'product', 'product.combo',
             'sale.order.return', 'sale.order.return.line',
@@ -120,7 +127,8 @@ class BtdCollectionProduct extends Model {
                    COALESCE(map_self.is_other, false)     AS is_khac,
                    COALESCE(map_self.is_bac_thang, false) AS is_bac_thang,
                    map_self.is_kpi                        AS is_kpi,
-                   map_self.category                      AS category
+                   map_self.category                      AS category,
+                   p_self.category_id                     AS product_category
             FROM sale_liability_line ll
             LEFT JOIN sale_order_line sol ON sol.id = ll.order_line_id
             LEFT JOIN product p_self ON p_self.code = ll.code
@@ -160,7 +168,8 @@ class BtdCollectionProduct extends Model {
                    pd.cum_collected, pd.is_prepaid, pd.payment_date,
                    l.id AS liability_id, l.code AS liability_code, l.amount_safe,
                    l.effective_date AS liability_date, l.sale_order, l.inventory, l.owner,
-                   ln.line_id, ln.product_id, ln.product_code, ln.product_name, ln.quantity, ln.category,
+                   ln.line_id, ln.product_id, ln.product_code, ln.product_name, ln.quantity,
+                   ln.category, ln.product_category,
                    -- COALESCE về false: row rỗng (PCN không có dòng hàng) để NULL thì NOT NULL = NULL
                    -- và tiền rơi ra ngoài cả 3 nhóm của cặp -> vỡ phép đối soát.
                    COALESCE(ln.is_combo, false)     AS is_combo,
@@ -195,7 +204,8 @@ class BtdCollectionProduct extends Model {
                    COALESCE(rm.is_other, false)     AS is_khac,
                    COALESCE(rm.is_bac_thang, false) AS is_bac_thang,
                    rm.is_kpi                        AS is_kpi,
-                   rm.category                      AS category
+                   rm.category                      AS category,
+                   pr.category_id                   AS product_category
             FROM sale_order_return_line rl
             LEFT JOIN product pr ON pr.id = rl.product
             LEFT JOIN bt_product_category rm ON rm.id = rl.product
@@ -229,7 +239,8 @@ class BtdCollectionProduct extends Model {
         ret AS (
             SELECT rp.detail_id, rp.payment_id, rp.payment_code, rp.payment_date, rp.refund_amount,
                    rp.return_code, rp.sale_order_id, rp.customer, rp.inventory, rp.return_amount,
-                   rl.line_id, rl.product_id, rl.product_code, rl.product_name, rl.quantity, rl.category,
+                   rl.line_id, rl.product_id, rl.product_code, rl.product_name, rl.quantity,
+                   rl.category, rl.product_category,
                    COALESCE(rl.is_combo, false)     AS is_combo,
                    COALESCE(rl.is_oem, false)       AS is_oem,
                    COALESCE(rl.is_khac, false)      AS is_khac,
@@ -271,6 +282,8 @@ class BtdCollectionProduct extends Model {
             cat.level1                         AS category_level1,
             cat.level2                         AS category_level2,
             cat.level3                         AS category_level3,
+            pcn.product_category               AS product_category,
+            pcat.name                          AS product_category_name,
             pcn.quantity                       AS quantity,
             CASE WHEN pcn.rn_desc = 1 THEN pcn.amount_safe * pcn.w ELSE 0 END AS amount,
             pcn.amount_safe * pcn.w            AS amount_display,
@@ -291,6 +304,7 @@ class BtdCollectionProduct extends Model {
         LEFT JOIN wh_customer c ON c.id = so.customer
         LEFT JOIN res_party sp ON sp.id = so.support
         LEFT JOIN bt_category cat ON cat.id = pcn.category
+        LEFT JOIN product_category pcat ON pcat.id = pcn.product_category
 
         UNION ALL
 
@@ -320,6 +334,8 @@ class BtdCollectionProduct extends Model {
             rcat.level1                        AS category_level1,
             rcat.level2                        AS category_level2,
             rcat.level3                        AS category_level3,
+            ret.product_category               AS product_category,
+            rpcat.name                         AS product_category_name,
             ret.quantity                       AS quantity,
             -- H (Tổng phiếu xuất) chỉ gồm phiếu công nợ: trả hàng không phải phiếu xuất -> 0.
             0::double precision                AS amount,
@@ -340,7 +356,8 @@ class BtdCollectionProduct extends Model {
         LEFT JOIN wh_inventory rinv ON rinv.id = ret.inventory
         LEFT JOIN wh_customer rc ON rc.id = ret.customer
         LEFT JOIN res_party rsp ON rsp.id = rso.support
-        LEFT JOIN bt_category rcat ON rcat.id = ret.category`;
+        LEFT JOIN bt_category rcat ON rcat.id = ret.category
+        LEFT JOIN product_category rpcat ON rpcat.id = ret.product_category`;
         return this.pool.query(text);
     }
 
