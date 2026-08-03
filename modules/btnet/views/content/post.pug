@@ -1,0 +1,295 @@
+extends /layout
+block vars
+  - var title = "Bài viết App Member"
+  - var modelId = "bt.member.post"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create")
+        i.fa.fa-plus
+        | &nbsp;Thêm bài viết
+      search-box(model=modelId, v-model="domains", :search-fields='["title","summary"]')
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        select.form-control.mr-2(v-model="filterCategory", @change="reload", style="width:170px;display:inline-block")
+          option(value="") Tất cả loại
+          option(v-for="c in categories", :value="c.code") {{c.text}}
+        button.btn.btn-label-danger.btn-bold(@click="remove") Xóa
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable.table-responsive
+              datasource(model=modelId, :domains="allDomains", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(width="90px") Ảnh
+                        th(width="120px") Loại
+                        th Tiêu đề
+                        th Tóm tắt
+                        th(width="170px") Thời gian đăng
+                        th(width="90px") Thứ tự
+                        th(width="110px") Trạng thái
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer
+                          img(v-if="item.image_url", :src="item.image_url", style="width:70px;height:46px;object-fit:cover;border-radius:4px")
+                          span.text-muted(v-else) —
+                        td(@click="edit(item)").cursor-pointer
+                          span.badge.badge-info {{categoryText(item.category)}}
+                        td(@click="edit(item)").cursor-pointer {{item.title}}
+                        td(@click="edit(item)").cursor-pointer.text-muted {{item.summary}}
+                        td(@click="edit(item)").cursor-pointer.text-muted {{fmt(item.publish_from)}} → {{fmt(item.publish_to) || '∞'}}
+                        td(@click="edit(item)").cursor-pointer {{item.sort_order}}
+                        td(@click="edit(item)").cursor-pointer
+                          span.badge.badge-success(v-if="item.active") Hiển thị
+                          span.badge.badge-secondary(v-else) Ẩn
+
+    #form_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title {{modal.title}}
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .row
+              .col-md-4
+                .form-group
+                  label Loại bài viết *
+                  select.form-control(v-model="modal.form.category")
+                    option(v-for="c in categories", :value="c.code") {{c.text}}
+              .col-md-8
+                .form-group
+                  label Tiêu đề *
+                  input.form-control(type="text", v-model="modal.form.title", placeholder="VD: Ưu đãi tháng 8 — mua 10 tặng 1")
+            .form-group
+              label Tóm tắt
+              input.form-control(type="text", v-model="modal.form.summary", placeholder="Hiện ở danh sách trên app")
+            .form-group
+              label Nội dung
+              //- Rich-text (TinyMCE). KHÔNG truyền `upload` (elFinder) — ảnh trong bài đi thẳng
+              //- lên MinIO qua editorOpts bên dưới, thống nhất với ảnh bìa/banner/sản phẩm.
+              tinymce#post-body(v-model="modal.form.body", :opts="editorOpts")
+              small.text-muted
+                | App hiển thị đúng định dạng: in đậm/nghiêng, màu chữ, danh sách, tiêu đề,
+                |  ảnh chèn trong bài và link bấm được.
+            .form-group
+              label Ảnh minh họa
+              .input-group
+                input.form-control(type="file", ref="image", accept="image/*")
+                .input-group-append
+                  button.btn.btn-primary(type="button", :disabled="uploading", @click="upload")
+                    span(v-if="uploading") Đang tải...
+                    span(v-else) Tải ảnh
+              .mt-2(v-if="modal.form.image_url")
+                img(:src="modal.form.image_url", style="max-height:130px;border-radius:6px")
+              small.text-muted.d-block Ảnh nén tối đa 1200px, tỉ lệ ngang (16:9) hiển thị đẹp nhất.
+            .row
+              .col-md-4
+                .form-group
+                  label Đăng từ
+                  input.form-control(type="datetime-local", v-model="modal.form.publish_from")
+              .col-md-4
+                .form-group
+                  label Đăng đến
+                  input.form-control(type="datetime-local", v-model="modal.form.publish_to")
+                  small.text-muted Để trống = không giới hạn
+              .col-md-4
+                .form-group
+                  label Thứ tự (lớn hiện trước)
+                  input.form-control(type="number", v-model.number="modal.form.sort_order")
+            .form-group
+              label.kt-checkbox
+                input(type="checkbox", v-model="modal.form.active")
+                | &nbsp;Hiển thị trên app
+                span
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', :disabled="busy", @click="save") Lưu lại
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/vendors/tinymce/tinymce.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    // TinyMCE nằm trong modal Bootstrap: Bootstrap ép focus lại modal khiến các hộp thoại
+    // của editor (chèn link/ảnh) không gõ được → tắt _enforceFocus.
+    if (window.jQuery && $.fn.modal && $.fn.modal.Constructor) {
+      $.fn.modal.Constructor.prototype._enforceFocus = function () {};
+    }
+    // Điểm upload ảnh DUY NHẤT của trang (ảnh bìa + ảnh trong nội dung) → MinIO.
+    var UPLOAD_URL = "#{url('bt-content-image-upload')}";
+    var templateModel = { id: '', title: '', category: 'promotion', summary: '', body: '',
+      image_url: '', image_key: '', active: true, publish_from: '', publish_to: '', sort_order: 0 };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false, uploading: false,
+        options: { orderBy: 'sort_order DESC, id DESC' },
+        domains: [],
+        modelId: '#{modelId}',
+        // Loại bài viết — khớp CATEGORIES ở bt.member.post (nguồn định nghĩa duy nhất).
+        categories: [],
+        filterCategory: '',
+        // Thanh công cụ gọn cho bài viết (bỏ các nút không dùng tới) + ảnh lưu MinIO.
+        editorOpts: {
+          height: 320,
+          menubar: false,
+          toolbar: 'undo redo | styleselect | bold italic underline forecolor | bullist numlist | alignleft aligncenter alignright | link image | removeformat code',
+          // Ảnh dán/kéo-thả tự upload ngay thay vì nhúng base64 (base64 làm phình cột body).
+          automatic_uploads: true,
+          paste_data_images: true,
+          // Dán/kéo-thả ảnh → đẩy lên MinIO, chèn URL thật vào nội dung.
+          images_upload_handler: function (blobInfo, success, failure) {
+            var fd = new FormData();
+            fd.append('kind', 'post');
+            fd.append('files', blobInfo.blob(), blobInfo.filename());
+            fetch(UPLOAD_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
+              .then(function (r) { return r.json(); })
+              .then(function (res) {
+                if (res.ok && res.result && res.result.url) success(res.result.url);
+                else failure(res.message || 'Tải ảnh thất bại');
+              })
+              .catch(function (e) { failure(e.message || 'Tải ảnh thất bại'); });
+          },
+          // Nút "chèn ảnh" trên thanh công cụ → chọn file từ máy, cũng đẩy lên MinIO
+          // (thay trình duyệt file elFinder vốn lưu vào đĩa server).
+          file_picker_types: 'image',
+          file_picker_callback: function (cb) {
+            var input = document.createElement('input');
+            input.setAttribute('type', 'file');
+            input.setAttribute('accept', 'image/*');
+            input.onchange = function () {
+              var file = this.files && this.files[0];
+              if (!file) return;
+              var fd = new FormData();
+              fd.append('kind', 'post');
+              fd.append('files', file, file.name);
+              fetch(UPLOAD_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (res) {
+                  if (res.ok && res.result && res.result.url) cb(res.result.url, { alt: file.name });
+                  else toastr.error(res.message || 'Tải ảnh thất bại');
+                })
+                .catch(function (e) { toastr.error(e.message || 'Tải ảnh thất bại'); });
+            };
+            input.click();
+          }
+        },
+        modal: { title: '', form: Object.assign({}, templateModel) }
+      },
+      mounted: function(){
+        var vm = this;
+        // Lấy danh sách loại từ server để admin và app luôn khớp nhau.
+        $fn.model.execute(this.modelId, 'categories', []).then(function(res){
+          vm.categories = (res && res.result) || [];
+        }).catch(function(){
+          vm.categories = [{ code: 'promotion', text: 'Khuyến mãi' }];
+        });
+      },
+      computed: {
+        // search-box sở hữu `domains`; lọc theo loại phải GỘP THÊM, không ghi đè
+        // (nếu không, chọn loại sẽ xoá điều kiện tìm kiếm và ngược lại).
+        allDomains: function(){
+          var d = (this.domains || []).slice();
+          if (this.filterCategory) d.push(['category', '=', this.filterCategory]);
+          return d;
+        }
+      },
+      methods: {
+        reload: function(){ if (this.$refs.datasource) this.$refs.datasource.read(); },
+        categoryText: function(code){
+          var f = this.categories.filter(function(c){ return c.code === code; })[0];
+          return f ? f.text : (code || 'Khuyến mãi');
+        },
+        // datetime-local cần 'YYYY-MM-DDTHH:mm' (giờ địa phương), DB trả ISO UTC.
+        toLocalInput: function(v){
+          if (!v) return '';
+          var d = new Date(v); if (isNaN(d)) return '';
+          var p = function(n){ return String(n).padStart(2,'0'); };
+          return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes());
+        },
+        fmt: function(v){ if (!v) return ''; var d = new Date(v); return isNaN(d) ? '' : d.toLocaleDateString('vi-VN'); },
+        _selectedIds: function(){
+          var ds = this.$refs.datasource;
+          return (ds && ds.items ? ds.items : []).filter(function(i){ return i.selected; }).map(function(i){ return i.id; });
+        },
+        create: function(){
+          this.modal.title = 'Thêm bài viết';
+          this.modal.form = Object.assign({}, templateModel);
+          if (this.$refs.image) this.$refs.image.value = '';
+          $('#form_modal').modal('show');
+        },
+        edit: function(item){
+          this.modal.title = 'Sửa bài viết: ' + item.title;
+          this.modal.form = Object.assign({}, templateModel, item, {
+            publish_from: this.toLocalInput(item.publish_from),
+            publish_to: this.toLocalInput(item.publish_to)
+          });
+          if (this.$refs.image) this.$refs.image.value = '';
+          $('#form_modal').modal('show');
+        },
+        upload: function(){
+          var input = this.$refs.image;
+          if (!input || !input.files.length){ toastr.warning('Chọn ảnh trước'); return; }
+          var fd = new FormData();
+          fd.append('kind', 'post');
+          fd.append('files', input.files[0]);
+          var vm = this; this.uploading = true;
+          fetch(UPLOAD_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function(r){ return r.json(); })
+            .then(function(res){
+              vm.uploading = false;
+              if (res.ok){
+                vm.$set(vm.modal.form, 'image_url', res.result.url);
+                vm.$set(vm.modal.form, 'image_key', res.result.key);
+                toastr.success('Đã tải ảnh');
+              } else { toastr.error(res.message || 'Tải ảnh thất bại'); }
+            })
+            .catch(function(e){ vm.uploading = false; toastr.error(e.message || 'Tải ảnh thất bại'); });
+        },
+        save: function(){
+          if (this.busy) return;
+          if (!this.modal.form.title){ toastr.warning('Nhập tiêu đề'); return; }
+          var vm = this; this.busy = true;
+          var payload = Object.assign({}, this.modal.form);
+          // Chuỗi rỗng → null để cột timestamptz không lỗi kiểu.
+          payload.publish_from = payload.publish_from || null;
+          payload.publish_to = payload.publish_to || null;
+          $fn.model.write(this.modelId, payload).then(function(res){
+            vm.busy = false; $('#form_modal').modal('hide');
+            toastr.success(res.message || 'Đã lưu'); vm.reload();
+          }).catch(function(res){
+            vm.busy = false; toastr.error((res && res.message) || 'Lưu thất bại');
+          });
+        },
+        remove: function(){
+          var ids = this._selectedIds();
+          if (!ids.length) { toastr.warning('Chưa chọn bài viết nào'); return; }
+          if (!window.confirm('Xóa ' + ids.length + ' bài viết?')) return;
+          var vm = this;
+          $fn.model.delete(this.modelId, ids).then(function(res){
+            toastr.success(res.message || 'Đã xóa'); vm.reload();
+          }).catch(function(res){ toastr.error((res && res.message) || 'Xóa thất bại'); });
+        }
+      }
+    });

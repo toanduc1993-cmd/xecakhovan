@@ -11,6 +11,10 @@ class ProductCategory extends Model {
             ordering: {datatype: DATATYPES.INTEGER, label: "Thứ tự"}
         }, db)
 
+        // Cho phép gõ tìm trong dropdown model-search: base._search chỉ xử lý options.q khi model
+        // có khai _query_search_fields, thiếu thì ô tìm kiếm trả về 25 dòng đầu bất kể gõ gì.
+        this._query_search_fields = ['name', 'code'];
+
         let attributeModel = db.getModel('product.attribute');
         let unitModel = db.getModel('res.unit');
         this.attributes = new Model("product_category_attribute", {

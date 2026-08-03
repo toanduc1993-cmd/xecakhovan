@@ -63,6 +63,23 @@ root.init = function(app){
  */
 var nav = new NavigationBuilder();
 var rt = new RouteBuilder(root.prefix);
+
+//- Public demo dashboard (BỎ AUTH — chỉ để review UI với dữ liệu mẫu).
+//- Đặt TRƯỚC middleware authenticated để bypass. Chỉ render pug + inject demo data,
+//- không có endpoint API kèm nên không lộ data thật.
+//- TODO: gỡ khi kết thúc pha review UI.
+const {demoInstockDashboard} = require('./models/wh.report');
+root.router.get('/report/instock-dashboard-public', function(req, res, next){
+    try {
+        res.locals.user = {name: 'DEMO', avatar: '/themes/metronic/media/users/blank.png'};
+        res.locals.moduleName = 'Warehouse — Demo';
+        res.locals.moduleNavigations = [];
+        res.locals.homeUrl = '';
+        res.locals.demo_data_json = JSON.stringify(demoInstockDashboard());
+        res.render('warehouse:report/instock_dashboard');
+    } catch (err) { next(err); }
+});
+
 root.router.use(core.auth.authenticated);
 root.router.use(function(req, res, next){
     res.locals.moduleNavigations = nav.build(req);
@@ -93,6 +110,7 @@ rt.get('wh-report-location', '/report/stock-location', report.by_location);
 rt.get('wh-report-expiring', '/report/expiring', report.expiring);
 rt.get('wh-report-instock-po', '/report/instock-po', report.instock_po);
 rt.get('wh-report-instock-list', '/report/instock-list', report.instock_list);
+rt.get('wh-report-instock-dashboard', '/report/instock-dashboard', report.instock_dashboard);
 
 function get(opts) {
     return function (req, res, next) {
@@ -136,6 +154,7 @@ nav.register([
         {text: 'Nhập xuất tồn (không đổi chủ hàng)', id: 'wh-report-xnt-1', url: 'wh-report-xnt-1', p: p.REPORT_XNT},
         {text: 'Tồn kho theo giá trị (giá PO)', id: 'wh-report-instock-po', url: 'wh-report-instock-po', p: p.REPORT_XNT},
         {text: 'Tồn kho theo giá trị (giá niêm yết)', id: 'wh-report-instock-list', url: 'wh-report-instock-list', p: p.REPORT_XNT},
+        {text: 'Dashboard tồn kho', id: 'wh-report-instock-dashboard', url: 'wh-report-instock-dashboard', p: p.REPORT_XNT},
     ]},
     {parent: 'root', id: 'wh-combo', url: 'combo-orders', text: 'Combo', p: p.COMBO_VIEW},
     {parent: 'root', id: 'wh-customers', url: 'wh-customers', text: 'Khách hàng', p: p.MANAGE},

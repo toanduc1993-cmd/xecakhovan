@@ -27,6 +27,20 @@ block main
             label Loại điểm (lọc, tuỳ chọn)
             model-select(model="loyalty.point.type", v-model="point_type", label="name", clearable, @change="on_filter_change")
           p.text-muted(v-if="!owner || !customer") Chọn chủ hàng và khách hàng để xem quà có thể đổi.
+          div(v-if="owner && customer")
+            hr
+            h5.mb-2 Điểm khả dụng
+            p.text-muted.small(v-if="balances_loading") Đang tải...
+            p.text-muted.small(v-else-if="!balances.length") Khách hàng chưa có điểm.
+            table.table.table-sm.mb-0(v-else)
+              thead
+                tr
+                  th Loại điểm
+                  th.text-right Khả dụng
+              tbody
+                tr(v-for="b in balances", :key="b.point_type")
+                  td {{b.point_type_name}}
+                  td.text-right {{b.available | number}}
 
     .col-md-8
       .kt-portlet
@@ -85,6 +99,8 @@ block script
         customer: null,
         point_type: null,
         items: [],
+        balances: [],
+        balances_loading: false,
         busy: false,
       },
       computed: {
@@ -97,7 +113,26 @@ block script
         },
       },
       methods: {
-        on_filter_change(){ this.load_items(); },
+        on_filter_change(){ this.load_items(); this.load_balances(); },
+        load_balances(){
+          var vm = this;
+          if (!this.owner || !this.customer){ this.balances = []; return; }
+          this.balances_loading = true;
+          var domains = [['owner','=', this.owner], ['customer','=', this.customer]];
+          if (this.point_type) domains.push(['point_type','=', this.point_type]);
+          this.$http.post(resources.SEARCH, {
+            model: 'loyalty.member.points',
+            domains: domains,
+            options: { orderBy: 'point_type_name asc' },
+          }).then(res => {
+            vm.balances_loading = false;
+            vm.balances = (res.body && res.body.data) || [];
+          }).catch(body => {
+            vm.balances_loading = false;
+            vm.balances = [];
+            toastr.error((body.body && body.body.message) || 'Lỗi tải điểm khả dụng');
+          });
+        },
         load_items(){
           var vm = this;
           if (!this.owner || !this.customer) { this.items = []; return; }

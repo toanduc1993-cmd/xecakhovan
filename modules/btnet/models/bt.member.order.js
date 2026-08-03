@@ -9,10 +9,41 @@ const mctx = require('../lib/member_context');
  * customer). Logic đơn/KM/tồn ở sale.order/sale.promo — facade chỉ orchestration + shaping.
  * No own table (thao tác trên sale_order).
  */
+/**
+ * Gom trạng thái nội bộ của sale_order về 4 NHÓM member nhìn thấy. Member không cần (và không nên)
+ * thấy các mốc kho nội bộ như "Đã yêu cầu XK"/"Đã xuất kho"; gom nhóm cũng tránh việc đơn BIẾN MẤT
+ * khỏi danh sách khi đang chạy qua các mốc trung gian.
+ *   confirmed  20 Đã xác nhận, 30 Đã duyệt, 31 Đã tách, 32 Đã y/c XK, 40 Xuất một phần, 50 Đã xuất kho
+ *   delivering 60 Đang giao, 63 Đã giao một phần
+ *   delivered  61 Đã giao, 80 Hoàn thành
+ *   canceled   90 Hủy, 62 Bị trả lại, 64 Giao không thành công (kết cục không thành công)
+ * KHÔNG hiện: 1 Mới, 10 Cần gom hàng (đơn từ app luôn được tự xác nhận nên không rơi vào đây).
+ */
+const MEMBER_STATUS_GROUPS = [
+    { code: 'confirmed', text: 'Đã xác nhận', statuses: [20, 30, 31, 32, 40, 50] },
+    { code: 'delivering', text: 'Đang giao', statuses: [60, 63] },
+    { code: 'delivered', text: 'Đã giao', statuses: [61, 80] },
+    { code: 'canceled', text: 'Đã hủy', statuses: [90, 62, 64] },
+];
+const VISIBLE_STATUSES = MEMBER_STATUS_GROUPS.reduce((a, g) => a.concat(g.statuses), []);
+const GROUP_BY_STATUS = MEMBER_STATUS_GROUPS.reduce((m, g) => {
+    for (const s of g.statuses) m[s] = g;
+    return m;
+}, {});
+
 class BtMemberOrder extends Model {
     constructor(db) { super('sale_order', {}, db); }
     async init() {}
     async sync() {}
+
+    /** Gắn nhóm trạng thái member vào 1 bản ghi đơn (giữ nguyên status/status_text gốc). */
+    _decorate_status(order) {
+        if (!order) return order;
+        const g = GROUP_BY_STATUS[Number(order.status)];
+        order.member_status = g ? g.code : null;
+        order.member_status_text = g ? g.text : (order.status_text || '');
+        return order;
+    }
 
     permissions() {
         return {
@@ -21,6 +52,7 @@ class BtMemberOrder extends Model {
             read_order: auth.MEMBER.id,
             cancel_order: auth.MEMBER.id,
             statuses: auth.MEMBER.id,
+            status_groups: auth.MEMBER.id,
         };
     }
 
@@ -35,9 +67,9 @@ class BtMemberOrder extends Model {
         // Địa chỉ giao BẮT BUỘC + PHẢI thuộc sổ địa chỉ của chính member — chống giao tới res_address bất kỳ.
         if (!order.address) throw new Error('Vui lòng chọn địa chỉ giao hàng');
         const Addr = this.db.getModel('bt.member.address', this.context);
-        if (!(await Addr.owns_address(ctx.customer_id, Number(order.address)))) {
-            throw new Error('Địa chỉ giao hàng không hợp lệ');
-        }
+        // Lấy luôn NGƯỜI NHẬN gắn theo địa chỉ (null ⇒ địa chỉ không thuộc member).
+        const contact = await Addr.delivery_contact(ctx.customer_id, Number(order.address));
+        if (!contact) throw new Error('Địa chỉ giao hàng không hợp lệ');
         const payload = Object.assign({}, order, {
             id: 0,
             customer: ctx.customer_id,   // ép — chống đặt hộ KH khác
@@ -45,6 +77,10 @@ class BtMemberOrder extends Model {
             sale_price: ctx.sale_price_id,
             expected_delivery: order.expected_delivery || null, // ORD-06: ngày giao mong muốn
             notes: order.notes || '',
+            // Người nhận lấy từ ĐỊA CHỈ đã chọn (mỗi điểm giao có người/số máy riêng).
+            // Rỗng ⇒ bt.saleman fallback về tên/SĐT khách hàng như cũ.
+            shipping_name: contact.contact_name || undefined,
+            mobile: contact.contact_number || order.mobile || undefined,
             source_label: 'BTNET',       // nhãn ghi chú đơn (thay 'BTNET Saleman')
             channel: 'bt.member',        // tách kênh cho loyalty/báo cáo
         });
@@ -87,11 +123,29 @@ class BtMemberOrder extends Model {
         return this.db.getModel('sale.order', { user: { ...this.user, admin: true } });
     }
 
+    /**
+     * TRK-01 — Danh sách đơn của member. body [domain, {limit, offset, group?}].
+     * `group` = confirmed | delivering | delivered | canceled để lọc theo tab; không truyền ⇒ tất cả
+     * đơn thuộc 4 nhóm hiển thị (ẩn đơn nháp/nội bộ).
+     */
     async orders(domains, opts) {
+        opts = opts || {};
         const acc = await mctx.loadAccount(this.db, this.user.id, this.context);
         const Order = this._saleOrder();
-        const dom = [['customer', '=', acc.customer_id]].concat(Array.isArray(domains) ? domains : []);
-        return Order.search(dom, this._order_fields(opts));
+        const group = MEMBER_STATUS_GROUPS.find((g) => g.code === opts.group);
+        const statuses = group ? group.statuses : VISIBLE_STATUSES;
+        const dom = [['customer', '=', acc.customer_id], ['status', 'IN', statuses]]
+            .concat(Array.isArray(domains) ? domains : []);
+        // `group` là tham số của facade, KHÔNG phải option của query builder → bỏ trước khi truyền xuống.
+        const { group: _g, ...searchOpts } = opts;
+        const rows = await Order.search(dom, this._order_fields(searchOpts));
+        return (rows || []).map((o) => this._decorate_status(o));
+    }
+
+    /** TRK-01 — Danh sách nhóm trạng thái để App dựng tab. body {} → [{code, text}]. */
+    async status_groups() {
+        await mctx.loadAccount(this.db, this.user.id, this.context);
+        return MEMBER_STATUS_GROUPS.map((g) => ({ code: g.code, text: g.text }));
     }
 
     /** TRK-02 — Chi tiết 1 đơn của CHÍNH member (chặn xem đơn KH khác). body [order_id]. */
@@ -111,7 +165,24 @@ class BtMemberOrder extends Model {
         } else {
             order.shipping_address_text = '';
         }
+        this._decorate_status(order);
+        order.history = await this._history(order_id);
         return order;
+    }
+
+    /**
+     * TRK-02 — Lịch sử thay đổi của đơn, dạng an toàn cho member.
+     * KHÔNG trả `who` (username nhân viên nội bộ) và `info` (payload nội bộ) — chỉ mốc thời gian +
+     * mô tả hành động. Cũ → mới để App dựng timeline.
+     */
+    async _history(order_id) {
+        const History = this.db.getModel('sale.order.history', { user: { ...this.user, admin: true } });
+        const rows = await History.search([['order_id', '=', order_id]], { orderBy: 'id ASC', limit: 100 });
+        return (rows || []).map((h) => ({
+            action: h.action || '',
+            category: h.category || '',
+            created_at: h.created_at,
+        }));
     }
 
     /** TRK/ORD — Hủy đơn của CHÍNH member khi chưa qua mốc khóa (<= APPROVED). body [order_id]. */

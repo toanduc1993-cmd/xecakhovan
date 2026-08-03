@@ -28,6 +28,8 @@ const arr = {
     UPDATE_ORDER_CARRIER: {text: "Quản lí thông tin đơn vị vận chuyển", id: 'tp_order_carrier'},
     COST_VIEW: {text: "Xem chi phí vận chuyển", id: 'tp_cost_view'},
     COST_MANAGE: {text: "Quản lý chi phí vận chuyển", id: 'tp_cost_manage'},
+    ROUTE_MANAGE: {text: "Tạo tuyến", id: 'tp_settings_routes'},
+    ROUTE_DELETE: {text: "Xóa tuyến", id: 'tp_settings_routes_delete'},
 };
 
 module.exports = arr;

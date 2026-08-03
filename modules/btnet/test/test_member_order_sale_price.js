@@ -109,7 +109,9 @@ describe('bt.member.order.create_order · đơn ghi ĐÚNG bảng giá khu vực
                     return [{ id: 1, region_id: 1, group_id: 100, sale_price_id: MEMBER_SALE_PRICE, from_date: '2020-01-01', to_date: null }];
                 },
             },
-            'bt.member.address': { owns_address: async () => true },
+            // create_order kiểm địa chỉ QUA delivery_contact (vừa xác thực sở hữu, vừa lấy người
+            // nhận): null = địa chỉ không thuộc member. Trả liên hệ rỗng ⇒ fallback về KH như cũ.
+            'bt.member.address': { delivery_contact: async () => ({ contact_name: '', contact_number: '' }) },
         });
         // bt.saleman thật (không stub) — đây chính là đoạn code từng ghi đè bảng giá.
         const salemanFactory = (context) => makeSaleman(db, context);
