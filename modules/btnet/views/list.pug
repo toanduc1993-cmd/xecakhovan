@@ -94,18 +94,23 @@ block main
               model-select(model="bt.category", label="display_name", v-model="modal.form.category")
             .form-group
               .kt-checkbox-inline
+                //- G20 và Hàng Phân phối là 2 nhóm của CÙNG một cặp đối soát nên loại trừ nhau.
+                //- Chỉ khoá ô kia khi ô này CHƯA được chọn: bản ghi cũ lỡ bật cả 2 thì cả 2 ô vẫn
+                //- mở để người dùng bỏ chọn được, không bị kẹt không sửa nổi.
                 label.kt-checkbox.kt-checkbox--brand()
-                  input(type="checkbox", v-model="modal.form.is_oem")
+                  input(type="checkbox", v-model="modal.form.is_oem", :disabled="modal.form.is_other === true && modal.form.is_oem !== true")
                   | Là G20
                   span
                 label.kt-checkbox.kt-checkbox--brand()
-                  input(type="checkbox", v-model="modal.form.is_other")
+                  input(type="checkbox", v-model="modal.form.is_other", :disabled="modal.form.is_oem === true && modal.form.is_other !== true")
                   | Là Hàng Phân Phối
                   span
                 label.kt-checkbox.kt-checkbox--brand()
                   input(type="checkbox", v-model="modal.form.is_bac_thang")
                   | Là Bậc thang
                   span
+              span.form-text.text-danger(v-if="both_groups_selected") Sản phẩm đang bật cả G20 lẫn Hàng Phân phối — bỏ chọn một trong hai rồi mới lưu được.
+              span.form-text.text-muted(v-else) G20 và Hàng Phân phối thuộc cùng một cặp đối soát, chỉ được chọn một trong hai.
             .form-group
               label Tính KPI
               el-select(v-model="modal.form.is_kpi", placeholder="Chưa phân loại")
@@ -148,6 +153,9 @@ block script
         }
       },
       computed: {
+        both_groups_selected: function(){
+          return this.modal.form.is_oem === true && this.modal.form.is_other === true;
+        }
       },
       created: function(){
       },
@@ -162,15 +170,25 @@ block script
           this.$refs.datasource.remove();
         },
         edit: function(item){
+          //Tên sản phẩm lấy từ dòng đang bấm, KHÔNG lấy từ kết quả read: common-model-read chỉ
+          //trả các cột của bt_product_category (không có cột name) — product_code/product_name
+          //đến từ join, chỉ tồn tại ở màn list. Trước đây đọc form.name nên title = "undefined".
+          var label = [item.product_code, item.product_name].filter(Boolean).join('.');
           this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
             this.modal.form = res.body.data;
-            this.modal.title = "Cập nhật: " + this.modal.form.name;
+            this.modal.title = "Cập nhật: " + (label || item.id);
             $('#form_modal').modal('show');
           });
         },
         save: function(){
           if (this.busy) return;
           var vm = this;
+          //Chặn ở client cho phản hồi tức thì; bt.product.category._assert_group_exclusive vẫn
+          //là chốt chặn thật (import Excel / API không đi qua form này).
+          if (vm.both_groups_selected){
+            toastr.error("Một sản phẩm không thể vừa là G20 vừa là Hàng Phân phối — hãy bỏ chọn một trong hai.");
+            return;
+          }
           this.busy = true;
           this.$http.post('#{url("common-model-write")}', {
             model:  vm.modelId,
