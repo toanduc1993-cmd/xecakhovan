@@ -74,9 +74,27 @@ block main
               select.form-control(v-model="modal.form.position")
                 option(value="carousel") Băng banner giữa trang chủ
                 option(value="home_header") Ảnh nền đầu trang chủ (làm mờ)
-              small.text-muted.d-block(v-if="modal.form.position === 'home_header'")
-                | App tự làm mờ ảnh và phủ lớp xanh lên trên để chữ đọc được; ảnh nền không bắt thao tác chạm.
-                | Nếu có nhiều banner nền, app lấy banner thứ tự lớn nhất.
+              small.text-muted.d-block(v-if="isHeader")
+                | Ảnh nền không bắt thao tác chạm. Nếu có nhiều banner nền, app lấy banner thứ tự lớn nhất.
+            .row(v-if="isHeader")
+              .col-md-4
+                .form-group
+                  label Độ mờ ảnh nền (0–30)
+                  input.form-control(type="number", min="0", max="30", v-model.number="modal.form.blur_sigma")
+                  small.text-muted 0 = ảnh nét, 6 = mặc định, càng lớn càng mờ
+              .col-md-4
+                .form-group
+                  label Độ phủ lớp xanh (0–100%)
+                  input.form-control(type="number", min="0", max="100", v-model.number="modal.form.overlay_opacity")
+                  small.text-muted Càng cao chữ trắng càng rõ, ảnh càng chìm (mặc định 55)
+              .col-md-4
+                .form-group
+                  label Xem thử
+                  .banner-preview
+                    .banner-preview__img(v-if="modal.form.image_url",
+                      :style="{ backgroundImage: 'url(' + modal.form.image_url + ')', filter: 'blur(' + previewBlur + 'px)' }")
+                    .banner-preview__overlay(:style="{ opacity: previewOpacity }")
+                    span.banner-preview__text Xin chào, Thành viên
             .form-group
               label Ảnh banner *
               .input-group
@@ -127,12 +145,22 @@ block main
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  style.
+    /* Xem thử ảnh nền header: mô phỏng đúng thứ tự lớp của app (ảnh mờ → lớp xanh → chữ trắng). */
+    .banner-preview { position: relative; height: 78px; border-radius: 8px; overflow: hidden;
+      background: linear-gradient(135deg, #1259A6, #0E4380); }
+    .banner-preview__img { position: absolute; inset: -12px; background-size: cover; background-position: center; }
+    .banner-preview__overlay { position: absolute; inset: 0;
+      background: linear-gradient(135deg, #1259A6, #0E4380); }
+    .banner-preview__text { position: absolute; left: 10px; bottom: 8px; color: #fff;
+      font-weight: 700; font-size: 13px; }
 block script
   include /components/searchBox
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
     var templateModel = { id: '', title: '', image_url: '', image_key: '', position: 'carousel',
+      blur_sigma: 6, overlay_opacity: 55,
       link_type: 'none', link_value: '', active: true, publish_from: '', publish_to: '', sort_order: 0 };
     var app = new Vue({
       el: '#vueapp',
@@ -145,6 +173,15 @@ block script
       },
       computed: {
         isHeader: function(){ return this.modal.form.position === 'home_header'; },
+        // Khung xem thử hẹp hơn màn hình điện thoại nên blur quy đổi ~0.6 lần cho giống app.
+        previewBlur: function(){
+          var n = Number(this.modal.form.blur_sigma);
+          return (isFinite(n) ? Math.min(30, Math.max(0, n)) : 6) * 0.6;
+        },
+        previewOpacity: function(){
+          var n = Number(this.modal.form.overlay_opacity);
+          return (isFinite(n) ? Math.min(100, Math.max(0, n)) : 55) / 100;
+        },
         ratioHint: function(){
           return this.isHeader
             ? 'Ảnh nền đầu trang: tỉ lệ ngang ~16:9, tránh chữ trên ảnh vì app sẽ làm mờ.'

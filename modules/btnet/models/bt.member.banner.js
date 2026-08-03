@@ -9,7 +9,8 @@ const required = true;
  *
  * position quyết định chỗ hiển thị trên trang chủ app:
  *   carousel    — băng banner vuốt ngang giữa trang (mặc định)
- *   home_header — ảnh nền đầu trang, app tự làm mờ + phủ gradient (không bắt chạm)
+ *   home_header — ảnh nền đầu trang, app làm mờ + phủ gradient (không bắt chạm).
+ *                 Độ mờ/độ phủ chỉnh được ở blur_sigma (0..30) và overlay_opacity (0..100%).
  *
  * link_type quyết định hành vi khi chạm banner:
  *   none    — chỉ hiển thị
@@ -26,6 +27,8 @@ class BtMemberBanner extends Model {
             image_url: { datatype: DATATYPES.STRING, required, label: 'Ảnh' },
             image_key: { datatype: DATATYPES.STRING, label: 'MinIO key' },
             position: { datatype: DATATYPES.SHORT_STRING, label: 'Vị trí' },
+            blur_sigma: { datatype: DATATYPES.INTEGER, label: 'Độ mờ ảnh nền' },
+            overlay_opacity: { datatype: DATATYPES.INTEGER, label: 'Độ phủ lớp xanh (%)' },
             link_type: { datatype: DATATYPES.SHORT_STRING, label: 'Loại liên kết' },
             link_value: { datatype: DATATYPES.STRING, label: 'Giá trị liên kết' },
             active: { datatype: DATATYPES.BOOLEAN, label: 'Hiển thị' },
@@ -52,7 +55,17 @@ class BtMemberBanner extends Model {
         return true;
     }
 
-    /** HOME — Banner đang hiển thị, theo thứ tự. body {} → [{id, title, image_url, position, link_type, link_value}]. */
+    /** Số nguyên trong [min, max]; giá trị rỗng/sai kiểu → def (app không phải tự phòng thủ). */
+    _clamp_int(v, min, max, def) {
+        const n = Number.parseInt(v, 10);
+        if (!Number.isFinite(n)) return def;
+        return Math.min(max, Math.max(min, n));
+    }
+
+    /**
+     * HOME — Banner đang hiển thị, theo thứ tự.
+     * body {} → [{id, title, image_url, position, blur_sigma, overlay_opacity, link_type, link_value}].
+     */
     async active_banners() {
         await mctx.loadAccount(this.db, this.user.id, this.context); // chỉ thành viên hợp lệ
         const now = new Date();
@@ -62,6 +75,8 @@ class BtMemberBanner extends Model {
             title: r.title,
             image_url: r.image_url || '',
             position: r.position || 'carousel', // bản ghi cũ chưa có cột → vào carousel như trước
+            blur_sigma: this._clamp_int(r.blur_sigma, 0, 30, 6),
+            overlay_opacity: this._clamp_int(r.overlay_opacity, 0, 100, 55),
             link_type: r.link_type || 'none',
             link_value: r.link_value || '',
         }));
