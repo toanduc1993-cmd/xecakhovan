@@ -108,7 +108,9 @@ block main
             .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
             h6 Doanh số theo loại hàng ({{b.form.revenue_lines.length}})
             .kt-font-muted(v-if="isRevenuePair(b)", style="font-size:11px;") Thực thu lấy từ "Báo cáo đối soát KPI BTNet" (đã trừ phiếu trả hàng). Cặp này chia trọn số tiền thu — đừng gán thêm cặp kia rồi cộng hai bên vào nhau.
-            .kt-font-danger(v-else, style="font-size:11px;") Loại KPI cũ: 4 rổ này thuộc HAI cách phân loại khác nhau nên cộng lại bị trùng tiền. Bản gán mới nên dùng "Doanh số Combo / Bậc thang" hoặc "Doanh số G20 / Phân phối".
+            //- CHỈ cảnh báo khi thực sự trộn hai chiều phân loại. Đặt Combo + Bậc thang (hoặc
+            //- G20 + Phân phối) là dùng đúng, không được doạ người gán.
+            .kt-font-danger(v-else-if="isMixedDimensions(b)", style="font-size:11px;") Đang trộn HAI cách phân loại: Combo/Bậc thang và G20/Phân phối chia cùng một số tiền thu theo hai chiều khác nhau, nên cộng chung sẽ tính trùng. Chọn các loại hàng trong CÙNG một nhóm, hoặc tách thành hai KPI riêng.
             table.table.table-sm(style="max-width:680px;")
               thead
                 tr
@@ -292,6 +294,14 @@ block script
         },
         isRevenuePair: function(b){
           return !!PAIR_OPTS[this.objectOf(b)];
+        },
+        //- Loại "Doanh số" 4 rổ: chỉ SAI khi lấy key của cả hai chiều phân loại cùng lúc.
+        isMixedDimensions: function(b){
+          if (this.objectOf(b) !== 'revenue_collected') return false;
+          var keys = (b.form.revenue_lines || []).map(function(l){ return l.key; });
+          var d1 = keys.indexOf('combo') >= 0 || keys.indexOf('bac_thang') >= 0;
+          var d2 = keys.indexOf('oem') >= 0 || keys.indexOf('khac') >= 0;
+          return d1 && d2;
         },
         revenueOptsOf: function(b){
           return PAIR_OPTS[this.objectOf(b)] || REVENUE_OPTS;

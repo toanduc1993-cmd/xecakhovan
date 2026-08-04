@@ -13,10 +13,11 @@ const { DEFAULT_SETTINGS } = require('./lib/settings');
 const SEED_DEFINITIONS = [
     { code: 'CUST_REPEAT', name: 'Số lượng khách hàng mua lại', kind: 'SALESMAN', kpi_group: 'Khách hàng', object: 'member', agg: 'distinct', unit: 'khách hàng', source: 'auto' },
     { code: 'COMBO_KEY', name: 'Số lượng Combo trọng điểm', kind: 'SALESMAN', kpi_group: 'Sản phẩm', object: 'combo', agg: 'sum', unit: 'combo', source: 'auto' },
-    // NGƯNG DÙNG cho bản gán mới — bốn rổ (Combo/Bậc thang/G20/Phân phối) thực chất trộn HAI
-    // chiều phân loại khác nhau của "Báo cáo đối soát KPI BTNet" nên cộng lại bị trùng tiền.
-    // Giữ định nghĩa để bản gán các kỳ đã chốt không đổi hồi tố; thay bằng 2 KPI cặp bên dưới.
-    { code: 'REVENUE_COLLECTED', name: 'Doanh số (cũ — ngưng dùng)', kind: 'SALESMAN', kpi_group: 'Doanh thu', object: 'revenue_collected', agg: 'sum', unit: 'VNĐ', source: 'auto' },
+    // Bốn rổ trong MỘT bảng, nhưng Combo/Bậc thang và G20/Phân phối là HAI chiều phân loại khác
+    // nhau của "Báo cáo đối soát KPI BTNet". Dùng key trong CÙNG một chiều thì đúng (đa số bản
+    // gán thực tế chỉ đặt Combo + Bậc thang); TRỘN hai chiều mới cộng trùng tiền — màn Gán cảnh
+    // báo đúng lúc đó. Không đổi tên loại KPI vì tên này hiện trên báo cáo, mẫu in và App.
+    { code: 'REVENUE_COLLECTED', name: 'Doanh số', kind: 'SALESMAN', kpi_group: 'Doanh thu', object: 'revenue_collected', agg: 'sum', unit: 'VNĐ', source: 'auto' },
     // Hai cặp nhóm LOẠI TRỪ của báo cáo đối soát. Mỗi cặp chia trọn số tiền thu nên tổng hai cặp
     // bằng nhau — gán riêng từng cặp, KHÔNG cộng chéo. Thực thu đã trừ phiếu trả hàng.
     { code: 'REVENUE_PAIR1', name: 'Doanh số Combo / Bậc thang', kind: 'SALESMAN', kpi_group: 'Doanh thu', object: 'revenue_pair1', agg: 'sum', filter_scope: 'Thực thu theo cặp Combo / Bậc thang', unit: 'VNĐ', source: 'auto' },

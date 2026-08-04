@@ -433,8 +433,9 @@ async function dt_pair(db, ctx, pairId) {
 }
 
 /**
- * KPI Doanh số theo MỘT cặp nhóm. Thay cho KPI "Doanh số" bốn rổ gộp (giữ song song, ngưng dùng):
- * bốn rổ cũ thực chất trộn hai chiều phân loại khác nhau nên cộng lại bị trùng tiền.
+ * KPI Doanh số theo MỘT cặp nhóm — mỗi cặp chia TRỌN số tiền thu nên tự nó không trùng, và có
+ * thêm dòng "Chưa phân loại" để cộng lại đủ tổng. Rõ ràng hơn loại "Doanh số" 4 rổ (vẫn dùng
+ * được, chỉ cần không trộn hai chiều phân loại).
  * Cấu hình assignment.meta.revenue_lines = [{ key, target }] với key thuộc đúng cặp.
  */
 async function revenue_pair_metric(db, ctx, pairId) {
@@ -821,8 +822,9 @@ async function GD_CHANNEL_REVENUE(db, ctx) {
 const METRICS = {
     CUST_REPEAT,
     COMBO_KEY,
-    // Bốn rổ gộp — NGƯNG DÙNG cho bản gán mới (trộn 2 chiều phân loại nên cộng bị trùng tiền).
-    // Giữ lại để số các kỳ đã chốt không đổi hồi tố; bản gán mới dùng 2 KPI cặp bên dưới.
+    // Bốn rổ trong một bảng. Dùng key CÙNG một chiều (Combo+Bậc thang, hoặc G20+Phân phối) thì
+    // đúng — đây là cách đa số bản gán thực tế đang dùng. Chỉ khi TRỘN hai chiều mới cộng trùng
+    // tiền; màn Gán cảnh báo đúng lúc đó. Hai KPI cặp bên dưới là lựa chọn rõ ràng hơn cho bản mới.
     REVENUE_COLLECTED,
     REVENUE_PAIR1,
     REVENUE_PAIR2,
