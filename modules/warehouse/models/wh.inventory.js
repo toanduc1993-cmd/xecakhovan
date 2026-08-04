@@ -1477,6 +1477,17 @@ class WhInventory extends Model {
                 btcom_v3_code: data.reference,
             };
         }
+        //check uniq theo data.reference
+        //hạn chế tìm kiếm trong 60 ngày để tránh việc tìm kiếm quá nhiều dữ liệu cũ.
+        if (data.reference){
+            let inv = await this.first([['reference', '=', data.reference], 
+                ['created_at', '>=', moment().subtract(60, 'days').toDate()]
+            ]);
+            if (inv){
+                throw new ApiError(`Đơn hàng ${data.reference} đã tồn tại`);
+            }
+        }
+
         //handle customer, address in case of api call
         if (data.buyer && !data.buyer.id){
             if (!data.buyer.shipto){
@@ -1604,6 +1615,17 @@ class WhInventory extends Model {
         data.meta = {
             btcom_v3_code: data.reference,
         };
+
+        //check uniq theo data.reference
+        //hạn chế tìm kiếm trong 60 ngày để tránh việc tìm kiếm quá nhiều dữ liệu cũ.
+        if (data.reference){
+            let inv = await this.first([['reference', '=', data.reference], 
+                ['created_at', '>=', moment().subtract(60, 'days').toDate()]
+            ]);
+            if (inv){
+                throw new ApiError(`Đơn hàng ${data.reference} đã tồn tại`);
+            }
+        }
         
         //handle customer, address in case of api call
         if (data.buyer && !data.buyer.id){
