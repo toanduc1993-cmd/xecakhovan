@@ -101,6 +101,68 @@ class BtdCollectionProduct extends Model {
 
     async _drop() {}
 
+    /**
+     * Trải cây danh mục sản phẩm: từ tập id được chọn lấy thêm TOÀN BỘ con cháu bên dưới.
+     *
+     * CTE đệ quy trên product_category.parent_id chứ không đọc bảng đóng product_category_tree:
+     * bảng đó chỉ được bồi khi ghi qua product.category (new_category/parent_change), dữ liệu nhập
+     * thẳng hoặc sửa lỗi cây sẽ làm nó lệch; parent_id mới là nguồn sự thật.
+     *
+     * Nhánh gốc dùng UNNEST (không phải SELECT ... WHERE id = ANY) để giữ nguyên cả id không tồn
+     * tại — kết quả lọc khi đó giống hệt phép so sánh bằng cũ, không âm thầm đổi thành "không lọc".
+     * UNION (không phải UNION ALL) tự khử trùng nên dữ liệu lỡ có vòng cha-con cũng dừng.
+     */
+    async _category_tree_ids(ids) {
+        const r = await this.pool.query({
+            text: `WITH RECURSIVE cat_tree(id) AS (
+                       SELECT UNNEST($1::int[])
+                       UNION
+                       SELECT c.id FROM product_category c JOIN cat_tree t ON c.parent_id = t.id
+                   )
+                   SELECT id FROM cat_tree`,
+            values: [ids],
+        });
+        return r.rows.map(row => row.id);
+    }
+
+    /**
+     * Bộ lọc "Danh mục sản phẩm" của dashboard gửi xuống domain khớp tuyệt đối theo id. Danh mục là
+     * CÂY, sản phẩm lại gắn ở danh mục LÁ, nên chọn một nhánh CHA trước đây ra 0 đồng. Đổi sang lọc
+     * theo cả cây con để nghiệp vụ chọn "Rượu - Nước" là thấy hết hàng bên dưới.
+     *
+     * Viết lại ở tầng model để cả 4 report của dashboard (và cả export) dùng chung — filter của
+     * rp.dashboard là global, domain được ghép thẳng vào SQL của mọi visual chạy trên view này.
+     */
+    async _expand_category_domains(domains) {
+        const out = [];
+        for (const d of domains) {
+            if (!Array.isArray(d)) { out.push(d); continue; }
+            const key = String(d[0]).replace(`${this.tableName}.`, '');
+            if (key !== 'product_category') { out.push(d); continue; }
+            const op = String(d[1]).toUpperCase();
+            let ids = null;
+            if (op === '=') {
+                ids = [d[2]];
+            } else if (op === 'IN' && Array.isArray(d[2])) {
+                ids = d[2];
+            }
+            if (!ids) { out.push(d); continue; }
+            //Bỏ qua giá trị không phải id (rỗng, 'NULL'): giữ nguyên domain cho engine xử lý như cũ.
+            ids = ids.map(v => parseInt(v, 10)).filter(v => Number.isInteger(v));
+            if (ids.length === 0) { out.push(d); continue; }
+            out.push([d[0], 'IN', await this._category_tree_ids(ids)]);
+        }
+        return out;
+    }
+
+    /**
+     * Chặn tại _search chứ không phải search(): count() và first() (dòng tổng của báo cáo) gọi
+     * thẳng _search, chặn ở search() sẽ ra số tổng khác số dòng.
+     */
+    async _search(domains, options, extra) {
+        return super._search(await this._expand_category_domains(domains || []), options, extra);
+    }
+
     async init() {
         const text = `DROP VIEW IF EXISTS ${this.tableName};
         CREATE VIEW ${this.tableName} AS
