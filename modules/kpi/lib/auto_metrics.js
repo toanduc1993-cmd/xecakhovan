@@ -72,6 +72,25 @@ function owner_clause(ctx, values, alias) {
 }
 
 /**
+ * Danh mục sản phẩm là CÂY (product_category.parent_id). Chọn một danh mục CHA phải tính luôn
+ * mọi danh mục con cháu bên dưới — nghiệp vụ chọn "Rượu - Nước" thì không phải nhớ tick từng
+ * nhánh lá, và trước đây khớp tuyệt đối theo id nên chọn nhánh cha ra 0 đồng.
+ *
+ * Trải cây bằng CTE đệ quy ngay trong truy vấn để khỏi đi thêm một vòng DB. Dùng UNION (KHÔNG
+ * phải UNION ALL) để tự dừng nếu dữ liệu lỡ có vòng cha-con.
+ */
+function category_tree_cte(pIds) {
+    return `WITH RECURSIVE cat_tree(id) AS (
+                   SELECT id FROM product_category WHERE id = ANY(${pIds}::int[])
+                   UNION
+                   SELECT c.id FROM product_category c JOIN cat_tree t ON c.parent_id = t.id
+               )`;
+}
+
+/** Dòng hàng thuộc danh mục đã chọn (hoặc con cháu của nó). SP chưa gắn danh mục → false. */
+const IN_CAT_TREE = 'COALESCE(pr.category_id IN (SELECT id FROM cat_tree), false)';
+
+/**
  * Tập tài khoản gắn đơn (cá nhân, HOẶC cả đội với GSBH — Cách B). ctx.usernames/party_ids/salemanIds
  * là MẢNG (compute dựng); fallback về 1 phần tử cho tương thích. Bộ lọc đơn dùng ANY(...).
  */
@@ -684,10 +703,10 @@ async function collected_by_categories(db, ctx, { categories, exclude, channelWi
     values.push(ids);
     const pIds = `$${values.length}`;
     const ownerClause = owner_clause(ctx, values, 'v');
-    const inCat = `COALESCE(pr.category_id = ANY(${pIds}::int[]), false)`;
-    const catClause = exclude ? `NOT ${inCat}` : inCat;
+    const catClause = exclude ? `NOT ${IN_CAT_TREE}` : IN_CAT_TREE;
     const r = await db.pool.query({
-        text: `SELECT COALESCE(SUM(v.collected_amount), 0) AS thu
+        text: `${category_tree_cte(pIds)}
+               SELECT COALESCE(SUM(v.collected_amount), 0) AS thu
                FROM vw_bt_collection_product v
                LEFT JOIN product pr ON pr.id = v.product
                ${joinSO}
@@ -728,11 +747,12 @@ async function dt_by_categories(db, ctx, { categories, exclude, channelWide }) {
     values.push(ctx.end);
     const pEnd = `$${values.length}`;
     values.push(ids);
-    const inCat = `COALESCE(pr.category_id = ANY($${values.length}::int[]), false)`;
-    const catClause = exclude ? `NOT ${inCat}` : inCat;
+    const pIds = `$${values.length}`;
+    const catClause = exclude ? `NOT ${IN_CAT_TREE}` : IN_CAT_TREE;
     const ownerClause = owner_clause(ctx, values, 'g');
     const r = await db.pool.query({
-        text: `SELECT COALESCE(SUM(g.price_discounted * g.quantity * (1 + g.vat / 100)), 0) AS dt
+        text: `${category_tree_cte(pIds)}
+               SELECT COALESCE(SUM(g.price_discounted * g.quantity * (1 + g.vat / 100)), 0) AS dt
                FROM vw_sale_report_combo g
                LEFT JOIN product pr ON pr.id = g.product
                ${joinSO}

@@ -510,14 +510,21 @@ describe('auto_metrics · RUOU_NUOC_REVENUE / NHOM3_REVENUE (thực thu theo dan
         // query 2 = doanh số sau CK tham khảo (vw_sale_report_combo theo danh mục)
         assert.equal(cap.length, 2);
         assert.match(cap[1].text, /vw_sale_report_combo/);
-        assert.match(cap[1].text, /COALESCE\(pr\.category_id = ANY\(\$5::int\[\]\), false\)/);
+        assert.match(cap[1].text, /COALESCE\(pr\.category_id IN \(SELECT id FROM cat_tree\), false\)/);
         const sql = cap[0].text;
         assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, [3, 4]]);
         // NGUỒN MỚI: view đã bổ tiền thu xuống từng dòng hàng → cộng thẳng, không tự dựng tỉ lệ.
         assert.match(sql, /vw_bt_collection_product/);
         assert.match(sql, /SUM\(v\.collected_amount\)/);
         assert.match(sql, /LEFT JOIN product pr ON pr\.id = v\.product/);
-        assert.match(sql, /COALESCE\(pr\.category_id = ANY\(\$5::int\[\]\), false\)/);
+        // Danh mục là CÂY: chọn nhánh cha phải gom cả con cháu (trước đây khớp tuyệt đối theo
+        // id nên chọn cha ra 0 đồng — lỗi phát hiện trên prod 2026-08).
+        assert.match(sql, /WITH RECURSIVE cat_tree\(id\) AS/);
+        assert.match(sql, /SELECT id FROM product_category WHERE id = ANY\(\$5::int\[\]\)/);
+        assert.match(sql, /JOIN cat_tree t ON c\.parent_id = t\.id/);
+        assert.match(sql, /COALESCE\(pr\.category_id IN \(SELECT id FROM cat_tree\), false\)/);
+        // UNION (không phải UNION ALL) để tự dừng nếu dữ liệu có vòng cha-con
+        assert.ok(!/UNION ALL/.test(sql));
         // hết tự phân bổ tay: không còn phép chia tỉ lệ / trừ hàng trả thủ công
         assert.ok(!/lia_customer_payment_detail/.test(sql));
         assert.ok(!/LEAST\(1, GREATEST/.test(sql));
@@ -533,11 +540,13 @@ describe('auto_metrics · RUOU_NUOC_REVENUE / NHOM3_REVENUE (thực thu theo dan
         const ctx = { username: 'nv1', party_id: 12, assignment: { meta: { exclude_categories: [7] } }, start: START, end: END };
         const r = await METRICS.NHOM3_REVENUE(queryDb([{ thu: 500 }], cap), ctx);
         assert.equal(r.value, 500);
-        // COALESCE(..., false) → product NULL / category_id NULL đều rơi vào phần còn lại
-        assert.match(cap[0].text, /WHERE NOT COALESCE\(pr\.category_id = ANY\(\$5::int\[\]\), false\)/);
+        // COALESCE(..., false) → product NULL / category_id NULL đều rơi vào phần còn lại;
+        // loại trừ cũng theo CÂY: loại nhánh cha là loại luôn con cháu của nó.
+        assert.match(cap[0].text, /WHERE NOT COALESCE\(pr\.category_id IN \(SELECT id FROM cat_tree\), false\)/);
+        assert.match(cap[0].text, /WITH RECURSIVE cat_tree\(id\) AS/);
         assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, [7]]);
         // vế doanh số sau CK: phần còn lại GỒM SP chưa gắn danh mục (NOT COALESCE(...))
-        assert.match(cap[1].text, /NOT COALESCE\(pr\.category_id = ANY\(\$5::int\[\]\), false\)/);
+        assert.match(cap[1].text, /NOT COALESCE\(pr\.category_id IN \(SELECT id FROM cat_tree\), false\)/);
     });
     it('bản gán gắn chủ hàng → lọc v.owner = $6 (chủ hàng trên view)', async () => {
         const cap = [];

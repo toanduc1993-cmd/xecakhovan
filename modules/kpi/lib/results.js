@@ -96,20 +96,54 @@ async function map_limit(items, limit, fn) {
  *
  * KPI nguồn 'auto' tính LIVE mỗi lần xem — mỗi dòng vài truy vấn tổng hợp trên view thu tiền và
  * view bán hàng, nên mở đi mở lại rất tốn. Cache theo đúng bộ tham số lọc; `refresh: true` bỏ qua
- * cache (nút làm mới). Ghi thực đạt / khoá kỳ gọi `invalidate(period)` để không đọc phải số cũ.
+ * cache (nút làm mới). Ghi thực đạt / khoá kỳ gọi `invalidate(db, period)` để không đọc phải số cũ.
  *
- * Cố ý dùng Map trong tiến trình (giống cache my_kpi của App): số này rẻ để tính lại, không đáng
- * kéo thêm Redis; nhiều tiến trình thì mỗi tiến trình tự giữ bản của mình, lệch nhau tối đa 1 TTL.
+ * Lưu ở REDIS để mọi tiến trình dùng chung (xem cache_get); chỉ khi không có Redis mới rơi về
+ * Map trong tiến trình.
  */
 const RESULT_CACHE_TTL_MS = 5 * 60 * 1000;
-const RESULT_CACHE = new Map(); // key → { at, data }
+const RESULT_CACHE_TTL_S = Math.round(RESULT_CACHE_TTL_MS / 1000);
+const RESULT_CACHE = new Map(); // dự phòng trong tiến trình khi KHÔNG có Redis
 const RESULT_CACHE_MAX = 200; // chặn phình bộ nhớ khi nhiều kỳ × nhiều bộ lọc
+const CACHE_PREFIX = 'kpi:results:';
 
 function cache_key(p) {
     return [p.period, p.from || '', p.to || '', p.owner == null ? '' : p.owner, p.saleman || ''].join('|');
 }
 
-function cache_get(key) {
+/**
+ * Ưu tiên Redis vì prod chạy NHIỀU TIẾN TRÌNH (pm2): cache trong tiến trình chỉ ăn khi request
+ * rơi đúng tiến trình đã tính — với N tiến trình thì tỉ lệ trúng chỉ ~1/N, người dùng thấy
+ * "lần nào mở cũng chậm". Redis cho mọi tiến trình dùng chung một bản.
+ *
+ * Xoá cache theo kỳ bằng BỘ ĐẾM PHIÊN BẢN (khoá chứa version) thay vì quét khoá: KEYS/SCAN trên
+ * Redis dùng chung là thứ nên tránh, còn tăng bộ đếm thì O(1) và mọi khoá cũ tự thành rác hết hạn.
+ */
+function ver_key(period) {
+    return `${CACHE_PREFIX}ver:${period}`;
+}
+
+async function cache_version(db, period) {
+    if (!(db && db.redis)) {
+        return 0;
+    }
+    try {
+        return Number(await db.redis.get(ver_key(period))) || 0;
+    } catch (e) {
+        return 0; // Redis trục trặc → coi như phiên bản gốc, vẫn chạy được
+    }
+}
+
+async function cache_get(db, key, period) {
+    if (db && db.redis) {
+        try {
+            const v = await cache_version(db, period);
+            const raw = await db.redis.get(`${CACHE_PREFIX}v${v}:${key}`);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+            return null; // hỏng cache thì tính lại, không được làm vỡ màn hình
+        }
+    }
     const hit = RESULT_CACHE.get(key);
     if (!hit) {
         return null;
@@ -121,15 +155,27 @@ function cache_get(key) {
     return hit.data;
 }
 
-function cache_set(key, data) {
+async function cache_set(db, key, period, data) {
+    if (db && db.redis) {
+        try {
+            const v = await cache_version(db, period);
+            await db.redis.set(`${CACHE_PREFIX}v${v}:${key}`, JSON.stringify(data), 'EX', RESULT_CACHE_TTL_S);
+        } catch (e) { /* không ghi được cache thì thôi, kết quả vẫn trả bình thường */ }
+        return;
+    }
     if (RESULT_CACHE.size >= RESULT_CACHE_MAX) {
         RESULT_CACHE.clear();
     }
     RESULT_CACHE.set(key, { at: Date.now(), data });
 }
 
-/** Xoá cache của 1 kỳ (gọi sau khi ghi thực đạt / khoá kỳ). Không truyền kỳ → xoá tất cả. */
-function invalidate(period) {
+/** Xoá cache của 1 kỳ (gọi sau khi ghi thực đạt / khoá kỳ / sửa bản gán). */
+async function invalidate(db, period) {
+    if (db && db.redis && period) {
+        try {
+            await db.redis.incr(ver_key(period));
+        } catch (e) { /* không xoá được thì cùng lắm chờ hết TTL 5 phút */ }
+    }
     if (!period) {
         RESULT_CACHE.clear();
         return;
@@ -229,7 +275,7 @@ async function by_saleman(db, { period, from, to, owner, saleman, cache, refresh
     // xuất báo cáo và trong test, những chỗ luôn cần số tính tươi.
     const ckey = cache ? cache_key({ period, from, to, owner, saleman }) : null;
     if (ckey && !refresh) {
-        const hit = cache_get(ckey);
+        const hit = await cache_get(db, ckey, period);
         if (hit) {
             return hit;
         }
@@ -259,7 +305,7 @@ async function by_saleman(db, { period, from, to, owner, saleman, cache, refresh
         || String(x.kpi_name || '').localeCompare(String(y.kpi_name || ''), 'vi'));
     const out = { period, from: from || null, to: to || null, rows };
     if (ckey) {
-        cache_set(ckey, out);
+        await cache_set(db, ckey, period, out);
     }
     return out;
 }
@@ -396,7 +442,7 @@ async function lock(db, { period, locked, user }) {
         await Actual.write({ assignment: a.id, locked: !!locked });
         changed += 1;
     }
-    invalidate(period); // khoá/mở khoá đổi cách hiển thị số → không để cache trả bản cũ
+    await invalidate(db, period); // khoá/mở khoá đổi cách hiển thị số → không để cache trả bản cũ
     return { total: assignments.length, changed };
 }
 
@@ -456,7 +502,7 @@ async function compute_period(db, { period, saleman, user }) {
         await Actual.write(args, { system_compute: true });
         computed += 1;
     }
-    invalidate(period); // vừa ghi thực đạt → màn Kết quả phải đọc số mới, không lấy cache
+    await invalidate(db, period); // vừa ghi thực đạt → màn Kết quả phải đọc số mới, không lấy cache
     return { total: assignments.length, computed, skipped, skipped_override };
 }
 

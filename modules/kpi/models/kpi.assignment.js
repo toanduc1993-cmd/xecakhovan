@@ -190,7 +190,7 @@ class KpiAssignment extends Model {
         // để người vừa sửa không phải chờ hết TTL mới thấy. require trong hàm: results cũng
         // require ngược model này, để ở đầu file sẽ vòng lặp phụ thuộc.
         if (args.period) {
-            require('../lib/results').invalidate(args.period);
+            await require('../lib/results').invalidate(this.db, args.period);
         }
         return written;
     }
