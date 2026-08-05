@@ -204,6 +204,7 @@ rt.get('kpi-channel-target-progress', '/channel-target/progress', get({ file: 'c
 rt.post('kpi-actual-data', '/actual/data', controller.actual_data);
 rt.post('kpi-actual-preview', '/actual/preview', controller.actual_preview);
 rt.post('kpi-actual-compute', '/actual/compute', controller.actual_compute);
+rt.post('kpi-actual-manual', '/actual/manual-line', controller.actual_manual_line);
 rt.post('kpi-actual-lock', '/actual/lock', controller.actual_lock);
 rt.post('kpi-results-data', '/results/data', controller.results_data);
 rt.post('kpi-results-scorecard', '/results/scorecard', controller.results_scorecard);

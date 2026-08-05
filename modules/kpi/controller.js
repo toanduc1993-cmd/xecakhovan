@@ -72,6 +72,26 @@ ctrl.actual_compute = async function (req, res) {
     }
 };
 
+/**
+ * §6.4 — Ghi số NHẬP TAY của một dòng trong KPI kết hợp tay + máy (kpi_manage).
+ * Số này nằm ở cấu hình bản gán (kpi_assignment.meta) chứ không ở kpi_actual, nên có endpoint
+ * riêng: client chỉ gửi (assignment, key, value), server đọc–sửa–ghi để không đạp cấu hình khác.
+ */
+ctrl.actual_manual_line = async function (req, res) {
+    try {
+        req.required(auth.MANAGE);
+        const r = await results.set_manual_line(req.db, {
+            assignment: req.body.assignment,
+            key: req.body.key,
+            value: req.body.value,
+            user: req.user,
+        });
+        res.json({ ok: true, message: 'Thành công!', result: r });
+    } catch (e) {
+        res.json({ ok: false, message: e.message });
+    }
+};
+
 /** §6.4 — Khoá kỳ / Mở khoá (kpi_manage). */
 ctrl.actual_lock = async function (req, res) {
     try {

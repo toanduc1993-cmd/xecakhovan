@@ -819,6 +819,47 @@ async function GD_CHANNEL_REVENUE(db, ctx) {
     return { value: catThu + restThu + (vnpost || 0), revenue: catDt + restDt, lines };
 }
 
+/**
+ * DÒNG NHẬP TAY nằm trong KPI nguồn 'auto' (KPI kết hợp tay + máy). Số này hệ thống không tính
+ * được, quản lý gõ vào rồi engine cộng chung với các dòng tự động. Nó là CẤU HÌNH BẢN GÁN
+ * (kpi_assignment.meta) chứ không phải kpi_actual — nên sửa được ở cả màn Gán KPI lẫn màn Nhập
+ * thực đạt, và KHÔNG bị "Tính tự động" đạp mất.
+ *
+ * path = vị trí giá trị trong meta; target_path = ô chỉ tiêu tương ứng (chỉ để hiển thị).
+ */
+const MANUAL_LINES = {
+    GD_CHANNEL_REVENUE: [
+        { key: 'vnpost', label: 'Doanh thu VNPOST', path: ['gd', 'vnpost_actual'], target_path: ['gd', 'targets', 'vnpost'] },
+    ],
+};
+
+/** Đọc một giá trị lồng trong meta theo path (không có → null). */
+function meta_at(meta, path) {
+    let cur = meta;
+    for (const k of path || []) {
+        if (cur == null || typeof cur !== 'object') {
+            return null;
+        }
+        cur = cur[k];
+    }
+    return cur === undefined || cur === '' ? null : cur;
+}
+
+/** Gán một giá trị lồng trong meta theo path (tạo nhánh trung gian nếu thiếu). Trả về meta. */
+function set_meta_at(meta, path, value) {
+    const out = meta && typeof meta === 'object' ? meta : {};
+    let cur = out;
+    for (let i = 0; i < path.length - 1; i += 1) {
+        const k = path[i];
+        if (cur[k] == null || typeof cur[k] !== 'object') {
+            cur[k] = {};
+        }
+        cur = cur[k];
+    }
+    cur[path[path.length - 1]] = value;
+    return out;
+}
+
 const METRICS = {
     CUST_REPEAT,
     COMBO_KEY,
@@ -1038,4 +1079,7 @@ async function reference(db, { definition, assignment, salemanId, start, end }) 
     });
 }
 
-module.exports = { METRICS, compute, REFERENCES, REFERENCE_META, reference, period_range, read_exclude_codes, REVENUE_LABELS };
+module.exports = {
+    METRICS, compute, REFERENCES, REFERENCE_META, reference, period_range, read_exclude_codes, REVENUE_LABELS,
+    MANUAL_LINES, meta_at, set_meta_at,
+};

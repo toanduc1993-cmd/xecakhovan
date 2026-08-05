@@ -67,9 +67,16 @@ block main
                         span.kt-font-info(v-if="r.live", title="Số tự tính theo thời điểm xem — chưa chốt qua 'Tính tự động'") ↻ tạm tính
                         span.kt-font-success(v-else-if="!r.missing") đủ số liệu
                         span.kt-font-warning(v-else) ⚠ chưa có số liệu
+                    //- KPI cài theo MÃ SẢN PHẨM (độ phủ điểm bán) đẻ ra mỗi mã một dòng — vài chục dòng
+                    //- che lấp cả bảng. Mặc định GẤP LẠI, chỉ còn 1 dòng tóm tắt bấm để bung.
+                    tr(v-if="hiddenCount(r)", :key="gi + '-' + ri + '-more'", style="background:#fbfbfb;")
+                      td
+                      td(colspan="7", style="padding-left:26px;font-size:11px;")
+                        a(href="javascript:;", @click="toggleLines(r)")
+                          | {{ isExpanded(r) ? '▾ Thu gọn' : '▸ Xem chi tiết' }} {{hiddenCount(r)}} mã sản phẩm
                     //- Breakdown từng combo / loại hàng — mỗi dòng nằm CÙNG bảng chính (thẳng cột với dòng lớn).
                     //- NVKD đã gộp rowspan → mỗi dòng con bắt đầu từ cột Chủ hàng, lấp đủ 8 cột.
-                    tr(v-for="ln in r.lines", :key="gi + '-' + ri + '-' + ln.key", style="background:#fbfbfb;")
+                    tr(v-for="ln in visibleLines(r)", :key="gi + '-' + ri + '-' + ln.key", style="background:#fbfbfb;")
                       td
                       td(style="padding-left:26px;font-size:11px;").kt-font-muted {{ln.label}}
                       td.kt-font-muted(style="text-align:right;white-space:nowrap;font-size:11px;") {{ln.target === null || ln.target === undefined ? '—' : fmt(ln.target)}}
@@ -130,9 +137,12 @@ block script
             return ((ORD[a.role] != null ? ORD[a.role] : 9) - (ORD[b.role] != null ? ORD[b.role] : 9))
               || String(a.saleman_name || '').localeCompare(String(b.saleman_name || ''), 'vi');
           });
+          var vm = this;
           groups.forEach(function(g){
             var span = 0;
-            g.rows.forEach(function(r){ span += 1 + ((r.lines && r.lines.length) ? r.lines.length : 0); });
+            // rowspan phải đếm ĐÚNG số <tr> thật sự vẽ ra: dòng KPI + dòng con đang hiện
+            // + dòng "Xem chi tiết N mã SP" (nếu KPI đó có breakdown theo mã SP).
+            g.rows.forEach(function(r){ span += 1 + vm.visibleLines(r).length + (vm.hiddenCount(r) ? 1 : 0); });
             g.rowspan = span;
           });
           return groups;
@@ -151,6 +161,19 @@ block script
             document.body.appendChild(a); a.click(); document.body.removeChild(a); window.URL.revokeObjectURL(u);
           }, function(){ toastr.error('Lỗi xuất file (kiểm tra server/aspose)'); });
         },
+        // Dòng breakdown theo MÃ SẢN PHẨM (KPI độ phủ điểm bán). Một bản gán liệt kê hàng chục mã
+        // → gấp lại mặc định, chỉ bung khi người xem chủ động bấm.
+        isProductLine: function(ln){ return String(ln.key || '').indexOf('coverage:') === 0; },
+        hiddenCount: function(r){
+          return (r.lines || []).filter(this.isProductLine).length;
+        },
+        isExpanded: function(r){ return !!r.expanded; },
+        visibleLines: function(r){
+          var lines = r.lines || [];
+          if (r.expanded) return lines;
+          return lines.filter(function(ln){ return String(ln.key || '').indexOf('coverage:') !== 0; });
+        },
+        toggleLines: function(r){ r.expanded = !r.expanded; },
         // KPI doanh số (combo/loại hàng) có dòng mang doanh số sau CK → hiện cột đó trong breakdown.
         hasRevenue: function(r){
           return (r.lines || []).some(function(ln){ return ln.revenue !== null && ln.revenue !== undefined; });
@@ -179,7 +202,10 @@ block script
           this.$http.post('#{url("kpi-results-data")}', { period: this.period, from: this.from, to: this.to, owner: this.owner }).then(function(res){
             vm.busy = false;
             if (!res.body.ok) return toastr.error(res.body.message);
-            vm.rows = res.body.result.rows || []; vm.loaded = true;
+            // expanded khai từ đầu để Vue theo dõi được (thêm bằng $set sau khi render
+            // thì computed rowspan đã không đăng ký phụ thuộc vào nó).
+            vm.rows = (res.body.result.rows || []).map(function(r){ r.expanded = false; return r; });
+            vm.loaded = true;
           }, function(res){ vm.busy = false; toastr.error((res.body && res.body.message) || 'Lỗi tải dữ liệu'); });
         }
       },

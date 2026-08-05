@@ -682,3 +682,25 @@ describe('auto_metrics · GD_CHANNEL_REVENUE (chỉ tiêu toàn kênh GĐ — 1 
         for (const q of cap) assert.equal(q.values[3], 5);
     });
 });
+
+describe('auto_metrics · MANUAL_LINES (dòng nhập tay trong KPI auto)', () => {
+    const { MANUAL_LINES, meta_at, set_meta_at } = require('../lib/auto_metrics');
+    it('GD_CHANNEL_REVENUE khai đúng ô meta của dòng VNPOST', () => {
+        const spec = MANUAL_LINES.GD_CHANNEL_REVENUE.find((s) => s.key === 'vnpost');
+        assert.deepEqual(spec.path, ['gd', 'vnpost_actual']);
+        assert.deepEqual(spec.target_path, ['gd', 'targets', 'vnpost']);
+    });
+    it('meta_at đọc lồng nhau; thiếu nhánh hoặc rỗng → null', () => {
+        const meta = { gd: { targets: { vnpost: 50 }, vnpost_actual: '' } };
+        assert.equal(meta_at(meta, ['gd', 'targets', 'vnpost']), 50);
+        assert.equal(meta_at(meta, ['gd', 'vnpost_actual']), null);
+        assert.equal(meta_at(meta, ['gd', 'khong', 'co']), null);
+        assert.equal(meta_at(null, ['gd']), null);
+    });
+    it('set_meta_at tạo nhánh còn thiếu, không đụng nhánh khác', () => {
+        const meta = set_meta_at({ gd: { categories: [1] } }, ['gd', 'vnpost_actual'], 7);
+        assert.equal(meta.gd.vnpost_actual, 7);
+        assert.deepEqual(meta.gd.categories, [1]);
+        assert.equal(set_meta_at({}, ['gd', 'targets', 'vnpost'], 3).gd.targets.vnpost, 3);
+    });
+});

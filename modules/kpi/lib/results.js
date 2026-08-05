@@ -377,6 +377,62 @@ async function saleman_scorecard(db, { period, saleman, from, to, cache, refresh
 }
 
 /**
+ * Các dòng NHẬP TAY của một assignment (KPI kết hợp tay + máy, vd VNPOST trong "Chỉ tiêu toàn
+ * kênh (GĐ)"). Trả [] với KPI thường. Mỗi dòng { key, label, target, value } — value là số đang
+ * lưu trong meta bản gán (null = chưa nhập).
+ */
+function manual_lines_of(a) {
+    const specs = auto_metrics.MANUAL_LINES[(a.definition && a.definition.code) || ''] || [];
+    return specs.map((s) => ({
+        key: s.key,
+        label: s.label,
+        target: auto_metrics.meta_at(a.meta, s.target_path),
+        value: auto_metrics.meta_at(a.meta, s.path),
+    }));
+}
+
+/**
+ * Ghi số NHẬP TAY của một dòng trong KPI kết hợp (màn ④). Số nằm ở kpi_assignment.meta nên phải
+ * đọc–sửa–ghi ở server: client chỉ gửi (assignment, key, value), không gửi cả cục meta — tránh
+ * đạp mất cấu hình do bản gán đã đổi ở tab khác.
+ *
+ * Tôn trọng khoá kỳ như thực đạt thường. Ghi xong xoá cache kỳ để màn Kết quả và App thấy số mới.
+ */
+async function set_manual_line(db, { assignment, key, value, user }) {
+    if (!assignment) {
+        throw new Error('Thiếu phân công KPI (assignment)');
+    }
+    const Assignment = db.getModel('kpi.assignment', user ? { user } : undefined);
+    const rec = await Assignment.first([['id', '=', assignment]]);
+    if (!rec) {
+        throw new Error('Phân công KPI không tồn tại');
+    }
+    const def = await db.getModel('kpi.definition').first([['id', '=', rec.kpi]], { fields: ['id', 'code', 'source'] });
+    const spec = (auto_metrics.MANUAL_LINES[(def && def.code) || ''] || []).find((s) => s.key === key);
+    if (!spec) {
+        throw new Error('KPI này không có dòng nhập tay');
+    }
+    const actual = await db.getModel('kpi.actual').first([['assignment', '=', assignment]]);
+    if (actual && actual.locked) {
+        throw new Error('Kỳ đã khoá — không sửa được thực đạt');
+    }
+    const num = value === '' || value == null ? null : Number(value);
+    if (num !== null && !Number.isFinite(num)) {
+        throw new Error('Số nhập tay không hợp lệ');
+    }
+    const meta = auto_metrics.set_meta_at(JSON.parse(JSON.stringify(rec.meta || {})), spec.path, num);
+    // Truyền `source` tường minh: write() không thấy source sẽ tự đặt về mặc định của loại KPI,
+    // biến một bản gán auto thành manual chỉ vì ta sửa một ô số.
+    await Assignment.write({
+        id: assignment,
+        meta,
+        source: rec.source || (def && def.source) || 'manual',
+        period: rec.period, // để write() xoá cache đúng kỳ
+    });
+    return { assignment, key, value: num };
+}
+
+/**
  * Màn ④ — lưới nhập thực đạt: mỗi dòng 1 assignment. Nguồn lấy theo kỳ (assignment.source).
  */
 async function grid(db, { period, saleman }) {
@@ -399,6 +455,9 @@ async function grid(db, { period, saleman }) {
             result: a.result,
             // Số tham chiếu tự động cho KPI nhập tay (chỉ hiển thị, không ghi actual).
             reference: null,
+            // Dòng NHẬP TAY nằm trong KPI auto (KPI kết hợp) — sửa ngay tại màn này, ghi vào
+            // kpi_assignment.meta chứ không phải kpi_actual.
+            manual_lines: manual_lines_of(a),
         };
         if (a.definition && a.definition.code && auto_metrics.REFERENCES[a.definition.code]) {
             try {
@@ -506,4 +565,7 @@ async function compute_period(db, { period, saleman, user }) {
     return { total: assignments.length, computed, skipped, skipped_override };
 }
 
-module.exports = { collect, by_saleman, scorecard, saleman_scorecard, grid, preview, lock, compute_period, invalidate };
+module.exports = {
+    collect, by_saleman, scorecard, saleman_scorecard, grid, preview, lock, compute_period, invalidate,
+    set_manual_line,
+};

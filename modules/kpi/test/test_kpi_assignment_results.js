@@ -154,3 +154,71 @@ describe('results.by_saleman · tính LIVE cho KPI auto chưa có số chốt', 
         assert.equal(r.to, '2026-06-15');
     });
 });
+
+// ── Dòng NHẬP TAY trong KPI kết hợp tay + máy (vd VNPOST của "Chỉ tiêu toàn kênh (GĐ)").
+// Số nằm ở kpi_assignment.meta nên phải đọc–sửa–ghi ở server; client chỉ gửi (assignment,key,value).
+function manualDb(state) {
+    const models = {
+        'kpi.assignment': {
+            first: async () => state.assignment,
+            write: async (args) => { state.written = args; return args; },
+        },
+        'kpi.definition': { first: async () => state.definition },
+        'kpi.actual': { first: async () => state.actual || null },
+    };
+    return { getModel: (name) => models[name] };
+}
+
+function gdState(over) {
+    return Object.assign({
+        assignment: {
+            id: 9, kpi: 40, period: '2026-07', source: 'auto',
+            meta: { gd: { categories: [3, 4], targets: { cat: 100, rest: 200, vnpost: 50 }, vnpost_actual: null } },
+        },
+        definition: { id: 40, code: 'GD_CHANNEL_REVENUE', source: 'auto' },
+        actual: null,
+    }, over || {});
+}
+
+describe('results.set_manual_line · dòng nhập tay trong KPI auto', () => {
+    it('ghi số vào đúng ô meta, GIỮ nguyên cấu hình khác', async () => {
+        const st = gdState();
+        const r = await results.set_manual_line(manualDb(st), { assignment: 9, key: 'vnpost', value: 902072029 });
+        assert.equal(r.value, 902072029);
+        assert.equal(st.written.meta.gd.vnpost_actual, 902072029);
+        assert.deepEqual(st.written.meta.gd.categories, [3, 4]);
+        assert.equal(st.written.meta.gd.targets.vnpost, 50);
+    });
+    it('giữ nguyên nguồn "auto" (không biến bản gán thành nhập tay)', async () => {
+        const st = gdState();
+        await results.set_manual_line(manualDb(st), { assignment: 9, key: 'vnpost', value: 1 });
+        assert.equal(st.written.source, 'auto');
+        assert.equal(st.written.period, '2026-07');
+    });
+    it('xoá trắng ô → null (chưa nhập), không phải 0', async () => {
+        const st = gdState();
+        await results.set_manual_line(manualDb(st), { assignment: 9, key: 'vnpost', value: '' });
+        assert.equal(st.written.meta.gd.vnpost_actual, null);
+    });
+    it('KPI không có dòng nhập tay → lỗi', async () => {
+        const st = gdState({ definition: { id: 40, code: 'CUST_REPEAT', source: 'auto' } });
+        await assert.rejects(() => results.set_manual_line(manualDb(st), { assignment: 9, key: 'vnpost', value: 1 }), /không có dòng nhập tay/);
+    });
+    it('sai key → lỗi', async () => {
+        const st = gdState();
+        await assert.rejects(() => results.set_manual_line(manualDb(st), { assignment: 9, key: 'abc', value: 1 }), /không có dòng nhập tay/);
+    });
+    it('kỳ đã khoá → chặn như thực đạt thường', async () => {
+        const st = gdState({ actual: { assignment: 9, locked: true } });
+        await assert.rejects(() => results.set_manual_line(manualDb(st), { assignment: 9, key: 'vnpost', value: 1 }), /đã khoá/);
+    });
+    it('bản gán không tồn tại / thiếu assignment → lỗi', async () => {
+        await assert.rejects(() => results.set_manual_line(manualDb(gdState()), { key: 'vnpost', value: 1 }), /Thiếu phân công/);
+        const st = gdState({ assignment: null });
+        await assert.rejects(() => results.set_manual_line(manualDb(st), { assignment: 9, key: 'vnpost', value: 1 }), /không tồn tại/);
+    });
+    it('giá trị không phải số → lỗi', async () => {
+        const st = gdState();
+        await assert.rejects(() => results.set_manual_line(manualDb(st), { assignment: 9, key: 'vnpost', value: 'abc' }), /không hợp lệ/);
+    });
+});

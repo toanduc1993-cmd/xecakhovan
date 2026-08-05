@@ -10,6 +10,10 @@ block subheader
       input.form-control.mr-2(type="month", v-model="period", style="width:160px;")
       .mr-2(style="min-width:220px;")
         model-search(model="user", method="suggest", v-model="saleman", label="name", placeholder="Tất cả NVKD")
+      select.form-control.mr-2(v-model="sourceFilter", style="width:170px;", title="Lọc theo hình thức lấy số thực đạt. 'Nhập tay' gồm cả KPI tự động có dòng phải gõ tay.")
+        option(value="") Mọi hình thức
+        option(value="manual") Nhập tay
+        option(value="auto") Tự động
       button.btn.btn-brand.mr-2(@click="load", :disabled="!period") Xem
       if is_manager
         button.btn.btn-label-info.mr-2(@click="compute", :disabled="busy || !rows.length") ⚙ Tính tự động
@@ -22,7 +26,7 @@ block main
       .kt-portlet
         .kt-portlet__head
           .kt-portlet__head-label
-            h3.kt-portlet__head-title Thực đạt kỳ {{period || '—'}} · {{rows.length}} KPI
+            h3.kt-portlet__head-title Thực đạt kỳ {{period || '—'}} · {{visibleRows.length}}{{ sourceFilter ? '/' + rows.length : '' }} KPI
             span.kt-badge.kt-badge--danger.kt-badge--inline.ml-2(v-if="allLocked && rows.length") Kỳ đã khoá
         .kt-portlet__body.kt-portlet__body--fit
           .table-responsive
@@ -37,7 +41,7 @@ block main
                   th Ghi chú
                   th(style="min-width:120px;") Preview
               tbody
-                tr(v-for="r in rows", :key="r.assignment")
+                tr(v-for="r in visibleRows", :key="r.assignment")
                   td {{r.saleman_name}}
                   td
                     | {{r.kpi_name}}
@@ -66,8 +70,19 @@ block main
                         input.form-control.form-control-sm(type="number", v-model="r.form.value", :disabled="!canEdit(r)", style="width:160px;")
                         span.ml-1.kt-font-muted(style="font-size:11px;") {{r.unit}}
                         button.btn.btn-sm.btn-label-warning.ml-1(v-if="is_manager && r.source === 'auto' && !r.override && !r.locked", @click="enableOverride(r)") Ghi đè
-                    //- Breakdown theo loại hàng (KPI Doanh số auto)
-                    table.table.table-sm.mt-2(v-if="r.actual && r.actual.meta && r.actual.meta.lines && r.actual.meta.lines.length", style="font-size:11px;max-width:360px;margin-bottom:0;")
+                    //- KPI KẾT HỢP tay + máy (vd "Chỉ tiêu toàn kênh (GĐ)"): các dòng tự động do hệ
+                    //- thống tính, riêng dòng này phải gõ tay. Số lưu ở cấu hình bản gán nên KHÔNG
+                    //- cần bấm "Ghi đè" và cũng không bị "Tính tự động" đạp mất.
+                    .mt-2(v-for="ml in (r.manual_lines || [])", :key="ml.key")
+                      .form-inline
+                        span.kt-badge.kt-badge--inline.kt-badge--success.mr-1 nhập tay
+                        span.mr-2(style="font-size:12px;") {{ml.label}}:
+                        input.form-control.form-control-sm(type="number", v-model="r.manual_form[ml.key]", :disabled="!canEditManual(r)", style="width:150px;")
+                        span.ml-1.kt-font-muted(style="font-size:11px;") {{r.unit}}
+                        span.ml-2.kt-font-muted(v-if="ml.target != null", style="font-size:11px;") chỉ tiêu {{fmt(ml.target)}}
+                    //- Breakdown theo loại hàng (KPI Doanh số auto). Dòng theo MÃ SP (độ phủ điểm bán)
+                    //- gấp lại mặc định — hàng chục mã sẽ đẩy các KPI khác trôi khỏi màn hình.
+                    table.table.table-sm.mt-2(v-if="visibleLines(r).length || hiddenCount(r)", style="font-size:11px;max-width:360px;margin-bottom:0;")
                       thead
                         tr
                           th Loại hàng
@@ -75,11 +90,15 @@ block main
                           th.text-right Thực thu
                           th.text-right %
                       tbody
-                        tr(v-for="ln in r.actual.meta.lines", :key="ln.key")
+                        tr(v-for="ln in visibleLines(r)", :key="ln.key")
                           td {{ln.label}}
                           td.text-right {{fmt(ln.target)}}
                           td.text-right {{fmt(ln.actual)}}
                           td.text-right {{ln.pct}}%
+                        tr(v-if="hiddenCount(r)")
+                          td(colspan="4")
+                            a(href="javascript:;", @click="toggleLines(r)")
+                              | {{ r.expanded ? '▾ Thu gọn' : '▸ Xem chi tiết' }} {{hiddenCount(r)}} mã sản phẩm
                   td
                     input.form-control.form-control-sm(type="text", v-model="r.form.note", :disabled="!canEdit(r)",
                       :placeholder="r.source === 'auto' ? 'Bắt buộc: lý do ghi đè' : ''")
@@ -88,8 +107,9 @@ block main
                     template(v-if="r.preview && r.preview.pct !== null")
                       b.ml-1 {{r.preview.pct}}%
                     span.ml-1.kt-font-muted(v-else-if="r.preview && r.preview.missing", style="font-size:11px;") chưa có số
-                tr(v-if="!rows.length && loaded")
-                  td(colspan="7") Kỳ này chưa có KPI nào được gán. Sang màn "Gán KPI cho NVKD" trước.
+                tr(v-if="!visibleRows.length && loaded")
+                  td(colspan="7", v-if="rows.length") Không có KPI nào thuộc hình thức đã lọc.
+                  td(colspan="7", v-else) Kỳ này chưa có KPI nào được gán. Sang màn "Gán KPI cho NVKD" trước.
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
@@ -104,10 +124,21 @@ block script
         // ném ReferenceError nếu biến không có trong data).
         is_manager: #{is_manager ? 'true' : 'false'},
         period: new Date().toISOString().slice(0, 7),
-        saleman: '', rows: [], loaded: false, busy: false
+        saleman: '', rows: [], loaded: false, busy: false,
+        sourceFilter: '' // '' | 'manual' | 'auto' — lọc theo hình thức lấy số thực đạt
       },
       computed: {
-        allLocked: function(){ return this.rows.length > 0 && this.rows.every(function(r){ return r.locked; }); }
+        allLocked: function(){ return this.rows.length > 0 && this.rows.every(function(r){ return r.locked; }); },
+        // Lọc phía client trên dữ liệu đã tải (không gọi lại server). "Nhập tay" = mọi dòng NGƯỜI
+        // phải gõ số: KPI nguồn manual, KPI có số tham chiếu, và KPI tự động có dòng nhập tay.
+        visibleRows: function(){
+          var f = this.sourceFilter;
+          if (!f) return this.rows;
+          return this.rows.filter(function(r){
+            var needsInput = r.source !== 'auto' || !!r.reference || (r.manual_lines || []).length > 0;
+            return f === 'manual' ? needsInput : !needsInput;
+          });
+        }
       },
       methods: {
         fmt: fmtVN,
@@ -117,7 +148,31 @@ block script
           if (r.source === 'auto' && !r.override) return false;
           return true;
         },
+        // Dòng nhập tay trong KPI kết hợp: sửa được khi chưa khoá kỳ, KHÔNG cần "Ghi đè"
+        // (không phải ghi đè số máy tính, mà là số máy không tính được).
+        canEditManual: function(r){ return this.is_manager && !r.locked; },
+        // Các dòng nhập tay đã đổi so với số đang lưu → cần gửi lên server.
+        changedManual: function(r){
+          if (!this.canEditManual(r)) return [];
+          var form = r.manual_form || {};
+          return (r.manual_lines || []).filter(function(ml){
+            var v = form[ml.key];
+            var now = v === '' || v == null ? null : Number(v);
+            return now !== (ml.value == null ? null : Number(ml.value));
+          });
+        },
         enableOverride: function(r){ r.override = true; },
+        // Breakdown đã chốt của KPI auto. Dòng theo mã SP (key 'coverage:*') gấp lại mặc định.
+        linesOf: function(r){ return (r.actual && r.actual.meta && r.actual.meta.lines) || []; },
+        hiddenCount: function(r){
+          return this.linesOf(r).filter(function(ln){ return String(ln.key || '').indexOf('coverage:') === 0; }).length;
+        },
+        visibleLines: function(r){
+          var lines = this.linesOf(r);
+          if (r.expanded) return lines;
+          return lines.filter(function(ln){ return String(ln.key || '').indexOf('coverage:') !== 0; });
+        },
+        toggleLines: function(r){ r.expanded = !r.expanded; },
         compute: function(){
           var vm = this;
           if (!confirm('Tính tự động thực đạt cho kỳ ' + this.period + '? (Bỏ qua các dòng đã khoá hoặc đã ghi đè tay)')) return;
@@ -138,6 +193,12 @@ block script
                 note: (r.actual && r.actual.note) || ''
               };
               r.override = false;
+              r.expanded = false; // khai sẵn để Vue theo dõi (bung/gấp danh sách mã SP)
+              // Giá trị đang lưu của các dòng nhập tay trong KPI kết hợp (rỗng = chưa nhập).
+              r.manual_form = {};
+              (r.manual_lines || []).forEach(function(ml){
+                r.manual_form[ml.key] = ml.value == null ? '' : ml.value;
+              });
               r.preview = r.result && !r.result.missing ? r.result : null;
               return r;
             });
@@ -161,21 +222,38 @@ block script
         saveAll: function(){
           var vm = this;
           if (this.busy) return;
-          var editable = this.rows.filter(function(r){ return vm.canEdit(r); });
-          if (!editable.length) return toastr.warning('Không có dòng nào sửa được (kỳ khoá hoặc KPI auto chưa Ghi đè)');
+          // Hai loại việc lưu khác nhau: thực đạt (kpi.actual) và dòng nhập tay của KPI kết hợp
+          // (nằm trong cấu hình bản gán) → gom thành một danh sách job rồi chạy tuần tự.
+          // Lưu TOÀN BỘ dòng sửa được, kể cả dòng đang bị bộ lọc giấu đi.
+          var jobs = [];
+          this.rows.forEach(function(r){
+            if (vm.canEdit(r)) {
+              jobs.push({ url: '#{url("common-model-write")}', body: { model: 'kpi.actual', args: vm._payload(r) } });
+            }
+            vm.changedManual(r).forEach(function(ml){
+              var v = r.manual_form[ml.key];
+              jobs.push({
+                url: '#{url("kpi-actual-manual")}',
+                body: { assignment: r.assignment, key: ml.key, value: v === '' || v == null ? null : Number(v) }
+              });
+            });
+          });
+          if (!jobs.length) return toastr.warning('Không có dòng nào sửa được (kỳ khoá hoặc KPI auto chưa Ghi đè)');
           this.busy = true;
           var done = 0, failed = [];
           var next = function(i){
-            if (i >= editable.length) {
+            if (i >= jobs.length) {
               vm.busy = false;
               if (failed.length) toastr.error('Lỗi ' + failed.length + ' dòng: ' + failed[0]);
               else toastr.success('Đã lưu ' + done + ' dòng');
               vm.load();
               return;
             }
-            var r = editable[i];
-            vm.$http.post('#{url("common-model-write")}', { model: 'kpi.actual', args: vm._payload(r) }).then(function(){
-              done++; next(i + 1);
+            vm.$http.post(jobs[i].url, jobs[i].body).then(function(res){
+              // endpoint dòng nhập tay trả {ok:false,message} với HTTP 200 → phải xem cờ ok.
+              if (res.body && res.body.ok === false) failed.push(res.body.message || 'lỗi');
+              else done++;
+              next(i + 1);
             }, function(res){
               failed.push((res.body && res.body.message) || 'lỗi'); next(i + 1);
             });
