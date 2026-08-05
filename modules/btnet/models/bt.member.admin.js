@@ -94,7 +94,8 @@ class BtMemberAdmin extends Model {
                    ma.customer_id, c.code AS customer_code, c.name AS customer_name,
                    ma.group_id, g.name AS group_name,
                    ma.current_region_id, r.name AS region_name,
-                   ma.must_change_password
+                   -- Đọc từ NGUỒN (account), giữ nguyên tên cột trả về cho grid quản trị.
+                   a.force_change_password AS must_change_password
             FROM bt_member_account ma
             JOIN account a ON a.id = ma.user_id
             LEFT JOIN wh_customer c ON c.id = ma.customer_id
@@ -164,6 +165,10 @@ class BtMemberAdmin extends Model {
             name: args.name || ('Thành viên ' + phone),
             active: true,
             roles: [roleId], // gán quyền bt_member (KHÔNG admin)
+            // Phân loại NGAY LÚC TẠO (nguồn sự thật) → member không đăng nhập được web quản trị
+            // và không lọt vào danh sách Users. Không sửa được về sau (user.write bất biến).
+            account_type: 'member',
+            force_change_password: true, // buộc đổi MK lần đầu (ACC-03) — nguồn: account
         });
         const userId = w.id;
         const maw = await MA.write({
@@ -171,7 +176,9 @@ class BtMemberAdmin extends Model {
             customer_id: customerId,
             group_id: groupId || null,
             current_region_id: regionId || null,
-            must_change_password: true, // buộc đổi MK lần đầu (ACC-03)
+            // DEPRECATED (contract sau ≥2 sprint): nguồn sự thật là account.force_change_password.
+            // Còn ghi để bản build cũ đang chạy không hiểu nhầm là "đã đổi MK".
+            must_change_password: true,
         });
         if (regionId) await this._ensure_region(customerId, regionId);
         return { id: maw.id };
@@ -197,7 +204,8 @@ class BtMemberAdmin extends Model {
         const ma = await MA.findById(id);
         if (!ma) throw new Error('Không tìm thấy thành viên');
         const Account = this.db.getModel('user', this.context);
-        await Account.write({ id: ma.user_id, password: opts.password });
+        // force_change_password là NGUỒN SỰ THẬT; must_change_password ghi kèm cho tới khi contract.
+        await Account.write({ id: ma.user_id, password: opts.password, force_change_password: true });
         await MA.write({ id: ma.id, must_change_password: true });
         return { ok: true };
     }

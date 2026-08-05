@@ -189,7 +189,9 @@ block script
         page: 1,
         perpage: 20,
         options: {},
-        domains: [],
+        // Chỉ tài khoản hệ thống. Tài khoản App BTNET Member quản lý ở màn Thành viên (btnet)
+        // — không để lẫn vào danh sách Users. Bộ lọc nền này lặp lại trong search().
+        domains: [['account_type', '=', 'system']],
         roles: [],
         allChecked: false,
         modelId: 'user',
@@ -219,9 +221,12 @@ block script
           });
         },
         search: function(){
+          // Luôn giữ bộ lọc nền account_type=system: tìm kiếm KHÔNG được lôi member ra lại.
+          var domains = [['account_type', '=', 'system']];
           if (this.filters.q && this.filters.q != ""){
-            this.domains = ['|', ['username',  'ilike', this.filters.q], ['name',  'ilike', this.filters.q]];
+            domains = domains.concat(['|', ['username',  'ilike', this.filters.q], ['name',  'ilike', this.filters.q]]);
           }
+          this.domains = domains;
           this._read();
         },
         checkall: function(){
