@@ -393,7 +393,7 @@ describe('auto_metrics · VNPOST_MEMBER_NEW (phát triển thành viên VNPOST)'
         assert.equal(r, 0);
         assert.equal(cap.length, 0);
     });
-    it('lọc mã KH đầu VNP + đơn combo trả đủ trong kỳ gắn NVKD + LẦN ĐẦU (NOT EXISTS trước kỳ)', async () => {
+    it('lọc mã KH đầu VNP + đơn trả đủ trong kỳ gắn NVKD + LẦN ĐẦU (NOT EXISTS trước kỳ)', async () => {
         const cap = [];
         const r = await METRICS.VNPOST_MEMBER_NEW(queryDb([{ c: 3 }], cap), { username: 'nv1', party_id: 12, start: START, end: END });
         assert.equal(r, 3);
@@ -401,14 +401,22 @@ describe('auto_metrics · VNPOST_MEMBER_NEW (phát triển thành viên VNPOST)'
         assert.deepEqual(cap[0].values, [['nv1'], [12], START, END]);
         // nguồn VNPOST = mã KH bắt đầu VNP
         assert.match(sql, /c\.code ILIKE 'VNP%'/);
-        // trong kỳ: đơn combo trả đủ, gắn NVKD (created_by/support)
+        // trong kỳ: đơn trả đủ, gắn NVKD (created_by/support)
         assert.match(sql, /o\.created_by = ANY\(\$1::text\[\]\) OR o\.support = ANY\(\$2::int\[\]\)/);
         assert.match(sql, /o\.payment_status = 80/);
-        assert.match(sql, /p\.is_combo = true/);
-        // lần đầu: chưa từng có đơn combo trả đủ trước kỳ (toàn hệ thống — NOT EXISTS không lọc NVKD)
+        // lần đầu: chưa từng có đơn trả đủ trước kỳ (toàn hệ thống — NOT EXISTS không lọc NVKD)
         assert.match(sql, /NOT EXISTS/);
         assert.match(sql, /o2\.created_at < \$3/);
         assert.ok(!/o2\.created_by/.test(sql));
+    });
+    it('KHÔNG còn ràng buộc combo ở CẢ HAI vế (mặt hàng nào cũng tính) — đổi 2026-08-05', async () => {
+        const cap = [];
+        await METRICS.VNPOST_MEMBER_NEW(queryDb([{ c: 1 }], cap), { username: 'nv1', party_id: 12, start: START, end: END });
+        const sql = cap[0].text;
+        assert.ok(!/is_combo/.test(sql), 'không được lọc theo product.is_combo nữa');
+        assert.ok(!/product_combo/.test(sql), 'cũng không lọc theo bảng thành phần combo');
+        // bỏ combo thì hết cần join dòng hàng + sản phẩm ở cả hai vế
+        assert.ok(!/sale_order_line/.test(sql));
     });
     it('bản gán gắn chủ hàng → thêm AND o.owner vào vế trong kỳ', async () => {
         const cap = [];

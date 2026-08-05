@@ -534,9 +534,15 @@ async function CHANNEL_REVENUE(db, ctx) {
 /**
  * KPI "Phát triển thành viên BTNET (VNPOST)" — KH nguồn VNPOST LẦN ĐẦU đạt chuẩn thành viên
  * trong kỳ. Quy ước nguồn (chốt 2026-07-24): mã KH bắt đầu 'VNP' = từ VNPOST (đầu 'KH' = thường).
- * Đạt chuẩn = có đơn CHỨA COMBO thanh toán ĐỦ (payment_status=80, không huỷ) TRONG KỲ gắn NVKD
- * (created_by/support — như CUST_NEW_QUALIFIED). CHỈ đếm lần đầu: loại KH đã từng có đơn combo
- * trả đủ TRƯỚC KỲ (toàn hệ thống, bất kể ai bán) → không đếm lặp cùng 1 KH qua các tháng.
+ * Đạt chuẩn = có đơn thanh toán ĐỦ (payment_status=80, không huỷ) TRONG KỲ gắn NVKD
+ * (created_by/support — như CUST_NEW_QUALIFIED), MẶT HÀNG NÀO CŨNG ĐƯỢC.
+ * CHỈ đếm lần đầu: loại KH đã từng có đơn trả đủ TRƯỚC KỲ (toàn hệ thống, bất kể ai bán) →
+ * không đếm lặp cùng 1 KH qua các tháng.
+ *
+ * Đổi nghiệp vụ 2026-08-05: BỎ ràng buộc "đơn phải chứa combo". Bỏ ở CẢ HAI vế — nếu chỉ bỏ ở vế
+ * trong kỳ mà vế loại trừ vẫn soi combo thì KH mua hàng thường suốt hai năm, chưa từng mua combo,
+ * bỗng bị đếm là "phát triển mới". Sau khi bỏ, chuẩn thành viên ở đây trùng với CUST_REPEAT
+ * (có đơn trả đủ trước kỳ = đã là thành viên).
  */
 async function VNPOST_MEMBER_NEW(db, ctx) {
     const { usernames, party_ids } = sale_arrays(ctx);
@@ -551,24 +557,18 @@ async function VNPOST_MEMBER_NEW(db, ctx) {
                WHERE c.code ILIKE 'VNP%'
                  AND EXISTS (
                    SELECT 1 FROM sale_order o
-                   JOIN sale_order_line l ON l.order_id = o.id
-                   JOIN product p ON p.id = l.product
                    WHERE o.customer = c.id
                      AND (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
                      AND o.status <> 90
                      AND o.payment_status = 80
-                     AND o.created_at >= $3 AND o.created_at <= $4
-                     AND p.is_combo = true${ownerClause}
+                     AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
                  )
                  AND NOT EXISTS (
                    SELECT 1 FROM sale_order o2
-                   JOIN sale_order_line l2 ON l2.order_id = o2.id
-                   JOIN product p2 ON p2.id = l2.product
                    WHERE o2.customer = c.id
                      AND o2.status <> 90
                      AND o2.payment_status = 80
                      AND o2.created_at < $3
-                     AND p2.is_combo = true
                  )`,
         values,
     });
