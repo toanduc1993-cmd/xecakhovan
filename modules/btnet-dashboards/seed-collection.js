@@ -331,7 +331,9 @@ module.exports = async function seedCollection(db) {
                 { label: 'Sale', field: 'support', ops: ['='], operator: '=', relationship: { model: 'res.party' }, ops_type: 'model-select', display_field: 'name' },
                 // Hai cây danh mục khác nhau, cả hai đều lọc được:
                 //  - product_category: danh mục trên hồ sơ sản phẩm (product.category_id), phủ rộng
-                //    và là cây người dùng quen tra -> đặt tên "Danh mục sản phẩm".
+                //    và là cây người dùng quen tra -> đặt tên "Danh mục sản phẩm". Chọn một danh mục
+                //    CHA lấy luôn hàng của mọi danh mục con — model trải cây khi nhận domain
+                //    (btd.collection.product._expand_category_domains).
                 //  - bt_category: cây 3 cấp khai tay của BTNET, chỉ phủ các sản phẩm đã cấu hình.
                 //    Lọc `category` chỉ trúng 1 nhóm lá nên kèm lọc theo tên Ngành hàng (cấp 1).
                 // Text filter BẮT BUỘC khai datatype — searchBox gọi f.datatype.toLowerCase()

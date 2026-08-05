@@ -170,6 +170,81 @@ describe('btd.collection.product — schema', () => {
     });
 });
 
+/**
+ * Model giả lập với pool ghi lại truy vấn: câu trải cây trả về `treeIds`, mọi câu khác trả rỗng.
+ * Đủ để kiểm phần viết lại domain mà không cần DB.
+ */
+function makeModel(treeIds) {
+    const model = new BtdCollectionProduct({
+        pool: null,
+        app: { logger: { debug() {} } },
+        getModel: () => { throw new Error('chưa đăng ký'); },
+    });
+    const queries = [];
+    model.pool = {
+        query: async (sql) => {
+            queries.push(sql);
+            if (String(sql.text).includes('cat_tree')) {
+                return { rows: (treeIds || []).map(id => ({ id })) };
+            }
+            return { rows: [] };
+        },
+    };
+    return { model, queries };
+}
+
+describe('btd.collection.product — lọc danh mục sản phẩm theo cả cây con', () => {
+    it('should expand a parent category into its whole subtree when filtering by equality', async () => {
+        const { model, queries } = makeModel([10, 11, 12]);
+        const out = await model._expand_category_domains([['product_category', '=', 10]]);
+        assert.deepEqual(out, [['product_category', 'IN', [10, 11, 12]]]);
+        // Trải cây theo parent_id (nguồn sự thật), không đọc bảng đóng product_category_tree.
+        assert.ok(queries[0].text.includes('WITH RECURSIVE cat_tree'));
+        assert.ok(queries[0].text.includes('JOIN cat_tree t ON c.parent_id = t.id'));
+        assert.ok(!queries[0].text.includes('product_category_tree'));
+        assert.deepEqual(queries[0].values, [[10]]);
+    });
+
+    it('should expand every id of an IN filter', async () => {
+        const { model, queries } = makeModel([10, 11, 20]);
+        const out = await model._expand_category_domains([['product_category', 'IN', [10, 20]]]);
+        assert.deepEqual(out, [['product_category', 'IN', [10, 11, 20]]]);
+        assert.deepEqual(queries[0].values, [[10, 20]]);
+    });
+
+    it('should expand the filter no matter the table prefix the engine adds', async () => {
+        const { model } = makeModel([7, 8]);
+        const out = await model._expand_category_domains([['vw_bt_collection_product.product_category', '=', '7']]);
+        assert.deepEqual(out, [['vw_bt_collection_product.product_category', 'IN', [7, 8]]]);
+    });
+
+    it('should leave other filters and logic operators untouched', async () => {
+        const { model, queries } = makeModel([1]);
+        const domains = ['|', ['owner', '=', 3], ['product_category_name', 'ILIKE', 'file']];
+        assert.deepEqual(await model._expand_category_domains(domains), domains);
+        assert.equal(queries.length, 0, 'không có lọc danh mục thì không được đi thêm truy vấn nào');
+    });
+
+    it('should keep a non-id category value as-is instead of silently dropping the filter', async () => {
+        const { model, queries } = makeModel([1]);
+        // 'NULL' là cách engine domain diễn đạt "chưa phân loại" -> giữ nguyên cho engine xử lý.
+        const domains = [['product_category', '=', 'NULL']];
+        assert.deepEqual(await model._expand_category_domains(domains), domains);
+        assert.equal(queries.length, 0);
+    });
+
+    it('should apply the subtree filter on the count/summary path too, not only on the row list', async () => {
+        // count() và first() gọi thẳng _search -> chặn ở đó mới khớp số tổng với số dòng.
+        const { model, queries } = makeModel([10, 11]);
+        await model.count([['product_category', '=', 10]], {});
+        const search = queries.find(q => String(q.text).startsWith('SELECT'));
+        assert.ok(search, 'phải chạy được câu đếm');
+        assert.ok(search.text.includes('= ANY('), 'domain phải thành IN sau khi trải cây');
+        assert.ok(search.values.some(v => Array.isArray(v) && v.join() === '10,11'),
+            'câu đếm phải nhận đủ id cây con');
+    });
+});
+
 
 describe('Báo cáo đối soát KPI BTNet — seed 4 report trên view sản phẩm', () => {
     it('should point every report at the product-level model', async () => {
