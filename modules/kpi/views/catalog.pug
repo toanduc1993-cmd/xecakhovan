@@ -16,12 +16,50 @@ block main
           .kt-portlet__head-label
             h3.kt-portlet__head-title Cấu hình doanh số
         .kt-portlet__body
+          //- Loại trừ mã SP khỏi KPI doanh số — cài theo KỲ (bản riêng của kỳ THAY THẾ hẳn bản
+          //- mặc định chung), chọn vế áp dụng (Doanh số sau CK / Thực thu) + phạm vi KPI.
           .form-group(style="max-width:680px;margin-bottom:8px;")
-            label Mã SP loại trừ khỏi cột "Doanh số sau CK"
+            label(style="margin-right:8px;") Kỳ áp dụng
+            .form-inline
+              input.form-control.form-control-sm(type="month", v-model="excludePeriod", @change="loadExclude", style="width:160px;", :disabled="excludeBusy")
+              button.btn.btn-sm.btn-clean(v-if="excludePeriod", @click="excludePeriod = ''; loadExclude()") ✕ Dùng chung mọi kỳ
+              span.kt-badge.kt-badge--inline.kt-badge--info.ml-2(v-if="excludePeriod && excludeSource === 'period'") kỳ này đang dùng bản riêng
+              span.kt-badge.kt-badge--inline.kt-badge--unified-brand.ml-2(v-else-if="excludePeriod") kỳ này đang theo mặc định chung
+            .kt-font-muted(style="font-size:11px;") Bỏ trống = cấu hình MẶC ĐỊNH CHUNG. Chọn kỳ rồi Lưu = bản RIÊNG của kỳ đó (thay thế hẳn mặc định). Lưu danh sách rỗng cho một kỳ = kỳ đó quay về mặc định chung.
+          .form-group(style="max-width:680px;margin-bottom:8px;")
+            label Mã SP loại trừ
             textarea.form-control(v-model="excludeCodes", rows="2", placeholder="Các mã SP — ngăn bởi dấu phẩy hoặc xuống dòng", readonly=!is_manager)
-            .kt-font-muted(style="font-size:11px;") Các mã này KHÔNG được tính vào Doanh số sau CK (áp cho mọi NVKD).
+            .kt-font-muted(style="font-size:11px;") Mã phải đúng nguyên văn (phân biệt hoa thường). Với đơn combo, nhập mã COMBO cha.
+          .form-group(style="max-width:680px;margin-bottom:8px;")
+            label Áp dụng cho
+            .kt-checkbox-list
+              label.kt-checkbox
+                input(type="checkbox", v-model="excludeRevenue", :disabled="!is_manager")
+                | Cột "Doanh số sau CK" (cột tham khảo — không đổi % đạt)
+                span
+              label.kt-checkbox
+                input(type="checkbox", v-model="excludeCollected", :disabled="!is_manager")
+                | Thực thu kế toán (mẫu số tính % — <b>đổi % đạt của KPI</b>)
+                span
+            .kt-font-muted(style="font-size:11px;") Lưu ý: báo cáo đối soát KPI BTNet tách "Tính KPI / Không tính KPI" theo cờ riêng ở danh mục SP BTNET. Loại trừ THỰC THU dài hạn thì nên gán "Không tính KPI" cho các mã đó ở màn danh mục SP để hai báo cáo khớp nhau.
+          .form-group(style="max-width:680px;margin-bottom:8px;")
+            label Phạm vi loại KPI
+            .form-inline.mb-1
+              label.kt-radio.mr-3
+                input(type="radio", :value="false", v-model="excludePickKpis", :disabled="!is_manager")
+                | Tất cả KPI doanh số
+                span
+              label.kt-radio
+                input(type="radio", :value="true", v-model="excludePickKpis", :disabled="!is_manager")
+                | Chỉ các KPI chọn dưới đây
+                span
+            .kt-checkbox-list(v-if="excludePickKpis", style="columns:2;max-width:680px;")
+              label.kt-checkbox(v-for="k in revenueKpiOpts", :key="k.code")
+                input(type="checkbox", :value="k.code", v-model="excludeKpis", :disabled="!is_manager")
+                | {{k.label}}
+                span
           if is_manager
-            button.btn.btn-sm.btn-primary(@click="saveExclude", :disabled="excludeBusy") Lưu cấu hình
+            button.btn.btn-sm.btn-primary(@click="saveExclude", :disabled="excludeBusy") {{ excludePeriod ? 'Lưu cho kỳ ' + excludePeriod : 'Lưu mặc định chung' }}
   .row
     .col-md-12
       .kt-portlet#table_main
@@ -140,6 +178,20 @@ block script
       data: {
         busy: false,
         excludeCodes: '', excludeBusy: false,
+        // Cấu hình loại trừ theo kỳ: '' = mặc định chung. source từ server: 'period' = kỳ đang
+        // dùng bản riêng. pickKpis=false = áp mọi KPI doanh số.
+        excludePeriod: '', excludeSource: 'none',
+        excludeRevenue: true, excludeCollected: false,
+        excludePickKpis: false, excludeKpis: [],
+        revenueKpiOpts: [
+          { code: 'REVENUE_COLLECTED', label: 'Doanh số (4 rổ)' },
+          { code: 'REVENUE_PAIR1', label: 'Doanh số Combo / Bậc thang' },
+          { code: 'REVENUE_PAIR2', label: 'Doanh số G20 / Phân phối' },
+          { code: 'RUOU_NUOC_REVENUE', label: 'Doanh số Rượu - Nước' },
+          { code: 'NHOM3_REVENUE', label: 'Doanh số Nhóm 3' },
+          { code: 'GD_CHANNEL_REVENUE', label: 'Chỉ tiêu toàn kênh (GĐ)' },
+          { code: 'CHANNEL_REVENUE', label: 'Doanh số kênh (giám đốc)' }
+        ],
         options: {},
         domains: [],
         modelId: '#{modelId}',
@@ -182,16 +234,32 @@ block script
         },
         loadExclude: function(){
           var vm = this;
-          this.$http.post('#{url("kpi-exclude-codes-get")}', {}).then(function(res){
-            if (res.body.ok) vm.excludeCodes = (res.body.result && res.body.result.codes) || '';
+          this.$http.post('#{url("kpi-exclude-codes-get")}', { period: this.excludePeriod || null }).then(function(res){
+            if (!res.body.ok) return;
+            var r = res.body.result || {};
+            vm.excludeCodes = r.codes || '';
+            vm.excludeRevenue = r.revenue !== false;
+            vm.excludeCollected = r.collected === true;
+            vm.excludeKpis = r.kpis || [];
+            vm.excludePickKpis = !!(r.kpis && r.kpis.length);
+            vm.excludeSource = r.source || 'none';
           });
         },
         saveExclude: function(){
           if (this.excludeBusy) return;
+          if (this.excludeCollected && this.excludeCodes.trim() &&
+              !confirm('Bạn đang loại trừ cả THỰC THU KẾ TOÁN — % đạt của các KPI doanh số' + (this.excludePeriod ? ' kỳ ' + this.excludePeriod : '') + ' sẽ THAY ĐỔI. Tiếp tục?')) return;
           var vm = this; this.excludeBusy = true;
-          this.$http.post('#{url("kpi-exclude-codes-set")}', { codes: this.excludeCodes }).then(function(res){
+          this.$http.post('#{url("kpi-exclude-codes-set")}', {
+            period: this.excludePeriod || null,
+            codes: this.excludeCodes,
+            revenue: this.excludeRevenue,
+            collected: this.excludeCollected,
+            kpis: this.excludePickKpis ? this.excludeKpis : null
+          }).then(function(res){
             vm.excludeBusy = false;
-            if (res.body.ok) toastr.success(res.body.message); else toastr.error(res.body.message);
+            if (res.body.ok) { toastr.success(res.body.message); vm.loadExclude(); }
+            else toastr.error(res.body.message);
           }, function(res){ vm.excludeBusy = false; toastr.error((res.body && res.body.message) || 'Lỗi lưu cấu hình'); });
         },
         _read: function(){ this.$refs.datasource.read(); }

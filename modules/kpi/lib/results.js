@@ -288,8 +288,9 @@ async function by_saleman(db, { period, from, to, owner, saleman, cache, refresh
     // Bản gán "Tất cả chủ hàng" (owner NULL) chỉ hiện ở chế độ Tất cả (owner rỗng).
     const ownerFilter = owner != null && owner !== '' ? Number(owner) : null;
     const picked = ownerFilter ? assignments.filter((a) => Number(a.owner) === ownerFilter) : assignments;
-    // Nạp MỘT LẦN mã SP loại trừ (dùng chung mọi assignment) — tránh đọc res.setting lặp lại.
-    const excludeCodes = await auto_metrics.read_exclude_codes(db);
+    // Nạp MỘT LẦN config loại trừ mã SP của KỲ (bản riêng của kỳ thay thế bản mặc định) —
+    // tránh đọc res.setting lặp lại. Áp cho KPI nào/vế nào do build_sale_context quyết theo config.
+    const excludeCodes = await auto_metrics.read_exclude_config(db, period);
     // Cũng nạp MỘT LẦN tài khoản + chức vụ tường minh của các NVKD trong danh sách. Trước đây
     // mỗi dòng tự tra lại 2 thứ này (N dòng = 2N truy vấn thừa) dù màn hình đã có sẵn danh sách.
     const preload = await build_preload(db, picked);
@@ -522,6 +523,8 @@ async function compute_period(db, { period, saleman, user }) {
     }
     const { start, end } = auto_metrics.period_range(period);
     const assignments = await collect(db, { period, saleman });
+    // Config loại trừ mã SP của kỳ — nạp 1 lần cho cả lượt "Tính tự động".
+    const excludeCfg = await auto_metrics.read_exclude_config(db, period);
     const Actual = db.getModel('kpi.actual', user ? { user } : undefined);
     let computed = 0;
     let skipped = 0;
@@ -537,7 +540,7 @@ async function compute_period(db, { period, saleman, user }) {
         let val;
         try {
             val = await auto_metrics.compute(db, {
-                definition: a.definition, assignment: a, salemanId: a.saleman, start, end,
+                definition: a.definition, assignment: a, salemanId: a.saleman, start, end, excludeCodes: excludeCfg,
             });
         } catch (e) {
             skipped += 1;
