@@ -11,6 +11,7 @@ const excel_export = require('./lib/excel_export');
 const channel_report = require('./lib/channel_report');
 const combined_report = require('./lib/combined_report');
 const results_report = require('./lib/results_report');
+const kpi_settings = require('./lib/settings');
 
 const ctrl = {};
 
@@ -119,6 +120,24 @@ ctrl.results_data = async function (req, res) {
             // Số auto được cache ngắn (xem RESULT_CACHE_TTL_MS); nút làm mới gửi refresh:true.
             cache: true,
             refresh: !!req.body.refresh,
+        });
+        res.json({ ok: true, result: r });
+    } catch (e) {
+        res.json({ ok: false, message: e.message });
+    }
+};
+
+/**
+ * §6.5 — Danh sách thành viên đã đếm của 1 KPI đếm khách (nạp khi bấm "Xem chi tiết").
+ * Tối đa 200 dòng (AI-R19) + tổng thật; điều kiện y hệt hàm đếm (kể cả đội GSBH, chủ hàng).
+ */
+ctrl.results_members = async function (req, res) {
+    try {
+        req.required(auth.VIEW);
+        const r = await results.members(req.db, {
+            assignment: req.body.assignment,
+            from: req.body.from,
+            to: req.body.to,
         });
         res.json({ ok: true, result: r });
     } catch (e) {
@@ -256,29 +275,69 @@ ctrl.results_combined_export = async function (req, res, next) {
 };
 
 /**
- * Cấu hình "Mã SP loại trừ khỏi Doanh số sau CK" — quản lý TRONG module KPI (quyền kpi).
- * Vẫn lưu ở res.setting 'kpi.revenue.exclude_codes' (auto_metrics đọc nguyên), nhưng ĐỌC/GHI
- * qua đây với quyền KPI (VIEW xem, MANAGE sửa) — không cần quyền System Settings.
+ * Cấu hình "Loại trừ mã SP khỏi KPI doanh số" — quản lý TRONG module KPI (quyền kpi).
+ * Lưu ở res.setting (khoá theo kỳ hoặc mặc định chung — xem lib/settings.js), ĐỌC/GHI qua đây
+ * với quyền KPI (VIEW xem, MANAGE sửa) — không cần quyền System Settings.
+ *
+ * GET body {period?}: trả config HIỆU LỰC của kỳ (đã fallback về mặc định) + source cho UI biết
+ * kỳ này đang dùng bản riêng hay theo mặc định chung.
  */
 ctrl.exclude_codes_get = async function (req, res) {
     try {
         req.required(auth.VIEW);
-        const v = await req.db.getModel('res.setting').readStr('kpi.revenue.exclude_codes');
-        res.json({ ok: true, result: { codes: v || '' } });
+        const period = req.body.period || null;
+        const cfg = await kpi_settings.read_exclude_config(req.db, period);
+        res.json({
+            ok: true,
+            result: {
+                codes: cfg.codes_raw, revenue: cfg.revenue, collected: cfg.collected,
+                kpis: cfg.kpis, source: cfg.source,
+            },
+        });
     } catch (e) {
         res.json({ ok: false, message: e.message });
     }
 };
 
+/**
+ * SET body {period?, codes, revenue?, collected?, kpis?}:
+ * - period rỗng → ghi bản MẶC ĐỊNH CHUNG; có period → ghi bản riêng của kỳ (thay thế hẳn).
+ * - codes rỗng + có period → xoá tác dụng bản riêng (ghi rỗng, kỳ quay về mặc định chung).
+ * Ghi xong xoá cache kết quả để người vừa lưu thấy số mới ngay, không chờ hết TTL 5'.
+ */
 ctrl.exclude_codes_set = async function (req, res) {
     try {
         req.required(auth.MANAGE);
-        const codes = String(req.body.codes == null ? '' : req.body.codes);
+        const period = req.body.period || null;
+        if (period && !/^\d{4}-\d{2}$/.test(period)) {
+            throw new Error('Kỳ không hợp lệ (YYYY-MM)');
+        }
+        const codes = String(req.body.codes == null ? '' : req.body.codes).trim();
+        const kpis = Array.isArray(req.body.kpis) && req.body.kpis.length ? req.body.kpis.map(String) : null;
+        // Giá trị JSON (settings.parse_exclude_config đọc được cả dạng cũ chuỗi trơn).
+        // codes rỗng → ghi chuỗi rỗng: với bản theo kỳ nghĩa là "kỳ này quay về mặc định chung".
+        const value = codes
+            ? JSON.stringify({ codes, revenue: req.body.revenue !== false, collected: req.body.collected === true, kpis })
+            : '';
         await req.db.getModel('res.setting').write({
-            id: 'kpi.revenue.exclude_codes',
-            name: 'Mã SP loại trừ khỏi Doanh số sau CK',
-            category: 'kpi', module: 'kpi', datatype: 'string', _value: codes,
+            id: kpi_settings.exclude_key(period),
+            name: period
+                ? `Loại trừ mã SP khỏi KPI doanh số — kỳ ${period}`
+                : 'Loại trừ mã SP khỏi KPI doanh số (mặc định chung)',
+            category: 'kpi', module: 'kpi', datatype: 'string', _value: value,
         });
+        // Đổi cấu hình là đổi số ở màn Kết quả/App. Bản theo kỳ → xoá cache kỳ đó; bản mặc định
+        // chung ảnh hưởng MỌI kỳ chưa có bản riêng → xoá cache từng kỳ đang có bản gán.
+        if (period) {
+            await results.invalidate(req.db, period);
+        } else {
+            const rows = await req.db.getModel('kpi.assignment').search([], { fields: ['period'] })
+                .catch(() => []);
+            const periods = [...new Set(rows.map((r) => r.period).filter(Boolean))];
+            for (const p of periods) {
+                await results.invalidate(req.db, p);
+            }
+        }
         res.json({ ok: true, message: 'Đã lưu' });
     } catch (e) {
         res.json({ ok: false, message: e.message });

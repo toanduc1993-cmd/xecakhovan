@@ -244,6 +244,9 @@ async function build_row(db, { a, roleBySaleman, excludeCodes, start, end, prelo
         } catch (e) { /* nguồn lỗi → vẫn để chưa có số liệu */ }
     }
     return {
+        assignment: a.id,
+        // KPI đếm thành viên → màn Kết quả cho bấm "Xem chi tiết N khách hàng" (nạp khi bấm).
+        member_detail: !!auto_metrics.MEMBER_DETAILS[(a.definition && a.definition.code) || ''],
         saleman: a.saleman,
         saleman_name: a.saleman_name,
         role: roleBySaleman[a.saleman] || 'NVKD',
@@ -288,8 +291,9 @@ async function by_saleman(db, { period, from, to, owner, saleman, cache, refresh
     // Bản gán "Tất cả chủ hàng" (owner NULL) chỉ hiện ở chế độ Tất cả (owner rỗng).
     const ownerFilter = owner != null && owner !== '' ? Number(owner) : null;
     const picked = ownerFilter ? assignments.filter((a) => Number(a.owner) === ownerFilter) : assignments;
-    // Nạp MỘT LẦN mã SP loại trừ (dùng chung mọi assignment) — tránh đọc res.setting lặp lại.
-    const excludeCodes = await auto_metrics.read_exclude_codes(db);
+    // Nạp MỘT LẦN config loại trừ mã SP của KỲ (bản riêng của kỳ thay thế bản mặc định) —
+    // tránh đọc res.setting lặp lại. Áp cho KPI nào/vế nào do build_sale_context quyết theo config.
+    const excludeCodes = await auto_metrics.read_exclude_config(db, period);
     // Cũng nạp MỘT LẦN tài khoản + chức vụ tường minh của các NVKD trong danh sách. Trước đây
     // mỗi dòng tự tra lại 2 thứ này (N dòng = 2N truy vấn thừa) dù màn hình đã có sẵn danh sách.
     const preload = await build_preload(db, picked);
@@ -475,6 +479,29 @@ async function grid(db, { period, saleman }) {
     return rows;
 }
 
+/**
+ * Màn ⑤ — DANH SÁCH thành viên đã đếm của 1 assignment (KPI đếm khách). Nạp KHI BẤM, không tải
+ * trước theo trang (N dòng × trăm khách là phình payload vô ích). from/to = cửa sổ đang xem
+ * trên màn Kết quả; target theo THÁNG nên kỳ vẫn là assignment.period.
+ */
+async function members(db, { assignment, from, to }) {
+    if (!assignment) {
+        throw new Error('Thiếu phân công KPI (assignment)');
+    }
+    const a = await db.getModel('kpi.assignment').first([['id', '=', assignment]]);
+    if (!a) {
+        throw new Error('Phân công KPI không tồn tại');
+    }
+    const definition = await db.getModel('kpi.definition').first([['id', '=', a.kpi]]);
+    const detail = await auto_metrics.member_details(db, {
+        definition, assignment: a, salemanId: a.saleman, ...range_of(a.period, from, to),
+    });
+    if (!detail) {
+        throw new Error('Loại KPI này không có danh sách khách hàng');
+    }
+    return detail;
+}
+
 /** Màn ④ — preview % cho số liệu đang gõ (chưa lưu). */
 async function preview(db, { assignment, value }) {
     const list = await db.getModel('kpi.assignment').read([['kpi_assignment.id', '=', assignment]]);
@@ -522,6 +549,8 @@ async function compute_period(db, { period, saleman, user }) {
     }
     const { start, end } = auto_metrics.period_range(period);
     const assignments = await collect(db, { period, saleman });
+    // Config loại trừ mã SP của kỳ — nạp 1 lần cho cả lượt "Tính tự động".
+    const excludeCfg = await auto_metrics.read_exclude_config(db, period);
     const Actual = db.getModel('kpi.actual', user ? { user } : undefined);
     let computed = 0;
     let skipped = 0;
@@ -537,7 +566,7 @@ async function compute_period(db, { period, saleman, user }) {
         let val;
         try {
             val = await auto_metrics.compute(db, {
-                definition: a.definition, assignment: a, salemanId: a.saleman, start, end,
+                definition: a.definition, assignment: a, salemanId: a.saleman, start, end, excludeCodes: excludeCfg,
             });
         } catch (e) {
             skipped += 1;
@@ -567,5 +596,5 @@ async function compute_period(db, { period, saleman, user }) {
 
 module.exports = {
     collect, by_saleman, scorecard, saleman_scorecard, grid, preview, lock, compute_period, invalidate,
-    set_manual_line,
+    set_manual_line, members,
 };

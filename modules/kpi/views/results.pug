@@ -74,6 +74,18 @@ block main
                       td(colspan="7", style="padding-left:26px;font-size:11px;")
                         a(href="javascript:;", @click="toggleLines(r)")
                           | {{ isExpanded(r) ? '▾ Thu gọn' : '▸ Xem chi tiết' }} {{hiddenCount(r)}} mã sản phẩm
+                    //- KPI đếm THÀNH VIÊN (KH mua lại / Nhóm 3 / VNPOST): bấm mới NẠP danh sách
+                    //- mã + tên khách từ server (không tải trước — trăm khách × nhiều dòng là phình payload).
+                    tr(v-if="r.member_detail", :key="gi + '-' + ri + '-mem'", style="background:#fbfbfb;")
+                      td
+                      td(colspan="7", style="padding-left:26px;font-size:11px;")
+                        a(href="javascript:;", @click="toggleMembers(r)")
+                          | {{ r.membersOpen ? '▾ Thu gọn danh sách khách hàng' : '▸ Xem chi tiết ' + (r.actual_value == null ? '' : fmt(r.actual_value) + ' ') + 'khách hàng' }}
+                        span.ml-2.kt-font-muted(v-if="r.membersLoading") đang tải…
+                        span.ml-2.kt-font-muted(v-else-if="r.membersOpen && r.members && r.members.limited") hiển thị 200 khách đầu / tổng {{fmt(r.members.total)}}
+                    tr(v-for="m in memberRows(r)", :key="gi + '-' + ri + '-m-' + m.id", style="background:#fbfbfb;")
+                      td
+                      td(colspan="7", style="padding-left:44px;font-size:11px;").kt-font-muted {{m.code}} — {{m.name}}
                     //- Breakdown từng combo / loại hàng — mỗi dòng nằm CÙNG bảng chính (thẳng cột với dòng lớn).
                     //- NVKD đã gộp rowspan → mỗi dòng con bắt đầu từ cột Chủ hàng, lấp đủ 8 cột.
                     tr(v-for="ln in visibleLines(r)", :key="gi + '-' + ri + '-' + ln.key", style="background:#fbfbfb;")
@@ -141,8 +153,11 @@ block script
           groups.forEach(function(g){
             var span = 0;
             // rowspan phải đếm ĐÚNG số <tr> thật sự vẽ ra: dòng KPI + dòng con đang hiện
-            // + dòng "Xem chi tiết N mã SP" (nếu KPI đó có breakdown theo mã SP).
-            g.rows.forEach(function(r){ span += 1 + vm.visibleLines(r).length + (vm.hiddenCount(r) ? 1 : 0); });
+            // + dòng "Xem chi tiết N mã SP" + dòng "Xem chi tiết khách hàng" + các dòng khách đang bung.
+            g.rows.forEach(function(r){
+              span += 1 + vm.visibleLines(r).length + (vm.hiddenCount(r) ? 1 : 0)
+                + (r.member_detail ? 1 : 0) + vm.memberRows(r).length;
+            });
             g.rowspan = span;
           });
           return groups;
@@ -174,6 +189,25 @@ block script
           return lines.filter(function(ln){ return String(ln.key || '').indexOf('coverage:') !== 0; });
         },
         toggleLines: function(r){ r.expanded = !r.expanded; },
+        // Danh sách thành viên đã đếm của KPI đếm khách — nạp LẦN ĐẦU khi bấm, các lần sau
+        // chỉ bung/gấp (giữ nguyên dữ liệu đã tải; đổi bộ lọc thì load() đã reset lại rows).
+        memberRows: function(r){ return (r.membersOpen && r.members && r.members.members) || []; },
+        toggleMembers: function(r){
+          if (r.membersOpen) { r.membersOpen = false; return; }
+          if (r.members) { r.membersOpen = true; return; }
+          if (r.membersLoading) return;
+          var vm = this;
+          r.membersLoading = true;
+          this.$http.post('#{url("kpi-results-members")}', { assignment: r.assignment, from: this.from, to: this.to }).then(function(res){
+            r.membersLoading = false;
+            if (!res.body.ok) return toastr.error(res.body.message);
+            r.members = res.body.result;
+            r.membersOpen = true;
+          }, function(res){
+            r.membersLoading = false;
+            toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách khách hàng');
+          });
+        },
         // KPI doanh số (combo/loại hàng) có dòng mang doanh số sau CK → hiện cột đó trong breakdown.
         hasRevenue: function(r){
           return (r.lines || []).some(function(ln){ return ln.revenue !== null && ln.revenue !== undefined; });
@@ -202,9 +236,13 @@ block script
           this.$http.post('#{url("kpi-results-data")}', { period: this.period, from: this.from, to: this.to, owner: this.owner }).then(function(res){
             vm.busy = false;
             if (!res.body.ok) return toastr.error(res.body.message);
-            // expanded khai từ đầu để Vue theo dõi được (thêm bằng $set sau khi render
-            // thì computed rowspan đã không đăng ký phụ thuộc vào nó).
-            vm.rows = (res.body.result.rows || []).map(function(r){ r.expanded = false; return r; });
+            // expanded/members* khai từ đầu để Vue theo dõi được (thêm bằng $set sau khi render
+            // thì computed rowspan đã không đăng ký phụ thuộc vào chúng).
+            vm.rows = (res.body.result.rows || []).map(function(r){
+              r.expanded = false;
+              r.members = null; r.membersOpen = false; r.membersLoading = false;
+              return r;
+            });
             vm.loaded = true;
           }, function(res){ vm.busy = false; toastr.error((res.body && res.body.message) || 'Lỗi tải dữ liệu'); });
         }

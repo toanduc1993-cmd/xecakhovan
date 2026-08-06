@@ -17,7 +17,7 @@
  */
 const moment = require('moment');
 const roles = require('./roles');
-const { parse_exclude_codes } = require('./settings');
+const settings = require('./settings');
 
 /** Nhãn loại hàng cho KPI Doanh số (map nhóm hệ thống: G20=oem, Phân phối=khac). */
 const REVENUE_LABELS = { combo: 'Combo', bac_thang: 'Bậc thang', oem: 'G20', khac: 'Phân phối' };
@@ -69,6 +69,20 @@ function owner_clause(ctx, values, alias) {
     }
     values.push(owner);
     return ` AND ${alias}.owner = $${values.length}`;
+}
+
+/**
+ * Mệnh đề loại trừ mã SP cho vế THỰC THU (ctx.excludeCollected — chỉ có khi cấu hình bật
+ * collected cho KPI này). Alias phải là view có cột product_code (vw_bt_collection_product /
+ * vw_sale_report_combo). Không bật → chuỗi rỗng, truy vấn y như cũ.
+ */
+function collected_exclude_clause(ctx, values, alias) {
+    const codes = (ctx && ctx.excludeCollected) || [];
+    if (!codes.length) {
+        return '';
+    }
+    values.push(codes);
+    return ` AND NOT (COALESCE(${alias}.product_code, '') = ANY($${values.length}::text[]))`;
 }
 
 /**
@@ -330,19 +344,36 @@ async function REVENUE_COLLECTED(db, ctx) {
         return { value: 0, revenue: 0, lines: [] };
     }
     // Thực thu kế toán (thu_*) — từ collection, theo ngày thu.
+    //
+    // HAI NGUỒN có chủ đích:
+    // - Bình thường: view MỨC PHIẾU (vw_bt_collection_detail) — nguồn từ đầu của KPI này,
+    //   giữ nguyên để số các bản gán đang chạy không xê dịch.
+    // - Khi kỳ này BẬT loại trừ thực thu cho KPI này (ctx.excludeCollected): buộc chuyển view
+    //   MỨC SẢN PHẨM (vw_bt_collection_product) vì view phiếu không có cột sản phẩm để loại.
+    //   Phân loại 2 view lệch ~0,5% ở phần "chưa phân loại" (đo lab 2026-08-06) — chấp nhận,
+    //   vì đã bật loại trừ nghĩa là kỳ đó chủ đích đổi số. Map cột: combo→thu_c1_combo,
+    //   bac_thang→thu_c1_bac_thang, oem→thu_c2_g20, khac→thu_c2_phan_phoi.
     const values = [usernames, party_ids, ctx.start, ctx.end];
     const ownerClause = owner_clause(ctx, values, 'v');
-    const r = await db.pool.query({
-        text: `SELECT COALESCE(SUM(v.thu_combo),0) AS thu_combo,
-                      COALESCE(SUM(v.thu_bac_thang),0) AS thu_bac_thang,
-                      COALESCE(SUM(v.thu_oem),0) AS thu_oem,
-                      COALESCE(SUM(v.thu_khac),0) AS thu_khac
-               FROM vw_bt_collection_detail v
-               JOIN sale_order so ON so.id = v.sale_order_id
-               WHERE (so.created_by = ANY($1::text[]) OR so.support = ANY($2::int[]))
-                 AND v.effective_date >= $3 AND v.effective_date <= $4${ownerClause}`,
-        values,
-    });
+    const exCollected = collected_exclude_clause(ctx, values, 'v');
+    const thuText = exCollected
+        ? `SELECT COALESCE(SUM(v.thu_c1_combo),0) AS thu_combo,
+                  COALESCE(SUM(v.thu_c1_bac_thang),0) AS thu_bac_thang,
+                  COALESCE(SUM(v.thu_c2_g20),0) AS thu_oem,
+                  COALESCE(SUM(v.thu_c2_phan_phoi),0) AS thu_khac
+           FROM vw_bt_collection_product v
+           JOIN sale_order so ON so.id = v.sale_order_id
+           WHERE (so.created_by = ANY($1::text[]) OR so.support = ANY($2::int[]))
+             AND v.effective_date >= $3 AND v.effective_date <= $4${ownerClause}${exCollected}`
+        : `SELECT COALESCE(SUM(v.thu_combo),0) AS thu_combo,
+                  COALESCE(SUM(v.thu_bac_thang),0) AS thu_bac_thang,
+                  COALESCE(SUM(v.thu_oem),0) AS thu_oem,
+                  COALESCE(SUM(v.thu_khac),0) AS thu_khac
+           FROM vw_bt_collection_detail v
+           JOIN sale_order so ON so.id = v.sale_order_id
+           WHERE (so.created_by = ANY($1::text[]) OR so.support = ANY($2::int[]))
+             AND v.effective_date >= $3 AND v.effective_date <= $4${ownerClause}`;
+    const r = await db.pool.query({ text: thuText, values });
     const thu = r.rows[0] || {};
     // Doanh số sau CK (dt) — từ view bán hàng, theo ngày công nợ, đã loại trừ mã.
     const dt = await revenue_from_gt(db, ctx, {});
@@ -381,13 +412,16 @@ async function collected_pair(db, ctx, pairId) {
     }
     const values = [usernames, party_ids, ctx.start, ctx.end];
     const ownerClause = owner_clause(ctx, values, 'v');
+    // Loại trừ mã SP khỏi THỰC THU (nếu kỳ bật collected cho KPI này) — view mức SP nên loại
+    // thẳng theo product_code, phiếu trả hàng (dòng âm) của mã đó cũng bị loại theo (nhất quán).
+    const exCollected = collected_exclude_clause(ctx, values, 'v');
     const cols = pair.keys.map((k) => `COALESCE(SUM(v.${k.col}), 0) AS ${k.key}`).join(', ');
     const r = await db.pool.query({
         text: `SELECT ${cols}
                FROM vw_bt_collection_product v
                JOIN sale_order so ON so.id = v.sale_order_id
                WHERE (so.created_by = ANY($1::text[]) OR so.support = ANY($2::int[]))
-                 AND v.effective_date >= $3 AND v.effective_date <= $4${ownerClause}`,
+                 AND v.effective_date >= $3 AND v.effective_date <= $4${ownerClause}${exCollected}`,
         values,
     });
     return r.rows[0] || {};
@@ -504,12 +538,22 @@ async function CHANNEL_REVENUE(db, ctx) {
     // THỰC THU (mẫu số %) từ collection theo owner + ngày thu.
     // Hàng Phân phối = thu_khac + thu_chua_phan_loai (phí/CK đơn trả + SP chưa gán loại hàng)
     // — ĐỐI XỨNG với vế doanh số sau CK bên dưới (khac + other), không bỏ sót "other".
+    // Kỳ bật loại trừ THỰC THU cho KPI này → buộc chuyển view MỨC SẢN PHẨM (view phiếu không có
+    // cột sản phẩm để loại; xem chú thích cùng lý do ở REVENUE_COLLECTED). G20 = thu_c2_g20,
+    // Phân phối = thu_c2_phan_phoi + thu_c2_chua_phan_loai (đối xứng khac + chưa phân loại cũ).
+    const thuValues = [ct.owner, ctx.start, ctx.end];
+    const exCollected = collected_exclude_clause(ctx, thuValues, 'v');
     const r = await db.pool.query({
-        text: `SELECT COALESCE(SUM(thu_oem),0) AS thu_oem,
+        text: exCollected
+            ? `SELECT COALESCE(SUM(v.thu_c2_g20),0) AS thu_oem,
+                      COALESCE(SUM(v.thu_c2_phan_phoi),0) + COALESCE(SUM(v.thu_c2_chua_phan_loai),0) AS thu_khac
+               FROM vw_bt_collection_product v
+               WHERE v.owner = $1 AND v.effective_date >= $2 AND v.effective_date <= $3${exCollected}`
+            : `SELECT COALESCE(SUM(thu_oem),0) AS thu_oem,
                       COALESCE(SUM(thu_khac),0) + COALESCE(SUM(thu_chua_phan_loai),0) AS thu_khac
                FROM vw_bt_collection_detail
                WHERE owner = $1 AND effective_date >= $2 AND effective_date <= $3`,
-        values: [ct.owner, ctx.start, ctx.end],
+        values: thuValues,
     });
     const row = r.rows[0] || {};
     const actOem = Number(row.thu_oem) || 0;
@@ -704,6 +748,8 @@ async function collected_by_categories(db, ctx, { categories, exclude, channelWi
     values.push(ids);
     const pIds = `$${values.length}`;
     const ownerClause = owner_clause(ctx, values, 'v');
+    // Loại trừ mã SP khỏi THỰC THU (nếu kỳ bật collected cho KPI này).
+    const exCollected = collected_exclude_clause(ctx, values, 'v');
     const catClause = exclude ? `NOT ${IN_CAT_TREE}` : IN_CAT_TREE;
     const r = await db.pool.query({
         text: `${category_tree_cte(pIds)}
@@ -713,7 +759,7 @@ async function collected_by_categories(db, ctx, { categories, exclude, channelWi
                ${joinSO}
                WHERE ${catClause}
                  AND v.effective_date >= ${pStart} AND v.effective_date <= ${pEnd}
-                 AND ${personClause}${ownerClause}`,
+                 AND ${personClause}${ownerClause}${exCollected}`,
         values,
     });
     return Number(r.rows[0] && r.rows[0].thu) || 0;
@@ -751,6 +797,15 @@ async function dt_by_categories(db, ctx, { categories, exclude, channelWide }) {
     const pIds = `$${values.length}`;
     const catClause = exclude ? `NOT ${IN_CAT_TREE}` : IN_CAT_TREE;
     const ownerClause = owner_clause(ctx, values, 'g');
+    // Loại trừ mã SP khỏi "Doanh số sau CK" — trước 2026-08 nhánh này QUÊN áp danh sách loại trừ
+    // (các KPI theo danh mục làm sau không nối vào), trong khi revenue_from_gt/dt_pair có. Vá lại
+    // cho khớp lời hứa trên màn cấu hình ("áp cho mọi NVKD").
+    let excludeClause = '';
+    const exCodes = ctx.excludeCodes || [];
+    if (exCodes.length) {
+        values.push(exCodes);
+        excludeClause = ` AND NOT (COALESCE(g.product_code, '') = ANY($${values.length}::text[]))`;
+    }
     const r = await db.pool.query({
         text: `${category_tree_cte(pIds)}
                SELECT COALESCE(SUM(g.price_discounted * g.quantity * (1 + g.vat / 100)), 0) AS dt
@@ -759,7 +814,7 @@ async function dt_by_categories(db, ctx, { categories, exclude, channelWide }) {
                ${joinSO}
                WHERE ${personClause}
                  AND g.order_date >= ${pStart} AND g.order_date <= ${pEnd}
-                 AND ${catClause}${ownerClause}`,
+                 AND ${catClause}${ownerClause}${excludeClause}`,
         values,
     });
     return Number(r.rows[0] && r.rows[0].dt) || 0;
@@ -860,6 +915,99 @@ function set_meta_at(meta, path, value) {
     return out;
 }
 
+// Danh sách chi tiết trả tối đa bấy nhiêu dòng (AI-R19: max 200) — kèm tổng thật để UI ghi chú.
+const MEMBER_DETAIL_LIMIT = 200;
+
+/**
+ * CHI TIẾT thành viên của "KH mua lại" / "Thành viên mua lại (Nhóm 3)" — cùng nguyên văn điều
+ * kiện với CUST_REPEAT (thành viên cũ + ≥1 đơn xác nhận trong kỳ qua NVKD + 100% đơn đó trả đủ),
+ * chỉ khác SELECT danh sách khách thay vì COUNT. Sửa điều kiện ở đây thì PHẢI sửa CUST_REPEAT
+ * cùng lúc (và ngược lại) — hai truy vấn lệch nhau là danh sách không khớp con số.
+ */
+async function cust_repeat_details(db, ctx) {
+    const { usernames, party_ids } = sale_arrays(ctx);
+    if (!usernames.length && !party_ids.length) {
+        return { total: 0, members: [] };
+    }
+    const values = [usernames, party_ids, ctx.start, ctx.end];
+    const ownerClause = owner_clause(ctx, values, 'o');
+    const r = await db.pool.query({
+        text: `SELECT c.id, c.code, c.name, COUNT(*) OVER () AS total
+               FROM (
+                 SELECT o.customer
+                 FROM sale_order o
+                 WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
+                   AND o.status NOT IN (1, 31, 90)
+                   AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
+                   AND EXISTS (
+                     SELECT 1 FROM sale_order p
+                     WHERE p.customer = o.customer
+                       AND p.status <> 90
+                       AND p.payment_status = 80
+                       AND p.created_at < $3
+                   )
+                 GROUP BY o.customer
+                 HAVING COUNT(*) FILTER (WHERE o.payment_status <> 80) = 0
+               ) t
+               JOIN wh_customer c ON c.id = t.customer
+               ORDER BY c.code
+               LIMIT ${MEMBER_DETAIL_LIMIT}`,
+        values,
+    });
+    const total = r.rows.length ? Number(r.rows[0].total) : 0;
+    return {
+        total,
+        limited: total > r.rows.length,
+        members: r.rows.map((row) => ({ id: row.id, code: row.code, name: row.name })),
+    };
+}
+
+/** CHI TIẾT thành viên của VNPOST_MEMBER_NEW — cùng nguyên văn điều kiện với hàm đếm (xem trên). */
+async function vnpost_member_details(db, ctx) {
+    const { usernames, party_ids } = sale_arrays(ctx);
+    if (!usernames.length && !party_ids.length) {
+        return { total: 0, members: [] };
+    }
+    const values = [usernames, party_ids, ctx.start, ctx.end];
+    const ownerClause = owner_clause(ctx, values, 'o');
+    const r = await db.pool.query({
+        text: `SELECT c.id, c.code, c.name, COUNT(*) OVER () AS total
+               FROM wh_customer c
+               WHERE c.code ILIKE 'VNP%'
+                 AND EXISTS (
+                   SELECT 1 FROM sale_order o
+                   WHERE o.customer = c.id
+                     AND (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
+                     AND o.status <> 90
+                     AND o.payment_status = 80
+                     AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
+                 )
+                 AND NOT EXISTS (
+                   SELECT 1 FROM sale_order o2
+                   WHERE o2.customer = c.id
+                     AND o2.status <> 90
+                     AND o2.payment_status = 80
+                     AND o2.created_at < $3
+                 )
+               ORDER BY c.code
+               LIMIT ${MEMBER_DETAIL_LIMIT}`,
+        values,
+    });
+    const total = r.rows.length ? Number(r.rows[0].total) : 0;
+    return {
+        total,
+        limited: total > r.rows.length,
+        members: r.rows.map((row) => ({ id: row.id, code: row.code, name: row.name })),
+    };
+}
+
+/** KPI đếm thành viên nào có "Xem chi tiết khách hàng" ở màn Kết quả. */
+const MEMBER_DETAILS = {
+    CUST_REPEAT: cust_repeat_details,
+    NHOM3_CUST_REPEAT: cust_repeat_details,
+    VNPOST_MEMBER_NEW: vnpost_member_details,
+};
+
 const METRICS = {
     CUST_REPEAT,
     COMBO_KEY,
@@ -932,16 +1080,18 @@ const REFERENCES = {
 };
 
 /**
- * Đọc + parse mã SP loại trừ khỏi "Doanh số sau CK" MỘT LẦN (setting KPI chung).
- * Dùng ở màn Kết quả để nạp trước, truyền xuống compute → tránh đọc res.setting lặp mỗi assignment.
- * Thiếu/lỗi setting → [] (không loại trừ).
+ * Đọc CONFIG loại trừ mã SP MỘT LẦN cho một kỳ (xem lib/settings.js — bản riêng của kỳ thay thế
+ * hẳn bản mặc định). Dùng ở màn Kết quả để nạp trước, truyền xuống compute → tránh đọc
+ * res.setting lặp mỗi assignment. Thiếu/lỗi setting → không loại trừ.
  */
+async function read_exclude_config(db, period) {
+    return settings.read_exclude_config(db, period);
+}
+
+/** Bản cũ (chỉ mảng mã vế Doanh số sau CK, mặc định chung) — giữ cho chỗ gọi/test cũ. */
 async function read_exclude_codes(db) {
-    try {
-        return parse_exclude_codes(await db.getModel('res.setting').readStr('kpi.revenue.exclude_codes'));
-    } catch (e) {
-        return [];
-    }
+    const cfg = await settings.read_exclude_config(db, null);
+    return cfg.revenue !== false ? cfg.codes : [];
 }
 
 /** period 'YYYY-MM' → { start, end } (đầu/cuối tháng). */
@@ -1009,20 +1159,27 @@ async function build_sale_context(db, { definition, assignment, salemanId, exclu
         }
         accounts = accounts.concat(team);
     }
-    // Mã SP loại trừ khỏi "Doanh số sau CK" (setting KPI chung). Lỗi/thiếu → [].
-    // Cho phép caller nạp sẵn 1 lần (tránh đọc res.setting lặp lại mỗi assignment ở màn Kết quả).
-    let excludeCodes = Array.isArray(excludeCodesIn) ? excludeCodesIn : null;
-    if (excludeCodes === null) {
-        excludeCodes = [];
-        try {
-            excludeCodes = parse_exclude_codes(await db.getModel('res.setting').readStr('kpi.revenue.exclude_codes'));
-        } catch (e) { /* setting chưa có → không loại trừ */ }
+    // Cấu hình loại trừ mã SP (theo KỲ của bản gán + phạm vi KPI — xem lib/settings.js).
+    // Caller có thể nạp sẵn 1 lần/kỳ (excludeCfg object); tương thích cũ: truyền mảng mã
+    // → hiểu là "chỉ Doanh số sau CK, mọi KPI" (đúng hành vi trước đợt loại-trừ-theo-kỳ).
+    let cfg;
+    if (Array.isArray(excludeCodesIn)) {
+        cfg = { codes: excludeCodesIn, revenue: true, collected: false, kpis: null };
+    } else if (excludeCodesIn && typeof excludeCodesIn === 'object') {
+        cfg = excludeCodesIn;
+    } else {
+        cfg = await settings.read_exclude_config(db, assignment && assignment.period);
     }
+    const applies = settings.exclude_applies_to(cfg, definition && definition.code);
     return {
         acc,
         role,
         owner,
-        excludeCodes,
+        // Hai vế loại trừ tách riêng: excludeCodes = vế "Doanh số sau CK" (cột tham khảo,
+        // hành vi có từ trước); excludeCollected = vế "Thực thu kế toán" (ĐỔI mẫu số %,
+        // chỉ khi cấu hình bật collected cho KPI này).
+        excludeCodes: applies && cfg.revenue !== false ? (cfg.codes || []) : [],
+        excludeCollected: applies && cfg.collected === true ? (cfg.codes || []) : [],
         usernames: accounts.map((a) => a.username).filter((v) => v != null),
         party_ids: accounts.map((a) => a.party_id).filter((v) => v != null),
         salemanIds: accounts.map((a) => a.id).filter((v) => v != null),
@@ -1048,6 +1205,32 @@ async function compute(db, { definition, assignment, salemanId, start, end, excl
         salemanIds: sc.salemanIds,
         owner: sc.owner,
         excludeCodes: sc.excludeCodes,
+        excludeCollected: sc.excludeCollected,
+        assignment,
+        start,
+        end,
+    });
+}
+
+/**
+ * DANH SÁCH thành viên đã đếm của 1 assignment (KPI đếm khách — xem MEMBER_DETAILS). Trả null
+ * nếu loại KPI không hỗ trợ. Dùng CHUNG build_sale_context với compute → GSBH cuộn cả đội,
+ * chủ hàng bản gán áp y hệt: danh sách luôn khớp con số trên màn Kết quả.
+ */
+async function member_details(db, { definition, assignment, salemanId, start, end }) {
+    if (!definition || !definition.code || !MEMBER_DETAILS[definition.code]) {
+        return null;
+    }
+    const sc = await build_sale_context(db, { definition, assignment, salemanId });
+    if (!sc) {
+        return { total: 0, members: [] };
+    }
+    return MEMBER_DETAILS[definition.code](db, {
+        salemanId,
+        usernames: sc.usernames,
+        party_ids: sc.party_ids,
+        salemanIds: sc.salemanIds,
+        owner: sc.owner,
         assignment,
         start,
         end,
@@ -1080,6 +1263,8 @@ async function reference(db, { definition, assignment, salemanId, start, end }) 
 }
 
 module.exports = {
-    METRICS, compute, REFERENCES, REFERENCE_META, reference, period_range, read_exclude_codes, REVENUE_LABELS,
+    METRICS, compute, REFERENCES, REFERENCE_META, reference, period_range, REVENUE_LABELS,
+    read_exclude_codes, read_exclude_config,
     MANUAL_LINES, meta_at, set_meta_at,
+    MEMBER_DETAILS, member_details,
 };
