@@ -91,7 +91,8 @@ chạy thay vì chạy thật:
 
 ```shell
 # Xem trước toàn bộ (không ghi gì vào DB)
-node scripts/setup.js db --sync --dryrun
+node scripts/setup.js db --dryrun
+node scripts/setup.js db --sync --dryrun    # y hệt dòng trên
 
 # Xem trước 1 model / 1 module
 node scripts/setup.js db --sync --dryrun --model sale.liability

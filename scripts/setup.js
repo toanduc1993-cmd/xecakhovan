@@ -110,6 +110,9 @@ const database = {
             }
             let remains = argv._.slice(1);
             if (argv.dryrun) {
+                //action mặc định là sync -> `db --dryrun` chạy y hệt `db --sync --dryrun`.
+                //Đặt lại tường minh để đổi default sau này không âm thầm làm hỏng dạng ngắn.
+                if (!argv.init && !argv.drop) { argv.action = 'sync'; }
                 if (argv.action != 'sync') {
                     console.error("--dryrun chỉ dùng với --sync");
                     process.exit(2);
