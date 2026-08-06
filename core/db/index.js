@@ -212,13 +212,12 @@ class Db extends EventEmitter {
     /**
      * Model tự viết sync() (view, materialized view, seed dữ liệu) không đi qua nhánh dryrun
      * của base -> gọi vào là ghi thật. Bỏ qua để --dryrun đúng nghĩa không ghi gì.
-     * @returns {boolean} true nếu đã bỏ qua
+     * Không log: chúng không đổi bảng/cột nên không phải thứ cần rà trước khi sync.
+     * @returns {boolean} true nếu phải bỏ qua model này
      */
     dryrun_skip(model){
         const {Model} = require('./models/base');
-        if (!this.dryrun || model.sync === Model.prototype.sync) return false;
-        console.log(`   [${model.tableName}] sync() riêng (view/MV) — bỏ qua khi dry-run`);
-        return true;
+        return this.dryrun === true && model.sync !== Model.prototype.sync;
     }
 
     async sync(){

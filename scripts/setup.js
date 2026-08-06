@@ -118,7 +118,7 @@ const database = {
                     process.exit(2);
                 }
                 app.db.dryrun = true;
-                console.log('DRY-RUN: in lệnh thay đổi bảng/cột, KHÔNG ghi vào database.\n');
+                console.log('DRY-RUN: thay đổi bảng/cột sẽ thực hiện, KHÔNG ghi vào database.\n');
             }
             switch (argv.action) {
                 case "sync":
@@ -588,7 +588,10 @@ async function init() {
         app.log.init({
             path: "console",
             rotate: false,
-            level: 'debug', //One of 'fatal', 'error', 'warn', 'info', 'debug', 'trace' or 'silent'.
+            //One of 'fatal', 'error', 'warn', 'info', 'debug', 'trace' or 'silent'.
+            //--dryrun in kết quả ra stdout, log debug sẽ lấn át -> hạ mức. Phải quyết ở đây
+            //vì logger dựng trước khi yargs đọc tham số, và mức nằm trong pino không đổi được sau.
+            level: process.argv.includes('--dryrun') ? 'warn' : 'debug',
         });
         app.logger = app.log.getLogger('app');
         let db = new DB(app);
