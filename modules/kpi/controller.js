@@ -127,6 +127,24 @@ ctrl.results_data = async function (req, res) {
     }
 };
 
+/**
+ * §6.5 — Danh sách thành viên đã đếm của 1 KPI đếm khách (nạp khi bấm "Xem chi tiết").
+ * Tối đa 200 dòng (AI-R19) + tổng thật; điều kiện y hệt hàm đếm (kể cả đội GSBH, chủ hàng).
+ */
+ctrl.results_members = async function (req, res) {
+    try {
+        req.required(auth.VIEW);
+        const r = await results.members(req.db, {
+            assignment: req.body.assignment,
+            from: req.body.from,
+            to: req.body.to,
+        });
+        res.json({ ok: true, result: r });
+    } catch (e) {
+        res.json({ ok: false, message: e.message });
+    }
+};
+
 /** §6.5 mức 2 — danh sách KPI + % của 1 NVKD. */
 ctrl.results_scorecard = async function (req, res) {
     try {

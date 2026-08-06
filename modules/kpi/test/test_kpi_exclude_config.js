@@ -174,3 +174,41 @@ describe('metrics · dual-source 4 rổ + Doanh số kênh GĐ (đổi nguồn C
         assert.match(cap[0].text, /vw_bt_collection_detail/);
     });
 });
+
+describe('metrics · MEMBER_DETAILS (danh sách thành viên đã đếm — phải CÙNG điều kiện với hàm đếm)', () => {
+    const { MEMBER_DETAILS, member_details } = require('../lib/auto_metrics');
+    it('CUST_REPEAT/NHOM3 dùng chung một hàm; VNPOST có hàm riêng', () => {
+        assert.equal(MEMBER_DETAILS.CUST_REPEAT, MEMBER_DETAILS.NHOM3_CUST_REPEAT);
+        assert.ok(MEMBER_DETAILS.VNPOST_MEMBER_NEW);
+        assert.equal(MEMBER_DETAILS.REVENUE_PAIR1, undefined);
+    });
+    it('chi tiết KH mua lại: đủ 4 điều kiện của hàm đếm + LIMIT 200 + tổng qua window', async () => {
+        const cap = [];
+        const r = await MEMBER_DETAILS.CUST_REPEAT(
+            queryDb([{ id: 5, code: 'KH1', name: 'A', total: 134 }], cap), Object.assign({ owner: 38 }, BASE_CTX));
+        const sql = cap[0].text;
+        assert.match(sql, /o\.status NOT IN \(1, 31, 90\)/); // đơn đã xác nhận
+        assert.match(sql, /p\.payment_status = 80[\s\S]*p\.created_at < \$3/); // thành viên cũ
+        assert.match(sql, /HAVING COUNT\(\*\) FILTER \(WHERE o\.payment_status <> 80\) = 0/); // 100% trả đủ
+        assert.match(sql, /AND o\.owner = \$5/); // chủ hàng bản gán
+        assert.match(sql, /JOIN wh_customer c/);
+        assert.match(sql, /LIMIT 200/);
+        assert.equal(r.total, 134);
+        assert.equal(r.limited, true); // 134 tổng nhưng mock chỉ trả 1 dòng
+        assert.deepEqual(r.members[0], { id: 5, code: 'KH1', name: 'A' });
+    });
+    it('chi tiết VNPOST: mã VNP + trả đủ trong kỳ + lần đầu (NOT EXISTS), KHÔNG ràng buộc combo', async () => {
+        const cap = [];
+        await MEMBER_DETAILS.VNPOST_MEMBER_NEW(
+            queryDb([{ id: 9, code: 'VNP1', name: 'hehe', total: 1 }], cap), BASE_CTX);
+        const sql = cap[0].text;
+        assert.match(sql, /c\.code ILIKE 'VNP%'/);
+        assert.match(sql, /NOT EXISTS/);
+        assert.ok(!/is_combo|product_combo|sale_order_line/.test(sql));
+        assert.match(sql, /LIMIT 200/);
+    });
+    it('member_details: KPI không hỗ trợ → null (không truy vấn)', async () => {
+        const r = await member_details({ }, { definition: { code: 'REVENUE_PAIR1' }, salemanId: 1 });
+        assert.equal(r, null);
+    });
+});

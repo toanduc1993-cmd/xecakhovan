@@ -915,6 +915,99 @@ function set_meta_at(meta, path, value) {
     return out;
 }
 
+// Danh sách chi tiết trả tối đa bấy nhiêu dòng (AI-R19: max 200) — kèm tổng thật để UI ghi chú.
+const MEMBER_DETAIL_LIMIT = 200;
+
+/**
+ * CHI TIẾT thành viên của "KH mua lại" / "Thành viên mua lại (Nhóm 3)" — cùng nguyên văn điều
+ * kiện với CUST_REPEAT (thành viên cũ + ≥1 đơn xác nhận trong kỳ qua NVKD + 100% đơn đó trả đủ),
+ * chỉ khác SELECT danh sách khách thay vì COUNT. Sửa điều kiện ở đây thì PHẢI sửa CUST_REPEAT
+ * cùng lúc (và ngược lại) — hai truy vấn lệch nhau là danh sách không khớp con số.
+ */
+async function cust_repeat_details(db, ctx) {
+    const { usernames, party_ids } = sale_arrays(ctx);
+    if (!usernames.length && !party_ids.length) {
+        return { total: 0, members: [] };
+    }
+    const values = [usernames, party_ids, ctx.start, ctx.end];
+    const ownerClause = owner_clause(ctx, values, 'o');
+    const r = await db.pool.query({
+        text: `SELECT c.id, c.code, c.name, COUNT(*) OVER () AS total
+               FROM (
+                 SELECT o.customer
+                 FROM sale_order o
+                 WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
+                   AND o.status NOT IN (1, 31, 90)
+                   AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
+                   AND EXISTS (
+                     SELECT 1 FROM sale_order p
+                     WHERE p.customer = o.customer
+                       AND p.status <> 90
+                       AND p.payment_status = 80
+                       AND p.created_at < $3
+                   )
+                 GROUP BY o.customer
+                 HAVING COUNT(*) FILTER (WHERE o.payment_status <> 80) = 0
+               ) t
+               JOIN wh_customer c ON c.id = t.customer
+               ORDER BY c.code
+               LIMIT ${MEMBER_DETAIL_LIMIT}`,
+        values,
+    });
+    const total = r.rows.length ? Number(r.rows[0].total) : 0;
+    return {
+        total,
+        limited: total > r.rows.length,
+        members: r.rows.map((row) => ({ id: row.id, code: row.code, name: row.name })),
+    };
+}
+
+/** CHI TIẾT thành viên của VNPOST_MEMBER_NEW — cùng nguyên văn điều kiện với hàm đếm (xem trên). */
+async function vnpost_member_details(db, ctx) {
+    const { usernames, party_ids } = sale_arrays(ctx);
+    if (!usernames.length && !party_ids.length) {
+        return { total: 0, members: [] };
+    }
+    const values = [usernames, party_ids, ctx.start, ctx.end];
+    const ownerClause = owner_clause(ctx, values, 'o');
+    const r = await db.pool.query({
+        text: `SELECT c.id, c.code, c.name, COUNT(*) OVER () AS total
+               FROM wh_customer c
+               WHERE c.code ILIKE 'VNP%'
+                 AND EXISTS (
+                   SELECT 1 FROM sale_order o
+                   WHERE o.customer = c.id
+                     AND (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
+                     AND o.status <> 90
+                     AND o.payment_status = 80
+                     AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
+                 )
+                 AND NOT EXISTS (
+                   SELECT 1 FROM sale_order o2
+                   WHERE o2.customer = c.id
+                     AND o2.status <> 90
+                     AND o2.payment_status = 80
+                     AND o2.created_at < $3
+                 )
+               ORDER BY c.code
+               LIMIT ${MEMBER_DETAIL_LIMIT}`,
+        values,
+    });
+    const total = r.rows.length ? Number(r.rows[0].total) : 0;
+    return {
+        total,
+        limited: total > r.rows.length,
+        members: r.rows.map((row) => ({ id: row.id, code: row.code, name: row.name })),
+    };
+}
+
+/** KPI đếm thành viên nào có "Xem chi tiết khách hàng" ở màn Kết quả. */
+const MEMBER_DETAILS = {
+    CUST_REPEAT: cust_repeat_details,
+    NHOM3_CUST_REPEAT: cust_repeat_details,
+    VNPOST_MEMBER_NEW: vnpost_member_details,
+};
+
 const METRICS = {
     CUST_REPEAT,
     COMBO_KEY,
@@ -1120,6 +1213,31 @@ async function compute(db, { definition, assignment, salemanId, start, end, excl
 }
 
 /**
+ * DANH SÁCH thành viên đã đếm của 1 assignment (KPI đếm khách — xem MEMBER_DETAILS). Trả null
+ * nếu loại KPI không hỗ trợ. Dùng CHUNG build_sale_context với compute → GSBH cuộn cả đội,
+ * chủ hàng bản gán áp y hệt: danh sách luôn khớp con số trên màn Kết quả.
+ */
+async function member_details(db, { definition, assignment, salemanId, start, end }) {
+    if (!definition || !definition.code || !MEMBER_DETAILS[definition.code]) {
+        return null;
+    }
+    const sc = await build_sale_context(db, { definition, assignment, salemanId });
+    if (!sc) {
+        return { total: 0, members: [] };
+    }
+    return MEMBER_DETAILS[definition.code](db, {
+        salemanId,
+        usernames: sc.usernames,
+        party_ids: sc.party_ids,
+        salemanIds: sc.salemanIds,
+        owner: sc.owner,
+        assignment,
+        start,
+        end,
+    });
+}
+
+/**
  * Tính SỐ THAM CHIẾU cho 1 assignment (KPI manual). Trả null nếu loại KPI không có reference.
  * { value, label } — chỉ để hiển thị, KHÔNG ghi kpi.actual.
  */
@@ -1148,4 +1266,5 @@ module.exports = {
     METRICS, compute, REFERENCES, REFERENCE_META, reference, period_range, REVENUE_LABELS,
     read_exclude_codes, read_exclude_config,
     MANUAL_LINES, meta_at, set_meta_at,
+    MEMBER_DETAILS, member_details,
 };
