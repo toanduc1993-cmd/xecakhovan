@@ -200,7 +200,22 @@ class Model extends EventEmitter {
         }
         sql += ",\n" + constaints.join(',\n');
         sql += ")";
+        //CREATE TABLE IF NOT EXISTS: no-op nếu bảng đã có, in đủ DDL chỉ tổ nhiễu.
+        if (this.db.dryrun) { return console.log(`   [${this.tableName}] CREATE TABLE IF NOT EXISTS (bỏ qua nếu bảng đã có)`); }
         await this.pool.query(sql);
+    }
+
+    /**
+     * db.dryrun (setup.js db --sync --dryrun): in lệnh ra thay vì chạy, đánh dấu lệnh làm
+     * mất dữ liệu. Chỉ áp cho sync — init/drop vốn đã là xoá và tạo lại.
+     */
+    _print_dryrun(sql) {
+        const danger = /\b(DROP\s+COLUMN|DROP\s+TABLE|TRUNCATE|DELETE\s+FROM)\b/i;
+        for (let stmt of sql.split(';').map(s => s.trim()).filter(Boolean)) {
+            const mark = danger.test(stmt) ? '!! MẤT DỮ LIỆU' : '  ';
+            console.log(`${mark} [${this.tableName}] ${stmt};`);
+            if (danger.test(stmt)) { this.db.dryrun_loss = (this.db.dryrun_loss || 0) + 1; }
+        }
     }
     async init() {
         this.log.info(`Drops and create table ${this.tableName}`);
@@ -298,6 +313,8 @@ class Model extends EventEmitter {
             }
         }
         this.log.debug({sql}, 'query');
+        if (!sql) return;
+        if (this.db.dryrun) { return this._print_dryrun(sql); }
         return this.pool.query(sql);
     }
 

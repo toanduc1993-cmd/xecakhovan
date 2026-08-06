@@ -84,6 +84,28 @@ node scripts/setup.js db --action insert-vn-province
 node scripts/setup.js admin --username admin --password <password>
 ```
 
+### Cập nhật schema theo model
+
+`db --sync` so model với database rồi tự ALTER/CREATE. Thêm `--dryrun` để in các lệnh sẽ
+chạy thay vì chạy thật:
+
+```shell
+# Xem trước toàn bộ (không ghi gì vào DB)
+node scripts/setup.js db --sync --dryrun
+
+# Xem trước 1 model / 1 module
+node scripts/setup.js db --sync --dryrun --model sale.liability
+node scripts/setup.js db --sync --dryrun --module sale
+
+# Chạy thật
+node scripts/setup.js db --sync
+```
+
+Lệnh xoá cột/bảng được đánh dấu `!! MẤT DỮ LIỆU`; kết thúc trả mã 1 nếu có lệnh loại này,
+dùng được trong CI. Model tự viết `sync()` (view, materialized view, seed) được bỏ qua khi
+dry-run — chúng không sinh ALTER bảng nên không có rủi ro mất dữ liệu. `--dryrun` chỉ đi
+với `--sync`.
+
 ## Chạy
 
 ```shell
