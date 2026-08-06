@@ -147,6 +147,58 @@ describe('WhStorerUser.has_access', () => {
     });
 });
 
+// ─── Gán trùng (storer, party) ───
+// Dòng trùng làm mọi truy vấn JOIN sang wh_storer_user nhân đôi kết quả. Nặng nhất:
+// pu.order.findById thấy 2 bản ghi cùng id → ném "Cannot find pu.order with id N"
+// khi lưu đơn mua, dù đơn tồn tại và user CÓ quyền.
+describe('WhStorerUser.write chống gán trùng', () => {
+    const call = (ctx, args) => WhStorerUser.prototype.write.call(ctx, args);
+
+    it('should reject khi (storer, party) đã tồn tại', async () => {
+        const ctx = { first: async () => ({ id: 47, storer: 25, party: 30 }) };
+        await assert.rejects(() => call(ctx, { storer: 25, party: 30 }),
+            /đã được gán cho người dùng/);
+    });
+
+    it('should cho phép khi cặp (storer, party) chưa tồn tại', async () => {
+        let written = null;
+        const ctx = {
+            first: async (domains) => {
+                assert.deepEqual(domains, [['storer', '=', 26], ['party', '=', 30]]);
+                return null;
+            },
+        };
+        // super.write — bắt qua prototype của lớp cha.
+        const original = Object.getPrototypeOf(WhStorerUser.prototype).write;
+        Object.getPrototypeOf(WhStorerUser.prototype).write = async function (args) {
+            written = args;
+            return { id: 99 };
+        };
+        try {
+            await call(ctx, { storer: 26, party: 30 });
+        } finally {
+            Object.getPrototypeOf(WhStorerUser.prototype).write = original;
+        }
+        assert.deepEqual(written, { storer: 26, party: 30 });
+    });
+
+    it('should cho phép cập nhật chính dòng đang sửa', async () => {
+        let written = null;
+        const ctx = { first: async () => ({ id: 47, storer: 25, party: 30 }) };
+        const original = Object.getPrototypeOf(WhStorerUser.prototype).write;
+        Object.getPrototypeOf(WhStorerUser.prototype).write = async function (args) {
+            written = args;
+            return { id: 47 };
+        };
+        try {
+            await call(ctx, { id: 47, storer: 25, party: 30 });
+        } finally {
+            Object.getPrototypeOf(WhStorerUser.prototype).write = original;
+        }
+        assert.equal(written.id, 47);
+    });
+});
+
 // ─── Storer listing (mine) isolation ───
 describe('WhStorerUser.mine', () => {
     it('ALL_STORER returns every storer', async () => {

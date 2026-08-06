@@ -9,6 +9,10 @@ class WhStorerUser extends Model {
             party: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.party', ondelete: "CASCADE"}, required: true, label: 'User'},
         }, db);
         this.name = 'wh.storer.user';
+        //Bảng chỉ là map (storer, party) — trùng lặp là dữ liệu sai, không phải trường hợp
+        //nghiệp vụ. _unique chỉ được áp lúc CREATE TABLE nên bảng cũ vẫn có thể trùng;
+        //xem migration thêm UNIQUE INDEX và guard trong write().
+        this._unique = ['storer', 'party'];
     }
 
     permissions(){
@@ -19,7 +23,18 @@ class WhStorerUser extends Model {
         }
     }
     
+    /**
+     * Chặn gán trùng (storer, party) tại NGUỒN.
+     * Dòng trùng làm mọi truy vấn join sang bảng này nhân đôi kết quả — nặng nhất là
+     * pu.order.findById ném "Cannot find pu.order with id N" khi lưu đơn mua.
+     */
     async write(args, options){
+        if (args && args.storer && args.party){
+            let existed = await this.first([['storer', '=', args.storer], ['party', '=', args.party]]);
+            if (existed && existed.id != args.id){
+                throw new Error('Chủ hàng này đã được gán cho người dùng');
+            }
+        }
         return super.write(args, options);
     }
     async mine(){

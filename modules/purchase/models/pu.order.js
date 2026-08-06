@@ -2,7 +2,12 @@ const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 const utils = core.utils;
 const {moneyToText, round} = require('template-core').utils;
+const {registerSubqueryTarget} = require('template-core/db/utils');
 const moment = require('moment');
+
+// Cho phép IN_SUBQUERY xuống 2 bảng phân quyền dùng trong _search() bên dưới.
+registerSubqueryTarget('supplier_user', 'supplier');
+registerSubqueryTarget('wh_storer_user', 'storer');
 
 
 const auth = require('../auth');
@@ -518,15 +523,25 @@ class PurchaseOrder extends Model {
             domains.push(['product.name', 'ilike', search_by_product[2]])
             domains.splice(domains.indexOf(search_by_product), 1);
         }
+        //Lọc phạm vi NCC/chủ hàng bằng SEMI-JOIN (IN_SUBQUERY), KHÔNG dùng LEFT JOIN.
+        //LEFT JOIN nhân dòng: 1 đơn khớp N dòng phân quyền → search trả N bản ghi cùng id.
+        //findById yêu cầu đúng 1 bản ghi nên ném "Cannot find pu.order with id N" dù đơn
+        //tồn tại và user CÓ quyền — lỗi khi lưu đơn mua, chỉ xảy ra với user bị gán trùng
+        //(wh_storer_user chưa có UNIQUE(storer, party)). Semi-join miễn nhiễm với trùng lặp,
+        //đồng thời trả đúng số cho count()/phân trang.
         const ProductSupplier = this.db.getModel('product.supplier');
         if (!ProductSupplier.can_user_view_all(this.user)){
-            opt_mod.joins.push({to: 'supplier.user', as: 'su', by: 'supplier', column: 'supplier'});
-            domains.push(['su.user_id', '=', this.user.id]);
+            domains.push(['supplier', 'IN_SUBQUERY', {
+                table: 'supplier_user', column: 'supplier',
+                filter: [['user_id', '=', this.user.id]]
+            }]);
         }
         const Storer = this.db.getModel('wh.storer');
         if (!Storer.can_user_view_all(this.user)){
-            opt_mod.joins.push({to: 'wh.storer.user', as: 'owneruser', by: 'owner', column: 'storer'});
-            domains.push(['owneruser.party', '=', this.user.party_id]);
+            domains.push(['owner', 'IN_SUBQUERY', {
+                table: 'wh_storer_user', column: 'storer',
+                filter: [['party', '=', this.user.party_id]]
+            }]);
         }
         //TODO: prevent join line or product twice?
         opt_mod.joins = options.joins.concat(opt_mod.joins);
