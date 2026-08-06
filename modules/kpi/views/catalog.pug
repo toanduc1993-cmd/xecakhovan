@@ -177,6 +177,9 @@ block script
       el: '#vueapp',
       data: {
         busy: false,
+        // is_manager bơm từ server — template có :disabled="!is_manager" (Vue production ném
+        // ReferenceError nếu biến không có trong data → trắng cả trang, bug 2026-08-06).
+        is_manager: #{is_manager ? 'true' : 'false'},
         excludeCodes: '', excludeBusy: false,
         // Cấu hình loại trừ theo kỳ: '' = mặc định chung. source từ server: 'period' = kỳ đang
         // dùng bản riêng. pickKpis=false = áp mọi KPI doanh số.
