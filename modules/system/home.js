@@ -1,6 +1,7 @@
 // const saga = require('../../saga'),
 //     config = saga.config;
 const passport = require('passport');
+const {ACCOUNT_TYPE} = require('./models/user');
 
 var ctrl = {};
 
@@ -26,6 +27,17 @@ ctrl.processLogin = function (req, res, next) {
                 req.session.error = 'Sai tên hoặc mật khẩu';
                 return res.redirect(req._url('login'));
             }
+        }
+        // Tài khoản App BTNET Member KHÔNG có phiên web quản trị: chặn TRƯỚC req.logIn để
+        // không tạo session. Đã xác thực đúng mật khẩu nên không báo "sai mật khẩu" —
+        // báo đúng lý do: sai kênh đăng nhập.
+        if (user.account_type === ACCOUNT_TYPE.MEMBER) {
+            const message = 'Tài khoản thành viên chỉ đăng nhập trên ứng dụng BTNET Member';
+            if (req.query.noredirect == 'true'){
+                return res.json({ok: false, message});
+            }
+            req.session.error = message;
+            return res.redirect(req._url('login'));
         }
         req.logIn(user, function (err) {
             if (err) { return next(err); }
