@@ -7,9 +7,10 @@ const required = true;
 /**
  * bt.member.banner — Banner hiển thị trên trang chủ App Member.
  *
- * position quyết định chỗ hiển thị trên trang chủ app:
- *   carousel    — băng banner vuốt ngang giữa trang (mặc định)
- *   home_header — ảnh nền đầu trang, app làm mờ + phủ gradient (không bắt chạm).
+ * position quyết định chỗ hiển thị trong app:
+ *   carousel    — băng banner vuốt ngang giữa trang chủ (mặc định)
+ *   home_header — ảnh nền đầu trang chủ VÀ trang tài khoản; app làm mờ + phủ gradient
+ *                 (không bắt chạm).
  *                 Độ mờ/độ phủ chỉnh được ở blur_sigma (0..30) và overlay_opacity (0..100%).
  *
  * link_type quyết định hành vi khi chạm banner:

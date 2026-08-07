@@ -73,9 +73,10 @@ block main
               label Vị trí hiển thị
               select.form-control(v-model="modal.form.position")
                 option(value="carousel") Băng banner giữa trang chủ
-                option(value="home_header") Ảnh nền đầu trang chủ (làm mờ)
+                option(value="home_header") Ảnh nền đầu trang (Trang chủ + Tài khoản)
               small.text-muted.d-block(v-if="isHeader")
-                | Ảnh nền không bắt thao tác chạm. Nếu có nhiều banner nền, app lấy banner thứ tự lớn nhất.
+                | Dùng chung cho đầu trang chủ và đầu trang tài khoản, không bắt thao tác chạm.
+                | Nếu có nhiều banner nền, app lấy banner thứ tự lớn nhất.
             .row(v-if="isHeader")
               .col-md-4
                 .form-group
