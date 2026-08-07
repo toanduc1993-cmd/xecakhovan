@@ -17,7 +17,12 @@
  * Nhóm cũ (dt_ và thu_ theo OEM/Khác) chỉ còn trong view mức phiếu cho modules/kpi.
  *
  * Visuals:
- *   Row 1 — 4 KPI cards: Số phiếu / Tổng phiếu xuất H / Thu tiền M / Công nợ còn lại N.
+ *   Row 1 — 2 KPI cards: Số phiếu / Thu tiền M.
+ *           BỎ card "Tổng phiếu xuất (H)" và "Công nợ còn lại (N)": trả hàng cấn trừ công nợ
+ *           (sale.order.return.write -> SaleLia._increase_payment) không sinh phiếu thu nào nên
+ *           view không thấy, N bị thổi lên (đo 2026-08-07 trên lab: 112.9tr so với 7.4tr thực).
+ *           H thì không trừ phần hàng đã trả lại. Bỏ chứ không sửa ở view: gốc nằm ở khâu ghi
+ *           công nợ, đang được xử lý ở nhánh feature/return-reduce-liability-amount.
  *   Row 2 — Table "Đối soát tiền thu theo 3 cặp nhóm" (9 nhóm + 3 dòng Tổng cặp).
  *   Row 3 — Table "Chi tiết tiền thu" (gom theo line thu).
  *   Row 4 — Table "Chi tiết tiền thu theo sản phẩm" (gom theo line thu × sản phẩm) — cùng bộ
@@ -108,6 +113,22 @@ async function upsertVisual(Visual, dashboardId, ordering, payload) {
     return created && created.id;
 }
 
+/**
+ * Seed là nguồn sự thật của dashboard: visual đã bỏ khỏi file này phải BIẾN MẤT khỏi màn hình,
+ * không phải chỉ ngừng được cập nhật.
+ *
+ * upsertVisual tra theo (dashboard, ordering) nên bỏ một card ở giữa rồi đánh số lại sẽ để lại
+ * bản ghi mồ côi ở những ordering cuối — người dùng vẫn thấy card cũ với số liệu cũ đóng băng.
+ */
+async function pruneVisuals(Visual, dashboardId, keepUpTo) {
+    const all = await Visual.search([['dashboard', '=', dashboardId]]);
+    for (const v of all) {
+        if (v.ordering > keepUpTo) {
+            await Visual.remove([['id', '=', v.id]]);
+        }
+    }
+}
+
 // Pivot 1 row (9 SUM cột) thành 3 cặp × (3 nhóm + Tổng cặp) = 12 rows.
 // 3 dòng "Tổng cặp" là phép ĐỐI SOÁT: phải bằng nhau. Lệch => có sản phẩm bật cả G20 lẫn
 // Phân phối trong dữ liệu cũ (cấu hình mới đã bị chặn) — sửa tại khâu khai báo sản phẩm.
@@ -169,7 +190,8 @@ module.exports = async function seedCollection(db) {
     const Dashboard = db.getModel('rp.dashboard', adminCtx);
     const Visual = db.getModel('rp.visual', adminCtx);
 
-    // ── rp.basic: KPI (4 metrics) ────────────────────────────────────────────
+    // ── rp.basic: KPI (2 metrics) ────────────────────────────────────────────
+    // KHÔNG còn H (SUM amount) và N (SUM debt) — xem lý do ở đầu file.
     const kpiId = await upsertBasic(Basic, BASIC_KPI_NAME, {
         name: BASIC_KPI_NAME,
         model: SOURCE_MODEL,
@@ -178,9 +200,7 @@ module.exports = async function seedCollection(db) {
         timestamp: 'effective_date',
         fields: [
             { col: 'liability_id',     as: 'so_phieu',         func: 'count_distinct', label: 'Số phiếu' },
-            { col: 'amount',           as: 'tong_xuat',        func: 'sum',            label: 'Tổng phiếu xuất (H)' },
             { col: 'collected_amount', as: 'thu_trong_ky',     func: 'sum',            label: 'Thu tiền trong kỳ (M)' },
-            { col: 'debt',             as: 'cong_no_con_lai',  func: 'sum',            label: 'Công nợ còn lại (N)' },
         ],
         joins: [],
         domains: [],
@@ -188,7 +208,7 @@ module.exports = async function seedCollection(db) {
         display_index: 1,
         read_options: {},
         roles: [],
-        description: '4 KPI tổng hợp công nợ phiếu xuất theo kỳ.',
+        description: '2 KPI tổng hợp tiền thu theo kỳ.',
     });
 
     // ── rp.basic: Phân bổ nhóm (pivot 8 SUM → 4 rows + Tổng qua script) ──────
@@ -343,12 +363,12 @@ module.exports = async function seedCollection(db) {
 
     if (!dashboardId || !kpiId || !breakdownId || !detailId || !productId) return;
 
-    // ── Row 1 — 4 KPI cards ──────────────────────────────────────────────────
+    // ── Row 1 — 2 KPI cards ──────────────────────────────────────────────────
     await upsertVisual(Visual, dashboardId, 1, {
         name: 'Số phiếu',
         dashboard: dashboardId,
         ordering: 1,
-        size: 'col-md-3',
+        size: 'col-md-6',
         type: 'chart-kpi',
         options: {
             data: [{ report: kpiId, y: 'so_phieu', growth: false }],
@@ -359,24 +379,10 @@ module.exports = async function seedCollection(db) {
     });
 
     await upsertVisual(Visual, dashboardId, 2, {
-        name: 'Tổng phiếu xuất (H)',
-        dashboard: dashboardId,
-        ordering: 2,
-        size: 'col-md-3',
-        type: 'chart-kpi',
-        options: {
-            data: [{ report: kpiId, y: 'tong_xuat', growth: false }],
-            icon: 'flaticon-price-tag',
-            height: 80,
-            hide_title: false,
-        },
-    });
-
-    await upsertVisual(Visual, dashboardId, 3, {
         name: 'Thu tiền trong kỳ (M)',
         dashboard: dashboardId,
-        ordering: 3,
-        size: 'col-md-3',
+        ordering: 2,
+        size: 'col-md-6',
         type: 'chart-kpi',
         options: {
             data: [{ report: kpiId, y: 'thu_trong_ky', growth: false }],
@@ -386,25 +392,11 @@ module.exports = async function seedCollection(db) {
         },
     });
 
-    await upsertVisual(Visual, dashboardId, 4, {
-        name: 'Công nợ còn lại (N)',
-        dashboard: dashboardId,
-        ordering: 4,
-        size: 'col-md-3',
-        type: 'chart-kpi',
-        options: {
-            data: [{ report: kpiId, y: 'cong_no_con_lai', growth: false }],
-            icon: 'flaticon-warning',
-            height: 80,
-            hide_title: false,
-        },
-    });
-
     // ── Row 2 — Bảng đối soát 3 cặp nhóm (9 nhóm + 3 dòng Tổng cặp) ──────────
-    await upsertVisual(Visual, dashboardId, 5, {
+    await upsertVisual(Visual, dashboardId, 3, {
         name: 'Đối soát tiền thu theo 3 cặp nhóm',
         dashboard: dashboardId,
-        ordering: 5,
+        ordering: 3,
         size: 'col-md-12',
         type: 'chart-table',
         options: {
@@ -418,10 +410,10 @@ module.exports = async function seedCollection(db) {
     });
 
     // ── Row 3 — Bảng chi tiết tiền thu (gồm cả thanh toán trả hàng) ───────────
-    await upsertVisual(Visual, dashboardId, 6, {
+    await upsertVisual(Visual, dashboardId, 4, {
         name: 'Chi tiết tiền thu',
         dashboard: dashboardId,
-        ordering: 6,
+        ordering: 4,
         size: 'col-md-12',
         type: 'chart-table',
         options: {
@@ -457,10 +449,10 @@ module.exports = async function seedCollection(db) {
     });
 
     // ── Row 4 — Bảng chi tiết tiền thu theo sản phẩm ─────────────────────────
-    await upsertVisual(Visual, dashboardId, 7, {
+    await upsertVisual(Visual, dashboardId, 5, {
         name: 'Chi tiết tiền thu theo sản phẩm',
         dashboard: dashboardId,
-        ordering: 7,
+        ordering: 5,
         size: 'col-md-12',
         type: 'chart-table',
         options: {
@@ -504,4 +496,8 @@ module.exports = async function seedCollection(db) {
             ],
         },
     });
+
+    //Dashboard chỉ còn 5 visual. Dọn phần dôi ra của những lần seed trước (2 card H/N cũ đẩy
+    //các bảng xuống ordering 6-7).
+    await pruneVisuals(Visual, dashboardId, 5);
 };

@@ -20,11 +20,14 @@ function buildSql() {
  * Chạy seed thật với model giả để bắt payload — kiểm được các bất biến mà regex trên source
  * không kiểm nổi (mọi cột không phải hàm tổng phải nằm trong groupby, mọi report cùng model...).
  */
-async function runSeed() {
-    const out = { basics: [], dashboards: [], visuals: [] };
+async function runSeed({ existingVisuals = [] } = {}) {
+    const out = { basics: [], dashboards: [], visuals: [], removed: [] };
     let seq = 0;
-    const recorder = (bucket) => ({
-        search: async () => [],
+    const recorder = (bucket, existing) => ({
+        // pruneVisuals tra theo mỗi dashboard (1 domain); upsertVisual tra kèm ordering (2 domain).
+        // Phân biệt theo số domain để giả lập được "DB đã có visual từ lần seed trước" cho riêng
+        // nhánh prune, không đụng tới id mà các test khác đang dựa vào.
+        search: async (domains) => ((domains || []).length === 1 ? (existing || []) : []),
         write: async (data) => {
             const parsed = Object.assign({}, data);
             for (const k of ['fields', 'joins', 'domains', 'read_options', 'meta', 'options']) {
@@ -33,12 +36,13 @@ async function runSeed() {
             bucket.push(parsed);
             return { id: ++seq };
         },
+        remove: async (domains) => { out.removed.push(domains); },
     });
     const db = {
         getModel: (name) => {
             if (name === 'rp.basic') return recorder(out.basics);
             if (name === 'rp.dashboard') return recorder(out.dashboards);
-            if (name === 'rp.visual') return recorder(out.visuals);
+            if (name === 'rp.visual') return recorder(out.visuals, existingVisuals);
             throw new Error('model không mong đợi: ' + name);
         },
     };
@@ -54,11 +58,54 @@ describe('vw_bt_collection_product — trọng số phân bổ bảo toàn tổn
         assert.ok(sql.includes('LEFT JOIN liab_line ln ON ln.liability = l.id'));
     });
 
+    /**
+     * Bug: DH.2608.0014 (PCN.2608.0013) — 2 dòng dầu 600k + giấy 520k, khách trả lại TOÀN BỘ dầu
+     * rồi nộp 520k. Chia theo giá trị GỐC thì lọc danh mục dầu ăn vẫn ra 278.571đ tiền thu của một
+     * mặt hàng khách không giữ chai nào. Chứng từ thu không nói tiền của hàng nào nên phải chia
+     * theo giá trị CÒN GIỮ LẠI.
+     */
+    it('should weight by the value kept, not the value shipped, when goods came back', async () => {
+        const sql = await buildSql();
+        assert.ok(sql.includes('ln.line_value_net / lw.line_total'),
+            'trọng số phải chạy trên giá trị đã trừ hàng trả lại');
+        assert.ok(sql.includes('SUM(line_value_net) AS line_total'),
+            'mẫu số cũng phải là tổng giá trị còn giữ, nếu không tổng w khác 1 và lệch tiền');
+        assert.ok(sql.includes('FROM sale_order_return r'));
+        assert.ok(sql.includes('rl.quantity_return'), 'trừ theo số lượng TRẢ, không phải số lượng bán');
+    });
+
+    it('should ignore cancelled returns when netting the weight', async () => {
+        const sql = await buildSql();
+        // Phiếu trả đã hủy = hàng không về kho, dòng vẫn phải giữ nguyên trọng số.
+        const ret = sql.slice(sql.indexOf('ret_by_product AS ('), sql.indexOf('liab_line_gross AS ('));
+        assert.ok(ret.includes('r.status <> 2'));
+    });
+
+    it('should spread one return across every liability line carrying the same product', async () => {
+        const sql = await buildSql();
+        // 85 phiếu công nợ có cùng mã SP trên nhiều dòng: trừ nguyên phần đã trả vào TỪNG dòng là
+        // trừ thừa -> phải rải theo tỉ trọng dòng trong tổng giá trị của sản phẩm đó trên phiếu.
+        assert.ok(sql.includes('PARTITION BY g.liability, g.product_id'));
+    });
+
+    it('should never let a weight go negative when a return overshoots the line', async () => {
+        const sql = await buildSql();
+        // 2 ca trong dữ liệu có giá trị trả > giá trị dòng công nợ.
+        assert.match(sql, /GREATEST\(\s*g\.line_value - COALESCE\(rp\.returned_value, 0\)/);
+    });
+
+    it('should fall back to an even split when every line was returned', async () => {
+        const sql = await buildSql();
+        // line_total = 0 -> chia cho 0 ra NULL và nuốt mất tiền thu.
+        assert.ok(sql.includes('ELSE 1::double precision / NULLIF(lw.line_count, 0)'));
+    });
+
     it('should split by line value share, not by liability amount', async () => {
         const sql = await buildSql();
         // Chia theo line_total mới đảm bảo SUM(collected_amount) = tiền thu thật khi tổng dòng
         // lệch với liability.amount.
-        assert.ok(sql.includes('WHEN COALESCE(lw.line_total, 0) <> 0 THEN ln.line_value / lw.line_total'));
+        assert.ok(sql.includes('WHEN COALESCE(lw.line_total, 0) <> 0 THEN ln.line_value_net / lw.line_total'));
+        assert.ok(!/ln\.line_value \/ lw\.line_total/.test(sql), 'không còn chia theo giá trị gốc');
     });
 
     it('should split evenly instead of dividing by zero when every line has value 0', async () => {
@@ -310,6 +357,36 @@ describe('Báo cáo đối soát KPI BTNet — seed 4 report trên view sản ph
         for (const col of docCols) {
             assert.ok(productCols.includes(col), `bảng theo sản phẩm thiếu cột chứng từ "${col}"`);
         }
+    });
+
+    /**
+     * H và N không đáng tin trên dashboard này: trả hàng cấn trừ công nợ không sinh phiếu thu nào
+     * (sale.order.return.write -> SaleLia._increase_payment) nên view không thấy khoản đó — N bị
+     * thổi lên, H không trừ phần hàng đã trả. Gốc nằm ở khâu ghi công nợ, không phải ở view.
+     */
+    it('should not offer H and N as KPI cards while the return offset is invisible to the view', async () => {
+        const { basics, visuals } = await runSeed();
+        const kpi = basics.find(b => b.name === 'BTNET-COLLECTION - KPI');
+        const aliases = kpi.fields.map(f => f.as);
+        assert.deepEqual(aliases, ['so_phieu', 'thu_trong_ky']);
+        assert.ok(!aliases.includes('tong_xuat'), 'H bỏ khỏi report KPI, không chỉ ẩn card');
+        assert.ok(!aliases.includes('cong_no_con_lai'), 'N bỏ khỏi report KPI, không chỉ ẩn card');
+
+        const cards = visuals.filter(v => v.type === 'chart-kpi');
+        assert.deepEqual(cards.map(c => c.name), ['Số phiếu', 'Thu tiền trong kỳ (M)']);
+        // 2 card chia đôi hàng, không để trống nửa hàng như khi giữ nguyên col-md-3.
+        for (const c of cards) assert.equal(c.size, 'col-md-6');
+    });
+
+    it('should delete visuals left over from a previous seed instead of orphaning them', async () => {
+        // Lần seed trước có 7 visual (2 card H/N đẩy 3 bảng xuống ordering 6-7). upsertVisual tra
+        // theo (dashboard, ordering) nên không đụng tới 6-7 -> không dọn thì user vẫn thấy 2 bảng
+        // cũ với định nghĩa đóng băng.
+        const existingVisuals = [1, 2, 3, 4, 5, 6, 7].map(o => ({ id: 100 + o, ordering: o }));
+        const { visuals, removed } = await runSeed({ existingVisuals });
+        assert.equal(visuals.length, 5, 'seed hiện chỉ còn 5 visual');
+        assert.deepEqual(removed, [[['id', '=', 106]], [['id', '=', 107]]],
+            'xoá đúng phần dôi ra, không đụng 5 visual đang dùng');
     });
 
     it('should filter "Danh mục sản phẩm" through the product master category', async () => {

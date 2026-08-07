@@ -15,11 +15,18 @@ const auth = require('../auth');
  * Mọi cột tiền = (giá trị mức phiếu) × w. Định nghĩa w bảo toàn tổng TUYỆT ĐỐI — SUM của view
  * này luôn bằng SUM của vw_bt_collection_detail, kể cả 3 ca biên có thật trong dữ liệu:
  *
- *   w = 1                          khi PCN KHÔNG có dòng hàng nào (LEFT JOIN ra 1 row rỗng).
- *                                  Bỏ qua thì mất tiền thu của những phiếu này khỏi báo cáo.
- *   w = line_value / line_total    trường hợp thường.
- *   w = 1 / line_count             khi line_total = 0 (dòng hàng có nhưng giá trị 0) — chia đều,
- *                                  vì chia cho 0 sẽ ra NULL và nuốt mất tiền.
+ *   w = 1                              khi PCN KHÔNG có dòng hàng nào (LEFT JOIN ra 1 row rỗng).
+ *                                      Bỏ qua thì mất tiền thu của những phiếu này khỏi báo cáo.
+ *   w = line_value_net / line_total    trường hợp thường.
+ *   w = 1 / line_count                 khi line_total = 0 (giá trị dòng bằng 0, hoặc đã trả lại
+ *                                      sạch) — chia đều, vì chia cho 0 sẽ ra NULL và nuốt mất tiền.
+ *
+ * line_value_net = giá trị dòng TRỪ phần hàng đã trả lại (xem CTE liab_line). Chứng từ thu tiền
+ * không nói tiền của mặt hàng nào, nên tiền phải rải theo tỉ trọng dòng; rải theo giá trị GỐC thì
+ * mặt hàng khách đã trả lại vẫn được quy tiền về. Ví dụ thật (PCN.2608.0013): 2 dòng dầu 600k +
+ * giấy 520k, khách trả lại TOÀN BỘ dầu rồi nộp 520k — chia theo gốc thì nhóm dầu ăn nhận
+ * 278.571đ dù không giữ chai nào; chia theo net thì trọn 520k về nhóm giấy. Tổng KHÔNG đổi,
+ * chỉ đổi cách quy tiền về sản phẩm/danh mục.
  *
  * Chia theo line_total (tổng giá trị các dòng) chứ KHÔNG theo liability.amount: hai số này lệch
  * nhau ở một số phiếu, chia theo line_total mới đảm bảo SUM(collected_amount) = số tiền thu thật.
@@ -172,9 +179,29 @@ class BtdCollectionProduct extends Model {
             FROM sale_liability l
             WHERE l.effective_date IS NOT NULL
         ),
-        liab_line AS (
+        -- Giá trị hàng ĐÃ TRẢ LẠI, gộp theo (phiếu xuất × sản phẩm).
+        -- Khoá là inventory vì đó là đường sale.order.return.write() dùng để tìm phiếu công nợ
+        -- (SaleLia.first([['inventory','=',...]])) — đã kiểm: 1 phiếu xuất khớp đúng 1 phiếu công nợ.
+        -- Gộp trước vì 1 phiếu trả có thể tách cùng 1 sản phẩm ra nhiều dòng.
+        -- Phiếu HỦY (status = 2) không tính: hàng không thực sự trả về.
+        ret_by_product AS (
+            SELECT r.inventory   AS inventory,
+                   rl.product    AS product_id,
+                   SUM(CASE
+                           WHEN (rl.price - COALESCE(rl.discount, 0))::text = 'NaN' OR rl.quantity_return::text = 'NaN' THEN 0
+                           ELSE (rl.price - COALESCE(rl.discount, 0)) * rl.quantity_return * (1 + COALESCE(rl.vat, 0) / 100)
+                       END) AS returned_value
+            FROM sale_order_return r
+            JOIN sale_order_return_line rl ON rl.order_return_id = r.id
+            WHERE r.status <> 2
+              AND r.inventory IS NOT NULL
+              AND r.inventory > 0
+            GROUP BY 1, 2
+        ),
+        liab_line_gross AS (
             SELECT ll.id                              AS line_id,
                    ll.liability                       AS liability,
+                   l.inventory                        AS inventory,
                    ll.code                            AS product_code,
                    ll.name                            AS product_name,
                    ll.quantity                        AS quantity,
@@ -192,12 +219,36 @@ class BtdCollectionProduct extends Model {
                    map_self.category                      AS category,
                    p_self.category_id                     AS product_category
             FROM sale_liability_line ll
+            JOIN sale_liability l ON l.id = ll.liability
             LEFT JOIN sale_order_line sol ON sol.id = ll.order_line_id
             LEFT JOIN product p_self ON p_self.code = ll.code
             LEFT JOIN bt_product_category map_self ON map_self.id = p_self.id
         ),
+        -- ── TRỪ HÀNG ĐÃ TRẢ RA KHỎI TRỌNG SỐ ────────────────────────────────
+        -- Tiền thu vào cả phiếu công nợ, chứng từ thu KHÔNG nói tiền của mặt hàng nào, nên phải
+        -- phân bổ theo tỉ trọng dòng. Nếu chia theo giá trị GỐC thì mặt hàng khách đã trả lại vẫn
+        -- được quy tiền về — có ca trả lại 100% một mặt hàng mà nhóm đó vẫn nhận hơn nửa số tiền.
+        -- Chia theo giá trị CÒN GIỮ LẠI mới ra đúng "tiền này là tiền của hàng nào".
+        --
+        -- Cùng 1 sản phẩm có thể nằm trên NHIỀU dòng của một phiếu công nợ (85 phiếu trong dữ liệu)
+        -- -> không trừ nguyên phần đã trả vào từng dòng (sẽ trừ thừa), mà rải theo tỉ trọng của dòng
+        -- trong tổng giá trị sản phẩm đó trên phiếu.
+        -- GREATEST(..., 0): có phiếu trả ghi vượt giá trị dòng công nợ (2 ca), để âm thì trọng số âm.
+        liab_line AS (
+            SELECT g.*,
+                   GREATEST(
+                       g.line_value - COALESCE(rp.returned_value, 0) * CASE
+                           WHEN SUM(g.line_value) OVER (PARTITION BY g.liability, g.product_id) <> 0
+                           THEN g.line_value / SUM(g.line_value) OVER (PARTITION BY g.liability, g.product_id)
+                           ELSE 0
+                       END,
+                   0) AS line_value_net
+            FROM liab_line_gross g
+            LEFT JOIN ret_by_product rp
+                   ON rp.inventory = g.inventory AND rp.product_id = g.product_id
+        ),
         liab_weight AS (
-            SELECT liability, SUM(line_value) AS line_total, COUNT(*) AS line_count
+            SELECT liability, SUM(line_value_net) AS line_total, COUNT(*) AS line_count
             FROM liab_line GROUP BY liability
         ),
         payments AS (
@@ -239,9 +290,12 @@ class BtdCollectionProduct extends Model {
                    COALESCE(ln.is_khac, false)      AS is_khac,
                    COALESCE(ln.is_bac_thang, false) AS is_bac_thang,
                    ln.is_kpi                        AS is_kpi,
+                   -- line_total = 0 khi MỌI dòng đã bị trả lại hết -> chia đều. Tiền vẫn phải nằm
+                   -- đâu đó trong báo cáo, không được biến mất; dòng nào cũng đã trả nên không có
+                   -- dòng nào "đúng hơn" để nhận.
                    CASE
                        WHEN ln.line_id IS NULL THEN 1::double precision
-                       WHEN COALESCE(lw.line_total, 0) <> 0 THEN ln.line_value / lw.line_total
+                       WHEN COALESCE(lw.line_total, 0) <> 0 THEN ln.line_value_net / lw.line_total
                        ELSE 1::double precision / NULLIF(lw.line_count, 0)
                    END AS w
             FROM payments pd
