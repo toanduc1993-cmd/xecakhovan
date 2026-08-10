@@ -189,7 +189,9 @@ describe('metrics · MEMBER_DETAILS (danh sách thành viên đã đếm — ph�
         const sql = cap[0].text;
         assert.match(sql, /o\.status NOT IN \(1, 31, 90\)/); // đơn đã xác nhận
         assert.match(sql, /p\.payment_status = 80[\s\S]*p\.created_at < \$3/); // thành viên cũ
-        assert.match(sql, /HAVING COUNT\(\*\) FILTER \(WHERE o\.payment_status <> 80\) = 0/); // 100% trả đủ
+        assert.match(sql, /HAVING COUNT\(\*\) FILTER/); // ≥1 đơn hoàn tất trong kỳ
+        assert.match(sql, /AND COUNT\(\*\) FILTER \(\s*WHERE NOT \(/); // không còn đơn treo của kỳ
+        assert.match(sql, /h2\.category = 'payment\.confirm'/); // kỳ theo thời điểm hoàn tất (2026-08-10)
         assert.match(sql, /AND o\.owner = \$5/); // chủ hàng bản gán
         assert.match(sql, /JOIN wh_customer c/);
         assert.match(sql, /LIMIT 200/);

@@ -49,30 +49,71 @@ class KpiAssignment extends Model {
             write: auth.MANAGE,
             // App Đi tuyến: sale (quyền rt_mobile) xem KPI của chính mình.
             my_scorecard: 'rt_mobile',
-            // Mẫu in (render bằng code) — gọi qua print_post, trả Buffer xlsx.
+            // Mẫu in — gọi qua print_post; trả DỮ LIỆU để hệ thống đổ vào file mẫu.
             print_overview: auth.VIEW.id,
             print_results: auth.VIEW.id,
+            // Bản dự phòng dựng workbook bằng code (không seed vào Mẫu In).
+            print_overview_code: auth.VIEW.id,
+            print_results_code: auth.VIEW.id,
         };
     }
 
-    /** Mẫu in "Tổng hợp KPI" (render code) — trả Buffer xlsx. Gọi qua /system/model/print (print_post). */
+    /**
+     * Mẫu in "Tổng hợp KPI đã gán" — TRẢ DỮ LIỆU (object), layout do file mẫu + bảng ánh xạ ở
+     * System Settings → Mẫu In quyết định (đổi 2026-08-10; trước đây dựng workbook bằng code nên
+     * hard-code đúng 3 loại KPI). Xem lib/print_data.js để biết danh sách trường.
+     */
     async print_overview(args) {
         const a = args || {};
         if (!a.period) {
             throw new Error('Thiếu kỳ (period)');
         }
-        const combined_report = require('../lib/combined_report');
-        return combined_report.build_workbook(this.db, { period: a.period });
+        return require('../lib/print_data').build(this.db, {
+            period: a.period, owner: a.owner, owner_name: await this._owner_label(a.owner),
+        });
     }
 
-    /** Mẫu in "Kết quả KPI" (render code) — trả Buffer xlsx. Theo kỳ + khoảng ngày + chủ hàng. */
+    /** Mẫu in "Kết quả KPI" — cùng dữ liệu với print_overview, khác ở file mẫu (mỗi KPI thêm cột
+     *  Thực đạt + % hoàn thành). Theo kỳ + khoảng ngày đang xem + chủ hàng. */
     async print_results(args) {
         const a = args || {};
         if (!a.period) {
             throw new Error('Thiếu kỳ (period)');
         }
-        const results_report = require('../lib/results_report');
-        return results_report.build_workbook(this.db, { period: a.period, from: a.from, to: a.to, owner: a.owner });
+        return require('../lib/print_data').build(this.db, {
+            period: a.period, from: a.from, to: a.to, owner: a.owner, owner_name: await this._owner_label(a.owner),
+        });
+    }
+
+    /** Tên chủ hàng cho tiêu đề file in (lọc "Tất cả chủ hàng" → chuỗi rỗng). */
+    async _owner_label(owner) {
+        if (owner == null || owner === '') {
+            return '';
+        }
+        const st = await this.db.getModel('wh.storer').first([['id', '=', Number(owner)]], { fields: ['id', 'name'] });
+        return (st && st.name) || '';
+    }
+
+    /**
+     * BẢN DỰ PHÒNG của hai mẫu in cũ (dựng workbook bằng code). Giữ lại để còn đường lùi nếu mẫu
+     * theo template gặp trục trặc trên server; KHÔNG được seed vào Mẫu In. Gọi tay qua print_post
+     * với method này. Xoá sau khi mẫu template chạy ổn định trên prod.
+     */
+    async print_overview_code(args) {
+        const a = args || {};
+        if (!a.period) {
+            throw new Error('Thiếu kỳ (period)');
+        }
+        return require('../lib/combined_report').build_workbook(this.db, { period: a.period });
+    }
+
+    /** Bản dự phòng của mẫu "Kết quả KPI" — xem chú thích print_overview_code. */
+    async print_results_code(args) {
+        const a = args || {};
+        if (!a.period) {
+            throw new Error('Thiếu kỳ (period)');
+        }
+        return require('../lib/results_report').build_workbook(this.db, { period: a.period, from: a.from, to: a.to, owner: a.owner });
     }
 
     /**

@@ -27,11 +27,11 @@ const SEED_DEFINITIONS = [
     // ── KPI theo kênh/nhóm (đợt 2026-07). Doanh số VNPOST nhập tay là THIẾT KẾ (chốt user);
     //    các loại còn lại nguồn auto — hàm tính trong lib/auto_metrics.js (tra theo code).
     { code: 'VNPOST_REVENUE', name: 'Doanh số VNPOST', kind: 'SALESMAN', kpi_group: 'Kênh VNPOST', object: 'revenue', agg: 'sum', unit: 'VNĐ', source: 'manual' },
-    { code: 'VNPOST_MEMBER_NEW', name: 'Phát triển thành viên BTNET (VNPOST)', kind: 'SALESMAN', kpi_group: 'Kênh VNPOST', object: 'member', agg: 'distinct', filter_scope: 'KH mã VNP · lần đầu có đơn trả đủ (mọi mặt hàng)', unit: 'khách hàng', source: 'auto' },
+    { code: 'VNPOST_MEMBER_NEW', name: 'Phát triển thành viên BTNET (VNPOST)', kind: 'SALESMAN', kpi_group: 'Kênh VNPOST', object: 'member', agg: 'distinct', filter_scope: 'KH mã VNP · lần đầu có đơn giao + thu đủ trong kỳ (mọi mặt hàng)', unit: 'khách hàng', source: 'auto' },
     { code: 'RUOU_NUOC_REVENUE', name: 'Doanh số Rượu - Nước', kind: 'SALESMAN', kpi_group: 'Kênh Rượu - Nước', object: 'revenue_category', agg: 'sum', filter_scope: 'Thực thu theo danh mục SP chọn', unit: 'VNĐ', source: 'auto' },
-    { code: 'RUOU_COVERAGE', name: 'Độ phủ điểm bán Rượu', kind: 'SALESMAN', kpi_group: 'Kênh Rượu - Nước', object: 'coverage', agg: 'distinct', filter_scope: 'Thành viên cũ · đủ SL tối thiểu ở ≥1 mã SP', unit: 'điểm bán', source: 'auto' },
+    { code: 'RUOU_COVERAGE', name: 'Độ phủ điểm bán Rượu', kind: 'SALESMAN', kpi_group: 'Kênh Rượu - Nước', object: 'coverage', agg: 'distinct', filter_scope: 'Thành viên cũ · đơn giao + thu đủ trong kỳ · đủ SL tối thiểu ở ≥1 mã SP', unit: 'điểm bán', source: 'auto' },
     { code: 'NHOM3_REVENUE', name: 'Doanh số Nhóm 3', kind: 'SALESMAN', kpi_group: 'Nhóm 3', object: 'revenue_exclude', agg: 'sum', filter_scope: 'Thực thu phần còn lại (loại trừ danh mục SP)', unit: 'VNĐ', source: 'auto' },
-    { code: 'NHOM3_CUST_REPEAT', name: 'Thành viên mua lại (Nhóm 3)', kind: 'SALESMAN', kpi_group: 'Nhóm 3', object: 'member', agg: 'distinct', filter_scope: 'Thành viên cũ · 100% đơn trong kỳ trả đủ', unit: 'khách hàng', source: 'auto' },
+    { code: 'NHOM3_CUST_REPEAT', name: 'Thành viên mua lại (Nhóm 3)', kind: 'SALESMAN', kpi_group: 'Nhóm 3', object: 'member', agg: 'distinct', filter_scope: 'Thành viên cũ · 100% đơn của kỳ đã giao + thu đủ trong kỳ', unit: 'khách hàng', source: 'auto' },
     // ── Chỉ tiêu TOÀN KÊNH cho giám đốc (đợt 2026-07): MỘT loại KPI gồm 3 thành phần
     //    (theo danh mục SP / phần còn lại / VNPOST nhập tay), % TÁCH RIÊNG từng dòng.
     //    Không lọc NVKD — phạm vi theo Chủ hàng trên bản gán (trống = toàn hệ thống).
@@ -113,25 +113,91 @@ async function seed_definitions(db) {
 }
 
 /**
- * Đăng ký 2 "Mẫu In" KPI (render bằng CODE — combined_report/results_report trả Buffer).
+ * Bảng ÁNH XẠ ô → trường dữ liệu của hai Mẫu In KPI (xem lib/print_data.js để biết các trường).
+ *
+ * Vì sao khoá theo MÃ KPI (`NHOM3_REVENUE.ct`) chứ không theo thứ tự cột: nghiệp vụ có thể thêm
+ * loại KPI mới bất cứ lúc nào, nhưng bố cục file thì cố định theo mẫu đang dùng. Thêm KPI mới =
+ * thêm cột trong file mẫu + một dòng ánh xạ ở đây (hoặc sửa thẳng trên màn Mẫu In), KHÔNG sửa code.
+ *
+ * Quy ước tên trường trong một ô KPI: ct = chỉ tiêu, td = thực đạt (doanh số: THỰC THU kế toán),
+ * dt = doanh số sau chiết khấu, pct/ratio = % đạt. Cột "% hoàn thành" và dòng "Tổng cộng" trong
+ * hai file mẫu đều là CÔNG THỨC EXCEL sẵn có nên KHÔNG ánh xạ — Excel tự tính sau khi đổ số.
+ */
+
+/** Mẫu KẾT QUẢ — mỗi KPI 3 cột (Chỉ tiêu / Thực đạt / %), riêng KPI doanh số có thêm cột sau CK. */
+const RESULTS_DEFINITION = [
+    { cell: 'A2', value: 'title' },
+    { cell: 'A3', value: 'period_label', format: 'Tháng: {}' },
+    // I. GIÁM ĐỐC DỰ ÁN — E/I/M (cột Tổng) và Q..T (%) là công thức, chỉ đổ 3 thành phần.
+    { cell: 'A9', value: 'gdkd', cols: [
+        ['A', '$index'], ['B', 'name'], ['D', 'position'],
+        ['F', 'GD_CHANNEL_REVENUE.lines.rest.ct'], ['G', 'GD_CHANNEL_REVENUE.lines.vnpost.ct'], ['H', 'GD_CHANNEL_REVENUE.lines.cat.ct'],
+        ['J', 'GD_CHANNEL_REVENUE.lines.rest.dt'], ['K', 'GD_CHANNEL_REVENUE.lines.vnpost.td'], ['L', 'GD_CHANNEL_REVENUE.lines.cat.dt'],
+        ['N', 'GD_CHANNEL_REVENUE.lines.rest.td'], ['P', 'GD_CHANNEL_REVENUE.lines.cat.td'],
+    ] },
+    // II. NHÂN VIÊN BÁN HÀNG — 6 KPI theo mẫu nghiệp vụ.
+    { cell: 'A18', value: 'nvbh', cols: [
+        ['A', '$index'], ['B', 'name'], ['C', 'name_phone'], ['D', 'position'],
+        ['E', 'VNPOST_REVENUE.ct'], ['F', 'VNPOST_REVENUE.td'],
+        ['H', 'VNPOST_MEMBER_NEW.ct'], ['I', 'VNPOST_MEMBER_NEW.td'],
+        ['K', 'RUOU_NUOC_REVENUE.ct'], ['L', 'RUOU_NUOC_REVENUE.dt'], ['M', 'RUOU_NUOC_REVENUE.td'],
+        ['O', 'RUOU_COVERAGE.ct'], ['P', 'RUOU_COVERAGE.td'],
+        ['R', 'NHOM3_REVENUE.ct'], ['S', 'NHOM3_REVENUE.dt'], ['T', 'NHOM3_REVENUE.td'],
+        ['V', 'NHOM3_CUST_REPEAT.ct'], ['W', 'NHOM3_CUST_REPEAT.td'],
+    ] },
+];
+
+/** Mẫu CHỈ TIÊU — mỗi KPI 1 cột (chỉ tiêu). Khối I (nhóm thành viên) để nghiệp vụ điền tay. */
+const TARGETS_DEFINITION = [
+    { cell: 'A1', value: 'title_targets' },
+    { cell: 'A6', value: 'gdkd', cols: [
+        ['A', '$index'], ['B', 'region'], ['C', 'name'], ['D', 'position_full'],
+    ] },
+    { cell: 'B12', value: 'gsbh', cols: [
+        ['B', '$index'], ['C', 'name'], ['D', 'position_full'],
+        ['E', 'CUST_REPEAT.ct'], ['F', 'COMBO_KEY.ct'],
+        ['G', 'REVENUE_PAIR1.lines.combo.ct'], ['H', 'REVENUE_PAIR1.lines.bac_thang.ct'],
+        ['I', 'VNPOST_REVENUE.ct'], ['J', 'RUOU_NUOC_REVENUE.ct'], ['K', 'note'],
+    ] },
+    { cell: 'B17', value: 'nvbh', cols: [
+        ['B', '$index'], ['C', 'name'], ['D', 'position_full'],
+        ['E', 'VNPOST_REVENUE.ct'], ['F', 'VNPOST_MEMBER_NEW.ct'],
+        ['G', 'RUOU_NUOC_REVENUE.ct'], ['H', 'RUOU_COVERAGE.ct'],
+        ['I', 'NHOM3_REVENUE.ct'], ['J', 'NHOM3_CUST_REPEAT.ct'], ['K', 'note'],
+    ] },
+];
+
+/**
+ * Đăng ký 2 "Mẫu In" KPI: file mẫu .xlsx đi kèm module + bảng ánh xạ ô → trường.
  * Hiện trong System Settings → Mẫu In; in qua print_post với template_category tương ứng.
- * Idempotent theo category. template/definition là placeholder (mẫu code không dùng tới).
+ *
+ * Idempotent theo category. GHI ĐÈ template/definition chỉ khi bản ghi còn là bản seed (template
+ * '-' / 'na' / rỗng hoặc trỏ vào chính thư mục mẫu của module) — người dùng đã upload file riêng
+ * thì GIỮ NGUYÊN, không đạp mất công sức chỉnh mẫu của họ.
  */
 async function seed_printables(db) {
     const Printable = db.getModel('res.printable');
     const recs = [
-        { category: 'kpi.overview', name: 'Tổng hợp KPI', model: 'kpi.assignment' },
-        { category: 'kpi.results', name: 'Kết quả KPI', model: 'kpi.assignment' },
+        { category: 'kpi.overview', name: 'Chỉ tiêu KPI', model: 'kpi.assignment',
+            template: 'modules/kpi/print-templates/kpi-chi-tieu.xlsx', definition: TARGETS_DEFINITION },
+        { category: 'kpi.results', name: 'Kết quả KPI', model: 'kpi.assignment',
+            template: 'modules/kpi/print-templates/kpi-ket-qua.xlsx', definition: RESULTS_DEFINITION },
     ];
     for (const r of recs) {
-        const ex = await Printable.first([['category', '=', r.category]], { fields: ['id'] });
-        if (ex) {
+        const row = {
+            name: r.name, template: r.template, sheet: 0, definition: r.definition,
+            read_options: {}, module: 'kpi', model: r.model, category: r.category,
+        };
+        const ex = await Printable.first([['category', '=', r.category]], { fields: ['id', 'template'] });
+        if (!ex) {
+            await Printable.write(row);
             continue;
         }
-        await Printable.write({
-            name: r.name, template: '-', sheet: 0, definition: [], read_options: {},
-            module: 'kpi', model: r.model, category: r.category,
-        });
+        const t = String(ex.template || '').trim();
+        const untouched = t === '' || t === '-' || t === 'na' || t.indexOf('modules/kpi/print-templates/') === 0;
+        if (untouched) {
+            await Printable.write(Object.assign({ id: ex.id }, row));
+        }
     }
 }
 

@@ -16,8 +16,18 @@ block subheader
         option(value="") Tất cả chủ hàng
         option(v-for="s in storers", :value="s.id") {{s.name}}
       button.btn.btn-sm.btn-brand.mr-2(@click="load", :disabled="!period || busy", :class="{'kt-spinner kt-spinner--sm kt-spinner--light kt-spinner--right': busy}") {{ busy ? 'Đang tải…' : 'Xem' }}
-      a.btn.btn-sm.btn-label-success.mr-2(:href="exportUrl", :class="{'disabled': busy}") Xuất Excel
-      button.btn.btn-sm.btn-success(@click="exportReport", :disabled="!period || busy", title="Mẫu in kết quả: chỉ tiêu + thực đạt + % (giám đốc + NVKD)") Xuất bản kết quả
+      //- Mẫu in theo convention hệ thống: nút máy in → chọn mẫu → chọn Excel/PDF/Print.
+      //- Danh sách mẫu lấy từ res.printable theo category (System Settings → Mẫu In).
+      print-dialog.mr-2(category="kpi.results", :onprint="onprint", title="In kết quả KPI")
+      .dropdown.dropdown-inline
+        a.btn.btn-sm.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+          | Actions
+        .dropdown-menu.dropdown-menu-right
+          ul.kt-nav
+            li.kt-nav__item
+              a.kt-nav__link(:href="exportUrl", :class="{'disabled': busy}")
+                i.kt-nav__link-icon.fa.fa-download
+                span.kt-nav__link-text Download data
 block main
   .row
     .col-md-12
@@ -37,7 +47,7 @@ block main
                   th KPI
                   th(style="text-align:right;") Chỉ tiêu
                   th(style="text-align:right;") Doanh số sau CK
-                  th(style="text-align:right;") Thực thu kế toán
+                  th(style="text-align:right;") Thực thu kế toán/Số tính KPI
                   th(style="min-width:200px;") % đạt (trên thực thu)
                   th Nguồn
                   th Trạng thái số liệu
@@ -74,13 +84,14 @@ block main
                       td(colspan="7", style="padding-left:26px;font-size:11px;")
                         a(href="javascript:;", @click="toggleLines(r)")
                           | {{ isExpanded(r) ? '▾ Thu gọn' : '▸ Xem chi tiết' }} {{hiddenCount(r)}} mã sản phẩm
-                    //- KPI đếm THÀNH VIÊN (KH mua lại / Nhóm 3 / VNPOST): bấm mới NẠP danh sách
-                    //- mã + tên khách từ server (không tải trước — trăm khách × nhiều dòng là phình payload).
+                    //- KPI đếm THÀNH VIÊN (KH mua lại / Nhóm 3 / VNPOST) và Độ phủ điểm bán: bấm mới
+                    //- NẠP danh sách mã + tên khách từ server (không tải trước — trăm khách × nhiều
+                    //- dòng là phình payload). Nhãn theo đơn vị của KPI (khách hàng / điểm bán).
                     tr(v-if="r.member_detail", :key="gi + '-' + ri + '-mem'", style="background:#fbfbfb;")
                       td
                       td(colspan="7", style="padding-left:26px;font-size:11px;")
                         a(href="javascript:;", @click="toggleMembers(r)")
-                          | {{ r.membersOpen ? '▾ Thu gọn danh sách khách hàng' : '▸ Xem chi tiết ' + (r.actual_value == null ? '' : fmt(r.actual_value) + ' ') + 'khách hàng' }}
+                          | {{ r.membersOpen ? '▾ Thu gọn danh sách ' + memberUnit(r) : '▸ Xem chi tiết ' + (r.actual_value == null ? '' : fmt(r.actual_value) + ' ') + memberUnit(r) }}
                         span.ml-2.kt-font-muted(v-if="r.membersLoading") đang tải…
                         span.ml-2.kt-font-muted(v-else-if="r.membersOpen && r.members && r.members.limited") hiển thị 200 khách đầu / tổng {{fmt(r.members.total)}}
                     tr(v-for="m in memberRows(r)", :key="gi + '-' + ri + '-m-' + m.id", style="background:#fbfbfb;")
@@ -166,12 +177,19 @@ block script
       methods: {
         fmt: fmtVN,
         roleLabel: function(role){ return { GDKD: 'GĐKD', GSBH: 'GSBH', NVKD: 'NVBH' }[role] || 'NVBH'; },
-        // Mẫu in "Kết quả KPI" qua hệ thống Mẫu In (print_post → Buffer xlsx, tải blob).
-        exportReport: function(){
-          if (!this.period) return toastr.error('Chọn kỳ trước khi xuất Excel');
-          this.$http.post('#{url("common-model-print-post")}', { model: 'kpi.assignment', method: 'print_results', template_category: 'kpi.results', format: 'xlsx', args: [{ period: this.period, from: this.from, to: this.to, owner: this.owner }] }, { responseType: 'blob' }).then(function(res){
-            var fn = res.headers.get('x-filename'); fn = fn ? decodeURIComponent(fn) : 'ket-qua-kpi.xlsx';
+        // Hàm in cho print-dialog: nhận (id mẫu, định dạng) từ hộp thoại rồi gọi print_post.
+        // 'print' trả PDF để printJS mở hộp thoại in của trình duyệt — giống các module khác.
+        onprint: function(template, format){
+          if (!this.period) return toastr.error('Chọn kỳ trước khi in');
+          var vm = this;
+          this.$http.post('#{url("common-model-print-post")}', {
+            model: 'kpi.assignment', method: 'print_results', template: template, format: format,
+            args: [{ period: this.period, from: this.from, to: this.to, owner: this.owner }],
+          }, { responseType: 'blob' }).then(function(res){
+            var fn = res.headers.get('x-filename');
+            fn = fn ? decodeURIComponent(fn) : ('ket-qua-kpi.' + (format === 'excel' ? 'xlsx' : 'pdf'));
             var u = window.URL.createObjectURL(res.body);
+            if (format === 'print') return printJS(u);
             var a = document.createElement('a'); a.href = u; a.download = fn;
             document.body.appendChild(a); a.click(); document.body.removeChild(a); window.URL.revokeObjectURL(u);
           }, function(){ toastr.error('Lỗi xuất file (kiểm tra server/aspose)'); });
@@ -192,6 +210,9 @@ block script
         // Danh sách thành viên đã đếm của KPI đếm khách — nạp LẦN ĐẦU khi bấm, các lần sau
         // chỉ bung/gấp (giữ nguyên dữ liệu đã tải; đổi bộ lọc thì load() đã reset lại rows).
         memberRows: function(r){ return (r.membersOpen && r.members && r.members.members) || []; },
+        // Danh sách đều là KHÁCH HÀNG, nhưng KPI độ phủ gọi họ là "điểm bán" — bám unit của KPI
+        // để nhãn không đá nhau với cột Chỉ tiêu ("20 điểm bán").
+        memberUnit: function(r){ return r.unit === 'điểm bán' ? 'điểm bán' : 'khách hàng'; },
         toggleMembers: function(r){
           if (r.membersOpen) { r.membersOpen = false; return; }
           if (r.members) { r.membersOpen = true; return; }

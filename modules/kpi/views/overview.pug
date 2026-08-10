@@ -14,8 +14,17 @@ block subheader
         option(value="") Tất cả chủ hàng
         option(v-for="s in storers", :value="s.id") {{s.name}}
       button.btn.btn-brand.mr-2(@click="load") Xem
-      button.btn.btn-label-success.mr-2(@click="exportExcel") Xuất Excel
-      button.btn.btn-success.mr-2(@click="exportCombined", title="1 file 2 sheet: Chỉ tiêu kênh (giám đốc) + KPI NVKD") Xuất bản tổng hợp
+      //- Mẫu in theo convention hệ thống: nút máy in → chọn mẫu → chọn Excel/PDF/Print.
+      print-dialog.mr-2(category="kpi.overview", :onprint="onprint", title="In chỉ tiêu KPI")
+      .dropdown.dropdown-inline.mr-2
+        a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+          | Actions
+        .dropdown-menu.dropdown-menu-right
+          ul.kt-nav
+            li.kt-nav__item
+              a.kt-nav__link(href='#', @click="exportExcel")
+                i.kt-nav__link-icon.fa.fa-download
+                span.kt-nav__link-text Download data
       a.btn.btn-label-brand(href=url('kpi-assign')) Gán KPI
 block main
   .row
@@ -126,19 +135,21 @@ block script
           if (this.filter.owner) u += '&owner=' + encodeURIComponent(this.filter.owner);
           window.location.href = u;
         },
-        // Mẫu in qua hệ thống "Mẫu In" (print_post, render code → Buffer xlsx, tải blob).
-        printTpl: function(method, category, payload){
-          this.$http.post('#{url("common-model-print-post")}', { model: 'kpi.assignment', method: method, template_category: category, format: 'xlsx', args: [payload] }, { responseType: 'blob' }).then(function(res){
-            var fn = res.headers.get('x-filename'); fn = fn ? decodeURIComponent(fn) : 'kpi.xlsx';
+        // Hàm in cho print-dialog: nhận (id mẫu, định dạng) từ hộp thoại rồi gọi print_post.
+        // 'print' trả PDF để printJS mở hộp thoại in của trình duyệt — giống các module khác.
+        onprint: function(template, format){
+          if (!this.filter.period) return toastr.error('Chọn kỳ trước khi in');
+          this.$http.post('#{url("common-model-print-post")}', {
+            model: 'kpi.assignment', method: 'print_overview', template: template, format: format,
+            args: [{ period: this.filter.period, owner: this.filter.owner }],
+          }, { responseType: 'blob' }).then(function(res){
+            var fn = res.headers.get('x-filename');
+            fn = fn ? decodeURIComponent(fn) : ('chi-tieu-kpi.' + (format === 'excel' ? 'xlsx' : 'pdf'));
             var u = window.URL.createObjectURL(res.body);
+            if (format === 'print') return printJS(u);
             var a = document.createElement('a'); a.href = u; a.download = fn;
             document.body.appendChild(a); a.click(); document.body.removeChild(a); window.URL.revokeObjectURL(u);
           }, function(){ toastr.error('Lỗi xuất file (kiểm tra server/aspose)'); });
-        },
-        // Xuất 1 file GỘP: Mục I chỉ tiêu kênh (giám đốc) + Mục II KPI NVKD (qua Mẫu In).
-        exportCombined: function(){
-          if (!this.filter.period) return toastr.error('Chọn kỳ trước khi xuất Excel');
-          this.printTpl('print_overview', 'kpi.overview', { period: this.filter.period });
         },
         loadStorers: function(){
           var vm = this;

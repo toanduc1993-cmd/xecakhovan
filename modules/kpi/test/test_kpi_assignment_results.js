@@ -56,10 +56,14 @@ describe('kpi.assignment.write · combo 2 chế độ', () => {
     });
 });
 
-describe('kpi.assignment · print_overview/print_results (mẫu in code→Buffer)', () => {
+describe('kpi.assignment · print_overview/print_results (mẫu in → DỮ LIỆU đổ vào file mẫu)', () => {
     it('thiếu kỳ → lỗi', async () => {
         await assert.rejects(() => makeModel().print_overview({}), /period/);
         await assert.rejects(() => makeModel().print_results({}), /period/);
+    });
+    it('bản dự phòng dựng bằng code vẫn còn (đường lùi) và cũng đòi kỳ', async () => {
+        await assert.rejects(() => makeModel().print_overview_code({}), /period/);
+        await assert.rejects(() => makeModel().print_results_code({}), /period/);
     });
 });
 
