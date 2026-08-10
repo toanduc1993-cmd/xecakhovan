@@ -113,98 +113,29 @@ async function seed_definitions(db) {
 }
 
 /**
- * Bảng ÁNH XẠ ô → trường dữ liệu của hai Mẫu In KPI (xem lib/print_data.js để biết các trường).
+ * Đăng ký NHÓM MẪU IN của module vào res_enum (category = PRINTABLE) — đúng nếp các module khác
+ * (xem modules/sale/index.js). Nhóm này là dropdown "Nhóm" ở System Settings → Mẫu In: có nó thì
+ * nghiệp vụ mới tự tạo/sửa mẫu in cho KPI được.
  *
- * Vì sao khoá theo MÃ KPI (`NHOM3_REVENUE.ct`) chứ không theo thứ tự cột: nghiệp vụ có thể thêm
- * loại KPI mới bất cứ lúc nào, nhưng bố cục file thì cố định theo mẫu đang dùng. Thêm KPI mới =
- * thêm cột trong file mẫu + một dòng ánh xạ ở đây (hoặc sửa thẳng trên màn Mẫu In), KHÔNG sửa code.
- *
- * Quy ước tên trường trong một ô KPI: ct = chỉ tiêu, td = thực đạt (doanh số: THỰC THU kế toán),
- * dt = doanh số sau chiết khấu, pct/ratio = % đạt. Cột "% hoàn thành" và dòng "Tổng cộng" trong
- * hai file mẫu đều là CÔNG THỨC EXCEL sẵn có nên KHÔNG ánh xạ — Excel tự tính sau khi đổ số.
+ * Module KHÔNG seed sẵn bản ghi mẫu in: file .xlsx và bảng ánh xạ ô do người dùng upload/cấu hình
+ * trên giao diện, mỗi môi trường một lần (file lưu ở assets/print-templates/, ngoài git).
+ * File mẫu gợi ý + bảng ánh xạ JSON dán sẵn: xem docs/kpi-mau-in.md.
  */
-
-/** Mẫu KẾT QUẢ — mỗi KPI 3 cột (Chỉ tiêu / Thực đạt / %), riêng KPI doanh số có thêm cột sau CK. */
-const RESULTS_DEFINITION = [
-    { cell: 'A2', value: 'title' },
-    { cell: 'A3', value: 'period_label', format: 'Tháng: {}' },
-    // I. GIÁM ĐỐC DỰ ÁN — E/I/M (cột Tổng) và Q..T (%) là công thức, chỉ đổ 3 thành phần.
-    { cell: 'A9', value: 'gdkd', cols: [
-        ['A', '$index'], ['B', 'name'], ['D', 'position'],
-        ['F', 'GD_CHANNEL_REVENUE.lines.rest.ct'], ['G', 'GD_CHANNEL_REVENUE.lines.vnpost.ct'], ['H', 'GD_CHANNEL_REVENUE.lines.cat.ct'],
-        ['J', 'GD_CHANNEL_REVENUE.lines.rest.dt'], ['K', 'GD_CHANNEL_REVENUE.lines.vnpost.td'], ['L', 'GD_CHANNEL_REVENUE.lines.cat.dt'],
-        ['N', 'GD_CHANNEL_REVENUE.lines.rest.td'], ['P', 'GD_CHANNEL_REVENUE.lines.cat.td'],
-    ] },
-    // II. NHÂN VIÊN BÁN HÀNG — 6 KPI theo mẫu nghiệp vụ.
-    { cell: 'A18', value: 'nvbh', cols: [
-        ['A', '$index'], ['B', 'name'], ['C', 'name_phone'], ['D', 'position'],
-        ['E', 'VNPOST_REVENUE.ct'], ['F', 'VNPOST_REVENUE.td'],
-        ['H', 'VNPOST_MEMBER_NEW.ct'], ['I', 'VNPOST_MEMBER_NEW.td'],
-        ['K', 'RUOU_NUOC_REVENUE.ct'], ['L', 'RUOU_NUOC_REVENUE.dt'], ['M', 'RUOU_NUOC_REVENUE.td'],
-        ['O', 'RUOU_COVERAGE.ct'], ['P', 'RUOU_COVERAGE.td'],
-        ['R', 'NHOM3_REVENUE.ct'], ['S', 'NHOM3_REVENUE.dt'], ['T', 'NHOM3_REVENUE.td'],
-        ['V', 'NHOM3_CUST_REPEAT.ct'], ['W', 'NHOM3_CUST_REPEAT.td'],
-    ] },
-];
-
-/** Mẫu CHỈ TIÊU — mỗi KPI 1 cột (chỉ tiêu). Khối I (nhóm thành viên) để nghiệp vụ điền tay. */
-const TARGETS_DEFINITION = [
-    { cell: 'A1', value: 'title_targets' },
-    { cell: 'A6', value: 'gdkd', cols: [
-        ['A', '$index'], ['B', 'region'], ['C', 'name'], ['D', 'position_full'],
-    ] },
-    { cell: 'B12', value: 'gsbh', cols: [
-        ['B', '$index'], ['C', 'name'], ['D', 'position_full'],
-        ['E', 'CUST_REPEAT.ct'], ['F', 'COMBO_KEY.ct'],
-        ['G', 'REVENUE_PAIR1.lines.combo.ct'], ['H', 'REVENUE_PAIR1.lines.bac_thang.ct'],
-        ['I', 'VNPOST_REVENUE.ct'], ['J', 'RUOU_NUOC_REVENUE.ct'], ['K', 'note'],
-    ] },
-    { cell: 'B17', value: 'nvbh', cols: [
-        ['B', '$index'], ['C', 'name'], ['D', 'position_full'],
-        ['E', 'VNPOST_REVENUE.ct'], ['F', 'VNPOST_MEMBER_NEW.ct'],
-        ['G', 'RUOU_NUOC_REVENUE.ct'], ['H', 'RUOU_COVERAGE.ct'],
-        ['I', 'NHOM3_REVENUE.ct'], ['J', 'NHOM3_CUST_REPEAT.ct'], ['K', 'note'],
-    ] },
-];
-
-/**
- * Đăng ký 2 "Mẫu In" KPI: file mẫu .xlsx đi kèm module + bảng ánh xạ ô → trường.
- * Hiện trong System Settings → Mẫu In; in qua print_post với template_category tương ứng.
- *
- * Idempotent theo category. GHI ĐÈ template/definition chỉ khi bản ghi còn là bản seed (template
- * '-' / 'na' / rỗng hoặc trỏ vào chính thư mục mẫu của module) — người dùng đã upload file riêng
- * thì GIỮ NGUYÊN, không đạp mất công sức chỉnh mẫu của họ.
- */
-async function seed_printables(db) {
-    const Printable = db.getModel('res.printable');
-    const recs = [
-        { category: 'kpi.overview', name: 'Chỉ tiêu KPI', model: 'kpi.assignment',
-            template: 'modules/kpi/print-templates/kpi-chi-tieu.xlsx', definition: TARGETS_DEFINITION },
-        { category: 'kpi.results', name: 'Kết quả KPI', model: 'kpi.assignment',
-            template: 'modules/kpi/print-templates/kpi-ket-qua.xlsx', definition: RESULTS_DEFINITION },
+async function seed_enums(db) {
+    const Enum = db.getModel('res.enum');
+    const enums = [
+        { id: 'kpi.print.overview', name: 'Chỉ tiêu KPI', module: 'kpi', category: Enum.categories.PRINTABLE, evalue: 'kpi.overview', description: 'Mẫu in bảng chỉ tiêu KPI theo kỳ' },
+        { id: 'kpi.print.results', name: 'Kết quả KPI', module: 'kpi', category: Enum.categories.PRINTABLE, evalue: 'kpi.results', description: 'Mẫu in kết quả KPI: chỉ tiêu + thực đạt + % hoàn thành' },
     ];
-    for (const r of recs) {
-        const row = {
-            name: r.name, template: r.template, sheet: 0, definition: r.definition,
-            read_options: {}, module: 'kpi', model: r.model, category: r.category,
-        };
-        const ex = await Printable.first([['category', '=', r.category]], { fields: ['id', 'template'] });
-        if (!ex) {
-            await Printable.write(row);
-            continue;
-        }
-        const t = String(ex.template || '').trim();
-        const untouched = t === '' || t === '-' || t === 'na' || t.indexOf('modules/kpi/print-templates/') === 0;
-        if (untouched) {
-            await Printable.write(Object.assign({ id: ex.id }, row));
-        }
+    for (const e of enums) {
+        await Enum.write(e, { write_only: true });
     }
 }
 
 root.install = async function (db) {
     await seed_settings(db);
     await seed_definitions(db);
-    await seed_printables(db);
+    await seed_enums(db);
 };
 
 root.init = function (app) {
@@ -221,8 +152,8 @@ root.loaded = function (app) {
     seed_definitions(app.db).catch((e) => {
         app.logger.warn({ err: e.message, module: 'kpi' }, 'kpi definitions seed failed');
     });
-    seed_printables(app.db).catch((e) => {
-        app.logger.warn({ err: e.message, module: 'kpi' }, 'kpi printables seed failed');
+    seed_enums(app.db).catch((e) => {
+        app.logger.warn({ err: e.message, module: 'kpi' }, 'kpi printable enums seed failed');
     });
 };
 
