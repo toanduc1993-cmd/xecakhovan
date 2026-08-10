@@ -116,13 +116,75 @@ function sale_arrays(ctx) {
 }
 
 /**
+ * ĐƠN HOÀN TẤT — đổi nghiệp vụ 2026-08-10.
+ *
+ * Trước: kỳ xét bám `sale_order.created_at`, còn "đã thanh toán" đọc payment_status ở TRẠNG THÁI
+ * HIỆN TẠI → đơn tạo tháng 7 mà tháng 8 mới thu đủ tiền vẫn được tính vào KPI tháng 7 (số kỳ đã
+ * chốt tự đổi theo thời gian). Nay một đơn chỉ "hoàn tất" khi đạt ĐỦ HAI điều kiện, và kỳ xét bám
+ * THỜI ĐIỂM đạt đủ hai điều kiện đó:
+ *   1) trạng thái đơn đạt ngưỡng giao hàng — 61 Đã giao, 63 Đã giao một phần, 80 Hoàn thành.
+ *      LOẠI 62 Bị trả lại và 64 Giao không thành công (hàng không tới tay khách).
+ *   2) trạng thái thanh toán = 80 Đã thanh toán (trả đủ).
+ */
+const DELIVERED_STATUSES = '(61, 63, 80)';
+
+/** Đơn ĐANG hoàn tất (xét theo trạng thái hiện tại) — dùng chung cho mọi truy vấn KPI thành viên. */
+function completed_sql(alias) {
+    return `${alias}.status IN ${DELIVERED_STATUSES} AND ${alias}.payment_status = 80`;
+}
+
+/**
+ * THỜI ĐIỂM đơn đạt đủ hai điều kiện = GREATEST(ngày giao, ngày thu đủ).
+ *
+ * Hệ thống KHÔNG có cột lưu hai mốc này, nên đọc từ `sale_order_history` (log ghi cùng transaction
+ * với thao tác thật):
+ *   - ngày giao  = created_at SỚM NHẤT của log 'update-status' chuyển tới trạng thái đạt ngưỡng
+ *                  giao (info.to ∈ 61/63/80) — lần ĐẦU chạm ngưỡng, không phải lần cuối.
+ *   - ngày thu đủ = created_at MUỘN NHẤT của log 'payment.confirm' (phiếu thu ghi log mỗi lần thu;
+ *                  đơn hiện trả đủ thì log cuối chính là lúc trả hết).
+ * Thiếu log (đơn cũ, hoặc thanh toán qua đường không ghi history) → fallback về created_at của đơn,
+ * tức GIỮ NGUYÊN hành vi cũ cho dữ liệu lịch sử thay vì làm đơn đó biến mất khỏi mọi kỳ.
+ */
+function qualified_at_sql(alias) {
+    return `GREATEST(
+                    COALESCE((SELECT MIN(h1.created_at) FROM sale_order_history h1
+                               WHERE h1.order_id = ${alias}.id AND h1.category = 'update-status'
+                                 AND (h1.info->>'to') IN ('61', '63', '80')), ${alias}.created_at),
+                    COALESCE((SELECT MAX(h2.created_at) FROM sale_order_history h2
+                               WHERE h2.order_id = ${alias}.id AND h2.category = 'payment.confirm'), ${alias}.created_at)
+                )`;
+}
+
+/**
+ * Mệnh đề "KH đã là thành viên TRƯỚC kỳ" — có ≥1 đơn HOÀN TẤT (giao + thu đủ) với thời điểm hoàn
+ * tất < đầu kỳ, toàn hệ thống (bất kể ai bán, chủ hàng nào). `p.created_at < $${pStart}` là bộ lọc
+ * tăng tốc, không đổi kết quả: thời điểm hoàn tất luôn ≥ ngày tạo đơn.
+ */
+function was_member_sql(custCol, pStart) {
+    return `EXISTS (
+                     SELECT 1 FROM sale_order p
+                     WHERE p.customer = ${custCol}
+                       AND ${completed_sql('p')}
+                       AND p.created_at < $${pStart}
+                       AND ${qualified_at_sql('p')} < $${pStart}
+                   )`;
+}
+
+/**
  * KPI #1 — Số lượng khách hàng mua lại.
- * KH đã là thành viên (có đơn ĐÃ THANH TOÁN ĐỦ trước kỳ, toàn hệ thống, không huỷ) VÀ trong kỳ
- * PHÁT SINH ≥1 đơn qua NVKD (created_by hoặc support) VÀ **100% các đơn đó ĐÃ THANH TOÁN ĐỦ**
- * (payment_status=80). Tập đơn trong kỳ = đơn ĐÃ XÁC NHẬN (loại nháp 1 / đã tách 31 / huỷ 90
- * — cùng quy ước combo_all); đơn nháp treo không ảnh hưởng, nhưng còn 1 đơn XÁC NHẬN chưa trả
- * hết là KH RỚT khỏi đếm.
- * (Đổi nghiệp vụ 2026-07-15 — trước: chỉ cần ≥1 đơn trả đủ trong kỳ, đơn nợ khác không ảnh hưởng.)
+ * KH đã là thành viên (có đơn HOÀN TẤT trước kỳ, toàn hệ thống) VÀ trong kỳ có ≥1 đơn qua NVKD
+ * (created_by hoặc support) HOÀN TẤT TRONG KỲ VÀ **không còn đơn nào của kỳ bị treo**.
+ *
+ * Đổi nghiệp vụ 2026-08-10 — TRỌN VÒNG ĐỜI ĐƠN PHẢI NẰM TRONG KỲ: đơn phát sinh, giao tới khách
+ * và thu đủ tiền đều trong kỳ thì mới tính. Trước đây chỉ soi ngày tạo đơn + trạng thái thanh
+ * toán hiện tại, nên đơn tháng 7 thu tiền tháng 8 vẫn được tính cho tháng 7 (số kỳ đã chốt tự
+ * đổi theo thời gian). Hệ quả của quy ước mới:
+ *   - đơn tạo tháng 7, sang tháng 8 mới thu đủ → tháng 7 KHÔNG tính, và còn kéo KH RỚT khỏi
+ *     tháng 7 (đúng tinh thần "100% đơn của kỳ phải trả đủ" chốt 2026-07-15);
+ *   - đơn tạo tháng 6, giao + thu đủ tháng 7 → KHÔNG tính cho tháng nào. Cố ý: KPI đo việc bán
+ *     hàng gọn trong kỳ, không dồn thành tích sang kỳ sau (chốt user 2026-08-10).
+ * Đơn treo của kỳ = đơn ĐÃ XÁC NHẬN (loại nháp 1 / đã tách 31 / huỷ 90 — cùng quy ước combo_all)
+ * PHÁT SINH trong kỳ mà tới hết kỳ vẫn chưa hoàn tất. Đơn nháp treo vẫn không ảnh hưởng.
  */
 async function CUST_REPEAT(db, ctx) {
     const { usernames, party_ids } = sale_arrays(ctx);
@@ -135,25 +197,33 @@ async function CUST_REPEAT(db, ctx) {
     const values = [usernames, party_ids, ctx.start, ctx.end];
     const ownerClause = owner_clause(ctx, values, 'o');
     const r = await db.pool.query({
-        text: `SELECT COUNT(*) AS c FROM (
-                 SELECT o.customer
+        text: `SELECT COUNT(*) AS c FROM (${cust_repeat_rows(ownerClause)}) t`,
+        values,
+    });
+    return parseInt(r.rows[0] && r.rows[0].c, 10) || 0;
+}
+
+/**
+ * Thân truy vấn CHUNG của CUST_REPEAT (đếm) và cust_repeat_details (danh sách) — một nguồn sự thật
+ * để hai bên không bao giờ lệch điều kiện. Trả các dòng `customer` đạt KPI trong kỳ.
+ * Tham số cố định: $1 usernames, $2 party_ids, $3 start, $4 end (+ ownerClause nếu có).
+ */
+function cust_repeat_rows(ownerClause) {
+    const qualified = qualified_at_sql('o');
+    const completed = completed_sql('o');
+    return `SELECT o.customer
                  FROM sale_order o
                  WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
                    AND o.status NOT IN (1, 31, 90)
                    AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
-                   AND EXISTS (
-                     SELECT 1 FROM sale_order p
-                     WHERE p.customer = o.customer
-                       AND p.status <> 90
-                       AND p.payment_status = 80
-                       AND p.created_at < $3
-                   )
+                   AND ${was_member_sql('o.customer', 3)}
                  GROUP BY o.customer
-                 HAVING COUNT(*) FILTER (WHERE o.payment_status <> 80) = 0
-               ) t`,
-        values,
-    });
-    return parseInt(r.rows[0] && r.rows[0].c, 10) || 0;
+                 HAVING COUNT(*) FILTER (
+                          WHERE ${completed} AND ${qualified} <= $4
+                        ) > 0
+                    AND COUNT(*) FILTER (
+                          WHERE NOT (${completed} AND ${qualified} <= $4)
+                        ) = 0`;
 }
 
 /**
@@ -587,6 +657,11 @@ async function CHANNEL_REVENUE(db, ctx) {
  * trong kỳ mà vế loại trừ vẫn soi combo thì KH mua hàng thường suốt hai năm, chưa từng mua combo,
  * bỗng bị đếm là "phát triển mới". Sau khi bỏ, chuẩn thành viên ở đây trùng với CUST_REPEAT
  * (có đơn trả đủ trước kỳ = đã là thành viên).
+ *
+ * Đổi nghiệp vụ 2026-08-10: "đạt chuẩn" = đơn PHÁT SINH, GIAO TỚI KHÁCH và THU ĐỦ TIỀN đều trong
+ * kỳ (xem qualified_at_sql) — đơn vắt sang kỳ sau mới hoàn tất thì không tính cho kỳ nào. Vế loại
+ * trừ (đã là thành viên trước kỳ) xét theo thời điểm hoàn tất < đầu kỳ, nếu không KH thu đủ tiền
+ * tháng 8 vẫn bị coi là thành viên cũ khi xem tháng 7.
  */
 async function VNPOST_MEMBER_NEW(db, ctx) {
     const { usernames, party_ids } = sale_arrays(ctx);
@@ -598,33 +673,39 @@ async function VNPOST_MEMBER_NEW(db, ctx) {
     const r = await db.pool.query({
         text: `SELECT COUNT(DISTINCT c.id) AS c
                FROM wh_customer c
-               WHERE c.code ILIKE 'VNP%'
-                 AND EXISTS (
-                   SELECT 1 FROM sale_order o
-                   WHERE o.customer = c.id
-                     AND (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
-                     AND o.status <> 90
-                     AND o.payment_status = 80
-                     AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
-                 )
-                 AND NOT EXISTS (
-                   SELECT 1 FROM sale_order o2
-                   WHERE o2.customer = c.id
-                     AND o2.status <> 90
-                     AND o2.payment_status = 80
-                     AND o2.created_at < $3
-                 )`,
+               WHERE ${vnpost_member_where(ownerClause)}`,
         values,
     });
     return parseInt(r.rows[0] && r.rows[0].c, 10) || 0;
 }
 
 /**
- * KPI "Độ phủ điểm bán Rượu" — số KH THÀNH VIÊN (có đơn trả đủ TRƯỚC KỲ, toàn hệ thống —
+ * Mệnh đề WHERE CHUNG của VNPOST_MEMBER_NEW (đếm) và vnpost_member_details (danh sách) — một
+ * nguồn sự thật để số và danh sách không lệch. Alias khách là `c` (wh_customer).
+ * Tham số cố định: $1 usernames, $2 party_ids, $3 start, $4 end (+ ownerClause nếu có).
+ */
+function vnpost_member_where(ownerClause) {
+    return `c.code ILIKE 'VNP%'
+                 AND EXISTS (
+                   SELECT 1 FROM sale_order o
+                   WHERE o.customer = c.id
+                     AND (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
+                     AND ${completed_sql('o')}
+                     AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
+                     AND ${qualified_at_sql('o')} <= $4
+                 )
+                 AND NOT ${was_member_sql('c.id', 3)}`;
+}
+
+/**
+ * KPI "Độ phủ điểm bán Rượu" — số KH THÀNH VIÊN (có đơn HOÀN TẤT TRƯỚC KỲ, toàn hệ thống —
  * cùng quy ước tư cách thành viên với CUST_REPEAT) mà trong kỳ mua đủ SL TỐI THIỂU ở
  * ÍT NHẤT MỘT mã SP cấu hình (chốt 2026-07-24).
- * - Đơn trong kỳ: ĐÃ XÁC NHẬN (loại nháp 1 / đã tách 31 / huỷ 90), KHÔNG xét thanh toán
- *   (chốt 2026-07-24); gắn NVKD (created_by/support) + lọc chủ hàng nếu bản gán có.
+ * - Đơn trong kỳ (đổi 2026-08-10): chỉ đơn PHÁT SINH, GIAO TỚI KHÁCH (status 61/63/80) và THU ĐỦ
+ *   TIỀN đều TRONG KỲ (xem qualified_at_sql). Trước đây lấy mọi đơn đã xác nhận theo ngày TẠO ĐƠN
+ *   và không xét thanh toán, nên số lệch báo cáo bán hàng (báo cáo chỉ gồm đơn đã xuất kho, tính
+ *   theo ngày chứng từ công nợ). Đơn chưa xuất/chưa thu đủ trong kỳ KHÔNG tính sản lượng, và cũng
+ *   không dồn sang kỳ sau. Gắn NVKD (created_by/support) + lọc chủ hàng nếu bản gán có.
  * - Cấu hình assignment.meta.coverage_lines = [{ product, min_qty, unit }] — unit (res.unit id)
  *   quy đổi min về ĐƠN VỊ CƠ BẢN để so với SUM(l.qty_base); không chọn unit → min coi là base.
  *   min_qty ≤ 0 → dòng cấu hình bị bỏ qua (không ai đạt theo mã đó).
@@ -632,30 +713,79 @@ async function VNPOST_MEMBER_NEW(db, ctx) {
  *   { key, label(kèm ngưỡng), target: null, actual: số KH đạt min ở mã đó, pct: null }.
  */
 async function RUOU_COVERAGE(db, ctx) {
+    const scan = await ruou_coverage_scan(db, ctx);
+    if (!scan) {
+        return { value: 0, lines: [] };
+    }
+    const { ids, passedByProduct, passedCustomers, minLabel } = scan;
+    // Tên SP để liệt kê cụ thể.
+    const prods = await db.getModel('product').search([['id', 'IN', ids]], { fields: ['id', 'code', 'name'] });
+    const nameById = {};
+    for (const p of prods) {
+        nameById[p.id] = p.code ? `${p.code} — ${p.name}` : p.name;
+    }
+    const lines = ids.map((pid) => ({
+        key: `coverage:${pid}`,
+        label: `${nameById[pid] || `SP #${pid}`}${minLabel[pid] ? ` (${minLabel[pid]})` : ''}`,
+        target: null,
+        actual: passedByProduct[pid] || 0,
+        pct: null,
+    }));
+    return { value: passedCustomers.size, lines };
+}
+
+/**
+ * CHI TIẾT khách hàng đạt "Độ phủ điểm bán" — cùng nguyên văn điều kiện với RUOU_COVERAGE (dùng
+ * chung ruou_coverage_scan), chỉ thêm một truy vấn lấy mã/tên khách. Số khách ở đây LUÔN bằng
+ * value của hàm đếm.
+ */
+async function ruou_coverage_details(db, ctx) {
+    const scan = await ruou_coverage_scan(db, ctx);
+    if (!scan || !scan.passedCustomers.size) {
+        return { total: 0, members: [] };
+    }
+    const total = scan.passedCustomers.size;
+    const r = await db.pool.query({
+        text: `SELECT c.id, c.code, c.name
+               FROM wh_customer c
+               WHERE c.id = ANY($1::int[])
+               ORDER BY c.code
+               LIMIT ${MEMBER_DETAIL_LIMIT}`,
+        values: [[...scan.passedCustomers]],
+    });
+    return {
+        total,
+        limited: total > r.rows.length,
+        members: r.rows.map((row) => ({ id: row.id, code: row.code, name: row.name })),
+    };
+}
+
+/**
+ * Phần QUÉT dùng chung của RUOU_COVERAGE (số + breakdown) và ruou_coverage_details (danh sách
+ * khách): một truy vấn, một bộ ngưỡng. Trả null khi thiếu NVKD hoặc chưa cấu hình mã SP.
+ * → { ids, minBase, minLabel, passedByProduct, passedCustomers:Set<customerId> }
+ */
+async function ruou_coverage_scan(db, ctx) {
     const cfg = (ctx.assignment && ctx.assignment.meta && ctx.assignment.meta.coverage_lines) || [];
     const { usernames, party_ids } = sale_arrays(ctx);
     const ids = [...new Set(cfg.map((c) => Number(c.product)).filter(Boolean))];
     if ((!usernames.length && !party_ids.length) || !ids.length) {
-        return { value: 0, lines: [] };
+        return null;
     }
     const values = [usernames, party_ids, ctx.start, ctx.end, ids];
     const ownerClause = owner_clause(ctx, values, 'o');
-    // Lượng mua trong kỳ theo (KH, mã SP) — chỉ KH đã là thành viên (đơn trả đủ trước kỳ).
+    // Lượng mua trong kỳ theo (KH, mã SP) — chỉ đơn HOÀN TẤT trong kỳ, chỉ KH đã là thành viên.
+    const qualified = qualified_at_sql('o');
     const r = await db.pool.query({
         text: `SELECT o.customer AS customer, l.product AS product, COALESCE(SUM(l.qty_base), 0) AS qty
                FROM sale_order o
                JOIN sale_order_line l ON l.order_id = o.id
                WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
-                 AND o.status NOT IN (1, 31, 90)
+                 AND ${completed_sql('o')}
                  AND o.created_at >= $3 AND o.created_at <= $4
+                 AND ${qualified} <= $4
                  AND l.product = ANY($5::int[])${ownerClause}
-                 AND EXISTS (
-                   SELECT 1 FROM sale_order p
-                   WHERE p.customer = o.customer
-                     AND p.status <> 90
-                     AND p.payment_status = 80
-                     AND p.created_at < $3
-                 )
+                 AND ${was_member_sql('o.customer', 3)}
                GROUP BY o.customer, l.product`,
         values,
     });
@@ -689,20 +819,7 @@ async function RUOU_COVERAGE(db, ctx) {
             passedCustomers.add(Number(row.customer));
         }
     }
-    // Tên SP để liệt kê cụ thể.
-    const prods = await db.getModel('product').search([['id', 'IN', ids]], { fields: ['id', 'code', 'name'] });
-    const nameById = {};
-    for (const p of prods) {
-        nameById[p.id] = p.code ? `${p.code} — ${p.name}` : p.name;
-    }
-    const lines = ids.map((pid) => ({
-        key: `coverage:${pid}`,
-        label: `${nameById[pid] || `SP #${pid}`}${minLabel[pid] ? ` (${minLabel[pid]})` : ''}`,
-        target: null,
-        actual: passedByProduct[pid] || 0,
-        pct: null,
-    }));
-    return { value: passedCustomers.size, lines };
+    return { ids, minBase, minLabel, passedByProduct, passedCustomers };
 }
 
 /**
@@ -919,10 +1036,9 @@ function set_meta_at(meta, path, value) {
 const MEMBER_DETAIL_LIMIT = 200;
 
 /**
- * CHI TIẾT thành viên của "KH mua lại" / "Thành viên mua lại (Nhóm 3)" — cùng nguyên văn điều
- * kiện với CUST_REPEAT (thành viên cũ + ≥1 đơn xác nhận trong kỳ qua NVKD + 100% đơn đó trả đủ),
- * chỉ khác SELECT danh sách khách thay vì COUNT. Sửa điều kiện ở đây thì PHẢI sửa CUST_REPEAT
- * cùng lúc (và ngược lại) — hai truy vấn lệch nhau là danh sách không khớp con số.
+ * CHI TIẾT thành viên của "KH mua lại" / "Thành viên mua lại (Nhóm 3)" — dùng CHUNG thân truy vấn
+ * cust_repeat_rows() với CUST_REPEAT, chỉ khác SELECT danh sách khách thay vì COUNT. Không chép
+ * lại điều kiện ở đây: hai truy vấn lệch nhau là danh sách không khớp con số.
  */
 async function cust_repeat_details(db, ctx) {
     const { usernames, party_ids } = sale_arrays(ctx);
@@ -933,22 +1049,7 @@ async function cust_repeat_details(db, ctx) {
     const ownerClause = owner_clause(ctx, values, 'o');
     const r = await db.pool.query({
         text: `SELECT c.id, c.code, c.name, COUNT(*) OVER () AS total
-               FROM (
-                 SELECT o.customer
-                 FROM sale_order o
-                 WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
-                   AND o.status NOT IN (1, 31, 90)
-                   AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
-                   AND EXISTS (
-                     SELECT 1 FROM sale_order p
-                     WHERE p.customer = o.customer
-                       AND p.status <> 90
-                       AND p.payment_status = 80
-                       AND p.created_at < $3
-                   )
-                 GROUP BY o.customer
-                 HAVING COUNT(*) FILTER (WHERE o.payment_status <> 80) = 0
-               ) t
+               FROM (${cust_repeat_rows(ownerClause)}) t
                JOIN wh_customer c ON c.id = t.customer
                ORDER BY c.code
                LIMIT ${MEMBER_DETAIL_LIMIT}`,
@@ -962,7 +1063,7 @@ async function cust_repeat_details(db, ctx) {
     };
 }
 
-/** CHI TIẾT thành viên của VNPOST_MEMBER_NEW — cùng nguyên văn điều kiện với hàm đếm (xem trên). */
+/** CHI TIẾT thành viên của VNPOST_MEMBER_NEW — dùng CHUNG mệnh đề WHERE với hàm đếm (xem trên). */
 async function vnpost_member_details(db, ctx) {
     const { usernames, party_ids } = sale_arrays(ctx);
     if (!usernames.length && !party_ids.length) {
@@ -973,22 +1074,7 @@ async function vnpost_member_details(db, ctx) {
     const r = await db.pool.query({
         text: `SELECT c.id, c.code, c.name, COUNT(*) OVER () AS total
                FROM wh_customer c
-               WHERE c.code ILIKE 'VNP%'
-                 AND EXISTS (
-                   SELECT 1 FROM sale_order o
-                   WHERE o.customer = c.id
-                     AND (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
-                     AND o.status <> 90
-                     AND o.payment_status = 80
-                     AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
-                 )
-                 AND NOT EXISTS (
-                   SELECT 1 FROM sale_order o2
-                   WHERE o2.customer = c.id
-                     AND o2.status <> 90
-                     AND o2.payment_status = 80
-                     AND o2.created_at < $3
-                 )
+               WHERE ${vnpost_member_where(ownerClause)}
                ORDER BY c.code
                LIMIT ${MEMBER_DETAIL_LIMIT}`,
         values,
@@ -1006,6 +1092,8 @@ const MEMBER_DETAILS = {
     CUST_REPEAT: cust_repeat_details,
     NHOM3_CUST_REPEAT: cust_repeat_details,
     VNPOST_MEMBER_NEW: vnpost_member_details,
+    // Độ phủ điểm bán: "thành viên" ở đây là ĐIỂM BÁN đã đạt ngưỡng SL ở ≥1 mã cấu hình.
+    RUOU_COVERAGE: ruou_coverage_details,
 };
 
 const METRICS = {
