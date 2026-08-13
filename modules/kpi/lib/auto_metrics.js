@@ -123,11 +123,11 @@ function sale_arrays(ctx) {
  * chốt tự đổi theo thời gian). Nay một đơn chỉ "hoàn tất" khi đạt ĐỦ HAI điều kiện, và kỳ xét bám
  * THỜI ĐIỂM đạt đủ hai điều kiện đó:
  *   1) trạng thái đơn đạt ngưỡng ĐÃ XUẤT KHO (chốt user 2026-08-13, trước đó là "đã giao") —
- *      40 Đã xuất một phần, 50 Đã xuất kho, 60 Đang giao, 61 Đã giao, 63 Đã giao một phần,
- *      80 Hoàn thành. LOẠI 62 Bị trả lại và 64 Giao không thành công (đơn không thành).
+ *      50 Đã xuất kho, 60 Đang giao, 61 Đã giao, 63 Đã giao một phần,
+ *      80 Hoàn thành. LOẠI 40 Đã xuất một phần (phải xuất TRỌN đơn), 62 Bị trả lại và 64 Giao không thành công.
  *   2) trạng thái thanh toán = 80 Đã thanh toán (trả đủ).
  */
-const EXPORTED_STATUSES = '(40, 50, 60, 61, 63, 80)';
+const EXPORTED_STATUSES = '(50, 60, 61, 63, 80)';
 
 /**
  * CỬA SỔ CHỐT KẾT QUẢ = kỳ xét + 5 ngày (đổi nghiệp vụ 2026-08-13).
@@ -160,7 +160,7 @@ function completed_sql(alias) {
  * Hệ thống KHÔNG có cột lưu hai mốc này, nên đọc từ `sale_order_history` (log ghi cùng transaction
  * với thao tác thật):
  *   - ngày xuất kho = created_at SỚM NHẤT của log 'update-status' chuyển tới trạng thái đạt ngưỡng
- *                  xuất kho (info.to ∈ 40/50/60/61/63/80) — lần ĐẦU chạm ngưỡng, không phải lần
+ *                  xuất kho (info.to ∈ 50/60/61/63/80) — lần ĐẦU chạm ngưỡng, không phải lần
  *                  cuối. Danh sách phải khớp EXPORTED_STATUSES.
  *   - ngày thu đủ = created_at MUỘN NHẤT của log 'payment.confirm' (phiếu thu ghi log mỗi lần thu;
  *                  đơn hiện trả đủ thì log cuối chính là lúc trả hết).
@@ -171,7 +171,7 @@ function qualified_at_sql(alias) {
     return `GREATEST(
                     COALESCE((SELECT MIN(h1.created_at) FROM sale_order_history h1
                                WHERE h1.order_id = ${alias}.id AND h1.category = 'update-status'
-                                 AND (h1.info->>'to') IN ('40', '50', '60', '61', '63', '80')), ${alias}.created_at),
+                                 AND (h1.info->>'to') IN ('50', '60', '61', '63', '80')), ${alias}.created_at),
                     COALESCE((SELECT MAX(h2.created_at) FROM sale_order_history h2
                                WHERE h2.order_id = ${alias}.id AND h2.category = 'payment.confirm'), ${alias}.created_at)
                 )`;
@@ -724,7 +724,7 @@ function vnpost_member_where(ownerClause) {
  * KPI "Độ phủ điểm bán Rượu" — số KH THÀNH VIÊN (có đơn HOÀN TẤT TRƯỚC KỲ, toàn hệ thống —
  * cùng quy ước tư cách thành viên với CUST_REPEAT) mà trong kỳ mua đủ SL TỐI THIỂU ở
  * ÍT NHẤT MỘT mã SP cấu hình (chốt 2026-07-24).
- * - Đơn trong kỳ (đổi 2026-08-10): chỉ đơn PHÁT SINH trong kỳ, XUẤT KHO (status 40/50/60/61/63/80)
+ * - Đơn trong kỳ (đổi 2026-08-10): chỉ đơn PHÁT SINH trong kỳ, XUẤT KHO TRỌN ĐƠN (status 50/60/61/63/80)
  *   và THU ĐỦ TIỀN (xem qualified_at_sql). Trước đây lấy mọi đơn đã xác nhận theo ngày TẠO ĐƠN
  *   và không xét thanh toán, nên số lệch báo cáo bán hàng (báo cáo chỉ gồm đơn đã xuất kho, tính
  *   theo ngày chứng từ công nợ). Đơn chưa xuất/chưa thu đủ KHÔNG tính sản lượng, và cũng
