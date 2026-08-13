@@ -103,6 +103,9 @@ block main
                           | {{ r.membersOpen ? '▾ Thu gọn danh sách ' + memberUnit(r) : '▸ Xem chi tiết ' + (r.actual_value == null ? '' : fmt(r.actual_value) + ' ') + memberUnit(r) }}
                         span.ml-2.kt-font-muted(v-if="r.membersLoading") đang tải…
                         span.ml-2.kt-font-muted(v-else-if="r.membersOpen && r.members && r.members.limited") hiển thị 200 khách đầu / tổng {{fmt(r.members.total)}}
+                        //- Danh sách luôn truy vấn TRỰC TIẾP theo rule hiện hành, còn số đếm có thể là
+                        //- snapshot của lần tính trước → trống mà số ≠ 0 nghĩa là số tính sẵn đã cũ.
+                        span.ml-2.kt-font-warning(v-else-if="r.membersOpen && r.members && !(r.members.members || []).length") danh sách trống theo điều kiện hiện hành — số tính sẵn có thể từ lần tính trước, bấm "Làm mới" hoặc "Tính tự động" để đồng bộ
                     tr(v-for="m in memberRows(r)", :key="gi + '-' + ri + '-m-' + m.id", style="background:#fbfbfb;")
                       td
                       td(colspan="7", style="padding-left:44px;font-size:11px;").kt-font-muted {{m.code}} — {{m.name}}
