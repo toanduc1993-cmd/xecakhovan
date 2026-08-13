@@ -5,12 +5,20 @@ block vars
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item(v-cloak)
     .kt-subheader__main.dash-filters
+      //- Khi có cấu hình cố định, bộ lọc chỉ được chọn trong phạm vi cấu hình (dùng el-select
+      //- với danh sách static). Không có cấu hình → dùng model-select lấy full danh mục từ server.
       .filter-item
-        model-select(model="wh.warehouse.user", method="mine", label="name", v-model="filters.warehouse", placeholder="Tổng kho", multiple=true, collapse-tags=true)
+        el-select(v-if="defaults.warehouse.length", v-model="filters.warehouse", placeholder="Tổng kho", multiple=true, collapse-tags=true, value-key="id", size="small")
+          el-option(v-for="w in defaults.warehouse", :key="w.id", :label="w.name", :value="w")
+        model-select(v-else, model="wh.warehouse.user", method="mine", label="name", v-model="filters.warehouse", placeholder="Tổng kho", multiple=true, collapse-tags=true)
       .filter-item
-        model-select(model="wh.storer", label="name", method="list", v-model="filters.owner", placeholder="Chủ hàng", multiple=true, collapse-tags=true)
+        el-select(v-if="defaults.owner.length", v-model="filters.owner", placeholder="Chủ hàng", multiple=true, collapse-tags=true, value-key="id", size="small")
+          el-option(v-for="o in defaults.owner", :key="o.id", :label="o.name", :value="o")
+        model-select(v-else, model="wh.storer", label="name", method="list", v-model="filters.owner", placeholder="Chủ hàng", multiple=true, collapse-tags=true)
       .filter-item
-        model-select(v-model="filters.category", model="product.category", method="list", label="fullpath", placeholder="Ngành hàng")
+        el-select(v-if="defaults.category && defaults.category.length", v-model="filters.category", placeholder="Ngành hàng", clearable, value-key="id", size="small")
+          el-option(v-for="c in defaults.category", :key="c.id", :label="c.name", :value="c.id")
+        model-select(v-else, v-model="filters.category", model="product.category", method="list", label="fullpath", placeholder="Ngành hàng")
       .filter-item
         model-search(v-model="filters.product", model="product", label="display_name", placeholder="Sản phẩm")
       .filter-item.filter-item--price
@@ -20,7 +28,7 @@ block subheader
       .filter-item.filter-item--asof
         el-date-picker(v-model="filters.date", type="date", format="dd/MM/yyyy", value-format="yyyy-MM-dd", placeholder="Tồn đến ngày", :clearable="false")
       button.btn.btn-primary(@click="load", :disabled="busy") {{busy ? 'Đang tải...' : 'Xem'}}
-      button.btn.btn-secondary.ml-2(@click="open_defaults", title="Khai báo Kho & Chủ hàng cố định")
+      button.btn.btn-secondary.ml-2(v-if="can_config", @click="open_defaults", title="Khai báo Kho & Chủ hàng cố định")
         i.la.la-cog
         |  Cố định
     .kt-subheader__toolbar
@@ -44,10 +52,20 @@ block main
           .form-group
             label Chủ hàng cố định
             model-select(model="wh.storer", label="name", method="list", v-model="defaults.owner", placeholder="Chọn chủ hàng", multiple=true, collapse-tags=true)
+          .form-group
+            .d-flex.justify-content-between.align-items-center
+              label.mb-0 Ngành hàng cố định
+              label.kt-checkbox.kt-checkbox--brand.mb-0
+                input(type="checkbox", v-model="defaults.category_exclude")
+                | Loại trừ
+                span
+            model-select(model="product.category", method="list", label="fullpath", v-model="defaults.category", placeholder="Chọn ngành hàng", multiple=true, collapse-tags=true)
+            p.text-muted.small.mt-1(v-if="defaults.category_exclude") Các ngành hàng đã chọn sẽ bị LOẠI KHỎI báo cáo.
+            p.text-muted.small.mt-1(v-else) Báo cáo chỉ tính các ngành hàng đã chọn (bỏ trống = tính toàn bộ).
         .modal-footer
-          button.btn.btn-link.text-danger.mr-auto(type="button", @click="clear_defaults") Xoá cố định
+          button.btn.btn-link.text-danger.mr-auto(type="button", v-if="can_config", @click="clear_defaults") Xoá cố định
           button.btn.btn-secondary(type="button", data-dismiss="modal") Đóng
-          button.btn.btn-primary(type="button", @click="save_defaults") Lưu
+          button.btn.btn-primary(type="button", v-if="can_config", @click="save_defaults") Lưu
 
   .dash-wrap(v-cloak)
     //- Tiêu đề
@@ -256,6 +274,8 @@ block main
                       th.dash-sortable(@click="do_sort('expiry', 'name')") Tên {{sort_arrow('expiry', 'name')}}
                       th.dash-sortable(@click="do_sort('expiry', 'owner')") Chủ hàng {{sort_arrow('expiry', 'owner')}}
                       th.dash-sortable(@click="do_sort('expiry', 'warehouse')") Kho {{sort_arrow('expiry', 'warehouse')}}
+                      th.text-right.dash-sortable(@click="do_sort('expiry', 'qty')") Số lượng {{sort_arrow('expiry', 'qty')}}
+                      th.dash-sortable(@click="do_sort('expiry', 'unit_name')") Đơn vị tính {{sort_arrow('expiry', 'unit_name')}}
                       th.dash-sortable(@click="do_sort('expiry', 'batch_ids_text')") Số lô {{sort_arrow('expiry', 'batch_ids_text')}}
                       th.dash-sortable(@click="do_sort('expiry', 'expired_date')") HSD {{sort_arrow('expiry', 'expired_date')}}
                       th.text-right.dash-sortable(@click="do_sort('expiry', 'shelf_life_months')") THSD (tháng) {{sort_arrow('expiry', 'shelf_life_months')}}
@@ -270,6 +290,8 @@ block main
                         td {{item.name}}
                         td {{item.owner}}
                         td {{item.warehouse}}
+                        td.text-right {{item.qty | number}}
+                        td {{item.unit_name}}
                         td {{item.batch_ids_text}}
                         td {{item.expired_date | date}}
                         td.text-right {{ item.shelf_life_months != null ? $options.filters.number(item.shelf_life_months) : '—' }}
@@ -285,6 +307,8 @@ block main
                             span.dash-tree-elbow
                           td
                           td
+                          td
+                          td.text-right {{lot.qty | number}}
                           td
                           td {{lot.batch_id || '—'}}
                           td {{lot.expired_date | date}}
@@ -610,7 +634,10 @@ block script
         defaults: {
           warehouse: [],
           owner: [],
+          category: [],
+          category_exclude: false,
         },
+        can_config: false,
         cross: { warehouse: null, owner: null },
         bucket_filters: { age: null, expiry: null, cover: null },
         sorts: {
@@ -643,6 +670,10 @@ block script
           vm.$nextTick(vm.render_charts);
           return;
         }
+        //Check quyền cấu hình để ẩn/hiện nút "Cố định" — không chặn UI nếu API fail.
+        this.$http.post(Route.url('common-check-permission'), {permission: 'wh_report_config'})
+          .then(function(res){ vm.can_config = !!(res && res.body && res.body['wh_report_config']); })
+          .catch(function(){});
         //jQuery.ajax không có .finally chuẩn — dùng then(succ, fail) để đảm bảo load() luôn chạy.
         var done = function(){ vm.load(); };
         this._load_defaults_from_server().then(done, done);
@@ -903,6 +934,8 @@ block script
             var d = res.result || {};
             vm.defaults.warehouse = Array.isArray(d.warehouse) ? d.warehouse : [];
             vm.defaults.owner = Array.isArray(d.owner) ? d.owner : [];
+            vm.defaults.category = Array.isArray(d.category) ? d.category : [];
+            vm.defaults.category_exclude = !!d.category_exclude;
             //Áp mặc định lên filters nếu user chưa chọn gì
             if (vm.defaults.warehouse.length && (!vm.filters.warehouse || !vm.filters.warehouse.length)){
               vm.filters.warehouse = vm.defaults.warehouse.slice();
@@ -920,6 +953,9 @@ block script
           var payload = {
             warehouse: (this.defaults.warehouse || []).map(function(x){ return {id: x.id, name: x.name}; }),
             owner:     (this.defaults.owner || []).map(function(x){ return {id: x.id, name: x.name}; }),
+            //category: multi-select trả về mảng object {id, name/fullpath} — chuẩn hoá {id, name}.
+            category:  (this.defaults.category || []).map(function(x){ return {id: x.id, name: x.name || x.fullpath || ('#' + x.id)}; }),
+            category_exclude: !!this.defaults.category_exclude,
           };
           $fn.model.execute('wh.report', 'dashboard_save_defaults', [payload]).then(function(res){
             if (!res || !res.ok){
@@ -928,6 +964,8 @@ block script
             }
             vm.filters.warehouse = (vm.defaults.warehouse || []).slice();
             vm.filters.owner = (vm.defaults.owner || []).slice();
+            //Category filter ở bộ lọc header là single-select; reset về 0 để user tự chọn trong scope.
+            vm.filters.category = 0;
             toastr.success('Đã lưu cấu hình cố định cho báo cáo');
             $('#defaults_modal').modal('hide');
             vm.load();
@@ -937,7 +975,7 @@ block script
         },
         clear_defaults: function(){
           var vm = this;
-          var payload = {warehouse: [], owner: []};
+          var payload = {warehouse: [], owner: [], category: [], category_exclude: false};
           $fn.model.execute('wh.report', 'dashboard_save_defaults', [payload]).then(function(res){
             if (!res || !res.ok){
               toastr.error((res && res.message) || 'Không xoá được cấu hình');
@@ -945,6 +983,8 @@ block script
             }
             vm.defaults.warehouse = [];
             vm.defaults.owner = [];
+            vm.defaults.category = [];
+            vm.defaults.category_exclude = false;
             toastr.info('Đã xoá cấu hình cố định');
           }).catch(function(e){
             toastr.error((e && e.body && e.body.message) || 'Không xoá được cấu hình');
@@ -967,6 +1007,14 @@ block script
           }
           if (this.cross.owner){
             f.owner = [{id: this.cross.owner.id, name: this.cross.owner.name}];
+          }
+          //Category từ cấu hình cố định: nếu user KHÔNG chọn category ở header (=0/null),
+          //dùng toàn bộ danh sách category trong config (kèm cờ exclude). Ngược lại (user
+          //chọn 1 category cụ thể trong scope), gửi single id — bỏ qua exclude vì user
+          //đang chủ ý chọn 1 mục.
+          if ((!f.category || f.category === 0) && this.defaults.category && this.defaults.category.length){
+            f.category_ids = this.defaults.category.map(function(c){ return c.id; });
+            f.category_exclude = !!this.defaults.category_exclude;
           }
           //Bật chế độ demo qua URL ?demo=1 → backend trả dữ liệu mẫu, không query DB.
           if (/[?&]demo=1\b/.test(location.search)) f.demo = true;
