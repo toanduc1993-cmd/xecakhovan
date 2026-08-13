@@ -112,14 +112,26 @@ ctrl.actual_lock = async function (req, res) {
 ctrl.results_data = async function (req, res) {
     try {
         req.required(auth.VIEW);
+        const refresh = !!req.body.refresh;
+        const windowed = !!(req.body.from || req.body.to);
+        // Nút "Làm mới" (không kèm cửa sổ Từ/Đến ngày): tính lại VÀ GHI số tính sẵn cho CẢ KỲ
+        // (chốt user 2026-08-13 — trước đó chỉ tính live tại chỗ, xem lại vẫn ra số cũ gây khó
+        // hiểu). Chạy như hệ thống (không truyền user): cùng phép tính job đêm chạy nên kết quả
+        // tất định, quyền VIEW được phép "châm ngòi"; dòng đã KHOÁ / ghi đè tay tự được bỏ qua
+        // (compute_period), kỳ khoá vẫn bất biến. Ghi xong đọc lại số tính sẵn (đã tươi).
+        if (refresh && !windowed) {
+            await results.compute_period(req.db, { period: req.body.period });
+        }
         const r = await results.by_saleman(req.db, {
             period: req.body.period,
             from: req.body.from,
             to: req.body.to,
             owner: req.body.owner,
-            // Số auto được cache ngắn (xem RESULT_CACHE_TTL_MS); nút làm mới gửi refresh:true.
+            // Lượt tính LIVE (cửa sổ ngày) được cache ngắn (xem RESULT_CACHE_TTL_MS).
             cache: true,
-            refresh: !!req.body.refresh,
+            // Cửa sổ ngày tuỳ chỉnh: "Làm mới" vẫn tính live TẠI CHỖ, không ghi — số lưu sẵn
+            // là số TRỌN KỲ, đè bằng số cắt khoảng là sai dữ liệu cho mọi người khác.
+            refresh: refresh && windowed,
         });
         res.json({ ok: true, result: r });
     } catch (e) {
@@ -182,6 +194,40 @@ ctrl.results_export = async function (req, res, next) {
         Print.print_table_to_res(res, { columns }, data, {
             format: 'xlsx',
             filename: `theo-doi-kpi-${req.query.period || ''}-${moment().unix()}`,
+        });
+    } catch (e) {
+        next(e);
+    }
+};
+
+/**
+ * §6.5 — xuất Excel DANH SÁCH KHÁCH ĐẠT của mọi KPI đếm thành viên theo bộ lọc đang chọn
+ * (Actions → "Xuất DS khách đạt"). Cùng nguồn member_details với nút "Xem chi tiết" nên số
+ * dòng mỗi KPI khớp con số trên màn; không cắt 200 như màn hình (trần EXPORT_MEMBER_LIMIT).
+ */
+ctrl.results_members_export = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const rows = await results.members_export(req.db, {
+            period: req.query.period,
+            from: req.query.from,
+            to: req.query.to,
+            owner: req.query.owner,
+        });
+        const data = rows.map((r) => ({
+            'Nhân viên': r.saleman_name,
+            'Chức vụ': r.role,
+            'KPI': r.kpi_name,
+            'Chủ hàng': r.owner_name || 'Tất cả',
+            'Mã KH/điểm bán': r.member_code,
+            'Tên KH/điểm bán': r.member_name,
+            'Tổng đạt của KPI': r.total,
+        }));
+        const columns = ['Nhân viên', 'Chức vụ', 'KPI', 'Chủ hàng', 'Mã KH/điểm bán', 'Tên KH/điểm bán', 'Tổng đạt của KPI'];
+        const Print = req.db.getModel('res.printable', { user: req.user });
+        Print.print_table_to_res(res, { columns }, data, {
+            format: 'xlsx',
+            filename: `khach-dat-kpi-${req.query.period || ''}-${moment().unix()}`,
         });
     } catch (e) {
         next(e);

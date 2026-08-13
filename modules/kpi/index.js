@@ -27,11 +27,11 @@ const SEED_DEFINITIONS = [
     // ── KPI theo kênh/nhóm (đợt 2026-07). Doanh số VNPOST nhập tay là THIẾT KẾ (chốt user);
     //    các loại còn lại nguồn auto — hàm tính trong lib/auto_metrics.js (tra theo code).
     { code: 'VNPOST_REVENUE', name: 'Doanh số VNPOST', kind: 'SALESMAN', kpi_group: 'Kênh VNPOST', object: 'revenue', agg: 'sum', unit: 'VNĐ', source: 'manual' },
-    { code: 'VNPOST_MEMBER_NEW', name: 'Phát triển thành viên BTNET (VNPOST)', kind: 'SALESMAN', kpi_group: 'Kênh VNPOST', object: 'member', agg: 'distinct', filter_scope: 'KH mã VNP · lần đầu có đơn giao + thu đủ trong kỳ (mọi mặt hàng)', unit: 'khách hàng', source: 'auto' },
+    { code: 'VNPOST_MEMBER_NEW', name: 'Phát triển thành viên BTNET (VNPOST)', kind: 'SALESMAN', kpi_group: 'Kênh VNPOST', object: 'member', agg: 'distinct', filter_scope: 'KH mã VNP · lần đầu có đơn xuất kho + thu đủ (chốt +5 ngày sau kỳ, mọi mặt hàng)', unit: 'khách hàng', source: 'auto' },
     { code: 'RUOU_NUOC_REVENUE', name: 'Doanh số Rượu - Nước', kind: 'SALESMAN', kpi_group: 'Kênh Rượu - Nước', object: 'revenue_category', agg: 'sum', filter_scope: 'Thực thu theo danh mục SP chọn', unit: 'VNĐ', source: 'auto' },
-    { code: 'RUOU_COVERAGE', name: 'Độ phủ điểm bán Rượu', kind: 'SALESMAN', kpi_group: 'Kênh Rượu - Nước', object: 'coverage', agg: 'distinct', filter_scope: 'Thành viên cũ · đơn giao + thu đủ trong kỳ · đủ SL tối thiểu ở ≥1 mã SP', unit: 'điểm bán', source: 'auto' },
+    { code: 'RUOU_COVERAGE', name: 'Độ phủ điểm bán Rượu', kind: 'SALESMAN', kpi_group: 'Kênh Rượu - Nước', object: 'coverage', agg: 'distinct', filter_scope: 'Thành viên cũ · đơn xuất kho + thu đủ (chốt +5 ngày sau kỳ) · đủ SL tối thiểu TRONG 1 ĐƠN ở ≥1 mã SP', unit: 'điểm bán', source: 'auto' },
     { code: 'NHOM3_REVENUE', name: 'Doanh số Nhóm 3', kind: 'SALESMAN', kpi_group: 'Nhóm 3', object: 'revenue_exclude', agg: 'sum', filter_scope: 'Thực thu phần còn lại (loại trừ danh mục SP)', unit: 'VNĐ', source: 'auto' },
-    { code: 'NHOM3_CUST_REPEAT', name: 'Thành viên mua lại (Nhóm 3)', kind: 'SALESMAN', kpi_group: 'Nhóm 3', object: 'member', agg: 'distinct', filter_scope: 'Thành viên cũ · 100% đơn của kỳ đã giao + thu đủ trong kỳ', unit: 'khách hàng', source: 'auto' },
+    { code: 'NHOM3_CUST_REPEAT', name: 'Thành viên mua lại (Nhóm 3)', kind: 'SALESMAN', kpi_group: 'Nhóm 3', object: 'member', agg: 'distinct', filter_scope: 'Thành viên cũ · đơn ĐẦU TIÊN của kỳ đã xuất kho + thu đủ (chốt +5 ngày sau kỳ)', unit: 'khách hàng', source: 'auto' },
     // ── Chỉ tiêu TOÀN KÊNH cho giám đốc (đợt 2026-07): MỘT loại KPI gồm 3 thành phần
     //    (theo danh mục SP / phần còn lại / VNPOST nhập tay), % TÁCH RIÊNG từng dòng.
     //    Không lọc NVKD — phạm vi theo Chủ hàng trên bản gán (trống = toàn hệ thống).
@@ -147,6 +147,8 @@ root.init = function (app) {
     });
 };
 
+const scheduler = require('./scheduler');
+
 root.loaded = function (app) {
     // loaded() chạy SAU khi tất cả model (gồm kpi.definition) đã register → seed danh mục an toàn.
     seed_definitions(app.db).catch((e) => {
@@ -155,6 +157,12 @@ root.loaded = function (app) {
     seed_enums(app.db).catch((e) => {
         app.logger.warn({ err: e.message, module: 'kpi' }, 'kpi printable enums seed failed');
     });
+    // Job hằng đêm tính sẵn kết quả KPI + khoá kỳ qua mốc chốt (xem scheduler.js).
+    try {
+        scheduler.start(app.db);
+    } catch (e) {
+        app.logger.warn({ err: e.message, module: 'kpi' }, 'kpi scheduler start failed');
+    }
 };
 
 const nav = new NavigationBuilder();
@@ -207,6 +215,7 @@ rt.post('kpi-results-data', '/results/data', controller.results_data);
 rt.post('kpi-results-members', '/results/members', controller.results_members);
 rt.post('kpi-results-scorecard', '/results/scorecard', controller.results_scorecard);
 rt.get('kpi-results-export', '/results/export', controller.results_export);
+rt.get('kpi-results-members-export', '/results/members-export', controller.results_members_export);
 rt.get('kpi-results-combined-export', '/results/combined-export', controller.results_combined_export);
 rt.get('kpi-overview-export', '/overview/export', controller.overview_export);
 rt.get('kpi-combined-export', '/overview/combined-export', controller.combined_export);
