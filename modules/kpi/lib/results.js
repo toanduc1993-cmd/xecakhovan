@@ -522,6 +522,61 @@ async function members(db, { assignment, from, to }) {
     return detail;
 }
 
+// Trần số khách mỗi KPI khi XUẤT FILE — khác trần 200 của danh sách trên màn hình (nạp khi
+// bấm): file Excel chịu được vài nghìn dòng, nhưng vẫn cần chặn trên để bản gán lỗi cấu hình
+// không kéo cả bảng khách hàng vào một file.
+const EXPORT_MEMBER_LIMIT = 10000;
+
+/**
+ * Xuất DANH SÁCH KHÁCH ĐẠT của mọi KPI đếm thành viên trong bộ lọc màn Kết quả (kỳ + Từ/Đến
+ * ngày + chủ hàng) — mỗi dòng một khách, kèm NVKD/KPI để đối soát. Dùng CHUNG member_details
+ * với nút "Xem chi tiết" nên số dòng mỗi KPI luôn khớp con số trên màn. KPI lỗi nguồn → bỏ
+ * qua KPI đó, không chặn cả file.
+ */
+async function members_export(db, { period, from, to, owner }) {
+    const assignments = await collect(db, { period });
+    const ownerFilter = owner != null && owner !== '' ? Number(owner) : null;
+    const picked = ownerFilter ? assignments.filter((a) => Number(a.owner) === ownerFilter) : assignments;
+    const roleBySaleman = await roles.resolve(db, picked);
+    const { start, end } = range_of(period, from, to);
+    const rows = [];
+    for (const a of picked) {
+        const code = (a.definition && a.definition.code) || '';
+        if (!auto_metrics.MEMBER_DETAILS[code]) {
+            continue;
+        }
+        let detail;
+        try {
+            detail = await auto_metrics.member_details(db, {
+                definition: a.definition, assignment: a, salemanId: a.saleman,
+                start, end, limit: EXPORT_MEMBER_LIMIT,
+            });
+        } catch (e) {
+            continue; // nguồn lỗi → KPI này vắng mặt trong file, các KPI khác vẫn xuất
+        }
+        for (const m of (detail && detail.members) || []) {
+            rows.push({
+                saleman: a.saleman,
+                saleman_name: a.saleman_name || String(a.saleman),
+                role: roleBySaleman[a.saleman] || 'NVKD',
+                kpi_name: a.kpi_name,
+                owner_name: a.owner_name || null,
+                unit: unitOf(a),
+                member_code: m.code,
+                member_name: m.name,
+                total: detail.total,
+            });
+        }
+    }
+    // Cùng trật tự với màn Kết quả: chức vụ → tên NVKD → KPI → mã khách.
+    rows.sort((x, y) =>
+        ((roles.ORDER[x.role] != null ? roles.ORDER[x.role] : 9) - (roles.ORDER[y.role] != null ? roles.ORDER[y.role] : 9))
+        || String(x.saleman_name || '').localeCompare(String(y.saleman_name || ''), 'vi')
+        || String(x.kpi_name || '').localeCompare(String(y.kpi_name || ''), 'vi')
+        || String(x.member_code || '').localeCompare(String(y.member_code || ''), 'vi'));
+    return rows;
+}
+
 /** Màn ④ — preview % cho số liệu đang gõ (chưa lưu). */
 async function preview(db, { assignment, value }) {
     const list = await db.getModel('kpi.assignment').read([['kpi_assignment.id', '=', assignment]]);
@@ -616,5 +671,5 @@ async function compute_period(db, { period, saleman, user }) {
 
 module.exports = {
     collect, by_saleman, scorecard, saleman_scorecard, grid, preview, lock, compute_period, invalidate,
-    set_manual_line, members,
+    set_manual_line, members, members_export,
 };

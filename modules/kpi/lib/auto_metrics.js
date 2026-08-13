@@ -783,7 +783,7 @@ async function ruou_coverage_details(db, ctx) {
                FROM wh_customer c
                WHERE c.id = ANY($1::int[])
                ORDER BY c.code
-               LIMIT ${MEMBER_DETAIL_LIMIT}`,
+               LIMIT ${detail_limit(ctx)}`,
         values: [[...scan.passedCustomers]],
     });
     return {
@@ -1080,6 +1080,15 @@ function set_meta_at(meta, path, value) {
 const MEMBER_DETAIL_LIMIT = 200;
 
 /**
+ * LIMIT hiệu lực của danh sách chi tiết: mặc định 200 (AI-R19 — màn hình nạp khi bấm),
+ * caller xuất FILE truyền ctx.limit lớn hơn (ép về số nguyên dương — chuỗi lạ không lọt SQL).
+ */
+function detail_limit(ctx) {
+    const n = Math.floor(Number(ctx && ctx.limit));
+    return Number.isFinite(n) && n > 0 ? n : MEMBER_DETAIL_LIMIT;
+}
+
+/**
  * CHI TIẾT thành viên của "KH mua lại" / "Thành viên mua lại (Nhóm 3)" — dùng CHUNG thân truy vấn
  * cust_repeat_rows() với CUST_REPEAT, chỉ khác SELECT danh sách khách thay vì COUNT. Không chép
  * lại điều kiện ở đây: hai truy vấn lệch nhau là danh sách không khớp con số.
@@ -1096,7 +1105,7 @@ async function cust_repeat_details(db, ctx) {
                FROM (${cust_repeat_rows(ownerClause)}) t
                JOIN wh_customer c ON c.id = t.customer
                ORDER BY c.code
-               LIMIT ${MEMBER_DETAIL_LIMIT}`,
+               LIMIT ${detail_limit(ctx)}`,
         values,
     });
     const total = r.rows.length ? Number(r.rows[0].total) : 0;
@@ -1120,7 +1129,7 @@ async function vnpost_member_details(db, ctx) {
                FROM wh_customer c
                WHERE ${vnpost_member_where(ownerClause)}
                ORDER BY c.code
-               LIMIT ${MEMBER_DETAIL_LIMIT}`,
+               LIMIT ${detail_limit(ctx)}`,
         values,
     });
     const total = r.rows.length ? Number(r.rows[0].total) : 0;
@@ -1352,7 +1361,7 @@ async function compute(db, { definition, assignment, salemanId, start, end, excl
  * nếu loại KPI không hỗ trợ. Dùng CHUNG build_sale_context với compute → GSBH cuộn cả đội,
  * chủ hàng bản gán áp y hệt: danh sách luôn khớp con số trên màn Kết quả.
  */
-async function member_details(db, { definition, assignment, salemanId, start, end }) {
+async function member_details(db, { definition, assignment, salemanId, start, end, limit }) {
     if (!definition || !definition.code || !MEMBER_DETAILS[definition.code]) {
         return null;
     }
@@ -1369,6 +1378,7 @@ async function member_details(db, { definition, assignment, salemanId, start, en
         assignment,
         start,
         end,
+        limit, // xuất file truyền limit lớn; màn hình bỏ trống → 200 (xem detail_limit)
         // Cùng mốc chốt với compute() — danh sách phải khớp con số trên màn Kết quả.
         cutoff: assignment && assignment.period ? period_cutoff(assignment.period) : end,
     });

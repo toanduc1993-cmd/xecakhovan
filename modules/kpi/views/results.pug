@@ -34,6 +34,13 @@ block subheader
               a.kt-nav__link(:href="exportUrl", :class="{'disabled': busy}")
                 i.kt-nav__link-icon.fa.fa-download
                 span.kt-nav__link-text Download data
+            //- Xuất danh sách KHÁCH ĐẠT của các KPI đếm thành viên (KH mua lại / Nhóm 3 /
+            //- VNPOST / Độ phủ) theo bộ lọc đang chọn — cùng nguồn với "Xem chi tiết" nên
+            //- khớp số trên màn; file đầy đủ, không cắt 200 dòng như màn hình.
+            li.kt-nav__item
+              a.kt-nav__link(:href="membersExportUrl", :class="{'disabled': busy}")
+                i.kt-nav__link-icon.fa.fa-users
+                span.kt-nav__link-text Xuất DS khách đạt KPI
 block main
   .row
     .col-md-12
@@ -147,6 +154,13 @@ block script
       computed: {
         exportUrl: function(){
           var u = '#{url("kpi-results-export")}?period=' + (this.period || '');
+          if (this.from) u += '&from=' + this.from;
+          if (this.to) u += '&to=' + this.to;
+          if (this.owner) u += '&owner=' + this.owner;
+          return u;
+        },
+        membersExportUrl: function(){
+          var u = '#{url("kpi-results-members-export")}?period=' + (this.period || '');
           if (this.from) u += '&from=' + this.from;
           if (this.to) u += '&to=' + this.to;
           if (this.owner) u += '&owner=' + this.owner;

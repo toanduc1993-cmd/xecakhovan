@@ -215,6 +215,7 @@ rt.post('kpi-results-data', '/results/data', controller.results_data);
 rt.post('kpi-results-members', '/results/members', controller.results_members);
 rt.post('kpi-results-scorecard', '/results/scorecard', controller.results_scorecard);
 rt.get('kpi-results-export', '/results/export', controller.results_export);
+rt.get('kpi-results-members-export', '/results/members-export', controller.results_members_export);
 rt.get('kpi-results-combined-export', '/results/combined-export', controller.results_combined_export);
 rt.get('kpi-overview-export', '/overview/export', controller.overview_export);
 rt.get('kpi-combined-export', '/overview/combined-export', controller.combined_export);

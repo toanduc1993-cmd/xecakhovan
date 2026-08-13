@@ -245,3 +245,63 @@ describe('results.set_manual_line · dòng nhập tay trong KPI auto', () => {
         await assert.rejects(() => results.set_manual_line(manualDb(st), { assignment: 9, key: 'vnpost', value: 'abc' }), /không hợp lệ/);
     });
 });
+
+// ── Xuất danh sách KHÁCH ĐẠT (Actions → "Xuất DS khách đạt KPI") — dùng chung member_details
+// với nút "Xem chi tiết" nên số dòng phải khớp số đếm; KPI không phải loại đếm bị bỏ qua.
+describe('results.members_export · xuất DS khách đạt các KPI đếm thành viên', () => {
+    function exportDb({ assignments, defs, memberRows }) {
+        return {
+            getModel: (n) => {
+                if (n === 'kpi.assignment') return { read: async () => assignments };
+                if (n === 'kpi.definition') return { search: async () => defs };
+                if (n === 'user') return { first: async () => ({ id: 7, username: 'nv1', party_id: 12 }), search: async () => [{ id: 7, username: 'nv1', party_id: 12 }] };
+                if (n === 'res.setting') return { readStr: async () => '' };
+                return { search: async () => [] };
+            },
+            pool: { query: async (q) => ({ rows: /wh_customer/.test(q.text) ? (memberRows || []) : [{}] }) },
+        };
+    }
+    it('mỗi khách một dòng kèm NVKD/KPI; limit xuất file 10000 (không cắt 200); KPI thường bị bỏ qua', async () => {
+        const d = exportDb({
+            assignments: [
+                { id: 1, saleman: 7, saleman_name: 'Hòa', kpi: 10, kpi_name: 'Thành viên mua lại (Nhóm 3)', kpi_unit: 'khách hàng', target: 15, source: 'auto', actual: null },
+                { id: 2, saleman: 7, saleman_name: 'Hòa', kpi: 11, kpi_name: 'Doanh số', target: 5, source: 'auto', actual: null }, // không phải KPI đếm → bỏ qua
+            ],
+            defs: [{ id: 10, code: 'NHOM3_CUST_REPEAT', source: 'auto' }, { id: 11, code: 'REVENUE_PAIR1', source: 'auto' }],
+            memberRows: [{ id: 5, code: 'VNP2', name: 'huhu', total: 1 }],
+        });
+        const rows = await results.members_export(d, { period: '2026-08' });
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].saleman_name, 'Hòa');
+        assert.equal(rows[0].kpi_name, 'Thành viên mua lại (Nhóm 3)');
+        assert.equal(rows[0].member_code, 'VNP2');
+        assert.equal(rows[0].member_name, 'huhu');
+        assert.equal(rows[0].total, 1);
+    });
+    it('limit truyền xuống SQL: xuất file dùng LIMIT 10000 thay vì 200', async () => {
+        const cap = [];
+        const d = exportDb({
+            assignments: [{ id: 1, saleman: 7, saleman_name: 'Hòa', kpi: 10, kpi_name: 'KH mua lại', target: 15, source: 'auto', actual: null }],
+            defs: [{ id: 10, code: 'CUST_REPEAT', source: 'auto' }],
+            memberRows: [],
+        });
+        const q0 = d.pool.query;
+        d.pool.query = async (q) => { cap.push(q); return q0(q); };
+        await results.members_export(d, { period: '2026-08' });
+        const detailSql = cap.find((q) => /wh_customer/.test(q.text));
+        assert.match(detailSql.text, /LIMIT 10000/);
+    });
+    it('lọc chủ hàng: chỉ xuất bản gán đúng owner', async () => {
+        const d = exportDb({
+            assignments: [
+                { id: 1, saleman: 7, saleman_name: 'Hòa', owner: 3, owner_name: 'BTNET', kpi: 10, kpi_name: 'KH mua lại', target: 15, source: 'auto', actual: null },
+                { id: 2, saleman: 7, saleman_name: 'Hòa', owner: 9, owner_name: 'Khác', kpi: 10, kpi_name: 'KH mua lại', target: 15, source: 'auto', actual: null },
+            ],
+            defs: [{ id: 10, code: 'CUST_REPEAT', source: 'auto' }],
+            memberRows: [{ id: 5, code: 'KH1', name: 'A', total: 1 }],
+        });
+        const rows = await results.members_export(d, { period: '2026-08', owner: 3 });
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].owner_name, 'BTNET');
+    });
+});

@@ -200,6 +200,40 @@ ctrl.results_export = async function (req, res, next) {
     }
 };
 
+/**
+ * §6.5 — xuất Excel DANH SÁCH KHÁCH ĐẠT của mọi KPI đếm thành viên theo bộ lọc đang chọn
+ * (Actions → "Xuất DS khách đạt"). Cùng nguồn member_details với nút "Xem chi tiết" nên số
+ * dòng mỗi KPI khớp con số trên màn; không cắt 200 như màn hình (trần EXPORT_MEMBER_LIMIT).
+ */
+ctrl.results_members_export = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const rows = await results.members_export(req.db, {
+            period: req.query.period,
+            from: req.query.from,
+            to: req.query.to,
+            owner: req.query.owner,
+        });
+        const data = rows.map((r) => ({
+            'Nhân viên': r.saleman_name,
+            'Chức vụ': r.role,
+            'KPI': r.kpi_name,
+            'Chủ hàng': r.owner_name || 'Tất cả',
+            'Mã KH/điểm bán': r.member_code,
+            'Tên KH/điểm bán': r.member_name,
+            'Tổng đạt của KPI': r.total,
+        }));
+        const columns = ['Nhân viên', 'Chức vụ', 'KPI', 'Chủ hàng', 'Mã KH/điểm bán', 'Tên KH/điểm bán', 'Tổng đạt của KPI'];
+        const Print = req.db.getModel('res.printable', { user: req.user });
+        Print.print_table_to_res(res, { columns }, data, {
+            format: 'xlsx',
+            filename: `khach-dat-kpi-${req.query.period || ''}-${moment().unix()}`,
+        });
+    } catch (e) {
+        next(e);
+    }
+};
+
 /** Báo cáo chỉ tiêu doanh số theo nhóm thành viên (ma trận) cho web. */
 ctrl.channel_report_data = async function (req, res) {
     try {
