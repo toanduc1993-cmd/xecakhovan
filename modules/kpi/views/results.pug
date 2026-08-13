@@ -17,8 +17,9 @@ block subheader
         option(v-for="s in storers", :value="s.id") {{s.name}}
       button.btn.btn-sm.btn-brand.mr-2(@click="load()", :disabled="!period || busy", :class="{'kt-spinner kt-spinner--sm kt-spinner--light kt-spinner--right': busy}") {{ busy ? 'Đang tải…' : 'Xem' }}
       //- Mặc định màn này đọc SỐ TÍNH SẴN (job 2h sáng ghi) nên mở rất nhanh; "Làm mới" tính lại
-      //- ngay tại thời điểm xem (chậm — chạy lại các truy vấn tổng hợp) → cảnh báo trước khi chạy.
-      button.btn.btn-sm.btn-outline-brand.mr-2(@click="refreshLive", :disabled="!period || busy", title="Tính lại kết quả tại thời điểm xem — hệ thống cần vài phút")
+      //- ngay và LƯU thành số tính sẵn mới của kỳ (chậm — chạy lại các truy vấn tổng hợp)
+      //- → cảnh báo trước khi chạy. Kỳ đã khoá không bị đổi số.
+      button.btn.btn-sm.btn-outline-brand.mr-2(@click="refreshLive", :disabled="!period || busy", title="Tính lại kết quả tại thời điểm xem và lưu lại — hệ thống cần vài phút")
         i.fa.fa-sync-alt.mr-1(style="font-size:11px;")
         | Làm mới
       //- Mẫu in theo convention hệ thống: nút máy in → chọn mẫu → chọn Excel/PDF/Print.
@@ -271,8 +272,10 @@ block script
           if (isNaN(d.getTime())) return '';
           return d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
         },
-        // Nút "Làm mới": tính lại NGAY tại thời điểm xem (chạy lại truy vấn tổng hợp — chậm)
-        // → pop-up cảnh báo trước, người dùng đồng ý mới chạy. Không ghi vào số tính sẵn.
+        // Nút "Làm mới": tính lại NGAY (chạy lại truy vấn tổng hợp — chậm) → pop-up cảnh báo
+        // trước, người dùng đồng ý mới chạy. Kết quả được GHI vào số tính sẵn cho cả kỳ (mọi
+        // người + App cùng thấy số mới — chốt user 2026-08-13); riêng khi đang lọc Từ/Đến ngày
+        // thì chỉ tạm tính tại chỗ, không ghi (số lưu sẵn là số trọn kỳ).
         refreshLive: function(){
           if (!this.period || this.busy) return;
           if (!confirm('Hệ thống sẽ cần thời gian để tính toán, vui lòng chờ ít phút.')) return;

@@ -112,14 +112,26 @@ ctrl.actual_lock = async function (req, res) {
 ctrl.results_data = async function (req, res) {
     try {
         req.required(auth.VIEW);
+        const refresh = !!req.body.refresh;
+        const windowed = !!(req.body.from || req.body.to);
+        // Nút "Làm mới" (không kèm cửa sổ Từ/Đến ngày): tính lại VÀ GHI số tính sẵn cho CẢ KỲ
+        // (chốt user 2026-08-13 — trước đó chỉ tính live tại chỗ, xem lại vẫn ra số cũ gây khó
+        // hiểu). Chạy như hệ thống (không truyền user): cùng phép tính job đêm chạy nên kết quả
+        // tất định, quyền VIEW được phép "châm ngòi"; dòng đã KHOÁ / ghi đè tay tự được bỏ qua
+        // (compute_period), kỳ khoá vẫn bất biến. Ghi xong đọc lại số tính sẵn (đã tươi).
+        if (refresh && !windowed) {
+            await results.compute_period(req.db, { period: req.body.period });
+        }
         const r = await results.by_saleman(req.db, {
             period: req.body.period,
             from: req.body.from,
             to: req.body.to,
             owner: req.body.owner,
-            // Số auto được cache ngắn (xem RESULT_CACHE_TTL_MS); nút làm mới gửi refresh:true.
+            // Lượt tính LIVE (cửa sổ ngày) được cache ngắn (xem RESULT_CACHE_TTL_MS).
             cache: true,
-            refresh: !!req.body.refresh,
+            // Cửa sổ ngày tuỳ chỉnh: "Làm mới" vẫn tính live TẠI CHỖ, không ghi — số lưu sẵn
+            // là số TRỌN KỲ, đè bằng số cắt khoảng là sai dữ liệu cho mọi người khác.
+            refresh: refresh && windowed,
         });
         res.json({ ok: true, result: r });
     } catch (e) {
