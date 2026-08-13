@@ -116,17 +116,18 @@ function sale_arrays(ctx) {
 }
 
 /**
- * ĐƠN HOÀN TẤT — đổi nghiệp vụ 2026-08-10.
+ * ĐƠN HOÀN TẤT — đổi nghiệp vụ 2026-08-10, hạ ngưỡng 2026-08-13.
  *
  * Trước: kỳ xét bám `sale_order.created_at`, còn "đã thanh toán" đọc payment_status ở TRẠNG THÁI
  * HIỆN TẠI → đơn tạo tháng 7 mà tháng 8 mới thu đủ tiền vẫn được tính vào KPI tháng 7 (số kỳ đã
  * chốt tự đổi theo thời gian). Nay một đơn chỉ "hoàn tất" khi đạt ĐỦ HAI điều kiện, và kỳ xét bám
  * THỜI ĐIỂM đạt đủ hai điều kiện đó:
- *   1) trạng thái đơn đạt ngưỡng giao hàng — 61 Đã giao, 63 Đã giao một phần, 80 Hoàn thành.
- *      LOẠI 62 Bị trả lại và 64 Giao không thành công (hàng không tới tay khách).
+ *   1) trạng thái đơn đạt ngưỡng ĐÃ XUẤT KHO (chốt user 2026-08-13, trước đó là "đã giao") —
+ *      40 Đã xuất một phần, 50 Đã xuất kho, 60 Đang giao, 61 Đã giao, 63 Đã giao một phần,
+ *      80 Hoàn thành. LOẠI 62 Bị trả lại và 64 Giao không thành công (đơn không thành).
  *   2) trạng thái thanh toán = 80 Đã thanh toán (trả đủ).
  */
-const DELIVERED_STATUSES = '(61, 63, 80)';
+const EXPORTED_STATUSES = '(40, 50, 60, 61, 63, 80)';
 
 /**
  * CỬA SỔ CHỐT KẾT QUẢ = kỳ xét + 5 ngày (đổi nghiệp vụ 2026-08-13).
@@ -150,16 +151,17 @@ function cutoff_of(ctx) {
 
 /** Đơn ĐANG hoàn tất (xét theo trạng thái hiện tại) — dùng chung cho mọi truy vấn KPI thành viên. */
 function completed_sql(alias) {
-    return `${alias}.status IN ${DELIVERED_STATUSES} AND ${alias}.payment_status = 80`;
+    return `${alias}.status IN ${EXPORTED_STATUSES} AND ${alias}.payment_status = 80`;
 }
 
 /**
- * THỜI ĐIỂM đơn đạt đủ hai điều kiện = GREATEST(ngày giao, ngày thu đủ).
+ * THỜI ĐIỂM đơn đạt đủ hai điều kiện = GREATEST(ngày xuất kho, ngày thu đủ).
  *
  * Hệ thống KHÔNG có cột lưu hai mốc này, nên đọc từ `sale_order_history` (log ghi cùng transaction
  * với thao tác thật):
- *   - ngày giao  = created_at SỚM NHẤT của log 'update-status' chuyển tới trạng thái đạt ngưỡng
- *                  giao (info.to ∈ 61/63/80) — lần ĐẦU chạm ngưỡng, không phải lần cuối.
+ *   - ngày xuất kho = created_at SỚM NHẤT của log 'update-status' chuyển tới trạng thái đạt ngưỡng
+ *                  xuất kho (info.to ∈ 40/50/60/61/63/80) — lần ĐẦU chạm ngưỡng, không phải lần
+ *                  cuối. Danh sách phải khớp EXPORTED_STATUSES.
  *   - ngày thu đủ = created_at MUỘN NHẤT của log 'payment.confirm' (phiếu thu ghi log mỗi lần thu;
  *                  đơn hiện trả đủ thì log cuối chính là lúc trả hết).
  * Thiếu log (đơn cũ, hoặc thanh toán qua đường không ghi history) → fallback về created_at của đơn,
@@ -169,14 +171,14 @@ function qualified_at_sql(alias) {
     return `GREATEST(
                     COALESCE((SELECT MIN(h1.created_at) FROM sale_order_history h1
                                WHERE h1.order_id = ${alias}.id AND h1.category = 'update-status'
-                                 AND (h1.info->>'to') IN ('61', '63', '80')), ${alias}.created_at),
+                                 AND (h1.info->>'to') IN ('40', '50', '60', '61', '63', '80')), ${alias}.created_at),
                     COALESCE((SELECT MAX(h2.created_at) FROM sale_order_history h2
                                WHERE h2.order_id = ${alias}.id AND h2.category = 'payment.confirm'), ${alias}.created_at)
                 )`;
 }
 
 /**
- * Mệnh đề "KH đã là thành viên TRƯỚC kỳ" — có ≥1 đơn HOÀN TẤT (giao + thu đủ) với thời điểm hoàn
+ * Mệnh đề "KH đã là thành viên TRƯỚC kỳ" — có ≥1 đơn HOÀN TẤT (xuất kho + thu đủ) với thời điểm hoàn
  * tất < đầu kỳ, toàn hệ thống (bất kể ai bán, chủ hàng nào). `p.created_at < $${pStart}` là bộ lọc
  * tăng tốc, không đổi kết quả: thời điểm hoàn tất luôn ≥ ngày tạo đơn.
  */
@@ -193,12 +195,12 @@ function was_member_sql(custCol, pStart) {
 /**
  * KPI #1 — Số lượng khách hàng mua lại.
  * KH đã là thành viên (có đơn HOÀN TẤT trước kỳ, toàn hệ thống) VÀ đơn ĐẦU TIÊN phát sinh
- * trong kỳ qua NVKD (created_by hoặc support) đã GIAO + THU ĐỦ trước mốc chốt.
+ * trong kỳ qua NVKD (created_by hoặc support) đã XUẤT KHO + THU ĐỦ trước mốc chốt.
  *
  * Đổi nghiệp vụ 2026-08-13 — ĐƠN ĐẦU TIÊN + CỬA SỔ CHỐT +5 NGÀY (thay rule "100% đơn của kỳ
  * phải hoàn tất trong kỳ" chốt 2026-07-15/2026-08-10):
  *   - Chỉ xét ĐƠN PHÁT SINH SỚM NHẤT trong kỳ của mỗi KH (đơn đã xác nhận — loại nháp 1 /
- *     đã tách 31 / huỷ 90). Đơn đầu đã giao + thu đủ → KH ĐẠT, các đơn sau chưa trả đủ không
+ *     đã tách 31 / huỷ 90). Đơn đầu đã xuất kho + thu đủ → KH ĐẠT, các đơn sau chưa trả đủ không
  *     kéo KH rớt. Đơn đầu chưa hoàn tất → KH KHÔNG đạt, dù đơn sau đã trả đủ (chốt user).
  *   - Giao hàng / thu đủ được ghi nhận đến MỐC CHỐT = 0h ngày 6 tháng kế tiếp (period_cutoff),
  *     không còn bó trong kỳ — đơn cuối tháng có 5 ngày ân hạn hoàn tất.
@@ -678,7 +680,7 @@ async function CHANNEL_REVENUE(db, ctx) {
  * bỗng bị đếm là "phát triển mới". Sau khi bỏ, chuẩn thành viên ở đây trùng với CUST_REPEAT
  * (có đơn trả đủ trước kỳ = đã là thành viên).
  *
- * Đổi nghiệp vụ 2026-08-10: "đạt chuẩn" = đơn PHÁT SINH trong kỳ, GIAO TỚI KHÁCH và THU ĐỦ TIỀN
+ * Đổi nghiệp vụ 2026-08-10: "đạt chuẩn" = đơn PHÁT SINH trong kỳ, XUẤT KHO và THU ĐỦ TIỀN
  * (xem qualified_at_sql). Vế loại trừ (đã là thành viên trước kỳ) xét theo thời điểm hoàn tất
  * < đầu kỳ, nếu không KH thu đủ tiền tháng 8 vẫn bị coi là thành viên cũ khi xem tháng 7.
  * Đổi 2026-08-13: giao/thu đủ ghi nhận đến MỐC CHỐT +5 ngày sau kỳ (period_cutoff) thay vì
@@ -722,7 +724,7 @@ function vnpost_member_where(ownerClause) {
  * KPI "Độ phủ điểm bán Rượu" — số KH THÀNH VIÊN (có đơn HOÀN TẤT TRƯỚC KỲ, toàn hệ thống —
  * cùng quy ước tư cách thành viên với CUST_REPEAT) mà trong kỳ mua đủ SL TỐI THIỂU ở
  * ÍT NHẤT MỘT mã SP cấu hình (chốt 2026-07-24).
- * - Đơn trong kỳ (đổi 2026-08-10): chỉ đơn PHÁT SINH trong kỳ, GIAO TỚI KHÁCH (status 61/63/80)
+ * - Đơn trong kỳ (đổi 2026-08-10): chỉ đơn PHÁT SINH trong kỳ, XUẤT KHO (status 40/50/60/61/63/80)
  *   và THU ĐỦ TIỀN (xem qualified_at_sql). Trước đây lấy mọi đơn đã xác nhận theo ngày TẠO ĐƠN
  *   và không xét thanh toán, nên số lệch báo cáo bán hàng (báo cáo chỉ gồm đơn đã xuất kho, tính
  *   theo ngày chứng từ công nợ). Đơn chưa xuất/chưa thu đủ KHÔNG tính sản lượng, và cũng
@@ -1135,7 +1137,7 @@ const METRICS = {
     NHOM3_REVENUE,
     GD_CHANNEL_REVENUE,
     // "Thành viên mua lại (Nhóm 3)" — cùng logic CUST_REPEAT (chốt 2026-07-24):
-    // thành viên cũ (đơn hoàn tất trước kỳ) + đơn ĐẦU TIÊN của kỳ giao + thu đủ trước mốc chốt.
+    // thành viên cũ (đơn hoàn tất trước kỳ) + đơn ĐẦU TIÊN của kỳ xuất kho + thu đủ trước mốc chốt.
     NHOM3_CUST_REPEAT: CUST_REPEAT,
 };
 

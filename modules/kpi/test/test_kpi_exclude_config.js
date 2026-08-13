@@ -190,7 +190,7 @@ describe('metrics · MEMBER_DETAILS (danh sách thành viên đã đếm — ph�
         assert.match(sql, /o\.status NOT IN \(1, 31, 90\)/); // đơn đã xác nhận
         assert.match(sql, /p\.payment_status = 80[\s\S]*p\.created_at < \$3/); // thành viên cũ
         assert.match(sql, /DISTINCT ON \(o\.customer\)/); // đơn ĐẦU TIÊN của kỳ (2026-08-13)
-        assert.match(sql, /f\.status IN \(61, 63, 80\) AND f\.payment_status = 80/); // đơn đầu phải hoàn tất
+        assert.match(sql, /f\.status IN \(40, 50, 60, 61, 63, 80\) AND f\.payment_status = 80/); // đơn đầu phải hoàn tất
         assert.match(sql, /h2\.category = 'payment\.confirm'/); // hoàn tất theo thời điểm sự kiện
         assert.match(sql, /\) < \$5/); // trước mốc chốt +5 ngày sau kỳ
         assert.match(sql, /AND o\.owner = \$6/); // chủ hàng bản gán (sau cutoff $5)
