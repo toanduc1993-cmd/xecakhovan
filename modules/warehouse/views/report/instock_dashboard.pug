@@ -936,13 +936,11 @@ block script
             vm.defaults.owner = Array.isArray(d.owner) ? d.owner : [];
             vm.defaults.category = Array.isArray(d.category) ? d.category : [];
             vm.defaults.category_exclude = !!d.category_exclude;
-            //Áp mặc định lên filters nếu user chưa chọn gì
-            if (vm.defaults.warehouse.length && (!vm.filters.warehouse || !vm.filters.warehouse.length)){
-              vm.filters.warehouse = vm.defaults.warehouse.slice();
-            }
-            if (vm.defaults.owner.length && (!vm.filters.owner || !vm.filters.owner.length)){
-              vm.filters.owner = vm.defaults.owner.slice();
-            }
+            //KHÔNG auto-tích chọn — bộ lọc để trống, dropdown chỉ liệt kê các mục trong config
+            //(el-select gắn options từ defaults). Khi filter rỗng, _merged_filters sẽ dùng
+            //defaults làm scope ngầm cho backend.
+            vm.filters.warehouse = [];
+            vm.filters.owner = [];
           }).catch(function(e){ console.warn('load defaults failed', e); });
         },
         open_defaults: function(){
@@ -962,9 +960,9 @@ block script
               toastr.error((res && res.message) || 'Không lưu được cấu hình');
               return;
             }
-            vm.filters.warehouse = (vm.defaults.warehouse || []).slice();
-            vm.filters.owner = (vm.defaults.owner || []).slice();
-            //Category filter ở bộ lọc header là single-select; reset về 0 để user tự chọn trong scope.
+            //Sau khi lưu config, filter về rỗng — user tự chọn trong scope khi cần lọc hẹp hơn.
+            vm.filters.warehouse = [];
+            vm.filters.owner = [];
             vm.filters.category = 0;
             toastr.success('Đã lưu cấu hình cố định cho báo cáo');
             $('#defaults_modal').modal('hide');
@@ -1001,6 +999,14 @@ block script
         },
         _merged_filters: function(){
           var f = Object.assign({}, this.filters);
+          //Scope config: user không tích chọn → dùng defaults làm scope ngầm (backend chỉ
+          //trả về data trong phạm vi config, thay vì trả full khi filter rỗng).
+          if ((!f.warehouse || !f.warehouse.length) && this.defaults.warehouse && this.defaults.warehouse.length){
+            f.warehouse = this.defaults.warehouse.slice();
+          }
+          if ((!f.owner || !f.owner.length) && this.defaults.owner && this.defaults.owner.length){
+            f.owner = this.defaults.owner.slice();
+          }
           //Cross-filter override: nếu có cross → dùng cross (ưu tiên click) ghép với filter top nếu tương thích
           if (this.cross.warehouse){
             f.warehouse = [{id: this.cross.warehouse.id, name: this.cross.warehouse.name}];
