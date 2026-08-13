@@ -722,7 +722,7 @@ function vnpost_member_where(ownerClause) {
 
 /**
  * KPI "Độ phủ điểm bán Rượu" — số KH THÀNH VIÊN (có đơn HOÀN TẤT TRƯỚC KỲ, toàn hệ thống —
- * cùng quy ước tư cách thành viên với CUST_REPEAT) mà trong kỳ mua đủ SL TỐI THIỂU ở
+ * cùng quy ước tư cách thành viên với CUST_REPEAT) mà trong kỳ có ÍT NHẤT MỘT ĐƠN mua đủ SL TỐI THIỂU ở
  * ÍT NHẤT MỘT mã SP cấu hình (chốt 2026-07-24).
  * - Đơn trong kỳ (đổi 2026-08-10): chỉ đơn PHÁT SINH trong kỳ, XUẤT KHO TRỌN ĐƠN (status 50/60/61/63/80)
  *   và THU ĐỦ TIỀN (xem qualified_at_sql). Trước đây lấy mọi đơn đã xác nhận theo ngày TẠO ĐƠN
@@ -798,8 +798,10 @@ async function ruou_coverage_scan(db, ctx) {
     }
     const values = [usernames, party_ids, ctx.start, ctx.end, ids, cutoff_of(ctx)];
     const ownerClause = owner_clause(ctx, values, 'o');
-    // Lượng mua theo (KH, mã SP) — đơn phát sinh trong kỳ HOÀN TẤT trước mốc chốt,
-    // chỉ KH đã là thành viên.
+    // Lượng mua theo TỪNG ĐƠN (KH, mã SP, đơn) — đơn phát sinh trong kỳ HOÀN TẤT trước mốc
+    // chốt, chỉ KH đã là thành viên. GROUP BY thêm o.id (chốt user 2026-08-13): ngưỡng SL
+    // tối thiểu phải đạt TRONG MỘT ĐƠN, không cộng dồn nhiều đơn nhỏ trong kỳ — 3 đơn mỗi
+    // đơn 1 thùng KHÔNG bằng 1 đơn 3 thùng.
     const qualified = qualified_at_sql('o');
     const r = await db.pool.query({
         text: `SELECT o.customer AS customer, l.product AS product, COALESCE(SUM(l.qty_base), 0) AS qty
@@ -811,7 +813,7 @@ async function ruou_coverage_scan(db, ctx) {
                  AND ${qualified} < $6
                  AND l.product = ANY($5::int[])${ownerClause}
                  AND ${was_member_sql('o.customer', 3)}
-               GROUP BY o.customer, l.product`,
+               GROUP BY o.customer, l.product, o.id`,
         values,
     });
     // Ngưỡng tối thiểu từng mã quy về đơn vị cơ bản (res.unit.to_base_quantity).
@@ -833,16 +835,24 @@ async function ruou_coverage_scan(db, ctx) {
         minBase[pid] = u && min > 0 ? Unit.to_base_quantity(u, min) : min;
         minLabel[pid] = min > 0 ? `≥ ${min}${u ? ' ' + (u.display_name || u.name || '') : ''}` : '';
     }
-    // KH đạt = đủ min ở ≥1 mã; đồng thời đếm KH đạt theo TỪNG mã cho breakdown.
-    const passedByProduct = {};
+    // KH đạt = có ÍT NHẤT MỘT ĐƠN đủ min ở ≥1 mã; đếm KH đạt theo TỪNG mã cho breakdown.
+    // Mỗi dòng là một (KH, mã, ĐƠN) — một KH nhiều đơn đạt vẫn chỉ đếm MỘT lần (Set khử trùng).
+    const passedSetByProduct = {};
     const passedCustomers = new Set();
     for (const row of r.rows) {
         const pid = Number(row.product);
         const need = minBase[pid] || 0;
         if (need > 0 && (Number(row.qty) || 0) >= need) {
-            passedByProduct[pid] = (passedByProduct[pid] || 0) + 1;
+            if (!passedSetByProduct[pid]) {
+                passedSetByProduct[pid] = new Set();
+            }
+            passedSetByProduct[pid].add(Number(row.customer));
             passedCustomers.add(Number(row.customer));
         }
+    }
+    const passedByProduct = {};
+    for (const pid of Object.keys(passedSetByProduct)) {
+        passedByProduct[pid] = passedSetByProduct[pid].size;
     }
     return { ids, minBase, minLabel, passedByProduct, passedCustomers };
 }

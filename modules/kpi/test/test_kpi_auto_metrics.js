@@ -542,7 +542,9 @@ describe('auto_metrics · RUOU_COVERAGE (độ phủ điểm bán — SL tối t
         assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, [11, 22], END]);
         assert.match(sql, /o\.status IN \(50, 60, 61, 63, 80\) AND o\.payment_status = 80/);
         assert.match(sql, /SUM\(l\.qty_base\)/);
-        assert.match(sql, /GROUP BY o\.customer, l\.product/);
+        // GROUP BY thêm o.id (2026-08-13): ngưỡng SL tối thiểu phải đạt TRONG MỘT ĐƠN,
+        // không cộng dồn nhiều đơn nhỏ trong kỳ.
+        assert.match(sql, /GROUP BY o\.customer, l\.product, o\.id/);
         // kỳ xét theo THỜI ĐIỂM hoàn tất, không theo ngày tạo đơn
         assert.match(sql, /h1\.category = 'update-status'/);
         assert.match(sql, /h2\.category = 'payment\.confirm'/);
@@ -553,8 +555,9 @@ describe('auto_metrics · RUOU_COVERAGE (độ phủ điểm bán — SL tối t
         assert.match(sql, /p\.status IN \(50, 60, 61, 63, 80\) AND p\.payment_status = 80/);
         assert.match(sql, /p\.created_at < \$3/);
     });
-    it('đạt khi đủ min ở ≥1 mã (quy đổi đơn vị: min 2 thùng × factor 24 = 48 base); breakdown từng mã', async () => {
-        // KH 1: SP11 = 50 base (≥48 → đạt), SP22 = 3 (<10). KH 2: SP22 = 12 (≥10 → đạt). KH 3: SP11 = 40 (<48 → trượt).
+    it('đạt khi đủ min TRONG MỘT ĐƠN ở ≥1 mã (quy đổi đơn vị: min 2 thùng × factor 24 = 48 base); breakdown từng mã', async () => {
+        // Mỗi dòng mock = một (KH, mã, ĐƠN). KH 1: đơn SP11 = 50 base (≥48 → đạt), đơn SP22 = 3 (<10).
+        // KH 2: đơn SP22 = 12 (≥10 → đạt). KH 3: đơn SP11 = 40 (<48 → trượt).
         const rows = [
             { customer: 1, product: 11, qty: 50 }, { customer: 1, product: 22, qty: 3 },
             { customer: 2, product: 22, qty: 12 },
@@ -567,6 +570,24 @@ describe('auto_metrics · RUOU_COVERAGE (độ phủ điểm bán — SL tối t
             { key: 'coverage:11', label: 'R1 — Rượu A (≥ 2 Thùng 24)', target: null, actual: 1, pct: null },
             { key: 'coverage:22', label: 'R2 — Rượu B (≥ 10)', target: null, actual: 1, pct: null },
         ]);
+    });
+    it('KHÔNG cộng dồn nhiều đơn nhỏ (chốt 2026-08-13): 2 đơn × 30 base < min 48 → trượt', async () => {
+        // KH 7 mua SP11 hai đơn, mỗi đơn 30 base — tổng 60 ≥ 48 nhưng KHÔNG đơn nào tự đủ min.
+        const rows = [
+            { customer: 7, product: 11, qty: 30 }, { customer: 7, product: 11, qty: 30 },
+        ];
+        const units = [{ id: 5, name: 'Thùng', display_name: 'Thùng 24', factor: 24, rate: 1 }];
+        const r = await METRICS.RUOU_COVERAGE(covDb(rows, units, PRODS), { username: 'nv1', party_id: 12, assignment: CFG, start: START, end: END });
+        assert.equal(r.value, 0);
+    });
+    it('nhiều đơn CÙNG đạt min ở một mã → KH vẫn chỉ đếm MỘT lần (khử trùng theo Set)', async () => {
+        const rows = [
+            { customer: 7, product: 11, qty: 50 }, { customer: 7, product: 11, qty: 60 },
+        ];
+        const units = [{ id: 5, name: 'Thùng', display_name: 'Thùng 24', factor: 24, rate: 1 }];
+        const r = await METRICS.RUOU_COVERAGE(covDb(rows, units, PRODS), { username: 'nv1', party_id: 12, assignment: CFG, start: START, end: END });
+        assert.equal(r.value, 1);
+        assert.equal(r.lines[0].actual, 1); // breakdown mã SP11 cũng chỉ 1 KH
     });
     it('min_qty ≤ 0 → mã đó không ai đạt (bỏ qua dòng cấu hình hỏng)', async () => {
         const cfg = { meta: { coverage_lines: [{ product: 11, min_qty: 0 }] } };
