@@ -1,7 +1,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { METRICS, compute, REFERENCES, reference, period_range } = require('../lib/auto_metrics');
+const { METRICS, compute, REFERENCES, reference, period_range, period_cutoff } = require('../lib/auto_metrics');
 const results = require('../lib/results');
 
 const START = new Date('2026-05-01T00:00:00Z');
@@ -27,6 +27,42 @@ describe('auto_metrics · period_range', () => {
     });
 });
 
+describe('auto_metrics · period_cutoff (mốc chốt +5 ngày sau kỳ — 2026-08-13)', () => {
+    it('kỳ 2026-07 → 0h ngày 6 tháng 8 (giờ local)', () => {
+        const c = period_cutoff('2026-07');
+        assert.equal(c.getFullYear(), 2026);
+        assert.equal(c.getMonth(), 7); // tháng 8 (0-based)
+        assert.equal(c.getDate(), 6);
+        assert.equal(c.getHours(), 0);
+        assert.equal(c.getMinutes(), 0);
+    });
+    it('kỳ 2026-12 vắt năm → 0h ngày 6 tháng 1 năm sau', () => {
+        const c = period_cutoff('2026-12');
+        assert.equal(c.getFullYear(), 2027);
+        assert.equal(c.getMonth(), 0);
+        assert.equal(c.getDate(), 6);
+    });
+    it('compute() truyền cutoff theo KỲ bản gán xuống metric (không theo cửa sổ xem)', async () => {
+        const cap = [];
+        const db = {
+            pool: { query: async (q) => { cap.push(q); return { rows: [{ c: 0 }] }; } },
+            getModel: (name) => {
+                if (name === 'user') return { first: async () => ({ id: 1, username: 'nv1', party_id: 12 }) };
+                if (name === 'res.setting') return { readStr: async () => '' };
+                return { search: async () => [] };
+            },
+        };
+        await compute(db, {
+            definition: { code: 'CUST_REPEAT' }, assignment: { period: '2026-05' },
+            salemanId: 1, start: START, end: END,
+        });
+        // values: $1 usernames, $2 party_ids, $3 start, $4 end, $5 cutoff = 0h 06/06/2026
+        const cutoff = cap[cap.length - 1].values[4];
+        assert.deepEqual(cutoff, period_cutoff('2026-05'));
+        assert.ok(cutoff.getTime() > END.getTime()); // nới 5 ngày qua cuối kỳ
+    });
+});
+
 describe('auto_metrics · CUST_REPEAT', () => {
     it('thiếu cả username & party_id → 0, không truy vấn', async () => {
         const cap = [];
@@ -34,42 +70,46 @@ describe('auto_metrics · CUST_REPEAT', () => {
         assert.equal(r, 0);
         assert.equal(cap.length, 0);
     });
-    it('có NVKD → gắn theo created_by OR support, values [username,party_id,start,end]', async () => {
+    it('có NVKD → gắn theo created_by OR support, values [username,party_id,start,end,cutoff]', async () => {
         const cap = [];
         const r = await METRICS.CUST_REPEAT(queryDb([{ c: 7 }], cap), { username: 'nv1', party_id: 12, start: START, end: END });
         assert.equal(r, 7);
-        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END]);
+        // gọi lẻ không có cutoff → fallback cuối cửa sổ (compute() mới đặt cutoff theo kỳ)
+        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, END]);
         assert.match(cap[0].text, /o\.created_by = ANY\(\$1::text\[\]\)/);
         // đơn trước kỳ (tư cách thành viên) phải đã thanh toán ĐỦ
         assert.match(cap[0].text, /p\.payment_status = 80/);
     });
-    it('đổi 2026-07-15: đếm KH khi 100% đơn của kỳ đã trả đủ — GROUP BY + HAVING, không đếm theo từng đơn trả đủ', async () => {
+    it('đổi 2026-08-13: chỉ xét đơn ĐẦU TIÊN của kỳ — DISTINCT ON lấy đơn sớm nhất, hết rule 100% đơn', async () => {
         const cap = [];
         await METRICS.CUST_REPEAT(queryDb([{ c: 1 }], cap), { username: 'nv1', party_id: 12, start: START, end: END });
         const sql = cap[0].text;
         // tập đơn xét = đơn ĐÃ XÁC NHẬN (loại nháp/đã tách/huỷ — cùng quy ước combo_all)
         assert.match(sql, /o\.status NOT IN \(1, 31, 90\)/);
-        // 1 KH = 1 dòng, RỚT nếu còn bất kỳ đơn nào của kỳ chưa hoàn tất trong kỳ
-        assert.match(sql, /GROUP BY o\.customer/);
-        assert.match(sql, /HAVING COUNT\(\*\) FILTER/);
-        assert.match(sql, /AND COUNT\(\*\) FILTER \(\s*WHERE NOT \(/);
+        // đơn ĐẦU TIÊN của KH trong kỳ (tie-break theo id) — điều kiện hoàn tất soi RIÊNG đơn đó
+        assert.match(sql, /DISTINCT ON \(o\.customer\)/);
+        assert.match(sql, /ORDER BY o\.customer, o\.created_at, o\.id/);
+        // hết rule 100% đơn: không còn GROUP BY + HAVING đếm đơn treo
+        assert.ok(!/HAVING/.test(sql));
+        // lọc hoàn tất nằm NGOÀI subquery: đơn đầu chưa hoàn tất → KH rớt hẳn, không rơi xuống đơn sau
+        assert.match(sql, /\) f\s*WHERE f\.status IN \(61, 63, 80\) AND f\.payment_status = 80/);
     });
-    it('đổi 2026-08-10: đơn phải PHÁT SINH + GIAO + THU ĐỦ đều trong kỳ', async () => {
+    it('đổi 2026-08-13: giao + thu đủ ghi nhận đến MỐC CHỐT (+5 ngày sau kỳ), đơn vẫn phải phát sinh trong kỳ', async () => {
         const cap = [];
         await METRICS.CUST_REPEAT(queryDb([{ c: 1 }], cap), { username: 'nv1', party_id: 12, start: START, end: END });
         const sql = cap[0].text;
         // ngưỡng giao hàng: 61 Đã giao / 63 Đã giao một phần / 80 Hoàn thành — LOẠI 62 và 64
-        assert.match(sql, /o\.status IN \(61, 63, 80\) AND o\.payment_status = 80/);
+        assert.match(sql, /f\.status IN \(61, 63, 80\) AND f\.payment_status = 80/);
         // thời điểm hoàn tất = GREATEST(ngày chạm ngưỡng giao, ngày thu đủ) đọc từ sale_order_history
         assert.match(sql, /GREATEST\(/);
         assert.match(sql, /h1\.category = 'update-status'/);
         assert.match(sql, /\(h1\.info->>'to'\) IN \('61', '63', '80'\)/);
         assert.match(sql, /h2\.category = 'payment\.confirm'/);
         // thiếu log → fallback created_at của đơn (giữ hành vi cũ cho dữ liệu lịch sử)
-        assert.match(sql, /COALESCE\(\(SELECT MIN\(h1\.created_at\)[\s\S]*?\), o\.created_at\)/);
-        // trọn vòng đời trong kỳ: ngày tạo đơn TRONG kỳ và hoàn tất trước khi hết kỳ
+        assert.match(sql, /COALESCE\(\(SELECT MIN\(h1\.created_at\)[\s\S]*?\), f\.created_at\)/);
+        // đơn PHÁT SINH trong kỳ, hoàn tất TRƯỚC mốc chốt ($5 = cutoff)
         assert.match(sql, /o\.created_at >= \$3 AND o\.created_at <= \$4/);
-        assert.match(sql, /\) <= \$4\s*\) > 0/);
+        assert.match(sql, /\) < \$5/);
     });
     it('tư cách thành viên trước kỳ cũng theo thời điểm hoàn tất < đầu kỳ (không đọc trạng thái hiện tại)', async () => {
         const cap = [];
@@ -421,7 +461,7 @@ describe('auto_metrics · VNPOST_MEMBER_NEW (phát triển thành viên VNPOST)'
         const r = await METRICS.VNPOST_MEMBER_NEW(queryDb([{ c: 3 }], cap), { username: 'nv1', party_id: 12, start: START, end: END });
         assert.equal(r, 3);
         const sql = cap[0].text;
-        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END]);
+        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, END]);
         // nguồn VNPOST = mã KH bắt đầu VNP
         assert.match(sql, /c\.code ILIKE 'VNP%'/);
         // trong kỳ: đơn trả đủ, gắn NVKD (created_by/support)
@@ -432,7 +472,7 @@ describe('auto_metrics · VNPOST_MEMBER_NEW (phát triển thành viên VNPOST)'
         assert.match(sql, /p\.created_at < \$3/);
         assert.ok(!/p\.created_by/.test(sql));
     });
-    it('đổi 2026-08-10: đạt chuẩn = đơn phát sinh + giao (61/63/80) + thu đủ ĐỀU trong kỳ', async () => {
+    it('đạt chuẩn = đơn phát sinh trong kỳ + giao (61/63/80) + thu đủ trước MỐC CHỐT ($5)', async () => {
         const cap = [];
         await METRICS.VNPOST_MEMBER_NEW(queryDb([{ c: 1 }], cap), { username: 'nv1', party_id: 12, start: START, end: END });
         const sql = cap[0].text;
@@ -442,6 +482,8 @@ describe('auto_metrics · VNPOST_MEMBER_NEW (phát triển thành viên VNPOST)'
         // vế loại trừ (thành viên cũ) dùng CÙNG mốc hoàn tất < đầu kỳ
         assert.match(sql, /p\.status IN \(61, 63, 80\) AND p\.payment_status = 80/);
         assert.match(sql, /o\.created_at >= \$3 AND o\.created_at <= \$4/);
+        // hoàn tất trước mốc chốt (+5 ngày sau kỳ) — đổi 2026-08-13
+        assert.match(sql, /\) < \$5/);
     });
     it('KHÔNG còn ràng buộc combo ở CẢ HAI vế (mặt hàng nào cũng tính) — đổi 2026-08-05', async () => {
         const cap = [];
@@ -452,16 +494,16 @@ describe('auto_metrics · VNPOST_MEMBER_NEW (phát triển thành viên VNPOST)'
         // bỏ combo thì hết cần join dòng hàng + sản phẩm ở cả hai vế
         assert.ok(!/sale_order_line/.test(sql));
     });
-    it('bản gán gắn chủ hàng → thêm AND o.owner vào vế trong kỳ', async () => {
+    it('bản gán gắn chủ hàng → thêm AND o.owner vào vế trong kỳ (sau cutoff → $6)', async () => {
         const cap = [];
         await METRICS.VNPOST_MEMBER_NEW(queryDb([{ c: 1 }], cap), { username: 'nv1', party_id: 12, owner: 7, start: START, end: END });
-        assert.match(cap[0].text, /AND o\.owner = \$5/);
-        assert.equal(cap[0].values[4], 7);
+        assert.match(cap[0].text, /AND o\.owner = \$6/);
+        assert.equal(cap[0].values[5], 7);
     });
 });
 
 describe('auto_metrics · NHOM3_CUST_REPEAT (alias CUST_REPEAT)', () => {
-    it('dùng CHUNG hàm với CUST_REPEAT (logic 100% đơn xác nhận trong kỳ trả đủ)', () => {
+    it('dùng CHUNG hàm với CUST_REPEAT (đơn ĐẦU TIÊN của kỳ giao + thu đủ trước mốc chốt)', () => {
         assert.equal(METRICS.NHOM3_CUST_REPEAT, METRICS.CUST_REPEAT);
     });
 });
@@ -493,11 +535,11 @@ describe('auto_metrics · RUOU_COVERAGE (độ phủ điểm bán — SL tối t
         assert.deepEqual(r, { value: 0, lines: [] });
         assert.equal(cap.length, 0);
     });
-    it('SQL (đổi 2026-08-10): đơn phát sinh + giao (61/63/80) + thu đủ ĐỀU trong kỳ + thành viên cũ + SUM(qty_base) GROUP BY KH,SP', async () => {
+    it('SQL: đơn phát sinh trong kỳ + giao (61/63/80) + thu đủ trước MỐC CHỐT + thành viên cũ + SUM(qty_base) GROUP BY KH,SP', async () => {
         const cap = [];
         await METRICS.RUOU_COVERAGE(covDb([], [], PRODS, cap), { username: 'nv1', party_id: 12, assignment: CFG, start: START, end: END });
         const sql = cap[0].text;
-        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, [11, 22]]);
+        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, [11, 22], END]);
         assert.match(sql, /o\.status IN \(61, 63, 80\) AND o\.payment_status = 80/);
         assert.match(sql, /SUM\(l\.qty_base\)/);
         assert.match(sql, /GROUP BY o\.customer, l\.product/);
@@ -505,6 +547,8 @@ describe('auto_metrics · RUOU_COVERAGE (độ phủ điểm bán — SL tối t
         assert.match(sql, /h1\.category = 'update-status'/);
         assert.match(sql, /h2\.category = 'payment\.confirm'/);
         assert.match(sql, /o\.created_at >= \$3 AND o\.created_at <= \$4/);
+        // hoàn tất trước mốc chốt +5 ngày sau kỳ ($6 = cutoff) — đổi 2026-08-13
+        assert.match(sql, /\) < \$6/);
         // thành viên cũ: đơn HOÀN TẤT trước kỳ (cùng helper với KPI thành viên Nhóm 3)
         assert.match(sql, /p\.status IN \(61, 63, 80\) AND p\.payment_status = 80/);
         assert.match(sql, /p\.created_at < \$3/);
@@ -555,11 +599,11 @@ describe('auto_metrics · RUOU_COVERAGE (độ phủ điểm bán — SL tối t
         assert.deepEqual(d, { total: 0, members: [] });
         assert.equal(cap.length, 1);
     });
-    it('bản gán gắn chủ hàng → thêm AND o.owner = $6', async () => {
+    it('bản gán gắn chủ hàng → thêm AND o.owner = $7 (sau ids + cutoff)', async () => {
         const cap = [];
         await METRICS.RUOU_COVERAGE(covDb([], [], PRODS, cap), { username: 'nv1', party_id: 12, owner: 7, assignment: CFG, start: START, end: END });
-        assert.match(cap[0].text, /AND o\.owner = \$6/);
-        assert.equal(cap[0].values[5], 7);
+        assert.match(cap[0].text, /AND o\.owner = \$7/);
+        assert.equal(cap[0].values[6], 7);
     });
 });
 

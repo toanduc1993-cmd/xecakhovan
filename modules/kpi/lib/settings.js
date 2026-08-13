@@ -21,7 +21,11 @@
  * bt_product_category.is_kpi (độc lập với danh sách này). Loại trừ THỰC THU dài hạn thì nên gán
  * is_kpi=false song song để hai màn kể cùng một chuyện.
  */
-const DEFAULT_SETTINGS = [];
+const DEFAULT_SETTINGS = [
+    // Lịch job tính sẵn kết quả KPI (scheduler.js) — cron 5 trường, giờ Việt Nam.
+    // Đổi giá trị thì restart server để BullMQ nhận lịch mới.
+    { id: 'kpi.scheduler.cron', name: 'Lịch tính kết quả KPI tự động (cron)', datatype: 'string', _value: '0 2 * * *' },
+];
 
 const EXCLUDE_KEY = 'kpi.revenue.exclude_codes';
 

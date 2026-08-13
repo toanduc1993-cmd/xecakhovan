@@ -67,7 +67,7 @@ describe('kpi.assignment · print_overview/print_results (mẫu in → DỮ LI�
     });
 });
 
-describe('results.by_saleman · tính LIVE cho KPI auto chưa có số chốt', () => {
+describe('results.by_saleman · số tính sẵn mặc định, LIVE khi refresh/from-to (đổi 2026-08-13)', () => {
     function db({ assignments, defs, rows }) {
         return {
             getModel: (n) => {
@@ -79,35 +79,50 @@ describe('results.by_saleman · tính LIVE cho KPI auto chưa có số chốt', 
             pool: { query: async () => ({ rows: rows || [{}] }) },
         };
     }
-    it('auto + chưa có actual → actual_value LIVE + live=true + pct đúng', async () => {
+    it('MẶC ĐỊNH đọc số tính sẵn (job 2h sáng ghi kpi_actual) — KHÔNG tính live, kèm computed_at', async () => {
+        const at = new Date('2026-06-10T02:00:00Z');
+        const d = db({
+            assignments: [{ id: 1, saleman: 7, saleman_name: 'A', kpi: 10, kpi_name: 'Combo', target: 10, source: 'auto', actual: { value: 8, computed_at: at }, meta: { combos: [{ product: 101, qty: 1 }] } }],
+            defs: [{ id: 10, code: 'COMBO_KEY', source: 'auto' }],
+            rows: [{ product: 101, qty: 6 }],
+        });
+        const r = await results.by_saleman(d, { period: '2026-06' });
+        assert.equal(r.live, false);
+        assert.equal(r.rows[0].actual_value, 8); // số tính sẵn, không bị live 6 đè
+        assert.equal(r.rows[0].live, false);
+        assert.equal(r.rows[0].computed_at, at);
+    });
+    it('refresh (nút Làm mới) → tính LIVE + live=true + pct đúng, chưa có actual vẫn ra số', async () => {
         const d = db({
             assignments: [{ id: 1, saleman: 7, saleman_name: 'A', kpi: 10, kpi_name: 'Combo', target: 10, source: 'auto', actual: null, meta: { combos: [{ product: 101, qty: 1 }] } }],
             defs: [{ id: 10, code: 'COMBO_KEY', source: 'auto' }],
             rows: [{ product: 101, qty: 6 }], // COMBO_KEY GROUP BY product → SL bán của combo 101
         });
-        const r = await results.by_saleman(d, { period: '2026-06' });
+        const r = await results.by_saleman(d, { period: '2026-06', refresh: true });
+        assert.equal(r.live, true);
         assert.equal(r.rows[0].actual_value, 6);
         assert.equal(r.rows[0].live, true);
         assert.equal(r.rows[0].missing, false);
         assert.equal(r.rows[0].pct, 60);
     });
-    it('auto ĐÃ KHOÁ (hoặc ghi đè) → giữ số chốt, KHÔNG live', async () => {
+    it('auto ĐÃ KHOÁ (hoặc ghi đè) → giữ số chốt kể cả khi refresh (kỳ khoá = bất biến)', async () => {
         const d = db({
             assignments: [{ id: 1, saleman: 7, saleman_name: 'A', kpi: 10, kpi_name: 'Combo', target: 10, source: 'auto', actual: { value: 8, locked: true } }],
             defs: [{ id: 10, code: 'COMBO_KEY', source: 'auto' }],
             rows: [{ c: 6 }],
         });
-        const r = await results.by_saleman(d, { period: '2026-06' });
+        const r = await results.by_saleman(d, { period: '2026-06', refresh: true });
         assert.equal(r.rows[0].actual_value, 8);
         assert.equal(r.rows[0].live, false);
+        assert.equal(r.rows[0].locked, true);
     });
-    it('REALTIME: auto đã chốt nhưng CHƯA khoá → vẫn tính live (không giữ số cũ)', async () => {
+    it('cửa sổ Từ/Đến ngày tuỳ chỉnh → tính LIVE (số lưu sẵn là số trọn kỳ, không cắt được)', async () => {
         const d = db({
             assignments: [{ id: 1, saleman: 7, saleman_name: 'A', kpi: 10, kpi_name: 'Combo', target: 10, source: 'auto', actual: { value: 8 }, meta: { combos: [{ product: 101, qty: 1 }] } }],
             defs: [{ id: 10, code: 'COMBO_KEY', source: 'auto' }],
             rows: [{ product: 101, qty: 6 }],
         });
-        const r = await results.by_saleman(d, { period: '2026-06' });
+        const r = await results.by_saleman(d, { period: '2026-06', from: '2026-06-01', to: '2026-06-15' });
         assert.equal(r.rows[0].actual_value, 6); // live ghi đè số chốt 8
         assert.equal(r.rows[0].live, true);
     });
@@ -125,17 +140,21 @@ describe('results.by_saleman · tính LIVE cho KPI auto chưa có số chốt', 
         assert.equal(r.rows[0].owner, 7);
         assert.equal(r.rows[0].owner_name, 'CH A');
     });
-    it('saleman_scorecard (App Đi tuyến): items kèm code + target/actual/pct của 1 sale', async () => {
+    it('saleman_scorecard (App Đi tuyến): items kèm code + target/actual/pct + computed_at MỚI NHẤT', async () => {
+        const t1 = new Date('2026-06-10T02:00:00Z');
+        const t2 = new Date('2026-06-11T02:00:00Z');
         const d = db({
             assignments: [
-                { id: 1, saleman: 7, saleman_name: 'Lanh', kpi: 10, kpi_name: 'KH mua lại', kpi_unit: 'khách', target: 130, source: 'manual', actual: { value: 90 } },
-                { id: 2, saleman: 7, saleman_name: 'Lanh', kpi: 11, kpi_name: 'Combo', kpi_unit: 'combo', target: 25, source: 'manual', actual: { value: 20 } },
+                { id: 1, saleman: 7, saleman_name: 'Lanh', kpi: 10, kpi_name: 'KH mua lại', kpi_unit: 'khách', target: 130, source: 'manual', actual: { value: 90, computed_at: t1 } },
+                { id: 2, saleman: 7, saleman_name: 'Lanh', kpi: 11, kpi_name: 'Combo', kpi_unit: 'combo', target: 25, source: 'manual', actual: { value: 20, computed_at: t2 } },
             ],
             defs: [{ id: 10, code: 'CUST_REPEAT', object: 'member' }, { id: 11, code: 'COMBO_KEY', object: 'combo' }],
         });
         const r = await results.saleman_scorecard(d, { period: '2026-06', saleman: 7 });
         assert.equal(r.saleman, 7);
         assert.equal(r.saleman_name, 'Lanh');
+        assert.equal(r.live, false); // mặc định đọc số tính sẵn
+        assert.equal(r.computed_at, t2); // mốc tính mới nhất trong các dòng
         assert.equal(r.items.length, 2);
         const k1 = r.items.find((x) => x.code === 'CUST_REPEAT');
         assert.equal(k1.kpi, 'KH mua lại');

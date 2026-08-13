@@ -210,22 +210,25 @@ async function build_preload(db, assignments) {
 }
 
 /**
- * Dựng 1 dòng kết quả cho màn ⑤ từ 1 assignment (tính LIVE nếu nguồn 'auto' & chưa chốt).
- * Tách khỏi vòng lặp để chạy song song. `excludeCodes` nạp sẵn 1 lần (dùng chung mọi dòng).
+ * Dựng 1 dòng kết quả cho màn ⑤ từ 1 assignment.
+ *
+ * Đổi 2026-08-13 — MẶC ĐỊNH ĐỌC SỐ TÍNH SẴN: kpi_actual là "bảng kết quả tính sẵn", job hằng
+ * đêm (scheduler.js, 2h sáng) ghi vào đó → màn Kết quả/App mở lên chỉ SELECT, không chạy lại
+ * các truy vấn tổng hợp nặng. Chỉ tính LIVE khi tầng gọi yêu cầu (`live: true` — nút "Làm mới"
+ * hoặc cửa sổ Từ/Đến ngày tuỳ chỉnh, vì số lưu sẵn là số TRỌN KỲ). Live không ghi DB — số lưu
+ * chỉ do job / nút "Tính tự động" (MANAGE) ghi.
+ * Kỳ đã KHOÁ hoặc quản lý GHI ĐÈ tay (override) → luôn giữ số chốt, kể cả khi live.
  */
-async function build_row(db, { a, roleBySaleman, excludeCodes, start, end, preload }) {
+async function build_row(db, { a, roleBySaleman, excludeCodes, start, end, preload, live: wantLive }) {
     let actualValue = a.actual && a.actual.value != null ? a.actual.value : null;
     let pct = a.result.missing ? null : a.result.pct;
     // Breakdown (combo từng cái / loại hàng) + doanh số sau CK — null nếu KPI thường.
     let lines = (a.actual && a.actual.meta && a.actual.meta.lines) || null;
     let revenue = (a.actual && a.actual.meta && a.actual.meta.revenue != null) ? a.actual.meta.revenue : null;
     let live = false;
-    // REALTIME: KPI nguồn 'auto' LUÔN tính LIVE theo thời điểm xem (không cần bấm "Tính tự động",
-    // và tôn trọng khoảng Từ/Đến ngày). NGOẠI TRỪ đã KHOÁ kỳ hoặc quản lý GHI ĐÈ tay (override)
-    // → giữ số chốt. Lỗi nguồn → giữ "chưa có số liệu", không chặn dòng khác.
     const stored = a.actual;
     const keepStored = stored && (stored.locked || stored.source_type === 'override');
-    if (sourceOf(a) === 'auto' && !keepStored) {
+    if (wantLive && sourceOf(a) === 'auto' && !keepStored) {
         try {
             const val = await auto_metrics.compute(db, {
                 definition: a.definition, assignment: a, salemanId: a.saleman, start, end, excludeCodes, preload,
@@ -263,7 +266,11 @@ async function build_row(db, { a, roleBySaleman, excludeCodes, start, end, prelo
         pct,
         missing: actualValue == null,
         source: sourceOf(a),
-        live, // true = số tạm tính (chưa chốt qua "Tính tự động")
+        live, // true = số tạm tính LIVE theo thời điểm xem (không ghi DB)
+        // Số tính sẵn: thời điểm job/`Tính tự động` ghi + trạng thái khoá kỳ — UI hiển thị
+        // "Số liệu tính lúc ..." để người xem biết độ tươi và bấm Làm mới khi cần.
+        computed_at: (stored && stored.computed_at) || null,
+        locked: !!(stored && stored.locked),
         lines,
     };
 }
@@ -273,10 +280,14 @@ async function build_row(db, { a, roleBySaleman, excludeCodes, start, end, prelo
  * Mỗi dòng: saleman, saleman_name, kpi, kpi_name, unit, target, actual_value, pct,
  * missing, source.
  */
-async function by_saleman(db, { period, from, to, owner, saleman, cache, refresh }) {
-    // Cache BẬT THEO YÊU CẦU của tầng gọi (HTTP/App), không bật ngầm: hàm này còn được dùng cho
-    // xuất báo cáo và trong test, những chỗ luôn cần số tính tươi.
-    const ckey = cache ? cache_key({ period, from, to, owner, saleman }) : null;
+async function by_saleman(db, { period, from, to, owner, saleman, cache, refresh, live: liveIn }) {
+    // Chế độ tính (đổi 2026-08-13): mặc định đọc SỐ TÍNH SẴN (kpi_actual — job 2h sáng ghi).
+    // Tính LIVE khi: nút "Làm mới" (refresh) / cửa sổ Từ/Đến ngày tuỳ chỉnh (số lưu là số trọn
+    // kỳ, không cắt được theo khoảng) / tầng gọi ép `live: true` (compute_period, test).
+    const live = liveIn === true || !!refresh || !!(from || to);
+    // Cache BẬT THEO YÊU CẦU của tầng gọi (HTTP/App) và CHỈ cho lượt tính LIVE — đọc số tính sẵn
+    // vốn đã rẻ (vài SELECT), cache thêm chỉ tăng cơ hội trả số cũ sau khi job vừa ghi.
+    const ckey = cache && live ? cache_key({ period, from, to, owner, saleman }) : null;
     if (ckey && !refresh) {
         const hit = await cache_get(db, ckey, period);
         if (hit) {
@@ -300,14 +311,15 @@ async function by_saleman(db, { period, from, to, owner, saleman, cache, refresh
     // Mỗi assignment tính ĐỘC LẬP → chạy song song có giới hạn (thay vòng lặp tuần tự N+1).
     // Thứ tự dựng không quan trọng vì rows được sort lại ngay bên dưới.
     const rows = await map_limit(picked, RESULT_CONCURRENCY, (a) => build_row(db, {
-        a, roleBySaleman, excludeCodes, start, end, preload,
+        a, roleBySaleman, excludeCodes, start, end, preload, live,
     }));
     // Sắp theo chức vụ trước: GĐKD → GSBH → NVKD; trong mỗi nhóm theo tên rồi KPI.
     rows.sort((x, y) =>
         ((roles.ORDER[x.role] != null ? roles.ORDER[x.role] : 9) - (roles.ORDER[y.role] != null ? roles.ORDER[y.role] : 9))
         || String(x.saleman_name || '').localeCompare(String(y.saleman_name || ''), 'vi')
         || String(x.kpi_name || '').localeCompare(String(y.kpi_name || ''), 'vi'));
-    const out = { period, from: from || null, to: to || null, rows };
+    // `live` để UI biết đây là số tạm tính theo thời điểm xem hay số tính sẵn từ job.
+    const out = { period, from: from || null, to: to || null, live, rows };
     if (ckey) {
         await cache_set(db, ckey, period, out);
     }
@@ -354,11 +366,19 @@ async function saleman_scorecard(db, { period, saleman, from, to, cache, refresh
     if (!saleman) {
         throw new Error('Thiếu nhân viên (saleman)');
     }
-    const { rows } = await by_saleman(db, { period, from, to, saleman, cache, refresh });
+    const data = await by_saleman(db, { period, from, to, saleman, cache, refresh });
+    const rows = data.rows;
+    // Thời điểm tính MỚI NHẤT trong các dòng (job/`Tính tự động` ghi kpi_actual.computed_at) —
+    // App hiển thị độ tươi số liệu. null = chưa có số tính sẵn nào.
+    const computed_at = rows.reduce(
+        (acc, r) => (r.computed_at && (!acc || r.computed_at > acc) ? r.computed_at : acc), null
+    );
     return {
         period,
         from: from || null,
         to: to || null,
+        live: !!data.live, // true = lượt này tính live theo thời điểm gọi (refresh/from-to)
+        computed_at,
         saleman,
         saleman_name: rows.length ? rows[0].saleman_name : '',
         role: rows.length ? rows[0].role : null, // GDKD | GSBH | NVKD (chức vụ)

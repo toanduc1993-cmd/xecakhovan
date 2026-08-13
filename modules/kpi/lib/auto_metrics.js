@@ -128,6 +128,26 @@ function sale_arrays(ctx) {
  */
 const DELIVERED_STATUSES = '(61, 63, 80)';
 
+/**
+ * CỬA SỔ CHỐT KẾT QUẢ = kỳ xét + 5 ngày (đổi nghiệp vụ 2026-08-13).
+ *
+ * Đơn vẫn phải PHÁT SINH trong kỳ, nhưng sự kiện giao hàng / thu đủ tiền được ghi nhận
+ * đến 0h NGÀY 6 THÁNG KẾ TIẾP (kỳ 2026-07 → chốt 0h 2026-08-06). Trước đây hai sự kiện
+ * này phải nằm TRONG kỳ nên đơn vắt kỳ mất trắng; nay đơn cuối tháng có 5 ngày ân hạn.
+ * Tại mốc chốt, job hằng đêm tính lần cuối rồi KHOÁ kỳ (xem scheduler.js) — số bất biến.
+ */
+const RESULT_GRACE_DAYS = 5;
+
+/** Mốc chốt dữ liệu của kỳ 'YYYY-MM' = 0h ngày (1 + RESULT_GRACE_DAYS) tháng kế tiếp. */
+function period_cutoff(period) {
+    return moment(period, 'YYYY-MM').startOf('month').add(1, 'month').add(RESULT_GRACE_DAYS, 'days').toDate();
+}
+
+/** Mốc chốt của lượt tính: compute() đặt theo kỳ bản gán; gọi lẻ thiếu cutoff → cuối cửa sổ (hành vi cũ). */
+function cutoff_of(ctx) {
+    return (ctx && ctx.cutoff) || ctx.end;
+}
+
 /** Đơn ĐANG hoàn tất (xét theo trạng thái hiện tại) — dùng chung cho mọi truy vấn KPI thành viên. */
 function completed_sql(alias) {
     return `${alias}.status IN ${DELIVERED_STATUSES} AND ${alias}.payment_status = 80`;
@@ -172,19 +192,17 @@ function was_member_sql(custCol, pStart) {
 
 /**
  * KPI #1 — Số lượng khách hàng mua lại.
- * KH đã là thành viên (có đơn HOÀN TẤT trước kỳ, toàn hệ thống) VÀ trong kỳ có ≥1 đơn qua NVKD
- * (created_by hoặc support) HOÀN TẤT TRONG KỲ VÀ **không còn đơn nào của kỳ bị treo**.
+ * KH đã là thành viên (có đơn HOÀN TẤT trước kỳ, toàn hệ thống) VÀ đơn ĐẦU TIÊN phát sinh
+ * trong kỳ qua NVKD (created_by hoặc support) đã GIAO + THU ĐỦ trước mốc chốt.
  *
- * Đổi nghiệp vụ 2026-08-10 — TRỌN VÒNG ĐỜI ĐƠN PHẢI NẰM TRONG KỲ: đơn phát sinh, giao tới khách
- * và thu đủ tiền đều trong kỳ thì mới tính. Trước đây chỉ soi ngày tạo đơn + trạng thái thanh
- * toán hiện tại, nên đơn tháng 7 thu tiền tháng 8 vẫn được tính cho tháng 7 (số kỳ đã chốt tự
- * đổi theo thời gian). Hệ quả của quy ước mới:
- *   - đơn tạo tháng 7, sang tháng 8 mới thu đủ → tháng 7 KHÔNG tính, và còn kéo KH RỚT khỏi
- *     tháng 7 (đúng tinh thần "100% đơn của kỳ phải trả đủ" chốt 2026-07-15);
- *   - đơn tạo tháng 6, giao + thu đủ tháng 7 → KHÔNG tính cho tháng nào. Cố ý: KPI đo việc bán
- *     hàng gọn trong kỳ, không dồn thành tích sang kỳ sau (chốt user 2026-08-10).
- * Đơn treo của kỳ = đơn ĐÃ XÁC NHẬN (loại nháp 1 / đã tách 31 / huỷ 90 — cùng quy ước combo_all)
- * PHÁT SINH trong kỳ mà tới hết kỳ vẫn chưa hoàn tất. Đơn nháp treo vẫn không ảnh hưởng.
+ * Đổi nghiệp vụ 2026-08-13 — ĐƠN ĐẦU TIÊN + CỬA SỔ CHỐT +5 NGÀY (thay rule "100% đơn của kỳ
+ * phải hoàn tất trong kỳ" chốt 2026-07-15/2026-08-10):
+ *   - Chỉ xét ĐƠN PHÁT SINH SỚM NHẤT trong kỳ của mỗi KH (đơn đã xác nhận — loại nháp 1 /
+ *     đã tách 31 / huỷ 90). Đơn đầu đã giao + thu đủ → KH ĐẠT, các đơn sau chưa trả đủ không
+ *     kéo KH rớt. Đơn đầu chưa hoàn tất → KH KHÔNG đạt, dù đơn sau đã trả đủ (chốt user).
+ *   - Giao hàng / thu đủ được ghi nhận đến MỐC CHỐT = 0h ngày 6 tháng kế tiếp (period_cutoff),
+ *     không còn bó trong kỳ — đơn cuối tháng có 5 ngày ân hạn hoàn tất.
+ * Đơn vẫn phải PHÁT SINH trong kỳ; đơn tạo tháng trước hoàn tất tháng này không tính cho kỳ nào.
  */
 async function CUST_REPEAT(db, ctx) {
     const { usernames, party_ids } = sale_arrays(ctx);
@@ -194,7 +212,7 @@ async function CUST_REPEAT(db, ctx) {
     // Lọc chủ hàng (nếu bản gán gắn chủ hàng cụ thể): tập đơn TRONG KỲ chỉ gồm đơn chủ hàng đó.
     // Tư cách "thành viên" (đơn trước kỳ) giữ phạm vi toàn hệ thống — là thành viên hệ thống.
     // GSBH: usernames/party_ids gồm CẢ ĐỘI → gộp đơn cả đội, distinct KH không trùng (Cách B).
-    const values = [usernames, party_ids, ctx.start, ctx.end];
+    const values = [usernames, party_ids, ctx.start, ctx.end, cutoff_of(ctx)];
     const ownerClause = owner_clause(ctx, values, 'o');
     const r = await db.pool.query({
         text: `SELECT COUNT(*) AS c FROM (${cust_repeat_rows(ownerClause)}) t`,
@@ -206,24 +224,26 @@ async function CUST_REPEAT(db, ctx) {
 /**
  * Thân truy vấn CHUNG của CUST_REPEAT (đếm) và cust_repeat_details (danh sách) — một nguồn sự thật
  * để hai bên không bao giờ lệch điều kiện. Trả các dòng `customer` đạt KPI trong kỳ.
- * Tham số cố định: $1 usernames, $2 party_ids, $3 start, $4 end (+ ownerClause nếu có).
+ * Tham số cố định: $1 usernames, $2 party_ids, $3 start, $4 end, $5 cutoff (+ ownerClause nếu có).
+ *
+ * DISTINCT ON lấy đơn PHÁT SINH SỚM NHẤT trong kỳ của từng KH (tie-break theo id cho ổn định);
+ * lọc hoàn tất đặt Ở NGOÀI subquery để "đơn đầu chưa hoàn tất" loại hẳn KH, không rơi xuống
+ * đơn kế tiếp. qualified_at/completed chạy trên alias f (đã SELECT đủ cột id/created_at/status/
+ * payment_status mà hai biểu thức đó cần).
  */
 function cust_repeat_rows(ownerClause) {
-    const qualified = qualified_at_sql('o');
-    const completed = completed_sql('o');
-    return `SELECT o.customer
-                 FROM sale_order o
-                 WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
-                   AND o.status NOT IN (1, 31, 90)
-                   AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
-                   AND ${was_member_sql('o.customer', 3)}
-                 GROUP BY o.customer
-                 HAVING COUNT(*) FILTER (
-                          WHERE ${completed} AND ${qualified} <= $4
-                        ) > 0
-                    AND COUNT(*) FILTER (
-                          WHERE NOT (${completed} AND ${qualified} <= $4)
-                        ) = 0`;
+    return `SELECT f.customer
+                 FROM (
+                   SELECT DISTINCT ON (o.customer) o.id, o.customer, o.created_at, o.status, o.payment_status
+                   FROM sale_order o
+                   WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
+                     AND o.status NOT IN (1, 31, 90)
+                     AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
+                     AND ${was_member_sql('o.customer', 3)}
+                   ORDER BY o.customer, o.created_at, o.id
+                 ) f
+                 WHERE ${completed_sql('f')}
+                   AND ${qualified_at_sql('f')} < $5`;
 }
 
 /**
@@ -658,17 +678,18 @@ async function CHANNEL_REVENUE(db, ctx) {
  * bỗng bị đếm là "phát triển mới". Sau khi bỏ, chuẩn thành viên ở đây trùng với CUST_REPEAT
  * (có đơn trả đủ trước kỳ = đã là thành viên).
  *
- * Đổi nghiệp vụ 2026-08-10: "đạt chuẩn" = đơn PHÁT SINH, GIAO TỚI KHÁCH và THU ĐỦ TIỀN đều trong
- * kỳ (xem qualified_at_sql) — đơn vắt sang kỳ sau mới hoàn tất thì không tính cho kỳ nào. Vế loại
- * trừ (đã là thành viên trước kỳ) xét theo thời điểm hoàn tất < đầu kỳ, nếu không KH thu đủ tiền
- * tháng 8 vẫn bị coi là thành viên cũ khi xem tháng 7.
+ * Đổi nghiệp vụ 2026-08-10: "đạt chuẩn" = đơn PHÁT SINH trong kỳ, GIAO TỚI KHÁCH và THU ĐỦ TIỀN
+ * (xem qualified_at_sql). Vế loại trừ (đã là thành viên trước kỳ) xét theo thời điểm hoàn tất
+ * < đầu kỳ, nếu không KH thu đủ tiền tháng 8 vẫn bị coi là thành viên cũ khi xem tháng 7.
+ * Đổi 2026-08-13: giao/thu đủ ghi nhận đến MỐC CHỐT +5 ngày sau kỳ (period_cutoff) thay vì
+ * phải nằm trong kỳ.
  */
 async function VNPOST_MEMBER_NEW(db, ctx) {
     const { usernames, party_ids } = sale_arrays(ctx);
     if (!usernames.length && !party_ids.length) {
         return 0;
     }
-    const values = [usernames, party_ids, ctx.start, ctx.end];
+    const values = [usernames, party_ids, ctx.start, ctx.end, cutoff_of(ctx)];
     const ownerClause = owner_clause(ctx, values, 'o');
     const r = await db.pool.query({
         text: `SELECT COUNT(DISTINCT c.id) AS c
@@ -682,7 +703,7 @@ async function VNPOST_MEMBER_NEW(db, ctx) {
 /**
  * Mệnh đề WHERE CHUNG của VNPOST_MEMBER_NEW (đếm) và vnpost_member_details (danh sách) — một
  * nguồn sự thật để số và danh sách không lệch. Alias khách là `c` (wh_customer).
- * Tham số cố định: $1 usernames, $2 party_ids, $3 start, $4 end (+ ownerClause nếu có).
+ * Tham số cố định: $1 usernames, $2 party_ids, $3 start, $4 end, $5 cutoff (+ ownerClause nếu có).
  */
 function vnpost_member_where(ownerClause) {
     return `c.code ILIKE 'VNP%'
@@ -692,7 +713,7 @@ function vnpost_member_where(ownerClause) {
                      AND (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
                      AND ${completed_sql('o')}
                      AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
-                     AND ${qualified_at_sql('o')} <= $4
+                     AND ${qualified_at_sql('o')} < $5
                  )
                  AND NOT ${was_member_sql('c.id', 3)}`;
 }
@@ -701,11 +722,12 @@ function vnpost_member_where(ownerClause) {
  * KPI "Độ phủ điểm bán Rượu" — số KH THÀNH VIÊN (có đơn HOÀN TẤT TRƯỚC KỲ, toàn hệ thống —
  * cùng quy ước tư cách thành viên với CUST_REPEAT) mà trong kỳ mua đủ SL TỐI THIỂU ở
  * ÍT NHẤT MỘT mã SP cấu hình (chốt 2026-07-24).
- * - Đơn trong kỳ (đổi 2026-08-10): chỉ đơn PHÁT SINH, GIAO TỚI KHÁCH (status 61/63/80) và THU ĐỦ
- *   TIỀN đều TRONG KỲ (xem qualified_at_sql). Trước đây lấy mọi đơn đã xác nhận theo ngày TẠO ĐƠN
+ * - Đơn trong kỳ (đổi 2026-08-10): chỉ đơn PHÁT SINH trong kỳ, GIAO TỚI KHÁCH (status 61/63/80)
+ *   và THU ĐỦ TIỀN (xem qualified_at_sql). Trước đây lấy mọi đơn đã xác nhận theo ngày TẠO ĐƠN
  *   và không xét thanh toán, nên số lệch báo cáo bán hàng (báo cáo chỉ gồm đơn đã xuất kho, tính
- *   theo ngày chứng từ công nợ). Đơn chưa xuất/chưa thu đủ trong kỳ KHÔNG tính sản lượng, và cũng
+ *   theo ngày chứng từ công nợ). Đơn chưa xuất/chưa thu đủ KHÔNG tính sản lượng, và cũng
  *   không dồn sang kỳ sau. Gắn NVKD (created_by/support) + lọc chủ hàng nếu bản gán có.
+ *   Đổi 2026-08-13: giao/thu đủ ghi nhận đến MỐC CHỐT +5 ngày sau kỳ (period_cutoff).
  * - Cấu hình assignment.meta.coverage_lines = [{ product, min_qty, unit }] — unit (res.unit id)
  *   quy đổi min về ĐƠN VỊ CƠ BẢN để so với SUM(l.qty_base); không chọn unit → min coi là base.
  *   min_qty ≤ 0 → dòng cấu hình bị bỏ qua (không ai đạt theo mã đó).
@@ -772,9 +794,10 @@ async function ruou_coverage_scan(db, ctx) {
     if ((!usernames.length && !party_ids.length) || !ids.length) {
         return null;
     }
-    const values = [usernames, party_ids, ctx.start, ctx.end, ids];
+    const values = [usernames, party_ids, ctx.start, ctx.end, ids, cutoff_of(ctx)];
     const ownerClause = owner_clause(ctx, values, 'o');
-    // Lượng mua trong kỳ theo (KH, mã SP) — chỉ đơn HOÀN TẤT trong kỳ, chỉ KH đã là thành viên.
+    // Lượng mua theo (KH, mã SP) — đơn phát sinh trong kỳ HOÀN TẤT trước mốc chốt,
+    // chỉ KH đã là thành viên.
     const qualified = qualified_at_sql('o');
     const r = await db.pool.query({
         text: `SELECT o.customer AS customer, l.product AS product, COALESCE(SUM(l.qty_base), 0) AS qty
@@ -783,7 +806,7 @@ async function ruou_coverage_scan(db, ctx) {
                WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
                  AND ${completed_sql('o')}
                  AND o.created_at >= $3 AND o.created_at <= $4
-                 AND ${qualified} <= $4
+                 AND ${qualified} < $6
                  AND l.product = ANY($5::int[])${ownerClause}
                  AND ${was_member_sql('o.customer', 3)}
                GROUP BY o.customer, l.product`,
@@ -1045,7 +1068,7 @@ async function cust_repeat_details(db, ctx) {
     if (!usernames.length && !party_ids.length) {
         return { total: 0, members: [] };
     }
-    const values = [usernames, party_ids, ctx.start, ctx.end];
+    const values = [usernames, party_ids, ctx.start, ctx.end, cutoff_of(ctx)];
     const ownerClause = owner_clause(ctx, values, 'o');
     const r = await db.pool.query({
         text: `SELECT c.id, c.code, c.name, COUNT(*) OVER () AS total
@@ -1069,7 +1092,7 @@ async function vnpost_member_details(db, ctx) {
     if (!usernames.length && !party_ids.length) {
         return { total: 0, members: [] };
     }
-    const values = [usernames, party_ids, ctx.start, ctx.end];
+    const values = [usernames, party_ids, ctx.start, ctx.end, cutoff_of(ctx)];
     const ownerClause = owner_clause(ctx, values, 'o');
     const r = await db.pool.query({
         text: `SELECT c.id, c.code, c.name, COUNT(*) OVER () AS total
@@ -1112,7 +1135,7 @@ const METRICS = {
     NHOM3_REVENUE,
     GD_CHANNEL_REVENUE,
     // "Thành viên mua lại (Nhóm 3)" — cùng logic CUST_REPEAT (chốt 2026-07-24):
-    // thành viên cũ (đơn trả đủ trước kỳ) + 100% đơn XÁC NHẬN trong kỳ đã trả đủ.
+    // thành viên cũ (đơn hoàn tất trước kỳ) + đơn ĐẦU TIÊN của kỳ giao + thu đủ trước mốc chốt.
     NHOM3_CUST_REPEAT: CUST_REPEAT,
 };
 
@@ -1297,6 +1320,9 @@ async function compute(db, { definition, assignment, salemanId, start, end, excl
         assignment,
         start,
         end,
+        // Mốc chốt sự kiện giao/thu đủ của KPI thành viên — theo KỲ bản gán (không theo cửa sổ
+        // Từ/Đến ngày đang xem): thiếu kỳ (gọi lẻ trong test) → cuối cửa sổ, giữ hành vi cũ.
+        cutoff: assignment && assignment.period ? period_cutoff(assignment.period) : end,
     });
 }
 
@@ -1322,6 +1348,8 @@ async function member_details(db, { definition, assignment, salemanId, start, en
         assignment,
         start,
         end,
+        // Cùng mốc chốt với compute() — danh sách phải khớp con số trên màn Kết quả.
+        cutoff: assignment && assignment.period ? period_cutoff(assignment.period) : end,
     });
 }
 
@@ -1352,6 +1380,7 @@ async function reference(db, { definition, assignment, salemanId, start, end }) 
 
 module.exports = {
     METRICS, compute, REFERENCES, REFERENCE_META, reference, period_range, REVENUE_LABELS,
+    period_cutoff, RESULT_GRACE_DAYS,
     read_exclude_codes, read_exclude_config,
     MANUAL_LINES, meta_at, set_meta_at,
     MEMBER_DETAILS, member_details,
