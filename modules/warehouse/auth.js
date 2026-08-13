@@ -27,6 +27,7 @@ const arr = {
     INV_INSTOCK: {text: "Xem tồn kho", id: 'wh_view_instock'},
     REPORT_XNT: {text: "Báo cáo xuất nhập tồn", id: 'wh_report_xnt'},
     REPORT_CARD: {text: "Báo cáo thẻ kho", id: 'wh_report_card'},
+    REPORT_CONFIG: {text: "Cấu hình báo cáo tồn kho", id: 'wh_report_config'},
     ALL_STORER: {text: "Gắn tất cả chủ hàng", id: "wh_all_storer"},
     GEN_BARCODE: {text: "Sinh mã barcode", id: "wh_gen_barcode"},
     CUST_WRITE: {text: "Thêm khách hàng", id: "wh_customer"},

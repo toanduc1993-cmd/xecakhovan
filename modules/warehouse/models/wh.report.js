@@ -24,8 +24,8 @@ class WhReport extends Model {
             instock_dashboard: auth.REPORT_XNT.id,
             // Load dùng chung — mọi user xem được report đều nạp được cấu hình cố định.
             dashboard_load_defaults: auth.REPORT_XNT.id,
-            // Save chỉ dành cho quản trị kho — cấu hình dùng chung cho cả hệ thống.
-            dashboard_save_defaults: auth.MANAGE.id,
+            // Save chỉ dành cho user có quyền "Cấu hình báo cáo tồn kho".
+            dashboard_save_defaults: auth.REPORT_CONFIG.id,
         }
     }
 
@@ -38,15 +38,17 @@ class WhReport extends Model {
     async dashboard_load_defaults(){
         const Setting = this.db.getModel('res.setting');
         const raw = await Setting.readStr('wh.instock_dashboard.defaults');
-        if (!raw) return {warehouse: [], owner: []};
+        if (!raw) return {warehouse: [], owner: [], category: [], category_exclude: false};
         try {
             const d = JSON.parse(raw);
             return {
                 warehouse: Array.isArray(d.warehouse) ? d.warehouse : [],
-                owner: Array.isArray(d.owner) ? d.owner : [],
+                owner:     Array.isArray(d.owner) ? d.owner : [],
+                category:  Array.isArray(d.category) ? d.category : [],
+                category_exclude: !!d.category_exclude,
             };
         } catch(e){
-            return {warehouse: [], owner: []};
+            return {warehouse: [], owner: [], category: [], category_exclude: false};
         }
     }
 
@@ -58,11 +60,13 @@ class WhReport extends Model {
         const data = {
             warehouse: clean(args && args.warehouse),
             owner:     clean(args && args.owner),
+            category:  clean(args && args.category),
+            category_exclude: !!(args && args.category_exclude),
         };
         await Setting.write({
             id: 'wh.instock_dashboard.defaults',
             name: 'Dashboard tồn kho — cấu hình cố định',
-            description: 'Kho & Chủ hàng luôn áp mặc định khi mở dashboard tồn kho',
+            description: 'Kho & Chủ hàng & Ngành hàng luôn áp mặc định khi mở dashboard tồn kho',
             module: 'wh',
             category: 'wh.report',
             datatype: 'json',
@@ -83,6 +87,12 @@ class WhReport extends Model {
             return this._demo_instock_dashboard();
         }
         const {warehouse, owner, category, product, price_type} = args || {};
+        //Category từ cấu hình cố định: mảng ids + cờ exclude. Nếu user chọn 1 category cụ thể ở
+        //header (args.category > 0) thì bỏ qua config, ưu tiên lựa chọn của user.
+        const catIds = (args && Array.isArray(args.category_ids) && !(category > 0))
+            ? args.category_ids.map(x => parseInt(x)).filter(Boolean)
+            : [];
+        const catExclude = !!(args && args.category_exclude) && catIds.length > 0;
         //--- 0. Ngày chốt tồn (mặc định hôm nay) ---
         let as_of = args && args.date ? moment(args.date) : moment();
         if (!as_of.isValid()) as_of = moment();
@@ -114,6 +124,18 @@ class WhReport extends Model {
             _domains.push(['c.ancestor_id', '=', category]);
         }
         let _where = this.db.utils.evalPrefix(_domains, params);
+        //Clause bổ sung cho category_ids (từ cấu hình cố định) + exclude flag: match theo
+        //p.category_id TRỰC TIẾP hoặc ancestor trong product_category_tree. Subquery IN để không
+        //cần JOIN thêm bảng cây danh mục (đã có JOIN riêng phía dưới cho case single category).
+        let catClause = '';
+        if (catIds.length){
+            params.push(catIds);
+            const idx = params.length;
+            catClause = ` AND ${catExclude ? 'NOT ' : ''}(
+                p.category_id = ANY($${idx})
+                OR p.category_id IN (SELECT category_id FROM product_category_tree WHERE ancestor_id = ANY($${idx}))
+            )`;
+        }
 
         let po_join = '';
         let price_expr;
@@ -168,7 +190,7 @@ class WhReport extends Model {
             ${shipped_join}
             ${po_join}
             ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=${parseInt(category)}` : ''}
-            WHERE l.status=$1 AND ${stock_filter} AND ${_where.text}
+            WHERE l.status=$1 AND ${stock_filter} AND ${_where.text}${catClause}
             GROUP BY l.product, p.code, p.name, p.items_per_box, p.life_time, l.owner, wh.id, wh.name, s.name, l.expired_date, l.batch_id
             ${having_clause}
         )
@@ -403,6 +425,7 @@ class WhReport extends Model {
             if (!expiry_group[key]){
                 expiry_group[key] = {
                     code: r.code, name: r.name,
+                    unit_name: r.unit_name || '',
                     owner: r.owner_name, warehouse: r.warehouse_name,
                     expired_date: r.expired_date,
                     remaining_days: d,
@@ -493,6 +516,7 @@ class WhReport extends Model {
         //Chạy 6 SQL slim song song, mỗi query = tổng value theo warehouse tại cuối mỗi tháng.
         const trend = await this._trend_value_by_warehouse(as_of, {
             warehouse, owner, category, product, price_type,
+            category_ids: catIds, category_exclude: catExclude,
         }, 6);
 
         return {
@@ -546,6 +570,9 @@ class WhReport extends Model {
 
     async _value_by_warehouse_at(as_of, filters, today0){
         const {warehouse, owner, category, product, price_type} = filters || {};
+        const catIds = (filters && Array.isArray(filters.category_ids) && !(category > 0))
+            ? filters.category_ids.map(x => parseInt(x)).filter(Boolean) : [];
+        const catExclude = !!(filters && filters.category_exclude) && catIds.length > 0;
         const boundary = as_of.clone().add(1, 'day').toDate();
         const historical = as_of.isBefore(today0);
         let params = historical ? [3, boundary] : [3];
@@ -563,6 +590,15 @@ class WhReport extends Model {
             _domains.push(['c.ancestor_id', '=', category]);
         }
         let _where = this.db.utils.evalPrefix(_domains, params);
+        let catClause = '';
+        if (catIds.length){
+            params.push(catIds);
+            const idx = params.length;
+            catClause = ` AND ${catExclude ? 'NOT ' : ''}(
+                p.category_id = ANY($${idx})
+                OR p.category_id IN (SELECT category_id FROM product_category_tree WHERE ancestor_id = ANY($${idx}))
+            )`;
+        }
 
         let po_join = '';
         let price_expr;
@@ -595,7 +631,7 @@ class WhReport extends Model {
         ${shipped_join}
         ${po_join}
         ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=${parseInt(category)}` : ''}
-        WHERE l.status=$1 AND ${stock_filter} AND ${_where.text}
+        WHERE l.status=$1 AND ${stock_filter} AND ${_where.text}${catClause}
         GROUP BY wh.id, wh.name
         ${having}`;
         return this._query(sql, params);
