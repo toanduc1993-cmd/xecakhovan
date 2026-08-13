@@ -111,12 +111,16 @@ describe('auto_metrics · CUST_REPEAT', () => {
         assert.match(sql, /o\.created_at >= \$3 AND o\.created_at <= \$4/);
         assert.match(sql, /\) < \$5/);
     });
-    it('tư cách thành viên trước kỳ cũng theo thời điểm hoàn tất < đầu kỳ (không đọc trạng thái hiện tại)', async () => {
+    it('tư cách thành viên theo KỲ GHI NHẬN: đơn phát sinh trước kỳ + hoàn tất trước hạn ân hạn của tháng phát sinh', async () => {
         const cap = [];
         await METRICS.CUST_REPEAT(queryDb([{ c: 1 }], cap), { username: 'nv1', party_id: 12, start: START, end: END });
         const sql = cap[0].text;
         assert.match(sql, /p\.status IN \(50, 60, 61, 63, 80\) AND p\.payment_status = 80/);
-        assert.match(sql, /\), p\.created_at\)\s*\) < \$3/);
+        // đơn phải PHÁT SINH trước kỳ đang xét (nay là điều kiện nghiệp vụ)
+        assert.match(sql, /p\.created_at < \$3/);
+        // hạn hoàn tất = GREATEST(đầu kỳ, mốc chốt tháng phát sinh) — đơn tháng trước hoàn tất
+        // trong cửa ân hạn (đã tính cho kỳ trước) vẫn cấp tư cách thành viên (chốt 2026-08-13)
+        assert.match(sql, /< GREATEST\(\s*\$3::timestamptz,\s*date_trunc\('month', p\.created_at\) \+ interval '1 month' \+ interval '5 days'\)/);
     });
 });
 

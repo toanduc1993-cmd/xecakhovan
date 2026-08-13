@@ -178,9 +178,16 @@ function qualified_at_sql(alias) {
 }
 
 /**
- * Mệnh đề "KH đã là thành viên TRƯỚC kỳ" — có ≥1 đơn HOÀN TẤT (xuất kho + thu đủ) với thời điểm hoàn
- * tất < đầu kỳ, toàn hệ thống (bất kể ai bán, chủ hàng nào). `p.created_at < $${pStart}` là bộ lọc
- * tăng tốc, không đổi kết quả: thời điểm hoàn tất luôn ≥ ngày tạo đơn.
+ * Mệnh đề "KH đã là thành viên TRƯỚC kỳ" — toàn hệ thống (bất kể ai bán, chủ hàng nào).
+ *
+ * Thành viên tính theo KỲ GHI NHẬN, không theo mốc thô (chốt user 2026-08-13): đơn PHÁT SINH
+ * trước kỳ đang xét (`p.created_at < $pStart` — nay là điều kiện NGHIỆP VỤ, không còn là bộ lọc
+ * tăng tốc) và HOÀN TẤT trước hạn ghi nhận, trong đó hạn = muộn hơn giữa:
+ *   - đầu kỳ đang xét ($pStart — đơn hoàn tất hẳn trước kỳ, hành vi cũ), và
+ *   - MỐC CHỐT của chính tháng phát sinh đơn (đầu tháng sau + ân hạn RESULT_GRACE_DAYS ngày).
+ * Nhờ vế sau, đơn tháng 7 hoàn tất trong cửa ân hạn 01–05/08 (được TÍNH cho kỳ 7) cũng cấp
+ * tư cách thành viên từ kỳ 8 — nhất quán với cách quy kỳ, và chặn đếm "phát triển mới" lặp
+ * 2 kỳ liên tiếp cho cùng một khách (vế NOT của VNPOST_MEMBER_NEW dùng chung mệnh đề này).
  */
 function was_member_sql(custCol, pStart) {
     return `EXISTS (
@@ -188,7 +195,9 @@ function was_member_sql(custCol, pStart) {
                      WHERE p.customer = ${custCol}
                        AND ${completed_sql('p')}
                        AND p.created_at < $${pStart}
-                       AND ${qualified_at_sql('p')} < $${pStart}
+                       AND ${qualified_at_sql('p')} < GREATEST(
+                             $${pStart}::timestamptz,
+                             date_trunc('month', p.created_at) + interval '1 month' + interval '${RESULT_GRACE_DAYS} days')
                    )`;
 }
 
