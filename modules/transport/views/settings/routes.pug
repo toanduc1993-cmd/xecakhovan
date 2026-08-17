@@ -227,7 +227,7 @@ block script
         async removeArea(a){
           if (!confirm('Xóa vùng này?')) return;
           try {
-            var res = await this.$http.post(resources.REMOVE, {
+            var res = await this.$http.post(resources.DELETE, {
               model: 'tp.route.area',
               domains: [['id','=',a.id]],
             });
