@@ -26,10 +26,15 @@
  *
  * Tuỳ chọn:
  *   --program 12,13     (bắt buộc, trừ khi --list) id chương trình, phân tách bằng dấu phẩy
- *   --from 2026-08-15   ngày bắt đầu (theo created_at của đơn, giờ VN). Mặc định: effective_date
- *                       của chương trình — đúng ý nghĩa "tích bù từ ngày lẽ ra phải chạy".
+ *   --from 2026-08-15   ngày bắt đầu. Mốc ngày là THỜI ĐIỂM ĐƠN ĐỔI SANG trạng thái mà
+ *                       chương trình yêu cầu (vd chuyển "Đã giao"), KHÔNG phải ngày tạo đơn —
+ *                       đơn có thể tạo từ rất lâu trước đó. Mặc định: effective_date của
+ *                       chương trình — đúng ý nghĩa "tích bù từ ngày lẽ ra phải chạy".
  *   --to 2026-08-17     ngày kết thúc, tính hết ngày. Mặc định: bây giờ.
- *   --order 101,102     chỉ chấm đúng các đơn này (bỏ qua --from/--to)
+ *   --order 101,DH.2608.2138
+ *                       CHẾ ĐỘ SOI LỖI: chỉ xét đúng các đơn này (theo id hoặc mã đơn),
+ *                       bỏ mọi bộ lọc ngày/trạng thái và in RÕ TỪNG ĐƠN vì sao được /
+ *                       không được tích. Dùng khi số "đơn ứng viên" ít hơn mong đợi.
  *   --backdate          matures_at/expires_at tính từ NGÀY ĐƠN thay vì hôm nay
  *                       (điểm chín & hết hạn đúng như khi chương trình chạy đúng hạn).
  *                       ⚠ nếu expires_days ngắn, điểm có thể hết hạn ngay → mặc định TẮT.
@@ -50,6 +55,96 @@ const { TRIGGERS } = require('../models/const');
 const SYSTEM = { user: { username: 'system', admin: true } };
 const DEFAULT_LIMIT = 5000;
 
+const SKIP_LABEL = {
+    status_mismatch:         'sai trạng thái đơn',
+    payment_status_mismatch: 'sai trạng thái thanh toán',
+    no_award:                'không thoả điều kiện / không ra điểm',
+    max_awards_reached:      'đã chạm giới hạn số lần award/thành viên',
+};
+
+/**
+ * Mốc thời gian đơn ĐỔI SANG trạng thái `status` — đây mới là "ngày phát sinh"
+ * mà chương trình cần chấm, KHÔNG phải ngày tạo đơn (đơn có thể tạo từ rất lâu trước).
+ *
+ * Hai nguồn ghi cùng transaction khi chuyển trạng thái (sale.order.js):
+ *   1. sale_order.meta->>'status_date_<status>'  — dấu mốc trên chính đơn
+ *   2. sale_order_history (category='update-status', info->>'to'=<status>).created_at
+ * Lấy hợp của cả hai để không sót đơn nào thiếu một trong hai vết.
+ *
+ * Ngoại lệ đã biết: create_request() (sale.order.js:1817) ghi history 'update-status'
+ * KHÔNG kèm info.to và không đóng dấu meta → đơn chuyển sang 32 (Đã yêu cầu XK) bằng
+ * đường đó sẽ không có mốc. Script đếm và cảnh báo số đơn "không có vết đổi trạng thái"
+ * thay vì âm thầm bỏ qua; chấm tay các đơn đó bằng --order.
+ */
+const STATUS_AT_SQL = `
+    GREATEST(
+        CASE WHEN o.meta->>('status_date_' || $2::int::text) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
+             THEN (o.meta->>('status_date_' || $2::int::text))::timestamptz END,
+        (SELECT MAX(h.created_at) FROM sale_order_history h
+          WHERE h.order_id = o.id
+            AND h.category = 'update-status'
+            AND h.info->>'to' ~ '^[0-9]+$'
+            AND (h.info->>'to')::int = $2::int)
+    )`;
+
+/**
+ * Đơn ứng viên = đúng chủ hàng + đúng trạng thái (và TT thanh toán) chương trình yêu cầu
+ * + ĐỔI SANG trạng thái đó trong khoảng [from, to].
+ * @returns {Promise<{ids: number[], statusAt: Map<number, Date>, undated: number}>}
+ */
+async function findCandidates(db, { owner, status, payment_status, from, to, limit }) {
+    const where = `o.owner = $1::int AND o.status = $2::int
+                   AND ($3::int IS NULL OR o.payment_status = $3::int)`;
+    const values = [owner, status, payment_status, from, to, limit];
+
+    const rs = await db.pool.query({
+        text: `SELECT o.id, ${STATUS_AT_SQL} AS status_at
+                 FROM sale_order o
+                WHERE ${where}
+                  AND ${STATUS_AT_SQL} BETWEEN $4::timestamptz AND $5::timestamptz
+                ORDER BY ${STATUS_AT_SQL} ASC, o.id ASC
+                LIMIT $6::int`,
+        values,
+    });
+
+    // Đơn đúng trạng thái nhưng KHÔNG có vết đổi trạng thái nào (dữ liệu cũ) —
+    // không thể biết đổi ngày nào nên không tự chấm; báo để xử lý bằng --order.
+    const un = await db.pool.query({
+        text: `SELECT COUNT(*)::int AS n FROM sale_order o
+                WHERE ${where} AND ${STATUS_AT_SQL} IS NULL`,
+        values: values.slice(0, 3),
+    });
+
+    return {
+        ids: rs.rows.map(r => r.id),
+        statusAt: new Map(rs.rows.map(r => [r.id, r.status_at])),
+        undated: un.rows[0].n,
+    };
+}
+
+/** Mốc đổi trạng thái của 1 đơn — dùng để hiển thị trong chế độ soi lỗi. */
+async function statusDateFor(db, orderId, status) {
+    const rs = await db.pool.query({
+        text: `SELECT ${STATUS_AT_SQL} AS status_at FROM sale_order o WHERE o.id = $1`,
+        values: [orderId, status],
+    });
+    return rs.rows.length ? rs.rows[0].status_at : null;
+}
+
+/** Nạp đơn theo id hoặc mã đơn, không lọc thêm gì (phục vụ chế độ soi lỗi --order). */
+async function findOrders(Order, tokens) {
+    const ids = tokens.filter(t => /^\d+$/.test(t)).map(Number);
+    const codes = tokens.filter(t => !/^\d+$/.test(t));
+    const byId = new Map();
+    if (ids.length) {
+        for (const o of await Order._search([['id', 'IN', ids]], {})) byId.set(o.id, o);
+    }
+    if (codes.length) {
+        for (const o of await Order._search([['code', 'IN', codes]], {})) byId.set(o.id, o);
+    }
+    return [...byId.values()].sort((a, b) => a.id - b.id);
+}
+
 function parseArgs(argv) {
     const a = { programs: [], orders: [], from: null, to: null, limit: DEFAULT_LIMIT,
                 apply: false, list: false, backdate: false };
@@ -59,7 +154,7 @@ function parseArgs(argv) {
         else if (k === '--list') a.list = true;
         else if (k === '--backdate') a.backdate = true;
         else if (k === '--program') a.programs = String(argv[++i]).split(',').map(s => parseInt(s.trim())).filter(Boolean);
-        else if (k === '--order') a.orders = String(argv[++i]).split(',').map(s => parseInt(s.trim())).filter(Boolean);
+        else if (k === '--order') a.orders = String(argv[++i]).split(',').map(s => s.trim()).filter(Boolean);
         else if (k === '--from') a.from = String(argv[++i]);
         else if (k === '--to') a.to = String(argv[++i]);
         else if (k === '--limit') a.limit = parseInt(argv[++i]) || DEFAULT_LIMIT;
@@ -167,31 +262,62 @@ async function main() {
         const requiredPaymentStatus = (cfg.payment_status != null && cfg.payment_status !== '')
             ? parseInt(cfg.payment_status) : null;
 
-        const domains = args.orders.length
-            ? [['id', 'IN', args.orders], ['owner', '=', program.owner]]
-            : [
-                ['owner', '=', program.owner],
-                ['status', '=', requiredStatus],
-                ...(requiredPaymentStatus !== null ? [['payment_status', '=', requiredPaymentStatus]] : []),
-                ['created_at', '>=', from.toDate()],
-                ['created_at', '<=', to.toDate()],
-            ];
-
-        const orders = await Order._search(domains, { orderBy: ['id', 'asc'], limit: args.limit });
+        // --order: KHÔNG lọc gì cả — nạp đúng các đơn được chỉ định (theo id hoặc mã)
+        // rồi giải thích từng đơn vì sao được/không được tích. Đây là chế độ soi lỗi
+        // khi số "đơn ứng viên" ít hơn mong đợi.
+        const explicit = args.orders.length > 0;
+        let orders;
+        let statusAt = new Map();
+        let undated = 0;
+        if (explicit) {
+            orders = await findOrders(Order, args.orders);
+        } else {
+            const cand = await findCandidates(db, {
+                owner: program.owner,
+                status: requiredStatus,
+                payment_status: requiredPaymentStatus,
+                from: from.toDate(), to: to.toDate(), limit: args.limit,
+            });
+            statusAt = cand.statusAt;
+            undated = cand.undated;
+            orders = cand.ids.length
+                ? (await Order._search([['id', 'IN', cand.ids]], {}))
+                    .sort((a, b) => cand.ids.indexOf(a.id) - cand.ids.indexOf(b.id))
+                : [];
+        }
 
         console.log(`\n=== Chương trình ${program.id} — ${program.name} ===`);
         console.log(`    chủ hàng ${program.owner} | trạng thái đơn cần có: ${requiredStatus}`
             + (requiredPaymentStatus !== null ? ` | TT thanh toán cần có: ${requiredPaymentStatus}` : '')
-            + ` | khoảng: ${from.format('YYYY-MM-DD')} → ${to.format('YYYY-MM-DD')}`
-            + ` | ${orders.length} đơn ứng viên`);
-        if (orders.length >= args.limit) {
+            + (explicit
+                ? ` | ${orders.length} đơn chỉ định`
+                : ` | ĐỔI SANG trạng thái ${requiredStatus} trong: `
+                  + `${from.format('YYYY-MM-DD')} → ${to.format('YYYY-MM-DD')}`
+                  + ` | ${orders.length} đơn ứng viên`));
+        if (!explicit && orders.length >= args.limit) {
             console.log(`    ⚠ chạm trần --limit ${args.limit} — còn đơn chưa quét, tăng --limit hoặc thu hẹp khoảng ngày.`);
+        }
+        if (undated) {
+            console.log(`    ⚠ ${undated} đơn đúng trạng thái nhưng KHÔNG có vết đổi trạng thái`
+                + ` (meta.status_date_${requiredStatus} lẫn sale_order_history đều trống)`
+                + ` → không xác định được ngày, phải chấm tay bằng --order.`);
+        }
+        if (explicit) {
+            const got = new Set(orders.flatMap(o => [String(o.id), o.code]));
+            for (const t of args.orders) {
+                if (!got.has(t)) console.log(`    ? ${t}: KHÔNG TÌM THẤY đơn nào`);
+            }
         }
 
         let pPoints = 0, pTx = 0, pOrders = 0, pAlready = 0, pFailed = 0;
         const skipped = {};
 
         for (const order of orders) {
+            if (order.owner !== program.owner) {
+                console.log(`    ✗ đơn ${order.code} (id ${order.id}): thuộc chủ hàng ${order.owner},`
+                    + ` chương trình này của chủ hàng ${program.owner} — không áp dụng`);
+                continue;
+            }
             const lines = await OrderLine.search([['order_id', '=', order.id]]);
             try {
                 const res = await worker.award_program_for_order(db, {
@@ -202,12 +328,24 @@ async function main() {
                 if (res.skipped) skipped[res.skipped] = (skipped[res.skipped] || 0) + 1;
                 const fresh = res.awards.filter(a => !a.already);
                 if (res.awards.some(a => a.already)) pAlready++;
+                // Chế độ soi lỗi: nói rõ từng đơn chỉ định vì sao trượt.
+                if (explicit && !fresh.length) {
+                    const at = await statusDateFor(db, order.id, requiredStatus);
+                    console.log(`    · đơn ${order.code} (id ${order.id}, tạo `
+                        + `${moment(order.created_at).format('DD/MM/YY')}, đổi sang TT ${requiredStatus} `
+                        + `${at ? moment(at).format('DD/MM/YY') : '— chưa từng'},`
+                        + ` trạng thái ${order.status}, TT thanh toán ${order.payment_status}): `
+                        + (res.awards.some(a => a.already)
+                            ? 'ĐÃ CÓ điểm của chương trình này từ trước'
+                            : (SKIP_LABEL[res.skipped] || res.skipped || 'không ra điểm')));
+                }
                 if (!fresh.length) continue;
 
                 const pts = fresh.reduce((s, a) => s + Number(a.points), 0);
                 pPoints += pts; pTx += fresh.length; pOrders++;
+                const at = statusAt.get(order.id);
                 console.log(`    ${args.apply ? '✓' : '·'} đơn ${order.code} (id ${order.id}, `
-                    + `${moment(order.created_at).format('DD/MM')}, KH ${order.customer}): +${pts} điểm`
+                    + `đổi TT ${at ? moment(at).format('DD/MM') : '—'}, KH ${order.customer}): +${pts} điểm`
                     + fresh.map(a => ` [loại ${a.point_type}: ${a.points}]`).join(''));
             } catch (e) {
                 pFailed++;
@@ -215,12 +353,6 @@ async function main() {
             }
         }
 
-        const SKIP_LABEL = {
-            status_mismatch:         'sai trạng thái đơn',
-            payment_status_mismatch: 'sai trạng thái thanh toán',
-            no_award:                'không thoả điều kiện / không ra điểm',
-            max_awards_reached:      'đã chạm giới hạn số lần award/thành viên',
-        };
         console.log(`    → ${pOrders} đơn được cộng, ${pTx} giao dịch, tổng ${pPoints} điểm`
             + `; ${pAlready} đơn đã có điểm từ trước (bỏ qua)`
             + (pFailed ? `; ${pFailed} đơn LỖI` : ''));
