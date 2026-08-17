@@ -45,6 +45,7 @@
 const path = require('path');
 const moment = require('moment');
 const config = require('../../../config');
+const core = require('template-core');
 const DB = require('template-core/db');
 const Auth = require('template-core/auth');
 const logger = require('template-core/services/logger');
@@ -164,7 +165,11 @@ function parseArgs(argv) {
 }
 
 async function boot() {
-    const app = { config };
+    // Dựng app THẬT (core.app) chứ không bịa object rỗng: ghi sổ cái đi qua
+    // db.log() → SysLog, mà model base gọi app.getContext() (AsyncLocalStorage)
+    // để lấy user. App tự chế thiếu hàm đó là vỡ ngay khi --apply.
+    const app = new core.app(path.join(__dirname, '..', '..', '..', 'config', 'index'));
+    core.current_app = app;
     app.auth = new Auth(app, config.security);
     app.log = logger;
     // Mặc định chỉ hiện cảnh báo — log SQL của engine sẽ nhấn chìm báo cáo của script.
