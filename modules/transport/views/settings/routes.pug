@@ -89,9 +89,8 @@ block main
 
             hr
             h5 Vùng địa chỉ áp dụng
-            .alert.alert-info(v-if="!modal.form.id") Lưu tuyến trước để khai báo vùng địa chỉ.
-            div(v-if="modal.form.id")
-              p.text-muted.small Vận đơn sẽ được tự gán vào tuyến này khi địa chỉ giao thuộc vùng khai báo. Bỏ trống Xã = áp cả tỉnh.
+            div
+              p.text-muted.small Vận đơn sẽ được tự gán vào tuyến này khi địa chỉ giao thuộc vùng khai báo. Bỏ trống Xã = áp cả tỉnh. Thay đổi có hiệu lực khi bấm "Lưu lại".
               table.table.table-sm
                 thead
                   tr
@@ -111,13 +110,14 @@ block main
                 tfoot
                   tr
                     td
-                      model-select(v-model="area_new.province_id", model="res.address.entity", label="name",
+                      model-search(v-model="area_new.province_id", model="res.address.entity", label="name",
+                        placeholder="Tìm tỉnh...",
                         :domains="[['country','=','vnm'],['parent','=','NULL']]",
-                        :options="{orderBy:'name'}", @change="onProvinceChanged")
+                        @change="onProvinceChanged")
                     td
-                      model-select(v-model="area_new.ward_id", model="res.address.entity", label="name",
-                        :domains="area_new.wardDomains",
-                        :options="{orderBy:'name'}")
+                      model-search(v-model="area_new.ward_id", model="res.address.entity", label="name",
+                        placeholder="Tìm xã...",
+                        :domains="area_new.wardDomains", @change="onWardChanged")
                     td.text-right
                       button.btn.btn-sm.btn-primary(@click="addArea", :disabled="!area_new.province_id") Thêm vùng
           .modal-footer
@@ -148,9 +148,12 @@ block script
           form: Object.assign({}, templateModel)
         },
         areas: [],
+        areas_deleted: [],
         area_new: {
           province_id: null,
+          province_name: '',
           ward_id: null,
+          ward_name: '',
           wardDomains: [['country','=','vnm'],['parent','=',0]],
         },
       },
@@ -159,23 +162,34 @@ block script
           this.modal.title = "Tạo mới";
           this.modal.form = Object.assign({}, templateModel);
           this.areas = [];
+          this.areas_deleted = [];
           this._resetAreaNew();
           $('#form_modal').modal('show');
         },
         _resetAreaNew(){
           this.area_new = {
             province_id: null,
+            province_name: '',
             ward_id: null,
+            ward_name: '',
             wardDomains: [['country','=','vnm'],['parent','=',0]],
           };
         },
-        onProvinceChanged(p){
+        onProvinceChanged(item){
           this.area_new.ward_id = null;
-          if (p && p.id){
-            this.area_new.wardDomains = [['country','=','vnm'],['parent','=',p.id]];
+          this.area_new.ward_name = '';
+          if (item && item.id){
+            this.area_new.province_name = item.name || '';
+            this.area_new.wardDomains = [['country','=','vnm'],['parent','=',item.id]];
+          } else {
+            this.area_new.province_name = '';
           }
         },
+        onWardChanged(item){
+          this.area_new.ward_name = (item && item.name) || '';
+        },
         async loadAreas(routeId){
+          this.areas_deleted = [];
           if (!routeId){ this.areas = []; return; }
           try {
             var res = await this.$http.post(resources.SEARCH, {
@@ -199,45 +213,50 @@ block script
             toastr.error(e.message || 'Không tải được danh sách vùng');
           }
         },
-        async addArea(){
-          if (!this.modal.form.id){
-            toastr.error('Lưu tuyến trước'); return;
-          }
+        addArea(){
           if (!this.area_new.province_id){
             toastr.error('Chọn tỉnh/thành phố'); return;
           }
-          var data = {
-            route: this.modal.form.id,
+          this.areas.push({
+            _new: true,
             province_id: this.area_new.province_id,
             ward_id: this.area_new.ward_id || null,
-            active: true,
-          };
-          try {
-            var res = await $fn.model.write('tp.route.area', data);
-            if (res.ok){
-              await this.loadAreas(this.modal.form.id);
-              this._resetAreaNew();
-            } else {
-              toastr.error(res.message || 'Thêm vùng thất bại');
-            }
-          } catch(e){
-            toastr.error(e.message || 'Thêm vùng thất bại');
-          }
+            province_name: this.area_new.province_name,
+            ward_name: this.area_new.ward_name,
+          });
+          this._resetAreaNew();
         },
-        async removeArea(a){
-          if (!confirm('Xóa vùng này?')) return;
-          try {
-            var res = await this.$http.post(resources.DELETE, {
-              model: 'tp.route.area',
-              domains: [['id','=',a.id]],
-            });
-            if (res.body && res.body.ok){
-              await this.loadAreas(this.modal.form.id);
-            } else {
-              toastr.error((res.body && res.body.message) || 'Xóa thất bại');
+        removeArea(a){
+          var idx = this.areas.indexOf(a);
+          if (idx < 0) return;
+          if (a.id){
+            this.areas_deleted.push(a.id);
+          }
+          this.areas.splice(idx, 1);
+        },
+        async _persistAreas(routeId){
+          for (var id of this.areas_deleted){
+            try {
+              await this.$http.post(resources.DELETE, {model: 'tp.route.area', ids: [id]});
+            } catch(e){}
+          }
+          this.areas_deleted = [];
+          for (var a of this.areas){
+            if (!a._new) continue;
+            try {
+              var res = await $fn.model.write('tp.route.area', {
+                route: routeId,
+                province_id: a.province_id,
+                ward_id: a.ward_id || null,
+                active: true,
+              });
+              if (res.ok && res.result){
+                a.id = res.result.id;
+                delete a._new;
+              }
+            } catch(e){
+              toastr.error('Thêm vùng ' + (a.province_name || '') + ' thất bại');
             }
-          } catch(e){
-            toastr.error(e.message || 'Xóa thất bại');
           }
         },
         search: function(){
@@ -261,10 +280,15 @@ block script
           });
         },
         _save(){
-          this.$refs.datasource.save(this.modal.form, (err) => {
-            if (!err){
-              $('#form_modal').modal('hide');
+          var vm = this;
+          this.$refs.datasource.save(this.modal.form, async (err, saved) => {
+            if (err) return;
+            var routeId = (saved && saved.result && saved.result.id) || vm.modal.form.id;
+            if (routeId){
+              vm.modal.form.id = routeId;
+              await vm._persistAreas(routeId);
             }
+            $('#form_modal').modal('hide');
           })
         },
       }
