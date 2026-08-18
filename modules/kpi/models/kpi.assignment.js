@@ -6,6 +6,17 @@ const required = true;
 const SOURCES = ['auto', 'manual'];
 
 /**
+ * Loại hàng hợp lệ của bảng "Doanh số theo loại hàng", theo `kpi.definition.object`.
+ * 4 rổ cũ (revenue_collected) trộn hai chiều phân loại nên ngưng dùng; hai cặp mới mỗi cặp chia
+ * trọn số tiền thu. Object không nằm trong bảng này thì không kiểm key (giữ tương thích).
+ */
+const REVENUE_LINE_KEYS = {
+    revenue_collected: ['combo', 'bac_thang', 'oem', 'khac'],
+    revenue_pair1: ['combo', 'bac_thang', 'chua_phan_loai'],
+    revenue_pair2: ['g20', 'phan_phoi', 'chua_phan_loai'],
+};
+
+/**
  * kpi.assignment — Gán KPI cho NVKD theo kỳ (§3.2, §4 docs/kpi-module-design.md).
  * `saleman` → model 'user' (bảng account, như rt.route.assignment). UNIQUE
  * (saleman, kpi, period) do migration enforce.
@@ -38,7 +49,71 @@ class KpiAssignment extends Model {
             write: auth.MANAGE,
             // App Đi tuyến: sale (quyền rt_mobile) xem KPI của chính mình.
             my_scorecard: 'rt_mobile',
+            // Mẫu in — gọi qua print_post; trả DỮ LIỆU để hệ thống đổ vào file mẫu.
+            print_overview: auth.VIEW.id,
+            print_results: auth.VIEW.id,
+            // Bản dự phòng dựng workbook bằng code (không seed vào Mẫu In).
+            print_overview_code: auth.VIEW.id,
+            print_results_code: auth.VIEW.id,
         };
+    }
+
+    /**
+     * Mẫu in "Tổng hợp KPI đã gán" — TRẢ DỮ LIỆU (object), layout do file mẫu + bảng ánh xạ ở
+     * System Settings → Mẫu In quyết định (đổi 2026-08-10; trước đây dựng workbook bằng code nên
+     * hard-code đúng 3 loại KPI). Xem lib/print_data.js để biết danh sách trường.
+     */
+    async print_overview(args) {
+        const a = args || {};
+        if (!a.period) {
+            throw new Error('Thiếu kỳ (period)');
+        }
+        return require('../lib/print_data').build(this.db, {
+            period: a.period, owner: a.owner, owner_name: await this._owner_label(a.owner),
+        });
+    }
+
+    /** Mẫu in "Kết quả KPI" — cùng dữ liệu với print_overview, khác ở file mẫu (mỗi KPI thêm cột
+     *  Thực đạt + % hoàn thành). Theo kỳ + khoảng ngày đang xem + chủ hàng. */
+    async print_results(args) {
+        const a = args || {};
+        if (!a.period) {
+            throw new Error('Thiếu kỳ (period)');
+        }
+        return require('../lib/print_data').build(this.db, {
+            period: a.period, from: a.from, to: a.to, owner: a.owner, owner_name: await this._owner_label(a.owner),
+        });
+    }
+
+    /** Tên chủ hàng cho tiêu đề file in (lọc "Tất cả chủ hàng" → chuỗi rỗng). */
+    async _owner_label(owner) {
+        if (owner == null || owner === '') {
+            return '';
+        }
+        const st = await this.db.getModel('wh.storer').first([['id', '=', Number(owner)]], { fields: ['id', 'name'] });
+        return (st && st.name) || '';
+    }
+
+    /**
+     * BẢN DỰ PHÒNG của hai mẫu in cũ (dựng workbook bằng code). Giữ lại để còn đường lùi nếu mẫu
+     * theo template gặp trục trặc trên server; KHÔNG được seed vào Mẫu In. Gọi tay qua print_post
+     * với method này. Xoá sau khi mẫu template chạy ổn định trên prod.
+     */
+    async print_overview_code(args) {
+        const a = args || {};
+        if (!a.period) {
+            throw new Error('Thiếu kỳ (period)');
+        }
+        return require('../lib/combined_report').build_workbook(this.db, { period: a.period });
+    }
+
+    /** Bản dự phòng của mẫu "Kết quả KPI" — xem chú thích print_overview_code. */
+    async print_results_code(args) {
+        const a = args || {};
+        if (!a.period) {
+            throw new Error('Thiếu kỳ (period)');
+        }
+        return require('../lib/results_report').build_workbook(this.db, { period: a.period, from: a.from, to: a.to, owner: a.owner });
     }
 
     /**
@@ -57,6 +132,9 @@ class KpiAssignment extends Model {
         const results = require('../lib/results');
         return results.saleman_scorecard(this.db, {
             period: a.period, from: a.from, to: a.to, saleman: this.user.id,
+            // App kéo-để-làm-mới gửi refresh:true; mặc định dùng cache ngắn cho mở màn tức thì.
+            cache: true,
+            refresh: !!a.refresh,
         });
     }
 
@@ -129,16 +207,33 @@ class KpiAssignment extends Model {
             }
         }
         if (args.meta && Array.isArray(args.meta.revenue_lines)) {
+            // Key phải thuộc đúng loại KPI: chỉ tiêu cộng TẤT CẢ dòng, còn thực đạt chỉ tính dòng
+            // có key hợp lệ — lọt key lạ (vd gán key cặp 1 cho KPI cặp 2) sẽ ra % sai mà không
+            // báo lỗi gì. Chặn ngay lúc lưu.
+            const objRow = args.kpi
+                ? await this.db.getModel('kpi.definition').first([['id', '=', args.kpi]], { fields: ['id', 'object'] })
+                : null;
+            const allowed = REVENUE_LINE_KEYS[objRow && objRow.object];
             let sum = 0;
             for (const l of args.meta.revenue_lines) {
                 if (!l || !l.key || !(Number(l.target) >= 0)) {
                     throw new Error('Cấu hình doanh số theo loại hàng không hợp lệ (cần chọn loại hàng và chỉ tiêu ≥ 0)');
                 }
+                if (allowed && !allowed.includes(l.key)) {
+                    throw new Error(`Loại hàng "${l.key}" không thuộc loại KPI đang gán (hợp lệ: ${allowed.join(', ')})`);
+                }
                 sum += Number(l.target) || 0;
             }
             args.target = sum;
         }
-        return this._write(args, opts);
+        const written = await this._write(args, opts);
+        // Đổi chỉ tiêu/cấu hình là đổi % ở màn Kết quả và trên App — xoá cache kỳ liên quan
+        // để người vừa sửa không phải chờ hết TTL mới thấy. require trong hàm: results cũng
+        // require ngược model này, để ở đầu file sẽ vòng lặp phụ thuộc.
+        if (args.period) {
+            await require('../lib/results').invalidate(this.db, args.period);
+        }
+        return written;
     }
 
     /**

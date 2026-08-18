@@ -209,6 +209,17 @@ class Db extends EventEmitter {
             await model.init();
         }
     }
+    /**
+     * Model tự viết sync() (view, materialized view, seed dữ liệu) không đi qua nhánh dryrun
+     * của base -> gọi vào là ghi thật. Bỏ qua để --dryrun đúng nghĩa không ghi gì.
+     * Không log: chúng không đổi bảng/cột nên không phải thứ cần rà trước khi sync.
+     * @returns {boolean} true nếu phải bỏ qua model này
+     */
+    dryrun_skip(model){
+        const {Model} = require('./models/base');
+        return this.dryrun === true && model.sync !== Model.prototype.sync;
+    }
+
     async sync(){
         //get all models, for each model, call init
         //order by dependency
@@ -217,6 +228,7 @@ class Db extends EventEmitter {
         });
         for(let i=0; i<files.length; i++){
             let model = this[files[i]];
+            if (this.dryrun_skip(model)) continue;
             await model.sync();
         }
     }

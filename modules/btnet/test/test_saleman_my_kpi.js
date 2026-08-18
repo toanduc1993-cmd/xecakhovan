@@ -101,7 +101,7 @@ describe('44A · results.by_saleman — 1 KPI lỗi nguồn KHÔNG làm sập c�
             'kpi.saleman.role': { search: async () => [] },
             'res.setting': { readStr: async () => null },
             // build_sale_context cần resolve user — có user thì mới đi tới SQL (nơi ta ép lỗi)
-            'user': { first: async () => ({ id: 7, username: 'sale7', party_id: 70 }) },
+            'user': { first: async () => ({ id: 7, username: 'sale7', party_id: 70 }), search: async () => [{ id: 7, username: 'sale7', party_id: 70 }] },
         };
         const db = {
             pool: { query: async () => { throw new Error('vw_bt_collection_detail không tồn tại'); } },

@@ -200,7 +200,31 @@ class Model extends EventEmitter {
         }
         sql += ",\n" + constaints.join(',\n');
         sql += ")";
+        //CREATE TABLE IF NOT EXISTS là no-op khi bảng đã có -> chỉ báo khi bảng thật sự mới.
+        if (this.db.dryrun) {
+            let rs = await this.pool.query({
+                text: `SELECT to_regclass($1) IS NULL as is_new`, values: [this.tableName]
+            });
+            this._dryrun_new_table = rs.rows[0].is_new;
+            if (this._dryrun_new_table) { console.log(`${this.name} CREATE TABLE ${this.tableName}`); }
+            return;
+        }
         await this.pool.query(sql);
+    }
+
+    /**
+     * db.dryrun (setup.js db --sync --dryrun): in thay đổi thay vì chạy, đánh dấu lệnh làm
+     * mất dữ liệu. Chỉ áp cho sync — init/drop vốn đã là xoá và tạo lại.
+     */
+    _print_dryrun(sql) {
+        const danger = /^(DROP\s+COLUMN|DROP\s+TABLE|TRUNCATE|DELETE\s+FROM)/i;
+        for (let stmt of sql.split(';').map(s => s.trim()).filter(Boolean)) {
+            //Bỏ tiền tố ALTER TABLE <bảng> cho gọn — tên model đã đứng đầu dòng.
+            let change = stmt.replace(/^ALTER\s+TABLE\s+\S+\s+/i, '').replace(/\s+/g, ' ');
+            let loss = danger.test(change);
+            if (loss) { this.db.dryrun_loss = (this.db.dryrun_loss || 0) + 1; }
+            console.log(`${this.name} ${change}${loss ? '   !! MẤT DỮ LIỆU' : ''}`);
+        }
     }
     async init() {
         this.log.info(`Drops and create table ${this.tableName}`);
@@ -298,6 +322,9 @@ class Model extends EventEmitter {
             }
         }
         this.log.debug({sql}, 'query');
+        if (!sql) return;
+        //Bảng mới: đã báo 1 dòng CREATE TABLE, khỏi liệt kê lại từng cột.
+        if (this.db.dryrun) { return this._dryrun_new_table ? undefined : this._print_dryrun(sql); }
         return this.pool.query(sql);
     }
 

@@ -74,6 +74,7 @@ const database = {
             .option('sync', { type: 'boolean', desc: 'Update datatable' })
             .option('init', { type: 'boolean', desc: 'Drop and create table' })
             .option('drop', { type: 'boolean', desc: 'Drop all table' })
+            .option('dryrun', { type: 'boolean', desc: 'Xem trước model nào đổi gì, có mất dữ liệu không. Không ghi DB.' })
     },
     handler: async (argv) => {
         argv._handled = true
@@ -108,16 +109,36 @@ const database = {
                 argv.action = "drop";
             }
             let remains = argv._.slice(1);
+            if (argv.dryrun) {
+                //action mặc định là sync -> `db --dryrun` chạy y hệt `db --sync --dryrun`.
+                //Đặt lại tường minh để đổi default sau này không âm thầm làm hỏng dạng ngắn.
+                if (!argv.init && !argv.drop) { argv.action = 'sync'; }
+                if (argv.action != 'sync') {
+                    console.error("--dryrun chỉ dùng với --sync");
+                    process.exit(2);
+                }
+                app.db.dryrun = true;
+                console.log('DRY-RUN: thay đổi bảng/cột sẽ thực hiện, KHÔNG ghi vào database.\n');
+            }
             switch (argv.action) {
                 case "sync":
                     models = models.concat(remains);
                     if (models.length) {
                         for (let m of models) {
-                            await app.db.getModel(m).sync();
-                            console.log('Sync', m, 'OK');
+                            let _model = app.db.getModel(m);
+                            if (app.db.dryrun_skip(_model)) { continue; }
+                            await _model.sync();
+                            if (!argv.dryrun) { console.log('Sync', m, 'OK'); }
                         }
                     } else {
                         await app.db.sync();
+                    }
+                    if (argv.dryrun) {
+                        let loss = app.db.dryrun_loss || 0;
+                        console.log(loss
+                            ? `\n${loss} lệnh MẤT DỮ LIỆU. Sao lưu trước khi chạy thật.`
+                            : '\nKhông có lệnh nào làm mất dữ liệu.');
+                        process.exit(loss ? 1 : 0);
                     }
                     break;
                 case "init-all":
@@ -567,7 +588,10 @@ async function init() {
         app.log.init({
             path: "console",
             rotate: false,
-            level: 'debug', //One of 'fatal', 'error', 'warn', 'info', 'debug', 'trace' or 'silent'.
+            //One of 'fatal', 'error', 'warn', 'info', 'debug', 'trace' or 'silent'.
+            //--dryrun in kết quả ra stdout, log debug sẽ lấn át -> hạ mức. Phải quyết ở đây
+            //vì logger dựng trước khi yargs đọc tham số, và mức nằm trong pino không đổi được sau.
+            level: process.argv.includes('--dryrun') ? 'warn' : 'debug',
         });
         app.logger = app.log.getLogger('app');
         let db = new DB(app);

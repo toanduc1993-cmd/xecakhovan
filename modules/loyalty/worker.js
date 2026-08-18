@@ -36,6 +36,144 @@ async function resolve_expires_days(db) {
     return 0; // 0 = không hết hạn
 }
 
+/**
+ * Chấm 1 chương trình cho 1 đơn hàng — dùng chung cho worker realtime và script
+ * tích bù (scripts/backfill_order_awards.js).
+ *
+ * Idempotent: mỗi (program, event_ref, point_type) chỉ ghi 1 lần nhờ unique index
+ * idx_loyalty_ptx_program_event_ref → chạy lại bao nhiêu lần cũng không nhân đôi điểm.
+ *
+ * @param {object}  opts.order       bản ghi sale.order
+ * @param {Array}   opts.lines       sale.order.line của đơn
+ * @param {object}  opts.program     loyalty.program cần chấm
+ * @param {object}  opts.defaults    { status, maturityDays, expiresDays } — giá trị res.setting
+ * @param {Date}    [opts.base_date] mốc tính matures_at/expires_at (mặc định: bây giờ).
+ *                                   Script tích bù có thể truyền ngày đơn để điểm chín/hết hạn
+ *                                   đúng như khi chương trình chạy đúng hạn.
+ * @param {boolean} [opts.dry_run]   true = chỉ tính, không ghi ledger
+ * @returns {Promise<{skipped?: string, awards: Array<{point_type, points, reward_id, tx_id, already}>}>}
+ */
+async function award_program_for_order(db, { order, lines, program, defaults, base_date, dry_run = false }) {
+    const log = db.app.logger;
+    const cfg = program.trigger_config || {};
+
+    const requiredStatus = (cfg.status != null && cfg.status !== '')
+        ? parseInt(cfg.status)
+        : defaults.status;
+    const requiredPaymentStatus = (cfg.payment_status != null && cfg.payment_status !== '')
+        ? parseInt(cfg.payment_status)
+        : null;
+
+    log.info({
+        program_id: program.id, program_name: program.name,
+        requiredStatus, requiredPaymentStatus,
+        orderStatus: order.status, orderPaymentStatus: order.payment_status,
+    }, 'loyalty: checking program');
+
+    if (order.status !== requiredStatus) {
+        log.info({ program_id: program.id }, 'loyalty: status mismatch — skipped');
+        return { skipped: 'status_mismatch', awards: [] };
+    }
+    if (requiredPaymentStatus !== null && order.payment_status !== requiredPaymentStatus) {
+        log.info({ program_id: program.id }, 'loyalty: payment_status mismatch — skipped');
+        return { skipped: 'payment_status_mismatch', awards: [] };
+    }
+
+    const ctx = {
+        owner: order.owner,
+        customer: order.customer,
+        order,
+        lines,
+        trigger: TRIGGERS.ORDER_CREATED,
+        trigger_data: { status: order.status },
+    };
+    const awards = await engine.evaluate(program, ctx, db);
+    log.info({ program_id: program.id, awards_count: awards.length,
+        awards: awards.map(a => ({ pt: a.point_type, pts: a.points })) },
+        'loyalty: engine evaluate result');
+
+    if (!awards.length) return { skipped: 'no_award', awards: [] };
+
+    if (program.max_awards_per_member) {
+        const Member = db.getModel('loyalty.member');
+        const m = await Member.first([['owner', '=', order.owner], ['customer', '=', order.customer]]);
+        if (m) {
+            const already = await ledger.count_awards_for_program(db, { program: program.id, member: m.id });
+            if (already >= program.max_awards_per_member) {
+                log.info({ program_id: program.id, already }, 'loyalty: max_awards reached — skipped');
+                return { skipped: 'max_awards_reached', awards: [] };
+            }
+        }
+    }
+
+    const from = base_date ? new Date(base_date) : new Date();
+
+    const maturityDays = (cfg.maturity_days != null)
+        ? parseInt(cfg.maturity_days)
+        : defaults.maturityDays;
+    let matures_at = null;
+    if (maturityDays > 0) {
+        matures_at = new Date(from);
+        matures_at.setDate(matures_at.getDate() + maturityDays);
+    }
+
+    const expiresDays = (cfg.expires_days != null)
+        ? parseInt(cfg.expires_days)
+        : defaults.expiresDays;
+    let expires_at = null;
+    if (expiresDays > 0) {
+        expires_at = new Date(from);
+        expires_at.setDate(expires_at.getDate() + expiresDays);
+    }
+
+    const orderPaymentStatus = SALE_PAYMENT_STATUS_MAP[order.payment_status] || PAYMENT_STATUS.AWAIT;
+
+    const applied = [];
+    for (const a of awards) {
+        const eventRef = `order:${order.id}:${a.reward_id}`;
+        const already = await ledger.has_awarded(db, {
+            program: program.id, event_ref: eventRef, point_type: a.point_type,
+        });
+        if (already) {
+            log.info({ program_id: program.id, event_ref: eventRef, point_type: a.point_type },
+                'loyalty: already awarded — skipped');
+            applied.push({ ...a, already: true, tx_id: null });
+            continue;
+        }
+        if (dry_run) {
+            applied.push({ ...a, already: false, tx_id: null, matures_at, expires_at });
+            continue;
+        }
+        const tx = await ledger.award_points(db, {
+            owner: order.owner,
+            customer: order.customer,
+            point_type: a.point_type,
+            program: program.id,
+            sale_order: order.id,
+            event_ref: eventRef,
+            points: a.points,
+            reason: REASONS.PROGRAM_AWARD,
+            matures_at,
+            expires_at,
+            payment_status: orderPaymentStatus,
+            meta: {
+                trigger: TRIGGERS.ORDER_CREATED,
+                reward_id: a.reward_id,
+                reward_provider: a.reward_provider,
+                status: order.status,
+                payment_status: order.payment_status,
+                maturity_days: maturityDays || 0,
+                expires_days: expiresDays || 0,
+                ...(base_date ? { backfilled_at: new Date().toISOString() } : {}),
+            },
+        });
+        log.info({ tx_id: tx?.id, points: a.points, point_type: a.point_type, matures_at },
+            'loyalty: points awarded!');
+        applied.push({ ...a, already: false, tx_id: tx ? tx.id : null, matures_at, expires_at });
+    }
+    return { awards: applied };
+}
+
 async function on_sale_order_update(db, data) {
     const log = db.app.logger;
     log.info({ event_id: data.event_id, entity_id: data.id, changed: data.meta?.changed }, 'loyalty: sale.order:update received');
@@ -86,114 +224,15 @@ async function on_sale_order_update(db, data) {
         const lines = await OrderLine.search([['order_id', '=', order.id]]);
         log.info({ lines: lines.length, defaultStatus, defaultMaturityDays }, 'loyalty: order lines loaded');
 
+        const defaults = {
+            status: defaultStatus,
+            maturityDays: defaultMaturityDays,
+            expiresDays: defaultExpiresDays,
+        };
+
         for (const program of programs) {
-            const cfg = program.trigger_config || {};
-            const requiredStatus = (cfg.status != null && cfg.status !== '')
-                ? parseInt(cfg.status)
-                : defaultStatus;
-            const requiredPaymentStatus = (cfg.payment_status != null && cfg.payment_status !== '')
-                ? parseInt(cfg.payment_status)
-                : null;
-
-            log.info({
-                program_id: program.id, program_name: program.name,
-                requiredStatus, requiredPaymentStatus,
-                orderStatus: order.status, orderPaymentStatus: order.payment_status,
-            }, 'loyalty: checking program');
-
-            if (order.status !== requiredStatus) {
-                log.info({ program_id: program.id }, 'loyalty: status mismatch — skipped');
-                continue;
-            }
-            if (requiredPaymentStatus !== null && order.payment_status !== requiredPaymentStatus) {
-                log.info({ program_id: program.id }, 'loyalty: payment_status mismatch — skipped');
-                continue;
-            }
-
             try {
-                const ctx = {
-                    owner: order.owner,
-                    customer: order.customer,
-                    order,
-                    lines,
-                    trigger: TRIGGERS.ORDER_CREATED,
-                    trigger_data: { status: order.status },
-                };
-                const awards = await engine.evaluate(program, ctx, db);
-                log.info({ program_id: program.id, awards_count: awards.length,
-                    awards: awards.map(a => ({ pt: a.point_type, pts: a.points })) },
-                    'loyalty: engine evaluate result');
-
-                if (!awards.length) continue;
-
-                if (program.max_awards_per_member) {
-                    const Member = db.getModel('loyalty.member');
-                    const m = await Member.first([['owner', '=', order.owner], ['customer', '=', order.customer]]);
-                    if (m) {
-                        const already = await ledger.count_awards_for_program(db, { program: program.id, member: m.id });
-                        if (already >= program.max_awards_per_member) {
-                            log.info({ program_id: program.id, already }, 'loyalty: max_awards reached — skipped');
-                            continue;
-                        }
-                    }
-                }
-
-                const maturityDays = (program.trigger_config && program.trigger_config.maturity_days != null)
-                    ? parseInt(program.trigger_config.maturity_days)
-                    : defaultMaturityDays;
-                let matures_at = null;
-                if (maturityDays > 0) {
-                    matures_at = new Date();
-                    matures_at.setDate(matures_at.getDate() + maturityDays);
-                }
-
-                const expiresDays = (program.trigger_config && program.trigger_config.expires_days != null)
-                    ? parseInt(program.trigger_config.expires_days)
-                    : defaultExpiresDays;
-                let expires_at = null;
-                if (expiresDays > 0) {
-                    expires_at = new Date();
-                    expires_at.setDate(expires_at.getDate() + expiresDays);
-                }
-
-                const orderPaymentStatus = SALE_PAYMENT_STATUS_MAP[order.payment_status]
-                    || PAYMENT_STATUS.AWAIT;
-
-                for (const a of awards) {
-                    const eventRef = `order:${order.id}:${a.reward_id}`;
-                    const already = await ledger.has_awarded(db, {
-                        program: program.id, event_ref: eventRef, point_type: a.point_type,
-                    });
-                    if (already) {
-                        log.info({ program_id: program.id, event_ref: eventRef, point_type: a.point_type },
-                            'loyalty: already awarded — skipped');
-                        continue;
-                    }
-                    const tx = await ledger.award_points(db, {
-                        owner: order.owner,
-                        customer: order.customer,
-                        point_type: a.point_type,
-                        program: program.id,
-                        sale_order: order.id,
-                        event_ref: eventRef,
-                        points: a.points,
-                        reason: REASONS.PROGRAM_AWARD,
-                        matures_at,
-                        expires_at,
-                        payment_status: orderPaymentStatus,
-                        meta: {
-                            trigger: TRIGGERS.ORDER_CREATED,
-                            reward_id: a.reward_id,
-                            reward_provider: a.reward_provider,
-                            status: order.status,
-                            payment_status: order.payment_status,
-                            maturity_days: maturityDays || 0,
-                            expires_days: expiresDays || 0,
-                        },
-                    });
-                    log.info({ tx_id: tx?.id, points: a.points, point_type: a.point_type, matures_at },
-                        'loyalty: points awarded!');
-                }
+                await award_program_for_order(db, { order, lines, program, defaults });
             } catch (e) {
                 log.error({ program_id: program.id, order_id: order.id, err: e.message, stack: e.stack },
                     'loyalty order trigger failed');
@@ -376,6 +415,10 @@ const root = {
     },
     on_sale_order_update,
     on_sale_order_return_update,
+    award_program_for_order,
+    resolve_default_status,
+    resolve_maturity_days,
+    resolve_expires_days,
 };
 
 module.exports = root;

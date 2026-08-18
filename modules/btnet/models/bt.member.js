@@ -51,8 +51,11 @@ class BtMember extends Model {
         if (!authUser) throw new Error('Không tìm thấy tài khoản');
         const ok = await this.db.app.auth.verify(authUser.password, oldPass);
         if (!ok) throw new Error('Mật khẩu hiện tại không đúng');
-        await Account.write({ id: this.user.id, password: newPass }); // Account.write tự hash + check policy
+        // Account.write tự hash + check policy. Gỡ cờ buộc đổi MK tại NGUỒN (account) trong
+        // cùng lệnh ghi → không có cửa sổ "đã đổi MK nhưng cờ còn bật".
+        await Account.write({ id: this.user.id, password: newPass, force_change_password: false });
         const MA = this.db.getModel('bt.member.account', this.context);
+        // DEPRECATED (contract sau ≥2 sprint): ghi kèm để bản build cũ không bắt đổi MK lại.
         await MA.write({ id: acc.id, must_change_password: false });
         return { ok: true };
     }
@@ -107,7 +110,10 @@ class BtMember extends Model {
             group: group ? { id: acc.group_id, ...group } : null,
             regions,
             current_region: region,
-            must_change_password: acc.must_change_password === true,
+            // NGUỒN: account.force_change_password (this.user nạp mới mỗi request từ JWT).
+            // Fallback bt_member_account.must_change_password cho member cũ chưa chạy
+            // classify-member-accounts — bỏ fallback khi contract cột deprecated.
+            must_change_password: this.user.force_change_password === true || acc.must_change_password === true,
         };
     }
 

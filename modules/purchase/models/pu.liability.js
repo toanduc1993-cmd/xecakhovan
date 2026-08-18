@@ -1,8 +1,14 @@
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 const utils = core.utils;
+const {registerSubqueryTarget} = require('template-core/db/utils');
 const auth = require('../auth');
 const required = true;
+
+// Cho phép IN_SUBQUERY xuống các bảng phân quyền dùng trong _search() bên dưới.
+registerSubqueryTarget('pu_order', 'id');
+registerSubqueryTarget('supplier_user', 'supplier');
+registerSubqueryTarget('wh_storer_user', 'storer');
 
 const status = {
     UNPAID: 10,
@@ -199,18 +205,25 @@ class PurchaseLiability extends Model {
     async _search(domains, opts={}, extra){
         let _domains = core.utils.cloneDomains(domains);
         if (!opts.joins){ opts.joins = []; }
+        //Semi-join (IN_SUBQUERY) thay cho LEFT JOIN — xem chú thích ở pu.order._search:
+        //join phân quyền nhân dòng khi user bị gán trùng chủ hàng, làm findById ném
+        //"Cannot find pu.liability with id N" ở luồng nhập kho / thanh toán đơn mua.
         const ProductSupplier = this.db.getModel('product.supplier');
         if (!ProductSupplier.can_user_view_all(this.user)){
-            opts.joins.push({to: 'pu.order', as: 'po', by: 'purchase_order'});
-            opts.joins.push({to: 'supplier.user', as: 'su', by: 'po.supplier', column: 'supplier'});
-            _domains.push(['su.user_id', '=', this.user.id]);
+            _domains.push(['purchase_order', 'IN_SUBQUERY', {
+                table: 'pu_order', column: 'id',
+                filter: [['supplier', 'IN_SUBQUERY', {
+                    table: 'supplier_user', column: 'supplier',
+                    filter: [['user_id', '=', this.user.id]]
+                }]]
+            }]);
         }
         const Storer = this.db.getModel('wh.storer');
         if (!Storer.can_user_view_all(this.user)){
-            if (!opts.joins.find(j => j.as == 'owneruser')){
-                opts.joins.push({to: 'wh.storer.user', as: 'owneruser', by: 'owner', column: 'storer'});
-            }
-            _domains.push(['owneruser.party', '=', this.user.party_id]);
+            _domains.push(['owner', 'IN_SUBQUERY', {
+                table: 'wh_storer_user', column: 'storer',
+                filter: [['party', '=', this.user.party_id]]
+            }]);
         }
         return super._search(_domains, opts, extra);
     }

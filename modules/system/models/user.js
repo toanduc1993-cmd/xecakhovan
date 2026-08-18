@@ -1,6 +1,14 @@
 const {Model, DATATYPES} = require('template-core').models;
 const auth = require('../auth');
 
+/**
+ * Loại tài khoản trên bảng credential dùng chung `account`.
+ * SYSTEM: nhân sự nội bộ + tài khoản tích hợp — được vào web quản trị.
+ * MEMBER: tài khoản App BTNET Member (link qua bt_member_account) — CHỈ dùng trên app,
+ *         bị chặn ở web quản trị (system/home.processLogin + middleware /system).
+ */
+const ACCOUNT_TYPE = {SYSTEM: 'system', MEMBER: 'member'};
+
 class User extends Model {
     constructor(db){
         let party = db.getModel("res.party");
@@ -15,6 +23,9 @@ class User extends Model {
             last_login: {datatype: "TIMESTAMP"},
             party_id: {datatype: DATATYPES.INTEGER, relationship: {model: party}, required: true, unique: true},
             is_external: {datatype: DATATYPES.BOOLEAN, required: true, label: "Portal User"},
+            // 'system' = nhân sự nội bộ/tích hợp, 'member' = tài khoản App BTNET Member.
+            // Bất biến sau khi tạo (xem write()) — đổi loại tài khoản = đổi ranh giới truy cập.
+            account_type: {datatype: "VARCHAR(20)", required: true, label: "Loại tài khoản", default: "'system'"},
             force_change_password: {datatype: "BOOLEAN", label: "Phải đổi mật khẩu", default: false},
             login_failure_count: {datatype: DATATYPES.INTEGER, label: "Login Failure", default: 0},
         }, db)
@@ -124,6 +135,9 @@ class User extends Model {
             if (args.id){
                 delete args.party_id;
                 delete args.is_external;
+                // Loại tài khoản bất biến: chặn nâng member → system (hoặc ngược lại) qua
+                // /model/write chung. Đổi loại phải xoá + tạo lại có chủ đích.
+                delete args.account_type;
                 if (args.name){
                     let user = await this.findById(args.id);
                     await this.party.write({
@@ -135,6 +149,11 @@ class User extends Model {
                 }
             }else{
                 args.is_external = false;
+                // Mặc định 'system': chỉ nơi provisioning member (bt.member.admin) mới được
+                // khai báo 'member' — mọi đường tạo user khác không thể vô tình sinh member.
+                args.account_type = args.account_type === ACCOUNT_TYPE.MEMBER
+                    ? ACCOUNT_TYPE.MEMBER
+                    : ACCOUNT_TYPE.SYSTEM;
                 let party = await this.party.write({
                     name: args.name,
                     mobile: args.mobile
@@ -193,7 +212,9 @@ class User extends Model {
      */
     async findForAuth(username){
         const rs = await this.pool.query({
-            text: `SELECT id, username, password, active, is_external, party_id, login_failure_count FROM ${this.tableName} WHERE username=$1 AND active=true LIMIT 1`,
+            // account_type: cổng chặn member đăng nhập web quản trị nằm ngay sau bước xác thực
+            // (passport LocalStrategy trả về CHÍNH dòng này) → phải có sẵn ở đây.
+            text: `SELECT id, username, password, active, is_external, account_type, party_id, login_failure_count FROM ${this.tableName} WHERE username=$1 AND active=true LIMIT 1`,
             values: [username],
         });
         return rs.rows[0] || null;
@@ -212,3 +233,4 @@ class User extends Model {
 }
 
 module.exports = User;
+module.exports.ACCOUNT_TYPE = ACCOUNT_TYPE;

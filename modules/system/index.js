@@ -13,6 +13,7 @@ const loginRateLimit = rateLimit({
 });
 
 const p = require('./auth');
+const {ACCOUNT_TYPE} = require('./models/user');
 var root = {
     id: 'system',
     icon: 'fa fa-chess-king',
@@ -49,6 +50,13 @@ public.build(root.router);
 var rt = new RouteBuilder(root.prefix);
 root.router.use(core.auth.authenticated);
 root.router.use(function(req, res, next){
+    // Lớp chặn thứ 2 (defense in depth) sau home.processLogin: tài khoản App Member không
+    // được vào BẤT KỲ route /system nào — kể cả /model/* (đọc/ghi model qua grid quản trị).
+    if (req.user.account_type === ACCOUNT_TYPE.MEMBER){
+        const err = new Error('Tài khoản thành viên không được truy cập trang quản trị');
+        err.status = 403;
+        return next(err);
+    }
     if (req.user.is_external && !req.path.match("/model/")){
         return res.redirect(req._url("portal-home"));
     }

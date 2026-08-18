@@ -5,29 +5,76 @@ block vars
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item(v-cloak)
     .kt-subheader__main.dash-filters
+      //- Khi có cấu hình cố định, bộ lọc chỉ được chọn trong phạm vi cấu hình (dùng el-select
+      //- với danh sách static). Không có cấu hình → dùng model-select lấy full danh mục từ server.
       .filter-item
-        model-select(model="wh.warehouse.user", method="mine", label="name", v-model="filters.warehouse", placeholder="Tổng kho", multiple=true, collapse-tags=true)
+        el-select(v-if="defaults.warehouse.length", v-model="filters.warehouse", placeholder="Tổng kho", multiple=true, collapse-tags=true, value-key="id", size="small")
+          el-option(v-for="w in defaults.warehouse", :key="w.id", :label="w.name", :value="w")
+        model-select(v-else, model="wh.warehouse.user", method="mine", label="name", v-model="filters.warehouse", placeholder="Tổng kho", multiple=true, collapse-tags=true)
       .filter-item
-        model-select(model="wh.storer", label="name", method="list", v-model="filters.owner", placeholder="Chủ hàng", multiple=true, collapse-tags=true)
+        el-select(v-if="defaults.owner.length", v-model="filters.owner", placeholder="Chủ hàng", multiple=true, collapse-tags=true, value-key="id", size="small")
+          el-option(v-for="o in defaults.owner", :key="o.id", :label="o.name", :value="o")
+        model-select(v-else, model="wh.storer", label="name", method="list", v-model="filters.owner", placeholder="Chủ hàng", multiple=true, collapse-tags=true)
       .filter-item
-        model-select(v-model="filters.category", model="product.category", method="list", label="fullpath", placeholder="Ngành hàng")
+        el-select(v-if="defaults.category && defaults.category.length", v-model="filters.category", placeholder="Ngành hàng", clearable, value-key="id", size="small")
+          el-option(v-for="c in defaults.category", :key="c.id", :label="c.name", :value="c.id")
+        model-select(v-else, v-model="filters.category", model="product.category", method="list", label="fullpath", placeholder="Ngành hàng")
       .filter-item
         model-search(v-model="filters.product", model="product", label="display_name", placeholder="Sản phẩm")
       .filter-item.filter-item--price
         el-select(v-model="filters.price_type", size="small")
           el-option(value="list", label="Giá niêm yết")
           el-option(value="po", label="Giá PO")
+      .filter-item.filter-item--asof
+        el-date-picker(v-model="filters.date", type="date", format="dd/MM/yyyy", value-format="yyyy-MM-dd", placeholder="Tồn đến ngày", :clearable="false")
       button.btn.btn-primary(@click="load", :disabled="busy") {{busy ? 'Đang tải...' : 'Xem'}}
+      button.btn.btn-secondary.ml-2(v-if="can_config", @click="open_defaults", title="Khai báo Kho & Chủ hàng cố định")
+        i.la.la-cog
+        |  Cố định
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         span.text-muted.mr-2(v-if="last_loaded_at") Cập nhật lúc {{last_loaded_at}}
 
 block main
+  //- Modal khai báo Kho & Chủ hàng cố định (lưu vào localStorage)
+  #defaults_modal.modal(tabindex="-1", role="dialog", aria-hidden="true", v-cloak)
+    .modal-dialog(role="document")
+      .modal-content
+        .modal-header
+          h5.modal-title Khai báo Kho & Chủ hàng cố định
+          button.close(type="button", data-dismiss="modal", aria-label="Close")
+            span(aria-hidden="true") &times;
+        .modal-body
+          p.text-muted.small Các giá trị chọn ở đây sẽ tự động áp lên bộ lọc mỗi khi mở dashboard (áp dụng chung cho báo cáo, cần quyền Quản trị kho để lưu).
+          .form-group
+            label Tổng kho cố định
+            model-select(model="wh.warehouse.user", method="mine", label="name", v-model="defaults.warehouse", placeholder="Chọn tổng kho", multiple=true, collapse-tags=true)
+          .form-group
+            label Chủ hàng cố định
+            model-select(model="wh.storer", label="name", method="list", v-model="defaults.owner", placeholder="Chọn chủ hàng", multiple=true, collapse-tags=true)
+          .form-group
+            .d-flex.justify-content-between.align-items-center
+              label.mb-0 Ngành hàng cố định
+              label.kt-checkbox.kt-checkbox--brand.mb-0
+                input(type="checkbox", v-model="defaults.category_exclude")
+                | Loại trừ
+                span
+            model-select(model="product.category", method="list", label="fullpath", v-model="defaults.category", placeholder="Chọn ngành hàng", multiple=true, collapse-tags=true)
+            p.text-muted.small.mt-1(v-if="defaults.category_exclude") Các ngành hàng đã chọn sẽ bị LOẠI KHỎI báo cáo.
+            p.text-muted.small.mt-1(v-else) Báo cáo chỉ tính các ngành hàng đã chọn (bỏ trống = tính toàn bộ).
+        .modal-footer
+          button.btn.btn-link.text-danger.mr-auto(type="button", v-if="can_config", @click="clear_defaults") Xoá cố định
+          button.btn.btn-secondary(type="button", data-dismiss="modal") Đóng
+          button.btn.btn-primary(type="button", v-if="can_config", @click="save_defaults") Lưu
+
   .dash-wrap(v-cloak)
     //- Tiêu đề
     .dash-title
-      h1 DASHBOARD KIỂM SOÁT TỒN TỔNG KHO
-      .dash-source Nguồn: Lilog. Dữ liệu theo bộ lọc hiện tại.
+      h1
+        | DASHBOARD KIỂM SOÁT TỒN TỔNG KHO
+        span.dash-demo-badge(v-if="is_demo")  DEMO
+      .dash-source(v-if="is_demo") Dữ liệu mẫu — chỉ để review UI. Bỏ ?demo=1 khỏi URL để xem dữ liệu thật.
+      .dash-source(v-else) Nguồn: Lilog. Dữ liệu theo bộ lọc hiện tại.
 
     //- Chip bộ lọc chéo (cross-filter)
     .dash-crossfilter(v-if="cross.warehouse || cross.owner")
@@ -58,8 +105,8 @@ block main
             .kpi-label Tổng SL tồn
         .col-md-3
           .kpi-card.kpi-card--alert
-            .kpi-value {{ fmtNum(data.kpis.expired_lots) }}
-            .kpi-label Số lô đã hết hạn
+            .kpi-value {{ fmtNum(data.kpis.expired_sku) }}
+            .kpi-label Số SKU đã hết hạn
 
     //- I. Theo tổng kho
     .dash-section
@@ -91,12 +138,20 @@ block main
                       td {{w.warehouse}}
                       td.text-right {{w.sku | number}}
                       td.text-right {{w.qty | number}}
-                      td.text-right {{w.value | number(2)}}
+                      td.text-right {{ fmtInt(w.value) }}
                     tr.dash-total(v-if="data.by_warehouse.length")
                       td Total
                       td.text-right {{ sum(data.by_warehouse, 'sku') | number }}
                       td.text-right {{ sum(data.by_warehouse, 'qty') | number }}
-                      td.text-right {{ sum(data.by_warehouse, 'value') | number(2) }}
+                      td.text-right {{ fmtInt(sum(data.by_warehouse, 'value')) }}
+      .row.mt-3
+        .col-md-12
+          .kt-portlet
+            .kt-portlet__head
+              .kt-portlet__head-label
+                h3.kt-portlet__head-title Trend giá trị tồn kho 6 tháng gần nhất
+            .kt-portlet__body
+              div(ref="chart_trend", style="width:100%; height: 340px;")
 
     //- II. Theo chủ hàng - ngành hàng
     .dash-section
@@ -113,65 +168,79 @@ block main
           .kt-portlet
             .kt-portlet__head
               .kt-portlet__head-label
-                h3.kt-portlet__head-title Ma trận Tổng kho × Chủ hàng
+                h3.kt-portlet__head-title Giá trị tồn kho theo Chủ hàng
             .kt-portlet__body
-              .dash-table-scroll
-                table.table.table-sm.table-hover.dash-table
-                  thead
-                    tr
-                      th Tổng kho
-                      th.text-right(v-for="o in data.matrix.owners", @click="pick_owner(o)", style="cursor:pointer", :class="{'dash-th--active': cross.owner && cross.owner.id === o.id}") {{o.name}}
-                      th.text-right Total
-                  tbody
-                    tr(v-for="row in data.matrix.rows", :class="{'dash-row--active': cross.warehouse && cross.warehouse.id === row.warehouse_id}")
-                      td(@click="pick_warehouse({warehouse: row.warehouse, warehouse_id: row.warehouse_id})", style="cursor:pointer") {{row.warehouse}}
-                      td.text-right(v-for="o in data.matrix.owners", @click="pick_cell(row, o)", style="cursor:pointer", :class="{'dash-cell--active': cross.warehouse && cross.owner && cross.warehouse.id === row.warehouse_id && cross.owner.id === o.id}") {{ row.values[o.name] ? $options.filters.number(row.values[o.name], 2) : '' }}
-                      td.text-right.dash-strong {{row.total | number(2)}}
-                    tr.dash-total(v-if="data.matrix.rows.length")
-                      td Total
-                      td.text-right(v-for="o in data.matrix.owners") {{ matrix_col_total(o.name) | number(2) }}
-                      td.text-right {{data.matrix.total | number(2)}}
+              div(ref="chart_owner_stack", style="width:100%; height: 360px;")
 
-    //- III. Tuổi tồn kho theo lô nhập
+    //- III. Tuổi tồn kho theo sản phẩm
     .dash-section
-      h2.dash-section__title III. TUỔI TỒN KHO THEO LÔ NHẬP
+      h2.dash-section__title III. TUỔI TỒN KHO THEO SẢN PHẨM
       .row
         .col-md-6
           .kt-portlet
             .kt-portlet__head
               .kt-portlet__head-label
-                h3.kt-portlet__head-title Phân bố tuổi tồn kho theo lô
+                h3.kt-portlet__head-title Phân bố tuổi tồn kho theo sản phẩm
             .kt-portlet__body
               div(ref="chart_age", style="width:100%; height: 360px;")
         .col-md-6
           .kt-portlet
             .kt-portlet__head
               .kt-portlet__head-label
-                h3.kt-portlet__head-title Chi tiết tuổi kho theo lô nhập (FIFO)
-              .kt-portlet__head-toolbar(v-if="bucket_filters.age != null")
-                a.dash-bucket-chip(href="javascript:;", @click="clear_bucket('age')")
+                h3.kt-portlet__head-title Chi tiết tuổi kho
+              .kt-portlet__head-toolbar
+                a.dash-bucket-chip.mr-2(v-if="bucket_filters.age != null", href="javascript:;", @click="clear_bucket('age')")
                   | {{data.age_buckets[bucket_filters.age] && data.age_buckets[bucket_filters.age].label}} ×
+                button.btn.btn-sm.btn-outline-secondary(type="button", @click="toggle_expand_all", v-if="age_has_expandable")
+                  i.la(:class="age_all_expanded ? 'la-compress' : 'la-expand'")
+                  |  {{ age_all_expanded ? 'Thu gọn tất cả' : 'Mở tất cả' }}
             .kt-portlet__body
               .dash-table-scroll.dash-table-scroll--tall
                 table.table.table-sm.table-hover.dash-table.dash-table--sticky
                   thead
                     tr
-                      th Mã sản phẩm
-                      th Tên
-                      th Tổng kho
-                      th.text-right Tuổi kho (ngày)
-                      th.text-right SL theo ĐVT
+                      th(style="width:24px")
+                      th.dash-sortable(@click="do_sort('age', 'code')") Mã SP {{sort_arrow('age', 'code')}}
+                      th.dash-sortable(@click="do_sort('age', 'name')") Tên {{sort_arrow('age', 'name')}}
+                      th.dash-sortable(@click="do_sort('age', 'unit_name')") Đơn vị tính {{sort_arrow('age', 'unit_name')}}
+                      th.dash-sortable(@click="do_sort('age', 'warehouse')") Tổng kho {{sort_arrow('age', 'warehouse')}}
+                      th.dash-sortable(@click="do_sort('age', 'batch_ids_text')") Số lô {{sort_arrow('age', 'batch_ids_text')}}
+                      th.text-right.dash-sortable(@click="do_sort('age', 'qty')") Số lượng {{sort_arrow('age', 'qty')}}
+                      th.dash-sortable(@click="do_sort('age', 'receive_date')") Ngày nhập kho {{sort_arrow('age', 'receive_date')}}
+                      th.text-right.dash-sortable(@click="do_sort('age', 'age')") Tuổi kho (ngày) {{sort_arrow('age', 'age')}}
                   tbody
-                    tr(v-for="(item, idx) in age_details_filtered", :key="'a'+idx")
-                      td {{item.code}}
-                      td {{item.name}}
-                      td {{item.warehouse}}
-                      td.text-right {{item.age | number}}
-                      td.text-right {{item.qty | number}}
-                    tr.dash-total(v-if="age_details_filtered.length")
-                      td(colspan="3") Total ({{ age_details_filtered.length | number }} dòng)
-                      td.text-right {{ sum(age_details_filtered, 'age') | number }}
-                      td.text-right {{ sum(age_details_filtered, 'qty') | number }}
+                    template(v-for="(item, idx) in age_details_sorted")
+                      tr(:key="'a'+idx", @click="toggle_expand(item)", :class="['dash-tree-parent', {'dash-tree-expandable': item.lot_count > 1, 'dash-tree-open': item._expanded}]")
+                        td.dash-tree-toggle
+                          span.dash-tree-chevron(v-if="item.lot_count > 1", :class="{'is-open': item._expanded}") ›
+                        td {{item.code}}
+                        td {{item.name}}
+                        td {{item.unit_name}}
+                        td {{item.warehouse}}
+                        td {{item.batch_ids_text}}
+                        td.text-right {{item.qty | number}}
+                        td {{item.receive_date | date}}
+                        td.text-right
+                          span.dash-cover-badge(:class="age_bucket_badge(item.age)") {{item.age | number}}
+                      template(v-if="item._expanded && item.lots && item.lots.length > 1")
+                        tr.dash-tree-child(v-for="(lot, li) in item.lots", :key="'a'+idx+'-l'+li", :class="{'is-last': li === item.lots.length - 1}")
+                          td.dash-tree-toggle
+                            span.dash-tree-guide
+                          td.dash-tree-childmark
+                            span.dash-tree-elbow
+                          td
+                          td
+                          td
+                          td {{lot.batch_id || '—'}}
+                          td.text-right {{lot.qty | number}}
+                          td {{lot.receive_date | date}}
+                          td.text-right
+                            span.dash-cover-badge(:class="age_bucket_badge(lot.age)") {{lot.age | number}}
+                    tr.dash-total(v-if="age_details_sorted.length")
+                      td(colspan="6") Total ({{ age_details_sorted.length | number }} SP)
+                      td.text-right {{ sum(age_details_sorted, 'qty') | number }}
+                      td
+                      td.text-right {{ sum(age_details_sorted, 'age') | number }}
 
     //- IV. Hạn sử dụng
     .dash-section
@@ -181,36 +250,73 @@ block main
           .kt-portlet
             .kt-portlet__head
               .kt-portlet__head-label
-                h3.kt-portlet__head-title Phân bố số lô theo mốc hạn sử dụng
+                h3.kt-portlet__head-title Phân bố sản phẩm theo mốc hạn sử dụng
             .kt-portlet__body
               div(ref="chart_expiry", style="width:100%; height: 360px;")
         .col-md-6
           .kt-portlet
             .kt-portlet__head
               .kt-portlet__head-label
-                h3.kt-portlet__head-title Danh sách lô cận hạn/hết hạn ưu tiên xử lý
-              .kt-portlet__head-toolbar(v-if="bucket_filters.expiry != null")
-                a.dash-bucket-chip(href="javascript:;", @click="clear_bucket('expiry')")
+                h3.kt-portlet__head-title Chi tiết SKU theo HSD
+              .kt-portlet__head-toolbar
+                a.dash-bucket-chip.mr-2(v-if="bucket_filters.expiry != null", href="javascript:;", @click="clear_bucket('expiry')")
                   | {{data.expiry_buckets[bucket_filters.expiry] && data.expiry_buckets[bucket_filters.expiry].label}} ×
+                button.btn.btn-sm.btn-outline-secondary(type="button", @click="toggle_expand_all_expiry", v-if="expiry_has_expandable")
+                  i.la(:class="expiry_all_expanded ? 'la-compress' : 'la-expand'")
+                  |  {{ expiry_all_expanded ? 'Thu gọn tất cả' : 'Mở tất cả' }}
             .kt-portlet__body
               .dash-table-scroll.dash-table-scroll--tall
                 table.table.table-sm.table-hover.dash-table.dash-table--sticky
                   thead
                     tr
-                      th SKU
-                      th Tên
-                      th Chủ hàng
-                      th Kho
-                      th HSD
-                      th.text-right Còn lại (ngày)
+                      th(style="width:24px")
+                      th.dash-sortable(@click="do_sort('expiry', 'code')") SKU {{sort_arrow('expiry', 'code')}}
+                      th.dash-sortable(@click="do_sort('expiry', 'name')") Tên {{sort_arrow('expiry', 'name')}}
+                      th.dash-sortable(@click="do_sort('expiry', 'owner')") Chủ hàng {{sort_arrow('expiry', 'owner')}}
+                      th.dash-sortable(@click="do_sort('expiry', 'warehouse')") Kho {{sort_arrow('expiry', 'warehouse')}}
+                      th.text-right.dash-sortable(@click="do_sort('expiry', 'qty')") Số lượng {{sort_arrow('expiry', 'qty')}}
+                      th.dash-sortable(@click="do_sort('expiry', 'unit_name')") Đơn vị tính {{sort_arrow('expiry', 'unit_name')}}
+                      th.dash-sortable(@click="do_sort('expiry', 'batch_ids_text')") Số lô {{sort_arrow('expiry', 'batch_ids_text')}}
+                      th.dash-sortable(@click="do_sort('expiry', 'expired_date')") HSD {{sort_arrow('expiry', 'expired_date')}}
+                      th.text-right.dash-sortable(@click="do_sort('expiry', 'shelf_life_months')") THSD (tháng) {{sort_arrow('expiry', 'shelf_life_months')}}
+                      th.text-right.dash-sortable(@click="do_sort('expiry', 'remaining_days')") Còn lại (ngày) {{sort_arrow('expiry', 'remaining_days')}}
+                      th.text-right.dash-sortable(@click="do_sort('expiry', 'ratio')", title="Tỷ lệ đã tiêu hao = 1 − Số ngày còn lại / (Thời hạn sử dụng SP × 30). 0% = mới nhập, 100% = hết hạn. SP không khai THSD sẽ để trống.") Tỷ lệ {{sort_arrow('expiry', 'ratio')}}
                   tbody
-                    tr(v-for="(item, idx) in expiry_details_filtered", :key="'e'+idx")
-                      td {{item.code}}
-                      td {{item.name}}
-                      td {{item.owner}}
-                      td {{item.warehouse}}
-                      td {{item.expired_date | date}}
-                      td.text-right(:class="{'text-danger': item.remaining_days < 0}") {{item.remaining_days | number}}
+                    template(v-for="(item, idx) in expiry_details_sorted")
+                      tr(:key="'e'+idx", @click="toggle_expand(item)", :class="['dash-tree-parent', {'dash-tree-expandable': item.lot_count > 1, 'dash-tree-open': item._expanded}]")
+                        td.dash-tree-toggle
+                          span.dash-tree-chevron(v-if="item.lot_count > 1", :class="{'is-open': item._expanded}") ›
+                        td {{item.code}}
+                        td {{item.name}}
+                        td {{item.owner}}
+                        td {{item.warehouse}}
+                        td.text-right {{item.qty | number}}
+                        td {{item.unit_name}}
+                        td {{item.batch_ids_text}}
+                        td {{item.expired_date | date}}
+                        td.text-right {{ item.shelf_life_months != null ? $options.filters.number(item.shelf_life_months) : '—' }}
+                        td.text-right(:class="{'text-danger': item.remaining_days < 0}") {{item.remaining_days | number}}
+                        td.text-right(v-if="item.ratio != null")
+                          span.dash-cover-badge(:class="expiry_ratio_badge(item.ratio)") {{ (item.ratio * 100).toFixed(0) }}%
+                        td.text-right.text-muted(v-else) —
+                      template(v-if="item._expanded && item.lots && item.lots.length > 1")
+                        tr.dash-tree-child(v-for="(lot, li) in item.lots", :key="'e'+idx+'-l'+li", :class="{'is-last': li === item.lots.length - 1}")
+                          td.dash-tree-toggle
+                            span.dash-tree-guide
+                          td.dash-tree-childmark
+                            span.dash-tree-elbow
+                          td
+                          td
+                          td
+                          td.text-right {{lot.qty | number}}
+                          td
+                          td {{lot.batch_id || '—'}}
+                          td {{lot.expired_date | date}}
+                          td
+                          td.text-right(:class="{'text-danger': lot.remaining_days < 0}") {{lot.remaining_days | number}}
+                          td.text-right(v-if="lot.ratio != null")
+                            span.dash-cover-badge(:class="expiry_ratio_badge(lot.ratio)") {{ (lot.ratio * 100).toFixed(0) }}%
+                          td.text-right.text-muted(v-else) —
 
     //- V. Số tháng tồn kho (cover)
     .dash-section
@@ -220,35 +326,36 @@ block main
           .kt-portlet
             .kt-portlet__head
               .kt-portlet__head-label
-                h3.kt-portlet__head-title Tổng hợp giá trị tồn theo tầng cover
+                h3.kt-portlet__head-title Số tháng bán hàng theo giá trị
             .kt-portlet__body
               table.table.table-sm.dash-table
                 thead
                   tr
-                    th Nhóm cover
+                    th Số tháng bán hàng
                     th.text-right Số SKU
                     th.text-right Tổng giá trị
                 tbody
-                  tr(v-for="b in data.cover_buckets")
-                    td {{b.label}}
+                  tr(v-for="(b, bi) in data.cover_buckets")
+                    td
+                      span.dash-cover-badge(:class="'dash-cover-b'+bi") {{b.label}}
                     td.text-right {{b.sku | number}}
-                    td.text-right {{b.value | number(2)}}
+                    td.text-right {{ fmtInt(b.value) }}
                   tr.dash-total
                     td Total
                     td.text-right {{ sum(data.cover_buckets, 'sku') | number }}
-                    td.text-right {{ sum(data.cover_buckets, 'value') | number(2) }}
+                    td.text-right {{ fmtInt(sum(data.cover_buckets, 'value')) }}
         .col-md-4
           .kt-portlet
             .kt-portlet__head
               .kt-portlet__head-label
-                h3.kt-portlet__head-title Phân bố SKU theo số tháng tồn kho (cover)
+                h3.kt-portlet__head-title Phân bố SKU theo số tháng tồn kho
             .kt-portlet__body
               div(ref="chart_cover", style="width:100%; height: 360px;")
         .col-md-4
           .kt-portlet
             .kt-portlet__head
               .kt-portlet__head-label
-                h3.kt-portlet__head-title Chi tiết cover theo SKU × Kho × Chủ hàng
+                h3.kt-portlet__head-title Chi tiết SKU theo số tháng tồn kho
               .kt-portlet__head-toolbar(v-if="bucket_filters.cover != null")
                 a.dash-bucket-chip(href="javascript:;", @click="clear_bucket('cover')")
                   | {{data.cover_buckets[bucket_filters.cover] && data.cover_buckets[bucket_filters.cover].label}} ×
@@ -257,20 +364,25 @@ block main
                 table.table.table-sm.table-hover.dash-table.dash-table--sticky
                   thead
                     tr
-                      th Mã
-                      th Tên
-                      th Chủ hàng
-                      th Kho
-                      th.text-right Số bán kỳ trước
-                      th.text-right Số tháng tồn
+                      th.dash-sortable(@click="do_sort('cover', 'code')") Mã {{sort_arrow('cover', 'code')}}
+                      th.dash-sortable(@click="do_sort('cover', 'name')") Tên {{sort_arrow('cover', 'name')}}
+                      th.dash-sortable(@click="do_sort('cover', 'unit_name')") Đơn vị tính {{sort_arrow('cover', 'unit_name')}}
+                      th.dash-sortable(@click="do_sort('cover', 'owner')") Chủ hàng {{sort_arrow('cover', 'owner')}}
+                      th.dash-sortable(@click="do_sort('cover', 'warehouse')") Kho {{sort_arrow('cover', 'warehouse')}}
+                      th.text-right.dash-sortable(@click="do_sort('cover', 'qty')") Số lượng tồn kho {{sort_arrow('cover', 'qty')}}
+                      th.text-right.dash-sortable(@click="do_sort('cover', 'sold')") Số bán kỳ trước {{sort_arrow('cover', 'sold')}}
+                      th.text-right.dash-sortable(@click="do_sort('cover', 'months_of_stock')") Số tháng tồn {{sort_arrow('cover', 'months_of_stock')}}
                   tbody
-                    tr(v-for="(item, idx) in cover_details_filtered", :key="'c'+idx")
+                    tr(v-for="(item, idx) in cover_details_sorted", :key="'c'+idx")
                       td {{item.code}}
                       td {{item.name}}
+                      td {{item.unit_name || '-'}}
                       td {{item.owner}}
                       td {{item.warehouse}}
+                      td.text-right {{item.qty | number}}
                       td.text-right {{item.sold | number}}
-                      td.text-right {{ item.months_of_stock != null ? $options.filters.number(item.months_of_stock, 2) : '' }}
+                      td.text-right
+                        span.dash-cover-badge(:class="'dash-cover-b'+cover_bucket_idx(item.months_of_stock)") {{ item.months_of_stock != null ? fmt1(item.months_of_stock) : '∞' }}
 
     //- VI. Cảnh báo cover cao / thấp
     .dash-section
@@ -292,19 +404,19 @@ block main
             table.table.table-sm.table-hover.dash-table
               thead
                 tr
-                  th Mã
-                  th SKU
-                  th Chủ hàng
-                  th Tổng kho
-                  th Đơn vị tính
-                  th.text-right Tồn hiện tại
-                  th.text-right Doanh số TB/tháng
-                  th.text-right Số tháng tồn kho
+                  th.dash-sortable(@click="do_sort('alert', 'code')") Mã {{sort_arrow('alert', 'code')}}
+                  th.dash-sortable(@click="do_sort('alert', 'name')") SKU {{sort_arrow('alert', 'name')}}
+                  th.dash-sortable(@click="do_sort('alert', 'owner')") Chủ hàng {{sort_arrow('alert', 'owner')}}
+                  th.dash-sortable(@click="do_sort('alert', 'warehouse')") Tổng kho {{sort_arrow('alert', 'warehouse')}}
+                  th.dash-sortable(@click="do_sort('alert', 'unit_name')") Đơn vị tính {{sort_arrow('alert', 'unit_name')}}
+                  th.text-right.dash-sortable(@click="do_sort('alert', 'qty')") Tồn hiện tại {{sort_arrow('alert', 'qty')}}
+                  th.text-right.dash-sortable(@click="do_sort('alert', 'sold')") Doanh số TB/tháng {{sort_arrow('alert', 'sold')}}
+                  th.text-right.dash-sortable(@click="do_sort('alert', 'months_of_stock')") Số tháng tồn kho {{sort_arrow('alert', 'months_of_stock')}}
                   th Loại
               tbody
-                tr(v-if="!cover_alerts.length")
+                tr(v-if="!cover_alerts_sorted.length")
                   td.text-center.text-muted(colspan="9") Không có SKU cần cảnh báo
-                tr(v-for="(item, idx) in cover_alerts", :key="'w'+idx", :class="alert_row_class(item)")
+                tr(v-for="(item, idx) in cover_alerts_sorted", :key="'w'+idx", :class="alert_row_class(item)")
                   td {{item.code}}
                   td {{item.name}}
                   td {{item.owner}}
@@ -312,7 +424,8 @@ block main
                   td {{item.unit_name || '-'}}
                   td.text-right {{item.qty | number}}
                   td.text-right {{item.sold | number}}
-                  td.text-right {{ item.months_of_stock != null ? $options.filters.number(item.months_of_stock, 2) : '—' }}
+                  td.text-right
+                    span.dash-cover-badge(:class="'dash-cover-b'+cover_bucket_idx(item.months_of_stock)") {{ item.months_of_stock != null ? fmt1(item.months_of_stock) : '∞' }}
                   td
                     span.dash-badge.dash-badge--low(v-if="alert_kind(item) === 'low'") Sắp hết
                     span.dash-badge.dash-badge--high(v-else) Tồn cao
@@ -329,12 +442,19 @@ block css
     }
     #kt_subheader .filter-item { width: 200px; display: flex; align-items: center; }
     #kt_subheader .filter-item--price { width: 150px; }
+    #kt_subheader .filter-item--asof { width: 170px; }
+    #kt_subheader .filter-item--asof .el-date-editor.el-input { width: 100%; }
     #kt_subheader .filter-item > .el-select { width: 100%; }
     .dash-wrap { padding: 4px 0 40px; }
     .dash-title { text-align: center; margin: 8px 0 24px; }
     .dash-title h1 {
       color: #d64545; font-weight: 800; letter-spacing: .5px;
       font-size: 1.75rem; margin: 0;
+    }
+    .dash-demo-badge {
+      display: inline-block; margin-left: 12px; padding: 3px 10px;
+      background: #f59e0b; color: #fff; border-radius: 4px;
+      font-size: .7rem; letter-spacing: 1px; vertical-align: middle;
     }
     .dash-title .dash-source { color: #888; font-style: italic; margin-top: 4px; font-size: .9rem; }
     .dash-section { margin-bottom: 28px; }
@@ -373,6 +493,66 @@ block css
     .dash-table-scroll--wh { max-height: 340px; }
     .dash-table--sticky thead th {
       position: sticky; top: 0; z-index: 2;
+    }
+    /* Badge cho mốc "Số tháng bán hàng" — cùng thang màu với chart Cover */
+    .dash-cover-badge {
+      display: inline-block; padding: 2px 10px; border-radius: 12px;
+      font-weight: 600; font-size: .82rem; line-height: 1.3;
+      border: 1px solid transparent; min-width: 44px; text-align: center;
+    }
+    .dash-cover-b0 { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
+    .dash-cover-b1 { background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
+    .dash-cover-b2 { background: #dcfce7; color: #15803d; border-color: #86efac; }
+    .dash-cover-b3 { background: #fef3c7; color: #b45309; border-color: #fcd34d; }
+    .dash-cover-b4 { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+    .dash-cover-b5 { background: #dc2626; color: #ffffff; border-color: #b91c1c; }
+    /* Badge cho cột Tỷ lệ HSD ở bảng "Chi tiết SKU theo HSD" — dùng chung với dash-cover-badge */
+    .dash-badge-green  { background: #dcfce7; color: #15803d; border-color: #86efac; }
+    .dash-badge-yellow { background: #fef9c3; color: #a16207; border-color: #fde047; }
+    .dash-badge-orange { background: #fed7aa; color: #9a3412; border-color: #fdba74; }
+    .dash-badge-red    { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+    .dash-ratio-green  { color: #15803d; }
+    .dash-ratio-yellow { color: #ca8a04; }
+    .dash-ratio-orange { color: #ea580c; }
+    .dash-ratio-red    { color: #b91c1c; }
+    .dash-sortable { cursor: pointer; user-select: none; }
+    .dash-sortable:hover { background: #eef2ff !important; }
+    /* Tree table — cha có thể mở/gập */
+    .dash-tree-toggle {
+      width: 28px; text-align: center; padding: 4px 0 !important;
+      color: #94a3b8;
+    }
+    .dash-tree-chevron {
+      display: inline-block; font-size: 16px; font-weight: 700; line-height: 1;
+      color: #6366f1; transform: rotate(0deg);
+      transition: transform .15s ease;
+    }
+    .dash-tree-chevron.is-open { transform: rotate(90deg); }
+    .dash-tree-parent td { font-weight: 600; color: #1a1a2e; }
+    .dash-tree-expandable { cursor: pointer; }
+    .dash-tree-expandable:hover td { background: #f5f7ff !important; }
+    .dash-tree-open td { background: #eef2ff !important; border-bottom: 0; }
+    /* Con — nền nhạt, chữ mảnh, có gạch dẫn hình chữ L */
+    .dash-tree-child td {
+      background: #f8faff; color: #475569; font-weight: 400; font-size: .82rem;
+      padding: 5px 8px !important; border-top: 0;
+    }
+    .dash-tree-child.is-last td { border-bottom: 1px solid #e5e7eb; }
+    .dash-tree-child .dash-tree-meta { color: #94a3b8; font-size: .78rem; }
+    /* Guide line dọc chạy qua cột chevron của các dòng con */
+    .dash-tree-child .dash-tree-toggle { position: relative; padding: 0 !important; }
+    .dash-tree-guide {
+      position: absolute; left: 13px; top: 0; bottom: 0;
+      border-left: 1px dashed #cbd5e1;
+    }
+    .dash-tree-child.is-last .dash-tree-guide { bottom: 50%; }
+    /* Elbow ┗ chạy từ guide dọc sang ngang, đặt ở cột Mã SP */
+    .dash-tree-childmark { position: relative; padding-left: 12px !important; }
+    .dash-tree-elbow {
+      position: absolute; left: -15px; top: 0;
+      width: 20px; height: 50%;
+      border-left: 1px dashed transparent;
+      border-bottom: 1px dashed #cbd5e1;
     }
     .dash-legend { display: flex; gap: 14px; font-size: .82rem; color: #555; }
     .dash-legend__item { display: inline-flex; align-items: center; gap: 6px; }
@@ -432,21 +612,40 @@ block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/vendors/apexcharts/apexcharts.min.js")
+  //- Public demo route inject dữ liệu mẫu vào window để bypass hoàn toàn AJAX + auth.
+  if demo_data_json
+    script.
+      window.__DASHBOARD_DEMO_DATA = !{demo_data_json};
   script.
     var app = new Vue({
       el: '#vueapp',
       data: {
         busy: false,
         last_loaded_at: '',
+        is_demo: /[?&]demo=1\b/.test(location.search) || !!window.__DASHBOARD_DEMO_DATA,
         filters: {
           warehouse: [],
           owner: [],
           category: 0,
           product: 0,
           price_type: 'list',
+          date: moment().format('YYYY-MM-DD'),
         },
+        defaults: {
+          warehouse: [],
+          owner: [],
+          category: [],
+          category_exclude: false,
+        },
+        can_config: false,
         cross: { warehouse: null, owner: null },
         bucket_filters: { age: null, expiry: null, cover: null },
+        sorts: {
+          age:    {field: 'code', dir: 'asc'},
+          expiry: {field: 'remaining_days', dir: 'asc'},
+          cover:  {field: 'code', dir: 'asc'},
+          alert:  {field: 'months_of_stock', dir: 'asc'},
+        },
         lastClick: {},
         data: {
           kpis: {total_value: 0, total_qty: 0, sku_active: 0, expired_lots: 0},
@@ -463,7 +662,21 @@ block script
         charts: {},
       },
       mounted: function(){
-        this.load();
+        var vm = this;
+        //Public demo route: server inject window.__DASHBOARD_DEMO_DATA → dùng thẳng, không gọi API.
+        if (window.__DASHBOARD_DEMO_DATA){
+          vm.data = window.__DASHBOARD_DEMO_DATA;
+          vm.last_loaded_at = moment().format('HH:mm:ss DD/MM');
+          vm.$nextTick(vm.render_charts);
+          return;
+        }
+        //Check quyền cấu hình để ẩn/hiện nút "Cố định" — không chặn UI nếu API fail.
+        this.$http.post(Route.url('common-check-permission'), {permission: 'wh_report_config'})
+          .then(function(res){ vm.can_config = !!(res && res.body && res.body['wh_report_config']); })
+          .catch(function(){});
+        //jQuery.ajax không có .finally chuẩn — dùng then(succ, fail) để đảm bảo load() luôn chạy.
+        var done = function(){ vm.load(); };
+        this._load_defaults_from_server().then(done, done);
       },
       computed: {
         age_details_filtered: function(){
@@ -490,6 +703,10 @@ block script
         cover_details_filtered: function(){
           var b = this.bucket_filters.cover;
           if (b == null) return this.data.cover_details;
+          //bucket 5 = "∞ (Không bán)" — chỉ những SKU sold=0 → months_of_stock null.
+          if (b === 5){
+            return (this.data.cover_details || []).filter(function(x){ return x.months_of_stock == null; });
+          }
           var ranges = [[0,0.3],[0.3,0.5],[0.5,1],[1,3],[3,Infinity]];
           var r = ranges[b];
           return (this.data.cover_details || []).filter(function(x){
@@ -517,8 +734,68 @@ block script
           });
           return arr;
         },
+        age_details_sorted: function(){
+          return this._apply_sort(this.age_details_filtered, this.sorts.age);
+        },
+        expiry_details_sorted: function(){
+          return this._apply_sort(this.expiry_details_filtered, this.sorts.expiry);
+        },
+        cover_details_sorted: function(){
+          return this._apply_sort(this.cover_details_filtered, this.sorts.cover);
+        },
+        cover_alerts_sorted: function(){
+          return this._apply_sort(this.cover_alerts, this.sorts.alert);
+        },
+        age_has_expandable: function(){
+          return (this.data.age_details || []).some(function(x){ return (x.lot_count || 0) > 1; });
+        },
+        age_all_expanded: function(){
+          var arr = (this.data.age_details || []).filter(function(x){ return (x.lot_count || 0) > 1; });
+          return arr.length > 0 && arr.every(function(x){ return !!x._expanded; });
+        },
+        expiry_has_expandable: function(){
+          return (this.data.expiry_details || []).some(function(x){ return (x.lot_count || 0) > 1; });
+        },
+        expiry_all_expanded: function(){
+          var arr = (this.data.expiry_details || []).filter(function(x){ return (x.lot_count || 0) > 1; });
+          return arr.length > 0 && arr.every(function(x){ return !!x._expanded; });
+        },
       },
       methods: {
+        age_bucket_badge: function(a){
+          //Cùng thang màu HSD: 0-30 xanh, 31-60 vàng, 61-90 cam, >90 đỏ.
+          if (a == null) return '';
+          if (a <= 30) return 'dash-badge-green';
+          if (a <= 60) return 'dash-badge-yellow';
+          if (a <= 90) return 'dash-badge-orange';
+          return 'dash-badge-red';
+        },
+        cover_bucket_idx: function(m){
+          //Map giá trị "số tháng tồn kho" về index bucket (khớp thứ tự cover_buckets ở backend).
+          if (m == null) return 5;
+          if (m <= 0.3) return 0;
+          if (m <= 0.5) return 1;
+          if (m <= 1)   return 2;
+          if (m <= 3)   return 3;
+          return 4;
+        },
+        expiry_ratio_class: function(r){
+          //Ngưỡng theo yêu cầu: <30 xanh, 30-50 vàng, 50-70 cam, >=70 đỏ.
+          if (r == null) return '';
+          var p = r * 100;
+          if (p < 30) return 'dash-ratio-green dash-strong';
+          if (p < 50) return 'dash-ratio-yellow dash-strong';
+          if (p < 70) return 'dash-ratio-orange dash-strong';
+          return 'dash-ratio-red dash-strong';
+        },
+        expiry_ratio_badge: function(r){
+          if (r == null) return '';
+          var p = r * 100;
+          if (p < 30) return 'dash-badge-green';
+          if (p < 50) return 'dash-badge-yellow';
+          if (p < 70) return 'dash-badge-orange';
+          return 'dash-badge-red';
+        },
         alert_kind: function(item){
           var m = item.months_of_stock;
           if (m != null && m <= 0.3) return 'low';
@@ -530,20 +807,28 @@ block script
         fmtBn: function(v){
           if (!v) return '0';
           var bn = v / 1e9;
-          if (Math.abs(bn) >= 1) return bn.toFixed(2).replace('.', ',') + 'bn';
+          if (Math.abs(bn) >= 1) return Math.round(bn).toLocaleString('vi-VN') + 'bn';
           var mn = v / 1e6;
-          if (Math.abs(mn) >= 1) return mn.toFixed(2).replace('.', ',') + 'M';
-          return this.fmtNum(v);
+          if (Math.abs(mn) >= 1) return Math.round(mn).toLocaleString('vi-VN') + 'M';
+          return this.fmtInt(v);
         },
         fmtM: function(v){
           if (!v) return '0';
-          if (v >= 1e6) return (v / 1e6).toFixed(2).replace('.', ',') + 'M';
-          if (v >= 1e3) return (v / 1e3).toFixed(1).replace('.', ',') + 'K';
-          return this.fmtNum(v);
+          if (v >= 1e6) return Math.round(v / 1e6).toLocaleString('vi-VN') + 'M';
+          if (v >= 1e3) return Math.round(v / 1e3).toLocaleString('vi-VN') + 'K';
+          return this.fmtInt(v);
         },
         fmtNum: function(v){
           if (v == null) return '';
           return Number(v).toLocaleString('vi-VN');
+        },
+        fmtInt: function(v){
+          if (v == null || isNaN(v)) return '0';
+          return Math.round(Number(v)).toLocaleString('vi-VN');
+        },
+        fmt1: function(v){
+          if (v == null || isNaN(v)) return '';
+          return Number(v).toLocaleString('vi-VN', {minimumFractionDigits: 1, maximumFractionDigits: 1});
         },
         sum: function(arr, field){
           if (!arr || !arr.length) return 0;
@@ -591,6 +876,118 @@ block script
         clear_bucket: function(key){
           this.bucket_filters[key] = null;
         },
+        toggle_expand: function(item){
+          if (!item || (item.lot_count || 0) <= 1) return;
+          //Vue 2: dùng $set để đảm bảo _expanded reactive (backend không trả về key này).
+          this.$set(item, '_expanded', !item._expanded);
+        },
+        toggle_expand_all: function(){
+          var target = !this.age_all_expanded;
+          var vm = this;
+          (this.data.age_details || []).forEach(function(x){
+            if ((x.lot_count || 0) > 1) vm.$set(x, '_expanded', target);
+          });
+        },
+        toggle_expand_all_expiry: function(){
+          var target = !this.expiry_all_expanded;
+          var vm = this;
+          (this.data.expiry_details || []).forEach(function(x){
+            if ((x.lot_count || 0) > 1) vm.$set(x, '_expanded', target);
+          });
+        },
+        do_sort: function(table, field){
+          var s = this.sorts[table];
+          if (!s) return;
+          if (s.field === field){
+            s.dir = s.dir === 'asc' ? 'desc' : 'asc';
+          }else{
+            s.field = field;
+            s.dir = 'asc';
+          }
+        },
+        sort_arrow: function(table, field){
+          var s = this.sorts[table];
+          if (!s || s.field !== field) return '';
+          return s.dir === 'asc' ? '▲' : '▼';
+        },
+        _apply_sort: function(arr, sortState){
+          if (!Array.isArray(arr) || !sortState || !sortState.field) return arr || [];
+          var f = sortState.field;
+          var mult = sortState.dir === 'desc' ? -1 : 1;
+          var copy = arr.slice();
+          copy.sort(function(a, b){
+            var va = a && a[f], vb = b && b[f];
+            //Null cuối bảng bất kể dir.
+            if (va == null && vb == null) return 0;
+            if (va == null) return 1;
+            if (vb == null) return -1;
+            if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mult;
+            //Date string ISO → so sánh trực tiếp là đúng thứ tự.
+            return String(va).localeCompare(String(vb), 'vi') * mult;
+          });
+          return copy;
+        },
+        _load_defaults_from_server: function(){
+          var vm = this;
+          return $fn.model.execute('wh.report', 'dashboard_load_defaults', []).then(function(res){
+            if (!res || !res.ok) return;
+            var d = res.result || {};
+            vm.defaults.warehouse = Array.isArray(d.warehouse) ? d.warehouse : [];
+            vm.defaults.owner = Array.isArray(d.owner) ? d.owner : [];
+            vm.defaults.category = Array.isArray(d.category) ? d.category : [];
+            vm.defaults.category_exclude = !!d.category_exclude;
+            //KHÔNG auto-tích chọn — bộ lọc để trống, dropdown chỉ liệt kê các mục trong config
+            //(el-select gắn options từ defaults). Khi filter rỗng, _merged_filters sẽ dùng
+            //defaults làm scope ngầm cho backend.
+            vm.filters.warehouse = [];
+            vm.filters.owner = [];
+          }).catch(function(e){ console.warn('load defaults failed', e); });
+        },
+        open_defaults: function(){
+          $('#defaults_modal').modal('show');
+        },
+        save_defaults: function(){
+          var vm = this;
+          var payload = {
+            warehouse: (this.defaults.warehouse || []).map(function(x){ return {id: x.id, name: x.name}; }),
+            owner:     (this.defaults.owner || []).map(function(x){ return {id: x.id, name: x.name}; }),
+            //category: multi-select trả về mảng object {id, name/fullpath} — chuẩn hoá {id, name}.
+            category:  (this.defaults.category || []).map(function(x){ return {id: x.id, name: x.name || x.fullpath || ('#' + x.id)}; }),
+            category_exclude: !!this.defaults.category_exclude,
+          };
+          $fn.model.execute('wh.report', 'dashboard_save_defaults', [payload]).then(function(res){
+            if (!res || !res.ok){
+              toastr.error((res && res.message) || 'Không lưu được cấu hình');
+              return;
+            }
+            //Sau khi lưu config, filter về rỗng — user tự chọn trong scope khi cần lọc hẹp hơn.
+            vm.filters.warehouse = [];
+            vm.filters.owner = [];
+            vm.filters.category = 0;
+            toastr.success('Đã lưu cấu hình cố định cho báo cáo');
+            $('#defaults_modal').modal('hide');
+            vm.load();
+          }).catch(function(e){
+            toastr.error((e && e.body && e.body.message) || 'Không lưu được cấu hình');
+          });
+        },
+        clear_defaults: function(){
+          var vm = this;
+          var payload = {warehouse: [], owner: [], category: [], category_exclude: false};
+          $fn.model.execute('wh.report', 'dashboard_save_defaults', [payload]).then(function(res){
+            if (!res || !res.ok){
+              toastr.error((res && res.message) || 'Không xoá được cấu hình');
+              return;
+            }
+            vm.defaults.warehouse = [];
+            vm.defaults.owner = [];
+            vm.defaults.category = [];
+            vm.defaults.category_exclude = false;
+            toastr.info('Đã xoá cấu hình cố định');
+          }).catch(function(e){
+            toastr.error((e && e.body && e.body.message) || 'Không xoá được cấu hình');
+          });
+        },
         clear_cross: function(kind){
           if (!kind){
             this.cross.warehouse = null;
@@ -602,6 +999,14 @@ block script
         },
         _merged_filters: function(){
           var f = Object.assign({}, this.filters);
+          //Scope config: user không tích chọn → dùng defaults làm scope ngầm (backend chỉ
+          //trả về data trong phạm vi config, thay vì trả full khi filter rỗng).
+          if ((!f.warehouse || !f.warehouse.length) && this.defaults.warehouse && this.defaults.warehouse.length){
+            f.warehouse = this.defaults.warehouse.slice();
+          }
+          if ((!f.owner || !f.owner.length) && this.defaults.owner && this.defaults.owner.length){
+            f.owner = this.defaults.owner.slice();
+          }
           //Cross-filter override: nếu có cross → dùng cross (ưu tiên click) ghép với filter top nếu tương thích
           if (this.cross.warehouse){
             f.warehouse = [{id: this.cross.warehouse.id, name: this.cross.warehouse.name}];
@@ -609,10 +1014,27 @@ block script
           if (this.cross.owner){
             f.owner = [{id: this.cross.owner.id, name: this.cross.owner.name}];
           }
+          //Category từ cấu hình cố định: nếu user KHÔNG chọn category ở header (=0/null),
+          //dùng toàn bộ danh sách category trong config (kèm cờ exclude). Ngược lại (user
+          //chọn 1 category cụ thể trong scope), gửi single id — bỏ qua exclude vì user
+          //đang chủ ý chọn 1 mục.
+          if ((!f.category || f.category === 0) && this.defaults.category && this.defaults.category.length){
+            f.category_ids = this.defaults.category.map(function(c){ return c.id; });
+            f.category_exclude = !!this.defaults.category_exclude;
+          }
+          //Bật chế độ demo qua URL ?demo=1 → backend trả dữ liệu mẫu, không query DB.
+          if (/[?&]demo=1\b/.test(location.search)) f.demo = true;
           return f;
         },
         load: function(){
           if (this.busy) return;
+          //Public demo mode: dùng data inject sẵn, không gọi API (không có session).
+          if (window.__DASHBOARD_DEMO_DATA){
+            this.data = window.__DASHBOARD_DEMO_DATA;
+            this.last_loaded_at = moment().format('HH:mm:ss DD/MM');
+            this.$nextTick(this.render_charts);
+            return;
+          }
           this.busy = true;
           var vm = this;
           $fn.model.execute('wh.report', 'instock_dashboard', [vm._merged_filters()]).then(function(res){
@@ -633,6 +1055,8 @@ block script
         render_charts: function(){
           this.render_wh();
           this.render_owner();
+          this.render_owner_stack();
+          this.render_trend();
           this.render_age();
           this.render_expiry();
           this.render_cover();
@@ -699,12 +1123,98 @@ block script
             dataLabels: {
               formatter: function(val, opts){
                 var v = opts.w.globals.seriesTotals[opts.seriesIndex];
-                return vm.fmtBn(v) + ' (' + val.toFixed(1) + '%)';
+                return vm.fmtBn(v) + ' (' + val.toFixed(0) + '%)';
               }
             },
             tooltip: {y: {formatter: function(v){ return vm.fmtNum(v); }}},
           });
           this.charts.owner.render();
+        },
+        render_trend: function(){
+          this._destroy('trend');
+          if (!this.$refs.chart_trend) return;
+          var vm = this;
+          var trend = this.data.trend || [];
+          if (!trend.length){
+            //Vẫn tạo chart trống để tránh giữ ref cũ
+            this.charts.trend = new ApexCharts(this.$refs.chart_trend, {chart:{type:'line', height:340}, series:[]});
+            this.charts.trend.render();
+            return;
+          }
+          var cats = trend.map(function(p){ return p.label; });
+          //Union tất cả warehouse xuất hiện trong 6 tháng để đảm bảo mỗi kho là 1 series liên tục.
+          var whMap = {};
+          trend.forEach(function(p){
+            (p.warehouses || []).forEach(function(w){
+              if (!whMap[w.warehouse_id]) whMap[w.warehouse_id] = w.name;
+            });
+          });
+          var whIds = Object.keys(whMap);
+          var series = whIds.map(function(id){
+            return {
+              name: whMap[id],
+              data: trend.map(function(p){
+                var found = (p.warehouses || []).find(function(w){ return String(w.warehouse_id) === String(id); });
+                return found ? Math.round(found.value) : 0;
+              }),
+            };
+          });
+          //Thêm 1 line tổng (đậm hơn) cho dễ đọc trend chung.
+          series.push({
+            name: 'Tổng',
+            data: trend.map(function(p){ return Math.round(p.total || 0); }),
+          });
+          this.charts.trend = new ApexCharts(this.$refs.chart_trend, {
+            chart: {type: 'line', height: 340, toolbar: {show: false}, zoom: {enabled: false}},
+            series: series,
+            xaxis: {categories: cats, title: {text: 'Tháng'}},
+            yaxis: {labels: {formatter: function(v){ return vm.fmtBn(v); }}, title: {text: 'Giá trị tồn'}},
+            stroke: {curve: 'smooth', width: series.map(function(s, i){ return i === series.length - 1 ? 3 : 2; })},
+            markers: {size: 4, hover: {size: 6}},
+            dataLabels: {enabled: false},
+            legend: {position: 'bottom'},
+            colors: ['#3b82f6', '#22c55e', '#f59e0b', '#a855f7', '#06b6d4', '#ec4899', '#14b8a6', '#eab308', '#f97316', '#1a1a2e'],
+            tooltip: {y: {formatter: function(v){ return vm.fmtNum(v); }}},
+          });
+          this.charts.trend.render();
+        },
+        render_owner_stack: function(){
+          this._destroy('owner_stack');
+          if (!this.$refs.chart_owner_stack) return;
+          var vm = this;
+          var owners = (this.data.matrix && this.data.matrix.owners) || [];
+          var rows = (this.data.matrix && this.data.matrix.rows) || [];
+          //X-axis = chủ hàng; mỗi series = 1 tổng kho, giá trị = value ô matrix.
+          var cats = owners.map(function(o){ return o.name; });
+          var series = rows.map(function(row){
+            return {
+              name: row.warehouse,
+              data: owners.map(function(o){ return Math.round((row.values && row.values[o.name]) || 0); }),
+            };
+          });
+          this.charts.owner_stack = new ApexCharts(this.$refs.chart_owner_stack, {
+            chart: {
+              type: 'bar', height: 360, stacked: true, toolbar: {show: false},
+              events: {
+                dataPointSelection: function(event, ctx, cfg){
+                  var o = owners[cfg.dataPointIndex];
+                  var row = rows[cfg.seriesIndex];
+                  if (o && row){
+                    vm.pick_cell({warehouse: row.warehouse, warehouse_id: row.warehouse_id, values: row.values}, {id: o.id, name: o.name});
+                  }
+                },
+              },
+            },
+            series: series,
+            xaxis: {categories: cats, labels: {style: {fontSize: '11px'}}},
+            yaxis: {labels: {formatter: function(v){ return vm.fmtBn(v); }}},
+            plotOptions: {bar: {borderRadius: 2, columnWidth: '55%'}},
+            dataLabels: {enabled: false},
+            legend: {position: 'bottom'},
+            colors: ['#4b7bff', '#22c55e', '#f59e0b', '#ef4444', '#a855f7', '#06b6d4', '#ec4899', '#eab308', '#14b8a6', '#f97316'],
+            tooltip: {y: {formatter: function(v){ return vm.fmtNum(v); }}},
+          });
+          this.charts.owner_stack.render();
         },
         render_age: function(){
           this._destroy('age');
@@ -723,12 +1233,14 @@ block script
                 },
               },
             },
-            series: [{name: 'Số lô', data: vals}],
+            series: [{name: 'Số SP', data: vals}],
             xaxis: {categories: cats, title: {text: 'Nhóm tuổi kho (double-click để lọc)'}},
-            yaxis: {title: {text: 'Số lô'}},
-            plotOptions: {bar: {borderRadius: 3, columnWidth: '50%', distributed: false}},
+            yaxis: {title: {text: 'Số SP'}},
+            plotOptions: {bar: {borderRadius: 3, columnWidth: '50%', distributed: true}},
             dataLabels: {enabled: true},
-            colors: ['#3b82f6'],
+            legend: {show: false},
+            //Cùng thang xanh→vàng→cam→đỏ với badge tuổi kho ở bảng chi tiết.
+            colors: ['#22c55e', '#eab308', '#f97316', '#ef4444'],
           });
           this.charts.age.render();
         },
@@ -749,12 +1261,14 @@ block script
                 },
               },
             },
-            series: [{name: 'Số lô', data: vals}],
+            series: [{name: 'Số SP', data: vals}],
             xaxis: {categories: cats, title: {text: 'Hạn sử dụng (double-click để lọc)'}},
-            yaxis: {title: {text: 'Số lô'}},
-            plotOptions: {bar: {borderRadius: 3, columnWidth: '55%'}},
+            yaxis: {title: {text: 'Số SP'}},
+            plotOptions: {bar: {borderRadius: 3, columnWidth: '55%', distributed: true}},
             dataLabels: {enabled: true},
-            colors: ['#3b82f6'],
+            legend: {show: false},
+            //Thang gấp → an toàn: đã hết hạn (đỏ đậm) → sắp hết (đỏ) → cam → vàng → xanh nhạt → xanh.
+            colors: ['#dc2626', '#ef4444', '#f97316', '#eab308', '#84cc16', '#22c55e'],
           });
           this.charts.expiry.render();
         },
@@ -763,7 +1277,7 @@ block script
           if (!this.$refs.chart_cover) return;
           var vm = this;
           var cats = this.data.cover_buckets.map(function(b){ return b.label; });
-          var vals = this.data.cover_buckets.map(function(b){ return b.sku; });
+          var vals = this.data.cover_buckets.map(function(b){ return Math.round(b.value); });
           this.charts.cover = new ApexCharts(this.$refs.chart_cover, {
             chart: {
               type: 'bar', height: 360, toolbar: {show: false},
@@ -775,13 +1289,14 @@ block script
                 },
               },
             },
-            series: [{name: 'Số SKU', data: vals}],
-            xaxis: {categories: cats, title: {text: 'Nhóm cover (double-click để lọc)'}},
-            yaxis: {title: {text: 'Số SKU'}},
-            plotOptions: {bar: {borderRadius: 3, columnWidth: '55%', distributed: true}},
-            dataLabels: {enabled: true, offsetY: -20, style: {colors: ['#333'], fontWeight: 600}},
+            series: [{name: 'Giá trị tồn', data: vals}],
+            xaxis: {categories: cats, title: {text: 'Số tháng bán hàng (double-click để lọc)'}},
+            yaxis: {title: {text: 'Giá trị tồn'}, labels: {formatter: function(v){ return vm.fmtBn(v); }}},
+            plotOptions: {bar: {borderRadius: 3, columnWidth: '55%', distributed: true, dataLabels: {position: 'top'}}},
+            dataLabels: {enabled: true, offsetY: -18, style: {colors: ['#333'], fontWeight: 600, fontSize: '11px'}, formatter: function(v){ return vm.fmtBn(v); }},
             legend: {show: false},
-            colors: ['#3b82f6', '#93c5fd', '#22c55e', '#f59e0b', '#ef4444'],
+            colors: ['#3b82f6', '#93c5fd', '#22c55e', '#f59e0b', '#ef4444', '#dc2626'],
+            tooltip: {y: {formatter: function(v){ return vm.fmtNum(v); }}},
           });
           this.charts.cover.render();
         },

@@ -15,9 +15,32 @@ block subheader
       select.form-control.form-control-sm.mr-2(v-model="owner", style="width:180px;", title="Lọc theo chủ hàng")
         option(value="") Tất cả chủ hàng
         option(v-for="s in storers", :value="s.id") {{s.name}}
-      button.btn.btn-sm.btn-brand.mr-2(@click="load", :disabled="!period || busy", :class="{'kt-spinner kt-spinner--sm kt-spinner--light kt-spinner--right': busy}") {{ busy ? 'Đang tải…' : 'Xem' }}
-      a.btn.btn-sm.btn-label-success.mr-2(:href="exportUrl", :class="{'disabled': busy}") Xuất Excel
-      a.btn.btn-sm.btn-success(:href="reportUrl", :class="{'disabled': busy}", title="Mẫu in kết quả: chỉ tiêu + thực đạt + % (giám đốc + NVKD)") Xuất bản kết quả
+      button.btn.btn-sm.btn-brand.mr-2(@click="load()", :disabled="!period || busy", :class="{'kt-spinner kt-spinner--sm kt-spinner--light kt-spinner--right': busy}") {{ busy ? 'Đang tải…' : 'Xem' }}
+      //- Mặc định màn này đọc SỐ TÍNH SẴN (job 2h sáng ghi) nên mở rất nhanh; "Làm mới" tính lại
+      //- ngay và LƯU thành số tính sẵn mới của kỳ (chậm — chạy lại các truy vấn tổng hợp)
+      //- → cảnh báo trước khi chạy. Kỳ đã khoá không bị đổi số.
+      button.btn.btn-sm.btn-outline-brand.mr-2(@click="refreshLive", :disabled="!period || busy", title="Tính lại kết quả tại thời điểm xem và lưu lại — hệ thống cần vài phút")
+        i.fa.fa-sync-alt.mr-1(style="font-size:11px;")
+        | Làm mới
+      //- Mẫu in theo convention hệ thống: nút máy in → chọn mẫu → chọn Excel/PDF/Print.
+      //- Danh sách mẫu lấy từ res.printable theo category (System Settings → Mẫu In).
+      print-dialog.mr-2(category="kpi.results", :onprint="onprint", title="In kết quả KPI")
+      .dropdown.dropdown-inline
+        a.btn.btn-sm.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+          | Actions
+        .dropdown-menu.dropdown-menu-right
+          ul.kt-nav
+            li.kt-nav__item
+              a.kt-nav__link(:href="exportUrl", :class="{'disabled': busy}")
+                i.kt-nav__link-icon.fa.fa-download
+                span.kt-nav__link-text Download data
+            //- Xuất danh sách KHÁCH ĐẠT của các KPI đếm thành viên (KH mua lại / Nhóm 3 /
+            //- VNPOST / Độ phủ) theo bộ lọc đang chọn — cùng nguồn với "Xem chi tiết" nên
+            //- khớp số trên màn; file đầy đủ, không cắt 200 dòng như màn hình.
+            li.kt-nav__item
+              a.kt-nav__link(:href="membersExportUrl", :class="{'disabled': busy}")
+                i.kt-nav__link-icon.fa.fa-users
+                span.kt-nav__link-text Xuất DS khách đạt KPI
 block main
   .row
     .col-md-12
@@ -26,7 +49,10 @@ block main
           .kt-portlet__head-label
             h3.kt-portlet__head-title Theo dõi % thực đạt kỳ {{period || '—'}} · {{rows.length}} dòng
           .kt-portlet__head-toolbar
-            span.kt-font-muted(style="font-size:11px;", v-if="from || to") Cửa sổ thực đạt: {{from || 'đầu tháng'}} → {{to || 'cuối tháng'}} · % tính trên chỉ tiêu tháng
+            span.kt-font-muted.mr-3(style="font-size:11px;", v-if="from || to") Cửa sổ thực đạt: {{from || 'đầu tháng'}} → {{to || 'cuối tháng'}} · % tính trên chỉ tiêu tháng
+            //- Độ tươi số liệu: số tính sẵn kèm thời điểm job ghi; số live ghi rõ tạm tính.
+            span.kt-font-info(style="font-size:11px;", v-if="isLive") ↻ Số tạm tính theo thời điểm xem
+            span.kt-font-muted(style="font-size:11px;", v-else-if="computedAt") Số liệu tính sẵn lúc {{fmtTime(computedAt)}} · bấm "Làm mới" nếu cần số hiện tại
         .kt-portlet__body.kt-portlet__body--fit
           .table-responsive
             table.table.table-striped.table-hover
@@ -37,7 +63,7 @@ block main
                   th KPI
                   th(style="text-align:right;") Chỉ tiêu
                   th(style="text-align:right;") Doanh số sau CK
-                  th(style="text-align:right;") Thực thu kế toán
+                  th(style="text-align:right;") Thực thu kế toán/Số tính KPI
                   th(style="min-width:200px;") % đạt (trên thực thu)
                   th Nguồn
                   th Trạng thái số liệu
@@ -64,12 +90,36 @@ block main
                         span.kt-badge.kt-badge--inline.kt-badge--warning(v-if="r.source === 'auto'") tự động
                         span.kt-badge.kt-badge--inline.kt-badge--success(v-else) nhập tay
                       td
-                        span.kt-font-info(v-if="r.live", title="Số tự tính theo thời điểm xem — chưa chốt qua 'Tính tự động'") ↻ tạm tính
-                        span.kt-font-success(v-else-if="!r.missing") đủ số liệu
-                        span.kt-font-warning(v-else) ⚠ chưa có số liệu
+                        span.kt-font-info(v-if="r.live", title="Số tự tính theo thời điểm xem — không ghi vào số tính sẵn") ↻ tạm tính
+                        span.kt-font-bold(v-else-if="r.locked", :title="'Kỳ đã khoá — số bất biến' + (r.computed_at ? ' · tính lúc ' + fmtTime(r.computed_at) : '')") 🔒 đã chốt
+                        span.kt-font-success(v-else-if="!r.missing", :title="r.computed_at ? 'Số tính sẵn lúc ' + fmtTime(r.computed_at) : ''") đủ số liệu
+                        span.kt-font-warning(v-else, title="Chưa có số tính sẵn — job chạy 2h sáng hằng ngày, hoặc bấm 'Làm mới' để tính ngay") ⚠ chưa có số liệu
+                    //- KPI cài theo MÃ SẢN PHẨM (độ phủ điểm bán) đẻ ra mỗi mã một dòng — vài chục dòng
+                    //- che lấp cả bảng. Mặc định GẤP LẠI, chỉ còn 1 dòng tóm tắt bấm để bung.
+                    tr(v-if="hiddenCount(r)", :key="gi + '-' + ri + '-more'", style="background:#fbfbfb;")
+                      td
+                      td(colspan="7", style="padding-left:26px;font-size:11px;")
+                        a(href="javascript:;", @click="toggleLines(r)")
+                          | {{ isExpanded(r) ? '▾ Thu gọn' : '▸ Xem chi tiết' }} {{hiddenCount(r)}} mã sản phẩm
+                    //- KPI đếm THÀNH VIÊN (KH mua lại / Nhóm 3 / VNPOST) và Độ phủ điểm bán: bấm mới
+                    //- NẠP danh sách mã + tên khách từ server (không tải trước — trăm khách × nhiều
+                    //- dòng là phình payload). Nhãn theo đơn vị của KPI (khách hàng / điểm bán).
+                    tr(v-if="r.member_detail", :key="gi + '-' + ri + '-mem'", style="background:#fbfbfb;")
+                      td
+                      td(colspan="7", style="padding-left:26px;font-size:11px;")
+                        a(href="javascript:;", @click="toggleMembers(r)")
+                          | {{ r.membersOpen ? '▾ Thu gọn danh sách ' + memberUnit(r) : '▸ Xem chi tiết ' + (r.actual_value == null ? '' : fmt(r.actual_value) + ' ') + memberUnit(r) }}
+                        span.ml-2.kt-font-muted(v-if="r.membersLoading") đang tải…
+                        span.ml-2.kt-font-muted(v-else-if="r.membersOpen && r.members && r.members.limited") hiển thị 200 khách đầu / tổng {{fmt(r.members.total)}}
+                        //- Danh sách luôn truy vấn TRỰC TIẾP theo rule hiện hành, còn số đếm có thể là
+                        //- snapshot của lần tính trước → trống mà số ≠ 0 nghĩa là số tính sẵn đã cũ.
+                        span.ml-2.kt-font-warning(v-else-if="r.membersOpen && r.members && !(r.members.members || []).length") danh sách trống theo điều kiện hiện hành — số tính sẵn có thể từ lần tính trước, bấm "Làm mới" hoặc "Tính tự động" để đồng bộ
+                    tr(v-for="m in memberRows(r)", :key="gi + '-' + ri + '-m-' + m.id", style="background:#fbfbfb;")
+                      td
+                      td(colspan="7", style="padding-left:44px;font-size:11px;").kt-font-muted {{m.code}} — {{m.name}}
                     //- Breakdown từng combo / loại hàng — mỗi dòng nằm CÙNG bảng chính (thẳng cột với dòng lớn).
                     //- NVKD đã gộp rowspan → mỗi dòng con bắt đầu từ cột Chủ hàng, lấp đủ 8 cột.
-                    tr(v-for="ln in r.lines", :key="gi + '-' + ri + '-' + ln.key", style="background:#fbfbfb;")
+                    tr(v-for="ln in visibleLines(r)", :key="gi + '-' + ri + '-' + ln.key", style="background:#fbfbfb;")
                       td
                       td(style="padding-left:26px;font-size:11px;").kt-font-muted {{ln.label}}
                       td.kt-font-muted(style="text-align:right;white-space:nowrap;font-size:11px;") {{ln.target === null || ln.target === undefined ? '—' : fmt(ln.target)}}
@@ -96,11 +146,21 @@ block script
       data: {
         period: new Date().toISOString().slice(0, 7),
         from: '', to: '', owner: '', storers: [],
-        rows: [], loaded: false, busy: false
+        rows: [], loaded: false, busy: false,
+        // Độ tươi số liệu: isLive = lượt xem này tính live (Làm mới / lọc Từ-Đến ngày);
+        // computedAt = thời điểm job ghi số tính sẵn mới nhất trong các dòng đang xem.
+        isLive: false, computedAt: null
       },
       computed: {
         exportUrl: function(){
           var u = '#{url("kpi-results-export")}?period=' + (this.period || '');
+          if (this.from) u += '&from=' + this.from;
+          if (this.to) u += '&to=' + this.to;
+          if (this.owner) u += '&owner=' + this.owner;
+          return u;
+        },
+        membersExportUrl: function(){
+          var u = '#{url("kpi-results-members-export")}?period=' + (this.period || '');
           if (this.from) u += '&from=' + this.from;
           if (this.to) u += '&to=' + this.to;
           if (this.owner) u += '&owner=' + this.owner;
@@ -130,9 +190,15 @@ block script
             return ((ORD[a.role] != null ? ORD[a.role] : 9) - (ORD[b.role] != null ? ORD[b.role] : 9))
               || String(a.saleman_name || '').localeCompare(String(b.saleman_name || ''), 'vi');
           });
+          var vm = this;
           groups.forEach(function(g){
             var span = 0;
-            g.rows.forEach(function(r){ span += 1 + ((r.lines && r.lines.length) ? r.lines.length : 0); });
+            // rowspan phải đếm ĐÚNG số <tr> thật sự vẽ ra: dòng KPI + dòng con đang hiện
+            // + dòng "Xem chi tiết N mã SP" + dòng "Xem chi tiết khách hàng" + các dòng khách đang bung.
+            g.rows.forEach(function(r){
+              span += 1 + vm.visibleLines(r).length + (vm.hiddenCount(r) ? 1 : 0)
+                + (r.member_detail ? 1 : 0) + vm.memberRows(r).length;
+            });
             g.rowspan = span;
           });
           return groups;
@@ -141,6 +207,58 @@ block script
       methods: {
         fmt: fmtVN,
         roleLabel: function(role){ return { GDKD: 'GĐKD', GSBH: 'GSBH', NVKD: 'NVBH' }[role] || 'NVBH'; },
+        // Hàm in cho print-dialog: nhận (id mẫu, định dạng) từ hộp thoại rồi gọi print_post.
+        // 'print' trả PDF để printJS mở hộp thoại in của trình duyệt — giống các module khác.
+        onprint: function(template, format){
+          if (!this.period) return toastr.error('Chọn kỳ trước khi in');
+          var vm = this;
+          this.$http.post('#{url("common-model-print-post")}', {
+            model: 'kpi.assignment', method: 'print_results', template: template, format: format,
+            args: [{ period: this.period, from: this.from, to: this.to, owner: this.owner }],
+          }, { responseType: 'blob' }).then(function(res){
+            var fn = res.headers.get('x-filename');
+            fn = fn ? decodeURIComponent(fn) : ('ket-qua-kpi.' + (format === 'excel' ? 'xlsx' : 'pdf'));
+            var u = window.URL.createObjectURL(res.body);
+            if (format === 'print') return printJS(u);
+            var a = document.createElement('a'); a.href = u; a.download = fn;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a); window.URL.revokeObjectURL(u);
+          }, function(){ toastr.error('Lỗi xuất file (kiểm tra server/aspose)'); });
+        },
+        // Dòng breakdown theo MÃ SẢN PHẨM (KPI độ phủ điểm bán). Một bản gán liệt kê hàng chục mã
+        // → gấp lại mặc định, chỉ bung khi người xem chủ động bấm.
+        isProductLine: function(ln){ return String(ln.key || '').indexOf('coverage:') === 0; },
+        hiddenCount: function(r){
+          return (r.lines || []).filter(this.isProductLine).length;
+        },
+        isExpanded: function(r){ return !!r.expanded; },
+        visibleLines: function(r){
+          var lines = r.lines || [];
+          if (r.expanded) return lines;
+          return lines.filter(function(ln){ return String(ln.key || '').indexOf('coverage:') !== 0; });
+        },
+        toggleLines: function(r){ r.expanded = !r.expanded; },
+        // Danh sách thành viên đã đếm của KPI đếm khách — nạp LẦN ĐẦU khi bấm, các lần sau
+        // chỉ bung/gấp (giữ nguyên dữ liệu đã tải; đổi bộ lọc thì load() đã reset lại rows).
+        memberRows: function(r){ return (r.membersOpen && r.members && r.members.members) || []; },
+        // Danh sách đều là KHÁCH HÀNG, nhưng KPI độ phủ gọi họ là "điểm bán" — bám unit của KPI
+        // để nhãn không đá nhau với cột Chỉ tiêu ("20 điểm bán").
+        memberUnit: function(r){ return r.unit === 'điểm bán' ? 'điểm bán' : 'khách hàng'; },
+        toggleMembers: function(r){
+          if (r.membersOpen) { r.membersOpen = false; return; }
+          if (r.members) { r.membersOpen = true; return; }
+          if (r.membersLoading) return;
+          var vm = this;
+          r.membersLoading = true;
+          this.$http.post('#{url("kpi-results-members")}', { assignment: r.assignment, from: this.from, to: this.to }).then(function(res){
+            r.membersLoading = false;
+            if (!res.body.ok) return toastr.error(res.body.message);
+            r.members = res.body.result;
+            r.membersOpen = true;
+          }, function(res){
+            r.membersLoading = false;
+            toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách khách hàng');
+          });
+        },
         // KPI doanh số (combo/loại hàng) có dòng mang doanh số sau CK → hiện cột đó trong breakdown.
         hasRevenue: function(r){
           return (r.lines || []).some(function(ln){ return ln.revenue !== null && ln.revenue !== undefined; });
@@ -161,15 +279,43 @@ block script
             vm.storers = (res.body && res.body.result) || [];
           });
         },
-        load: function(){
+        // Thời điểm tính (ISO) → chuỗi giờ Việt gọn cho nhãn/tooltip.
+        fmtTime: function(ts){
+          if (!ts) return '';
+          var d = new Date(ts);
+          if (isNaN(d.getTime())) return '';
+          return d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
+        },
+        // Nút "Làm mới": tính lại NGAY (chạy lại truy vấn tổng hợp — chậm) → pop-up cảnh báo
+        // trước, người dùng đồng ý mới chạy. Kết quả được GHI vào số tính sẵn cho cả kỳ (mọi
+        // người + App cùng thấy số mới — chốt user 2026-08-13); riêng khi đang lọc Từ/Đến ngày
+        // thì chỉ tạm tính tại chỗ, không ghi (số lưu sẵn là số trọn kỳ).
+        refreshLive: function(){
+          if (!this.period || this.busy) return;
+          if (!confirm('Hệ thống sẽ cần thời gian để tính toán, vui lòng chờ ít phút.')) return;
+          this.load(true);
+        },
+        load: function(refresh){
           var vm = this;
           if (this.busy) return; // chống double-click: đang tải thì bỏ qua lần bấm mới
           if (!this.period) return;
           this.busy = true;
-          this.$http.post('#{url("kpi-results-data")}', { period: this.period, from: this.from, to: this.to, owner: this.owner }).then(function(res){
+          this.$http.post('#{url("kpi-results-data")}', { period: this.period, from: this.from, to: this.to, owner: this.owner, refresh: refresh === true }).then(function(res){
             vm.busy = false;
             if (!res.body.ok) return toastr.error(res.body.message);
-            vm.rows = res.body.result.rows || []; vm.loaded = true;
+            // expanded/members* khai từ đầu để Vue theo dõi được (thêm bằng $set sau khi render
+            // thì computed rowspan đã không đăng ký phụ thuộc vào chúng).
+            vm.rows = (res.body.result.rows || []).map(function(r){
+              r.expanded = false;
+              r.members = null; r.membersOpen = false; r.membersLoading = false;
+              return r;
+            });
+            vm.isLive = !!res.body.result.live;
+            // Thời điểm tính mới nhất trong các dòng — đại diện độ tươi của cả bảng.
+            vm.computedAt = vm.rows.reduce(function(acc, r){
+              return r.computed_at && (!acc || r.computed_at > acc) ? r.computed_at : acc;
+            }, null);
+            vm.loaded = true;
           }, function(res){ vm.busy = false; toastr.error((res.body && res.body.message) || 'Lỗi tải dữ liệu'); });
         }
       },

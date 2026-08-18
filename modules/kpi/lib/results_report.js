@@ -106,7 +106,9 @@ function build_section2(rows, defMap, period) {
             p.k1 = { ct: numv(r.target), td: numv(r.actual_value), pct: numv(r.pct) };
         } else if (objOf(r) === 'combo') {
             p.k2 = { ct: numv(r.target), td: numv(r.actual_value), pct: numv(r.pct) };
-        } else if (objOf(r) === 'revenue_collected') {
+        // KPI3 của mẫu in = Combo + Bậc thang: cặp 1 dùng đúng 2 key này nên nhận chung
+        // với loại "Doanh số" cũ (4 rổ, ngưng dùng).
+        } else if (objOf(r) === 'revenue_collected' || objOf(r) === 'revenue_pair1') {
             const c = (r.lines || []).find((l) => l.key === 'combo') || {};
             const b = (r.lines || []).find((l) => l.key === 'bac_thang') || {};
             p.k3c = { ct: numv(c.target), td: numv(c.actual), pct: numv(c.pct) };

@@ -22,7 +22,57 @@ class WhReport extends Model {
             inv_check: auth.REPORT_XNT.id,
             instock_value: auth.REPORT_XNT.id,
             instock_dashboard: auth.REPORT_XNT.id,
+            // Load dùng chung — mọi user xem được report đều nạp được cấu hình cố định.
+            dashboard_load_defaults: auth.REPORT_XNT.id,
+            // Save chỉ dành cho user có quyền "Cấu hình báo cáo tồn kho".
+            dashboard_save_defaults: auth.REPORT_CONFIG.id,
         }
+    }
+
+    /**
+     * Cấu hình cố định cho dashboard tồn kho (Kho & Chủ hàng luôn áp mặc định).
+     * Lưu trong res_setting id 'wh.instock_dashboard.defaults', value là JSON:
+     *   {"warehouse":[{"id":1,"name":"..."}], "owner":[{"id":2,"name":"..."}]}
+     * Dùng chung cho toàn hệ thống — user không có quyền wh_manage chỉ đọc được.
+     */
+    async dashboard_load_defaults(){
+        const Setting = this.db.getModel('res.setting');
+        const raw = await Setting.readStr('wh.instock_dashboard.defaults');
+        if (!raw) return {warehouse: [], owner: [], category: [], category_exclude: false};
+        try {
+            const d = JSON.parse(raw);
+            return {
+                warehouse: Array.isArray(d.warehouse) ? d.warehouse : [],
+                owner:     Array.isArray(d.owner) ? d.owner : [],
+                category:  Array.isArray(d.category) ? d.category : [],
+                category_exclude: !!d.category_exclude,
+            };
+        } catch(e){
+            return {warehouse: [], owner: [], category: [], category_exclude: false};
+        }
+    }
+
+    async dashboard_save_defaults(args){
+        const Setting = this.db.getModel('res.setting');
+        const clean = (arr) => (Array.isArray(arr) ? arr : [])
+            .map(x => (x && typeof x === 'object') ? {id: x.id, name: x.name} : {id: x})
+            .filter(x => x.id);
+        const data = {
+            warehouse: clean(args && args.warehouse),
+            owner:     clean(args && args.owner),
+            category:  clean(args && args.category),
+            category_exclude: !!(args && args.category_exclude),
+        };
+        await Setting.write({
+            id: 'wh.instock_dashboard.defaults',
+            name: 'Dashboard tồn kho — cấu hình cố định',
+            description: 'Kho & Chủ hàng & Ngành hàng luôn áp mặc định khi mở dashboard tồn kho',
+            module: 'wh',
+            category: 'wh.report',
+            datatype: 'json',
+            _value: JSON.stringify(data),
+        }, {write_only: true});
+        return data;
     }
 
     /**
@@ -31,9 +81,29 @@ class WhReport extends Model {
      * @param {*} args {warehouse, owner, category, product, price_type: 'po'|'list'}
      */
     async instock_dashboard(args, opts){
+        //Chế độ demo — trả dữ liệu mẫu cứng để review UI mà không cần data thật/query DB.
+        //Bật qua URL /admin/warehouse/report/instock-dashboard?demo=1
+        if (args && args.demo === true){
+            return this._demo_instock_dashboard();
+        }
         const {warehouse, owner, category, product, price_type} = args || {};
+        //Category từ cấu hình cố định: mảng ids + cờ exclude. Nếu user chọn 1 category cụ thể ở
+        //header (args.category > 0) thì bỏ qua config, ưu tiên lựa chọn của user.
+        const catIds = (args && Array.isArray(args.category_ids) && !(category > 0))
+            ? args.category_ids.map(x => parseInt(x)).filter(Boolean)
+            : [];
+        const catExclude = !!(args && args.category_exclude) && catIds.length > 0;
+        //--- 0. Ngày chốt tồn (mặc định hôm nay) ---
+        let as_of = args && args.date ? moment(args.date) : moment();
+        if (!as_of.isValid()) as_of = moment();
+        as_of = as_of.startOf('day');
+        const boundary = as_of.clone().add(1, 'day').toDate();
+        const historical = as_of.isBefore(moment().startOf('day'));
+
         //--- 1. Tồn theo lô, gộp qua location, giữ warehouse+owner để pivot ---
-        let params = [3];
+        //$1 = status. $2 (mốc chặn) và $3 (ngày chốt) chỉ thêm khi historical vì Postgres
+        //strict-check số param bind phải khớp số placeholder trong SQL.
+        let params = historical ? [3, boundary, as_of.format('YYYY-MM-DD')] : [3];
         let _domains = [];
         if (Array.isArray(warehouse) && warehouse.length > 0){
             _domains.push(['w.warehouse', 'IN', warehouse.map(x => x.id || x)]);
@@ -54,6 +124,18 @@ class WhReport extends Model {
             _domains.push(['c.ancestor_id', '=', category]);
         }
         let _where = this.db.utils.evalPrefix(_domains, params);
+        //Clause bổ sung cho category_ids (từ cấu hình cố định) + exclude flag: match theo
+        //p.category_id TRỰC TIẾP hoặc ancestor trong product_category_tree. Subquery IN để không
+        //cần JOIN thêm bảng cây danh mục (đã có JOIN riêng phía dưới cho case single category).
+        let catClause = '';
+        if (catIds.length){
+            params.push(catIds);
+            const idx = params.length;
+            catClause = ` AND ${catExclude ? 'NOT ' : ''}(
+                p.category_id = ANY($${idx})
+                OR p.category_id IN (SELECT category_id FROM product_category_tree WHERE ancestor_id = ANY($${idx}))
+            )`;
+        }
 
         let po_join = '';
         let price_expr;
@@ -64,26 +146,53 @@ class WhReport extends Model {
             price_expr = 'COALESCE(p.list_price, 0)';
         }
 
+        //Số lượng tồn tại ngày chốt: hiện tại lấy thẳng qty_instock, quá khứ dựng lại từ lịch sử xuất.
+        //(cùng pattern instock_value/instock_to_date)
+        let shipped_join = historical ? `
+            LEFT JOIN LATERAL (
+                SELECT SUM(o.quantity) as qty
+                FROM wh_inventory_line_out o
+                JOIN wh_inventory_line t1 ON t1.id = o.line
+                WHERE o.line_source = l.id AND t1.ship_date < $2 AND t1.status <> 9
+            ) sh ON TRUE` : '';
+        let qty_expr = historical
+            ? '(l.qty_base - COALESCE(sh.qty, 0))'
+            : 'l.qty_instock';
+        //Non-historical: giữ đúng WHERE gốc (chỉ qty_instock>0). Không thêm receive_date để
+        //không loại bỏ dòng có receive_date NULL/tương lai (dữ liệu cũ có thể thiếu cột này).
+        let stock_filter = historical
+            ? 'l.receive_date < $2 AND l.last_instock_date >= $2'
+            : 'l.qty_instock > 0';
+        //HAVING chỉ cần cho nhánh historical (qty_base - đã xuất có thể = 0 → loại).
+        let having_clause = historical ? `HAVING SUM(${qty_expr}) > 0` : '';
+        //Tuổi tồn tính theo ngày chốt cho historical, còn hôm nay dùng now() để không lệ thuộc timezone của tham số.
+        let age_expr = historical
+            ? '($3::date - MIN(l.receive_date)::date)'
+            : '(now()::date - MIN(l.receive_date)::date)';
+
         let sql = `
         WITH base AS (
             SELECT
-                l.product, p.code, p.name, p.items_per_box,
+                l.product, p.code, p.name, p.items_per_box, p.life_time AS shelf_life,
                 l.owner, wh.id AS warehouse, wh.name AS warehouse_name,
                 s.name AS owner_name,
                 l.expired_date,
-                SUM(l.qty_instock) AS qty_instock,
-                SUM(l.qty_instock * (${price_expr})) AS value,
+                l.batch_id,
+                SUM(${qty_expr}) AS qty_instock,
+                SUM((${qty_expr}) * (${price_expr})) AS value,
                 MIN(l.receive_date) AS receive_date,
-                (now()::date - MIN(l.receive_date)::date) AS age
+                ${age_expr} AS age
             FROM wh_inventory_line l
             JOIN wh_location w ON l.location = w.id
             JOIN wh_warehouse wh ON w.warehouse = wh.id
             JOIN product p ON l.product = p.id
             LEFT JOIN wh_storer s ON s.id = l.owner
+            ${shipped_join}
             ${po_join}
             ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=${parseInt(category)}` : ''}
-            WHERE l.status=$1 AND l.qty_instock > 0 AND ${_where.text}
-            GROUP BY l.product, p.code, p.name, p.items_per_box, l.owner, wh.id, wh.name, s.name, l.expired_date
+            WHERE l.status=$1 AND ${stock_filter} AND ${_where.text}${catClause}
+            GROUP BY l.product, p.code, p.name, p.items_per_box, p.life_time, l.owner, wh.id, wh.name, s.name, l.expired_date, l.batch_id
+            ${having_clause}
         )
         SELECT base.*, u.display_name AS unit_name
         FROM base
@@ -97,9 +206,9 @@ class WhReport extends Model {
         ORDER BY base.code, base.expired_date`;
         let rows = await this._query(sql, params);
 
-        //--- 2. Số bán tháng trước theo product (cho cover) ---
-        let sale_start = moment().subtract(1, 'month').startOf('month').toDate();
-        let sale_end = moment().subtract(1, 'month').endOf('month').toDate();
+        //--- 2. Số bán tháng liền trước NGÀY CHỐT theo product (cho cover) ---
+        let sale_start = as_of.clone().subtract(1, 'month').startOf('month').toDate();
+        let sale_end = as_of.clone().subtract(1, 'month').endOf('month').toDate();
         let sparams = [sale_start, sale_end];
         let s_domains = [];
         if (Array.isArray(warehouse) && warehouse.length > 0){
@@ -134,13 +243,14 @@ class WhReport extends Model {
             sold_by_product[s.product] = (sold_by_product[s.product] || 0) + q;
         }
 
-        //--- 3. Aggregate cho các block ---
-        let today = moment().startOf('day');
-        let now = moment();
+        //--- 3. Aggregate cho các block --- (mốc time quy chiếu theo ngày chốt)
+        let today = as_of.clone().startOf('day');
+        let now = as_of.clone();
 
         //KPIs
-        let total_value = 0, total_qty = 0, expired_lots = 0;
+        let total_value = 0, total_qty = 0;
         let sku_set = new Set();
+        let expired_sku_set = new Set();
         //By warehouse: {warehouse_name -> {sku:Set, qty, value}}
         let by_wh = {};
         //By owner: {owner_name -> value}
@@ -163,7 +273,8 @@ class WhReport extends Model {
             total_value += val;
             total_qty += qty;
             sku_set.add(r.product);
-            if (r.expired_date && r.remaining_days < 0) expired_lots++;
+            //SKU đã hết hạn: đếm distinct product có ít nhất 1 lô remaining_days < 0.
+            if (r.expired_date && r.remaining_days < 0) expired_sku_set.add(r.product);
 
             let whName = r.warehouse_name || '(N/A)';
             let whId = r.warehouse || 0;
@@ -223,33 +334,133 @@ class WhReport extends Model {
             return row;
         }).sort((a,b) => a.warehouse.localeCompare(b.warehouse, 'vi'));
 
-        //Age buckets — theo LÔ (per row)
+        //Age details — theo SẢN PHẨM × TỔNG KHO (tree table).
+        //Cha: (product, warehouse) — gộp qty, gom danh sách mã lô (batch_id),
+        //      ngày nhập = MIN receive_date, tuổi = tuổi lô cũ nhất (worst-case).
+        //Con: từng lô (row backend, mỗi row = 1 batch_id × HSD) với receive_date/expired_date/age/qty.
+        let age_group = {}; //key = product|warehouse_id
+        for(let r of rows){
+            let key = `${r.product}|${r.warehouse || 0}`;
+            let a = parseFloat(r.age) || 0;
+            let qty = parseFloat(r.qty_instock) || 0;
+            if (!age_group[key]){
+                age_group[key] = {
+                    code: r.code, name: r.name,
+                    unit_name: r.unit_name || '',
+                    warehouse: r.warehouse_name,
+                    warehouse_id: r.warehouse || 0,
+                    batch_ids: [], qty: 0,
+                    receive_date: r.receive_date,
+                    age: a,
+                    lots: [],
+                };
+            }
+            let g = age_group[key];
+            if (r.batch_id && g.batch_ids.indexOf(r.batch_id) < 0) g.batch_ids.push(r.batch_id);
+            g.qty += qty;
+            //Ngày nhập của SP = ngày cũ nhất trong các lô → tuổi lấy theo lô cũ nhất.
+            if (r.receive_date && (!g.receive_date || new Date(r.receive_date) < new Date(g.receive_date))){
+                g.receive_date = r.receive_date;
+                g.age = a;
+            }
+            g.lots.push({
+                batch_id: r.batch_id,
+                receive_date: r.receive_date,
+                expired_date: r.expired_date,
+                age: a,
+                qty: qty,
+            });
+        }
+        let age_details = Object.values(age_group).map(g => {
+            g.lots.sort((a, b) => (b.age || 0) - (a.age || 0));
+            //Cột "Số lô" hiển thị mã lô: join list các batch_id (VD "1023, 1041"). Số lượng lô còn giữ ở lots[].length.
+            g.batch_ids_text = g.batch_ids.length ? g.batch_ids.join(', ') : '';
+            g.lot_count = g.lots.length;
+            return g;
+        }).sort((a,b) => {
+            let c = (a.code || '').localeCompare(b.code || '');
+            if (c !== 0) return c;
+            return (a.warehouse || '').localeCompare(b.warehouse || '', 'vi');
+        });
+
+        //Age buckets — theo SẢN PHẨM (mỗi SP xếp vào bucket dựa trên tuổi của lô cũ nhất).
         let age_buckets = [
             {label: '0-30 ngày', count: 0},
             {label: '31-60 ngày', count: 0},
             {label: '61-90 ngày', count: 0},
             {label: '>90 ngày', count: 0},
         ];
-        for(let r of rows){
-            let a = parseFloat(r.age) || 0;
+        //Đếm distinct product (không đếm trùng khi 1 SP có ở nhiều kho).
+        let product_oldest_age = {};
+        for(let g of age_details){
+            let prev = product_oldest_age[g.code];
+            if (prev == null || g.age > prev) product_oldest_age[g.code] = g.age;
+        }
+        for(let code in product_oldest_age){
+            let a = product_oldest_age[code];
             if (a <= 30) age_buckets[0].count++;
             else if (a <= 60) age_buckets[1].count++;
             else if (a <= 90) age_buckets[2].count++;
             else age_buckets[3].count++;
         }
-        //Age details — full theo lô, sort theo warehouse rồi code
-        let age_details = rows.map(r => ({
-            code: r.code, name: r.name,
-            warehouse: r.warehouse_name,
-            age: parseFloat(r.age) || 0,
-            qty: r.qty_instock,
-        })).sort((a,b) => {
-            let c = (a.warehouse || '').localeCompare(b.warehouse || '', 'vi');
-            if (c !== 0) return c;
-            return (a.code || '').localeCompare(b.code || '');
-        });
 
-        //Expiry buckets — theo LÔ có expired_date
+        //Expiry details — tree table (product × owner × warehouse).
+        //Cha: gom qty, lấy HSD sớm nhất + remaining_days min (worst-case), tỷ lệ tiêu hao dựa
+        //     trên lô sớm nhất. Số lô = distinct batch_id.
+        //Con: từng lô có expired_date, kèm remaining_days và tỷ lệ riêng của lô.
+        //Tỷ lệ ĐÃ TIÊU HAO = 1 − remaining_days / (shelf_life × 30). Clamp [0..1], null nếu chưa khai THSD.
+        function _calc_ratio(remaining, sl_months){
+            if (!sl_months || sl_months <= 0) return null;
+            let r = 1 - (remaining / (sl_months * 30));
+            if (r < 0) r = 0; if (r > 1) r = 1;
+            return r;
+        }
+        let expiry_group = {};
+        for(let r of rows){
+            if (r.remaining_days == null) continue;
+            let key = `${r.product}|${r.owner || 0}|${r.warehouse || 0}`;
+            let d = parseInt(r.remaining_days);
+            let sl = r.shelf_life > 0 ? parseInt(r.shelf_life) : null;
+            let q = parseFloat(r.qty_instock) || 0;
+            if (!expiry_group[key]){
+                expiry_group[key] = {
+                    code: r.code, name: r.name,
+                    unit_name: r.unit_name || '',
+                    owner: r.owner_name, warehouse: r.warehouse_name,
+                    expired_date: r.expired_date,
+                    remaining_days: d,
+                    qty: 0,
+                    shelf_life_months: sl,
+                    batch_ids: [],
+                    lots: [],
+                };
+            }
+            let g = expiry_group[key];
+            g.qty += q;
+            if (r.batch_id && g.batch_ids.indexOf(r.batch_id) < 0) g.batch_ids.push(r.batch_id);
+            //Cha giữ HSD sớm nhất → phản ánh mức độ bức bách của SKU.
+            if (d < g.remaining_days){
+                g.remaining_days = d;
+                g.expired_date = r.expired_date;
+            }
+            g.lots.push({
+                batch_id: r.batch_id,
+                expired_date: r.expired_date,
+                remaining_days: d,
+                qty: q,
+                ratio: _calc_ratio(d, sl),
+            });
+        }
+        let expiry_details = Object.values(expiry_group).map(g => {
+            g.ratio = _calc_ratio(g.remaining_days, g.shelf_life_months);
+            g.batch_ids_text = g.batch_ids.length ? g.batch_ids.join(', ') : '';
+            g.lot_count = g.lots.length;
+            //Lô có HSD sớm nhất lên đầu — khớp mức độ ưu tiên xử lý.
+            g.lots.sort((a, b) => (a.remaining_days || 0) - (b.remaining_days || 0));
+            return g;
+        }).sort((a,b) => a.remaining_days - b.remaining_days);
+
+        //Expiry buckets — đếm theo SKU (distinct product-warehouse-owner) trong từng nhóm HSD.
         let expiry_buckets = [
             {label: 'Đã hết hạn', count: 0},
             {label: '≤30 ngày', count: 0},
@@ -258,9 +469,8 @@ class WhReport extends Model {
             {label: '>3-6 tháng', count: 0},
             {label: '>6 tháng', count: 0},
         ];
-        for(let r of rows){
-            if (r.remaining_days == null) continue;
-            let d = r.remaining_days;
+        for(let g of expiry_details){
+            let d = g.remaining_days;
             if (d < 0) expiry_buckets[0].count++;
             else if (d <= 30) expiry_buckets[1].count++;
             else if (d <= 60) expiry_buckets[2].count++;
@@ -268,16 +478,6 @@ class WhReport extends Model {
             else if (d <= 180) expiry_buckets[4].count++;
             else expiry_buckets[5].count++;
         }
-        //Expiry details — bao gồm tất cả lô có HSD (để double-click chart lọc được bucket bất kỳ).
-        //Sort tăng dần remaining_days để lô nguy cấp nhất lên đầu (view "ưu tiên xử lý").
-        let expiry_details = rows.filter(r => r.remaining_days != null)
-            .map(r => ({
-                code: r.code, name: r.name,
-                owner: r.owner_name, warehouse: r.warehouse_name,
-                expired_date: r.expired_date,
-                remaining_days: r.remaining_days,
-            }))
-            .sort((a,b) => a.remaining_days - b.remaining_days);
 
         //Cover details + buckets
         let cover_arr = Object.values(cover_group).map(g => {
@@ -292,16 +492,18 @@ class WhReport extends Model {
                 qty: g.qty,
             };
         });
+        //Bucket cuối "Không bán" gom các SKU có sold = 0 (months_of_stock = null) — trước đây bị bỏ qua.
         let cover_buckets = [
             {label: '≤0.3 tháng', sku: 0, value: 0},
             {label: '0.3-0.5 tháng', sku: 0, value: 0},
             {label: '0.5-1 tháng', sku: 0, value: 0},
             {label: '1-3 tháng', sku: 0, value: 0},
             {label: '>3 tháng', sku: 0, value: 0},
+            {label: '∞ (Không bán)', sku: 0, value: 0},
         ];
         for(let c of cover_arr){
             let m = c.months_of_stock;
-            if (m == null) continue;
+            if (m == null) { cover_buckets[5].sku++; cover_buckets[5].value += c.value; continue; }
             if (m <= 0.3) { cover_buckets[0].sku++; cover_buckets[0].value += c.value; }
             else if (m <= 0.5) { cover_buckets[1].sku++; cover_buckets[1].value += c.value; }
             else if (m <= 1) { cover_buckets[2].sku++; cover_buckets[2].value += c.value; }
@@ -310,12 +512,19 @@ class WhReport extends Model {
         }
         cover_arr.sort((a,b) => (a.code || '').localeCompare(b.code || ''));
 
+        //--- 4. Trend giá trị tồn 6 tháng gần nhất (theo Tổng kho) ---
+        //Chạy 6 SQL slim song song, mỗi query = tổng value theo warehouse tại cuối mỗi tháng.
+        const trend = await this._trend_value_by_warehouse(as_of, {
+            warehouse, owner, category, product, price_type,
+            category_ids: catIds, category_exclude: catExclude,
+        }, 6);
+
         return {
             kpis: {
                 total_value,
                 total_qty,
                 sku_active: sku_set.size,
-                expired_lots,
+                expired_sku: expired_sku_set.size,
             },
             by_warehouse,
             by_owner: by_owner_arr,
@@ -330,21 +539,138 @@ class WhReport extends Model {
             expiry_details,
             cover_buckets,
             cover_details: cover_arr,
+            trend,
         };
+    }
+
+    /**
+     * Trend giá trị tồn kho theo Tổng kho, N tháng gần nhất tính đến `as_of`.
+     * Mốc mỗi tháng = HẾT ngày cuối tháng đó (endOf('month')). Tháng chứa as_of dùng đúng as_of
+     * để cột cuối cùng trùng với KPI hiện tại. Reuse pattern historical/non-historical:
+     *  - Non-historical (mốc = today hoặc future): dùng qty_instock hiện tại.
+     *  - Historical: dựng lại từ qty_base − đã xuất trước mốc.
+     * Trả về: [{label:'MM/YYYY', warehouses:[{warehouse_id, name, value}], total}]
+     */
+    async _trend_value_by_warehouse(as_of, filters, count){
+        const points = [];
+        const today0 = moment().startOf('day');
+        for (let i = count - 1; i >= 0; i--){
+            let m = as_of.clone().subtract(i, 'months');
+            //Tháng của as_of → dùng chính as_of để trùng KPI hiện tại; các tháng trước → cuối tháng.
+            const endOfMonth = (i === 0) ? as_of.clone() : m.clone().endOf('month').startOf('day');
+            points.push({label: m.format('MM/YYYY'), _asof: endOfMonth});
+        }
+        const results = await Promise.all(points.map(p => this._value_by_warehouse_at(p._asof, filters, today0)));
+        return points.map((p, i) => {
+            const warehouses = results[i];
+            const total = warehouses.reduce((s, w) => s + (parseFloat(w.value) || 0), 0);
+            return {label: p.label, warehouses, total};
+        });
+    }
+
+    async _value_by_warehouse_at(as_of, filters, today0){
+        const {warehouse, owner, category, product, price_type} = filters || {};
+        const catIds = (filters && Array.isArray(filters.category_ids) && !(category > 0))
+            ? filters.category_ids.map(x => parseInt(x)).filter(Boolean) : [];
+        const catExclude = !!(filters && filters.category_exclude) && catIds.length > 0;
+        const boundary = as_of.clone().add(1, 'day').toDate();
+        const historical = as_of.isBefore(today0);
+        let params = historical ? [3, boundary] : [3];
+        let _domains = [];
+        if (Array.isArray(warehouse) && warehouse.length > 0){
+            _domains.push(['w.warehouse', 'IN', warehouse.map(x => x.id || x)]);
+        }else if (warehouse > 0){ _domains.push(['w.warehouse', '=', warehouse]); }
+        if (Array.isArray(owner) && owner.length > 0){
+            _domains.push(['l.owner', 'IN', owner.map(x => x.id || x)]);
+        }else if (owner > 0){ _domains.push(['l.owner', '=', owner]); }
+        if (product > 0){ _domains.push(['l.product', '=', product]); }
+        if (category > 0){
+            _domains.push('|');
+            _domains.push(['p.category_id', '=', category]);
+            _domains.push(['c.ancestor_id', '=', category]);
+        }
+        let _where = this.db.utils.evalPrefix(_domains, params);
+        let catClause = '';
+        if (catIds.length){
+            params.push(catIds);
+            const idx = params.length;
+            catClause = ` AND ${catExclude ? 'NOT ' : ''}(
+                p.category_id = ANY($${idx})
+                OR p.category_id IN (SELECT category_id FROM product_category_tree WHERE ancestor_id = ANY($${idx}))
+            )`;
+        }
+
+        let po_join = '';
+        let price_expr;
+        if (price_type == 'po'){
+            po_join = 'LEFT JOIN pu_order_line po ON l.order_line_id = po.id';
+            price_expr = 'COALESCE(po.price * po.quantity / NULLIF(po.qty_base, 0), l.price, 0)';
+        }else{
+            price_expr = 'COALESCE(p.list_price, 0)';
+        }
+        let shipped_join = historical ? `
+            LEFT JOIN LATERAL (
+                SELECT SUM(o.quantity) as qty
+                FROM wh_inventory_line_out o
+                JOIN wh_inventory_line t1 ON t1.id = o.line
+                WHERE o.line_source = l.id AND t1.ship_date < $2 AND t1.status <> 9
+            ) sh ON TRUE` : '';
+        let qty_expr = historical ? '(l.qty_base - COALESCE(sh.qty, 0))' : 'l.qty_instock';
+        let stock_filter = historical
+            ? 'l.receive_date < $2 AND l.last_instock_date >= $2'
+            : 'l.qty_instock > 0';
+        let having = historical ? `HAVING SUM(${qty_expr}) > 0` : '';
+
+        const sql = `
+        SELECT wh.id AS warehouse_id, wh.name AS name,
+               SUM((${qty_expr}) * (${price_expr})) AS value
+        FROM wh_inventory_line l
+        JOIN wh_location w ON l.location = w.id
+        JOIN wh_warehouse wh ON w.warehouse = wh.id
+        JOIN product p ON l.product = p.id
+        ${shipped_join}
+        ${po_join}
+        ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=${parseInt(category)}` : ''}
+        WHERE l.status=$1 AND ${stock_filter} AND ${_where.text}${catClause}
+        GROUP BY wh.id, wh.name
+        ${having}`;
+        return this._query(sql, params);
     }
 
     /**
      * Báo cáo tồn kho theo giá trị (theo lô).
      * Bỏ pivot theo kho: gộp SL/giá trị vào 1 bộ cột chung, lọc theo chủ hàng + kho.
      * Mỗi dòng = 1 lô (nhóm theo product + expired_date, cộng gộp qua các location/kho).
-     * Số bán kỳ trước cố định = tháng trước (T-1), không cho chọn kỳ.
-     * @param {*} args domains: {warehouse, owner, category, price_type: 'po'|'list'}
+     *
+     * Ngày chốt (args.date, mặc định hôm nay): tồn đếm đến HẾT ngày đó. Tuổi tồn, tuổi kho,
+     * số tháng còn date và kỳ "số bán kỳ trước" (T-1 của ngày chốt) đều quy chiếu theo ngày này.
+     *  - Ngày chốt là hôm nay hoặc tương lai: dùng thẳng l.qty_instock (nhanh, đúng số hiện tại).
+     *  - Ngày chốt trong quá khứ: dựng lại tồn theo pattern instock_to_date
+     *    (status=3 + receive_date < mốc + last_instock_date >= mốc, trừ phần đã xuất trước mốc).
+     *    Lưu ý: hàng đang tạm giữ (status 9) chưa có ship_date nên không trừ được ở nhánh quá khứ,
+     *    giống hệt instock_to_date / báo cáo XNT.
+     *
+     * Hai loại tuổi:
+     *  - age (Tuổi tồn): tính từ ngày nhập kho ĐẦU TIÊN của lô — dòng gốc trỏ bởi l.batch_id.
+     *  - age_wh (Tuổi kho): tính từ ngày nhập vào chính kho đang xét (l.receive_date).
+     * Điều chuyển nội bộ giữ nguyên batch_id nên hai mốc này lệch nhau khi hàng đã chuyển kho.
+     *
+     * @param {*} args domains: {warehouse, owner, category, product, price_type: 'po'|'list', date}
      * @returns {items, meta}
      */
     async instock_value(args, opts){
         const {warehouse, owner, category, price_type, product} = args;
+        //--- 0. Ngày chốt tồn ---
+        let as_of = args.date ? moment(args.date) : moment();
+        if (!as_of.isValid()) as_of = moment();
+        as_of = as_of.startOf('day');
+        //Mốc chặn = 00:00 ngày kế tiếp => "tính đến hết ngày as_of".
+        const boundary = as_of.clone().add(1, 'day').toDate();
+        const historical = as_of.isBefore(moment().startOf('day'));
+
         //--- 1. Tồn theo lô, cộng gộp qua location/kho ---
-        let params = [3]; //status = 3 (Đã nhận)
+        //$1 = status, $2 = mốc chặn, $3 = ngày chốt (dùng cho phép trừ ngày).
+        let params = [3, boundary, as_of.format('YYYY-MM-DD')]; //status = 3 (Đã nhận)
         let _domains = [];
         if (Array.isArray(warehouse) && warehouse.length > 0){
             _domains.push(['w.warehouse', 'IN', warehouse.map(w => w.id)]);
@@ -376,6 +702,23 @@ class WhReport extends Model {
             price_expr = 'COALESCE(p.list_price, 0)';
         }
 
+        //Số lượng tồn tại ngày chốt: hiện tại lấy thẳng qty_instock, quá khứ dựng lại từ lịch sử xuất.
+        //LATERAL để phần đã xuất chỉ quét 1 lần/dòng dù qty_expr dùng lại ở SELECT lẫn HAVING.
+        let shipped_join = historical ? `
+        LEFT JOIN LATERAL (
+            SELECT SUM(o.quantity) as qty
+            FROM wh_inventory_line_out o
+            JOIN wh_inventory_line t1 ON t1.id = o.line
+            WHERE o.line_source = l.id AND t1.ship_date < $2 AND t1.status <> 9
+        ) sh ON TRUE` : '';
+        let qty_expr = historical
+            ? '(l.qty_base - COALESCE(sh.qty, 0))'
+            : 'l.qty_instock';
+        //Dòng còn tồn tại thời điểm chốt.
+        let stock_filter = historical
+            ? 'l.receive_date < $2 AND l.last_instock_date >= $2'
+            : 'l.receive_date < $2 AND l.qty_instock > 0';
+
         let sql = `
         SELECT
             l.product,
@@ -383,23 +726,29 @@ class WhReport extends Model {
             p.name,
             p.items_per_box,
             l.expired_date,
-            SUM(l.qty_instock) as qty_instock,
-            SUM(l.qty_instock * (${price_expr})) as value,
+            p.life_time as shelf_life,
+            SUM(${qty_expr}) as qty_instock,
+            SUM((${qty_expr}) * (${price_expr})) as value,
             MIN(l.receive_date) as receive_date,
-            (now()::date - MIN(l.receive_date)::date) as age
+            MIN(COALESCE(bl.receive_date, l.receive_date)) as first_receive_date,
+            ($3::date - MIN(COALESCE(bl.receive_date, l.receive_date))::date) as age,
+            ($3::date - MIN(l.receive_date)::date) as age_wh
         FROM wh_inventory_line l
         JOIN wh_location w ON l.location = w.id
         JOIN product p ON l.product = p.id
+        LEFT JOIN wh_inventory_line bl ON l.batch_id = bl.id
+        ${shipped_join}
         ${po_join}
         ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=${parseInt(category)}` : ''}
-        WHERE l.status=$1 AND l.qty_instock > 0 AND ${_where.text}
-        GROUP BY l.product, p.code, p.name, p.items_per_box, l.expired_date
+        WHERE l.status=$1 AND ${stock_filter} AND ${_where.text}
+        GROUP BY l.product, p.code, p.name, p.items_per_box, p.life_time, l.expired_date
+        HAVING SUM(${qty_expr}) > 0
         ORDER BY p.code, l.expired_date`;
         let rows = await this._query(sql, params);
 
-        //--- 2. Số bán kỳ trước theo mã: cố định tháng trước (T-1) ---
-        let sale_start = moment().subtract(1, 'month').startOf('month').toDate();
-        let sale_end = moment().subtract(1, 'month').endOf('month').toDate();
+        //--- 2. Số bán kỳ trước theo mã: tháng liền trước ngày chốt (T-1) ---
+        let sale_start = as_of.clone().subtract(1, 'month').startOf('month').toDate();
+        let sale_end = as_of.clone().subtract(1, 'month').endOf('month').toDate();
         let sparams = [sale_start, sale_end];
         let s_domains = [];
         if (Array.isArray(warehouse) && warehouse.length > 0){
@@ -439,7 +788,6 @@ class WhReport extends Model {
             total_instock[r.product] = (total_instock[r.product] || 0) + (parseFloat(r.qty_instock) || 0);
         }
         let seen = {};
-        let now = moment();
         for(let r of rows){
             let qty = parseFloat(r.qty_instock) || 0;
             let value = parseFloat(r.value) || 0;
@@ -448,7 +796,9 @@ class WhReport extends Model {
             r.unit_price = qty > 0 ? value / qty : 0;
             r.qty_box = r.items_per_box > 0 ? qty / r.items_per_box : 0;
             r.months_to_expire = r.expired_date
-                ? moment(r.expired_date).diff(now, 'months', true) : null;
+                ? moment(r.expired_date).diff(as_of, 'months', true) : null;
+            //Thời hạn sử dụng (tháng) khai báo trên sản phẩm; chưa khai báo thì để trống.
+            r.shelf_life = r.shelf_life > 0 ? parseInt(r.shelf_life) : null;
             if (!seen[r.product]){
                 seen[r.product] = true;
                 r.first = true;
@@ -464,7 +814,9 @@ class WhReport extends Model {
         return {
             items: rows,
             meta: {
-                total: rows.length
+                total: rows.length,
+                date: as_of.format('YYYY-MM-DD'),
+                sale_period: as_of.clone().subtract(1, 'month').format('MM/YYYY'),
             }
         };
     }
@@ -662,6 +1014,255 @@ class WhReport extends Model {
         this.log.debug({text: sql, values: _where.values}, "sql pending");
         let rs = await this.pool.query({text: sql, values: _where.values});
         return rs.rows;
+    }
+
+    _demo_instock_dashboard(){
+        //Dữ liệu mẫu để review UI. Cover đủ mọi case: bucket rỗng, tuổi cao, HSD gần, không bán…
+        const warehouses = [
+            {id: 1, name: 'Kho Hà Nội'},
+            {id: 2, name: 'Kho Đà Nẵng'},
+            {id: 3, name: 'Kho HCM'},
+        ];
+        const owners = [
+            {id: 10, name: 'BTNet'},
+            {id: 11, name: 'BTCom'},
+            {id: 12, name: 'VILACO'},
+        ];
+        const products = [
+            {code: 'SP001', name: 'Dầu ăn Cái Lân 1L',        unit: 'Chai', life_time: 24},
+            {code: 'SP002', name: 'Bánh Lu 180g',              unit: 'Hộp', life_time: 12},
+            {code: 'SP003', name: 'Nước mắm Nam Ngư 900ml',    unit: 'Chai', life_time: 36},
+            {code: 'SP004', name: 'Kẹo Alpenliebe 100g',       unit: 'Gói', life_time: 18},
+            {code: 'SP005', name: 'Sữa TH True Milk 180ml',    unit: 'Hộp', life_time: 6},
+            {code: 'SP006', name: 'Combo dầu ăn 5L',           unit: 'Bộ', life_time: null},
+            {code: 'SP007', name: 'Mì Hảo Hảo tôm chua 75g',   unit: 'Gói', life_time: 6},
+            {code: 'SP008', name: 'Nước ngọt Coca 330ml',      unit: 'Lon', life_time: 12},
+        ];
+        //by_warehouse
+        const by_warehouse = warehouses.map((w, i) => ({
+            warehouse: w.name, warehouse_id: w.id,
+            sku: [24, 18, 32][i],
+            qty: [12800, 7400, 21500][i],
+            value: [8_500_000_000, 4_200_000_000, 14_700_000_000][i],
+        }));
+        //by_owner + matrix
+        const by_owner = owners.map((o, i) => ({
+            owner: o.name, owner_id: o.id,
+            value: [11_200_000_000, 9_800_000_000, 6_400_000_000][i],
+        }));
+        const matrix_owner_cols = owners.map(o => ({name: o.name, id: o.id}));
+        const matrix_rows = warehouses.map((w, wi) => {
+            let vals = [
+                [4_500_000_000, 2_800_000_000, 1_200_000_000],
+                [2_200_000_000, 1_400_000_000,   600_000_000],
+                [4_500_000_000, 5_600_000_000, 4_600_000_000],
+            ][wi];
+            let obj = {};
+            owners.forEach((o, oi) => obj[o.name] = vals[oi]);
+            return {warehouse: w.name, warehouse_id: w.id, values: obj, total: vals.reduce((a,b)=>a+b,0)};
+        });
+        //age: mỗi SP có 1-3 lô, tuổi trải rộng để chart & tree phong phú
+        const now = new Date();
+        const daysAgo = d => new Date(now.getTime() - d*86400000).toISOString();
+        const daysAhead = d => new Date(now.getTime() + d*86400000).toISOString();
+        const age_details = [
+            {code:'SP001', name:products[0].name, unit_name:'Chai', warehouse:'Kho Hà Nội', warehouse_id:1,
+             batch_ids:[1001,1015], batch_ids_text:'1001, 1015', qty:1200, receive_date:daysAgo(120), age:120, lot_count:2,
+             lots:[
+               {batch_id:1001, receive_date:daysAgo(120), expired_date:daysAhead(600), age:120, qty:800},
+               {batch_id:1015, receive_date:daysAgo(45),  expired_date:daysAhead(675), age:45,  qty:400},
+             ]},
+            {code:'SP001', name:products[0].name, unit_name:'Chai', warehouse:'Kho HCM', warehouse_id:3,
+             batch_ids:[1042], batch_ids_text:'1042', qty:600, receive_date:daysAgo(75), age:75, lot_count:1, lots:[
+               {batch_id:1042, receive_date:daysAgo(75), expired_date:daysAhead(645), age:75, qty:600}
+             ]},
+            {code:'SP002', name:products[1].name, unit_name:'Hộp', warehouse:'Kho Đà Nẵng', warehouse_id:2,
+             batch_ids:[2003,2018,2022], batch_ids_text:'2003, 2018, 2022', qty:850, receive_date:daysAgo(200), age:200, lot_count:3,
+             lots:[
+               {batch_id:2003, receive_date:daysAgo(200), expired_date:daysAhead(160), age:200, qty:200},
+               {batch_id:2018, receive_date:daysAgo(90),  expired_date:daysAhead(270), age:90,  qty:400},
+               {batch_id:2022, receive_date:daysAgo(20),  expired_date:daysAhead(340), age:20,  qty:250},
+             ]},
+            {code:'SP003', name:products[2].name, unit_name:'Chai', warehouse:'Kho Hà Nội', warehouse_id:1,
+             batch_ids:[3001], batch_ids_text:'3001', qty:400, receive_date:daysAgo(15), age:15, lot_count:1, lots:[
+               {batch_id:3001, receive_date:daysAgo(15), expired_date:daysAhead(1065), age:15, qty:400}
+             ]},
+            {code:'SP004', name:products[3].name, unit_name:'Gói', warehouse:'Kho HCM', warehouse_id:3,
+             batch_ids:[4009,4012], batch_ids_text:'4009, 4012', qty:5000, receive_date:daysAgo(65), age:65, lot_count:2, lots:[
+               {batch_id:4009, receive_date:daysAgo(65), expired_date:daysAhead(475), age:65, qty:3000},
+               {batch_id:4012, receive_date:daysAgo(30), expired_date:daysAhead(510), age:30, qty:2000},
+             ]},
+            {code:'SP005', name:products[4].name, unit_name:'Hộp', warehouse:'Kho HCM', warehouse_id:3,
+             batch_ids:[5030], batch_ids_text:'5030', qty:120, receive_date:daysAgo(150), age:150, lot_count:1, lots:[
+               {batch_id:5030, receive_date:daysAgo(150), expired_date:daysAhead(30), age:150, qty:120}
+             ]},
+            {code:'SP007', name:products[6].name, unit_name:'Gói', warehouse:'Kho Đà Nẵng', warehouse_id:2,
+             batch_ids:[7001,7014], batch_ids_text:'7001, 7014', qty:2400, receive_date:daysAgo(95), age:95, lot_count:2, lots:[
+               {batch_id:7001, receive_date:daysAgo(95), expired_date:daysAhead(85), age:95, qty:1200},
+               {batch_id:7014, receive_date:daysAgo(25), expired_date:daysAhead(155), age:25, qty:1200},
+             ]},
+        ];
+        //age buckets — đếm distinct SP theo tuổi lô cũ nhất (giống logic thật)
+        const age_buckets = [
+            {label:'0-30 ngày', count: 0},
+            {label:'31-60 ngày', count: 0},
+            {label:'61-90 ngày', count: 0},
+            {label:'>90 ngày', count: 0},
+        ];
+        const productOldest = {};
+        age_details.forEach(g => {
+            let prev = productOldest[g.code];
+            if (prev == null || g.age > prev) productOldest[g.code] = g.age;
+        });
+        Object.values(productOldest).forEach(a => {
+            if (a <= 30) age_buckets[0].count++;
+            else if (a <= 60) age_buckets[1].count++;
+            else if (a <= 90) age_buckets[2].count++;
+            else age_buckets[3].count++;
+        });
+        //expiry — mỗi SKU 1 dòng, chọn HSD sớm nhất từ các lô
+        //Demo: mỗi SKU 1-3 lô để test tree expand.
+        const calcRatioDemo = (d, sl) => {
+            if (!sl || sl <= 0) return null;
+            let r = 1 - (d / (sl * 30));
+            if (r < 0) r = 0; if (r > 1) r = 1;
+            return r;
+        };
+        const expiry_details_raw = [
+            {code:'SP005', name:products[4].name, owner:'BTNet', warehouse:'Kho HCM',      expired_date:daysAhead(30),  remaining_days:30,  qty:120,  shelf_life_months:6,
+             lots:[
+               {batch_id:5030, expired_date:daysAhead(30), remaining_days:30, qty:120},
+             ]},
+            {code:'SP007', name:products[6].name, owner:'BTCom', warehouse:'Kho Đà Nẵng',  expired_date:daysAhead(85),  remaining_days:85,  qty:2400, shelf_life_months:6,
+             lots:[
+               {batch_id:7001, expired_date:daysAhead(85),  remaining_days:85,  qty:1200},
+               {batch_id:7014, expired_date:daysAhead(155), remaining_days:155, qty:1200},
+             ]},
+            {code:'SP002', name:products[1].name, owner:'BTCom', warehouse:'Kho Đà Nẵng',  expired_date:daysAhead(160), remaining_days:160, qty:850,  shelf_life_months:12,
+             lots:[
+               {batch_id:2003, expired_date:daysAhead(160), remaining_days:160, qty:200},
+               {batch_id:2018, expired_date:daysAhead(270), remaining_days:270, qty:400},
+               {batch_id:2022, expired_date:daysAhead(340), remaining_days:340, qty:250},
+             ]},
+            {code:'SP008', name:products[7].name, owner:'BTNet', warehouse:'Kho HCM',      expired_date:daysAhead(-5),  remaining_days:-5,  qty:60,   shelf_life_months:12,
+             lots:[
+               {batch_id:8090, expired_date:daysAhead(-5), remaining_days:-5, qty:60},
+             ]},
+            {code:'SP004', name:products[3].name, owner:'VILACO',warehouse:'Kho HCM',      expired_date:daysAhead(475), remaining_days:475, qty:5000, shelf_life_months:18,
+             lots:[
+               {batch_id:4009, expired_date:daysAhead(475), remaining_days:475, qty:3000},
+               {batch_id:4012, expired_date:daysAhead(510), remaining_days:510, qty:2000},
+             ]},
+            {code:'SP001', name:products[0].name, owner:'BTNet', warehouse:'Kho Hà Nội',   expired_date:daysAhead(600), remaining_days:600, qty:1800, shelf_life_months:24,
+             lots:[
+               {batch_id:1001, expired_date:daysAhead(600), remaining_days:600, qty:800},
+               {batch_id:1015, expired_date:daysAhead(675), remaining_days:675, qty:400},
+               {batch_id:1042, expired_date:daysAhead(645), remaining_days:645, qty:600},
+             ]},
+            {code:'SP003', name:products[2].name, owner:'BTCom', warehouse:'Kho Hà Nội',   expired_date:daysAhead(1065),remaining_days:1065,qty:400,  shelf_life_months:36,
+             lots:[
+               {batch_id:3001, expired_date:daysAhead(1065), remaining_days:1065, qty:400},
+             ]},
+            {code:'SP006', name:products[5].name, owner:'VILACO',warehouse:'Kho HCM',      expired_date:daysAhead(210), remaining_days:210, qty:80,   shelf_life_months:null,
+             lots:[
+               {batch_id:6001, expired_date:daysAhead(210), remaining_days:210, qty:80},
+             ]},
+        ];
+        const expiry_details = expiry_details_raw.map(g => Object.assign({}, g, {
+            ratio: calcRatioDemo(g.remaining_days, g.shelf_life_months),
+            batch_ids: g.lots.map(l => l.batch_id),
+            batch_ids_text: g.lots.map(l => l.batch_id).join(', '),
+            lot_count: g.lots.length,
+            lots: g.lots.map(l => Object.assign({}, l, {ratio: calcRatioDemo(l.remaining_days, g.shelf_life_months)})),
+        })).sort((a,b) => a.remaining_days - b.remaining_days);
+        const expiry_buckets = [
+            {label:'Đã hết hạn', count:0},
+            {label:'≤30 ngày', count:0},
+            {label:'>30-60 ngày', count:0},
+            {label:'>60-90 ngày', count:0},
+            {label:'>3-6 tháng', count:0},
+            {label:'>6 tháng', count:0},
+        ];
+        expiry_details.forEach(g => {
+            let d = g.remaining_days;
+            if (d < 0) expiry_buckets[0].count++;
+            else if (d <= 30) expiry_buckets[1].count++;
+            else if (d <= 60) expiry_buckets[2].count++;
+            else if (d <= 90) expiry_buckets[3].count++;
+            else if (d <= 180) expiry_buckets[4].count++;
+            else expiry_buckets[5].count++;
+        });
+        //cover
+        const cover_details = [
+            {code:'SP001', name:products[0].name, unit_name:'Chai', owner:'BTNet',  warehouse:'Kho Hà Nội',   qty:1200, sold: 5200, months_of_stock: 1200/5200,  value: 720_000_000},
+            {code:'SP002', name:products[1].name, unit_name:'Hộp',  owner:'BTCom',  warehouse:'Kho Đà Nẵng', qty:850,  sold: 2100, months_of_stock: 850/2100,   value: 340_000_000},
+            {code:'SP003', name:products[2].name, unit_name:'Chai', owner:'BTCom',  warehouse:'Kho Hà Nội',   qty:400,  sold: 100,  months_of_stock: 400/100,    value: 96_000_000},
+            {code:'SP004', name:products[3].name, unit_name:'Gói',  owner:'VILACO', warehouse:'Kho HCM',      qty:5000, sold: 12000,months_of_stock: 5000/12000, value: 250_000_000},
+            {code:'SP005', name:products[4].name, unit_name:'Hộp',  owner:'BTNet',  warehouse:'Kho HCM',      qty:120,  sold: 480,  months_of_stock: 120/480,    value: 4_800_000},
+            {code:'SP006', name:products[5].name, unit_name:'Bộ',   owner:'VILACO', warehouse:'Kho HCM',      qty:80,   sold: 0,    months_of_stock: null,       value: 60_000_000},
+            {code:'SP007', name:products[6].name, unit_name:'Gói',  owner:'BTCom',  warehouse:'Kho Đà Nẵng', qty:2400, sold: 8000, months_of_stock: 2400/8000,  value: 12_000_000},
+            {code:'SP008', name:products[7].name, unit_name:'Lon',  owner:'BTNet',  warehouse:'Kho HCM',      qty:60,   sold: 0,    months_of_stock: null,       value: 780_000},
+        ];
+        const cover_buckets = [
+            {label:'≤0.3 tháng', sku:0, value:0},
+            {label:'0.3-0.5 tháng', sku:0, value:0},
+            {label:'0.5-1 tháng', sku:0, value:0},
+            {label:'1-3 tháng', sku:0, value:0},
+            {label:'>3 tháng', sku:0, value:0},
+            {label:'∞ (Không bán)', sku:0, value:0},
+        ];
+        cover_details.forEach(c => {
+            let m = c.months_of_stock;
+            if (m == null){ cover_buckets[5].sku++; cover_buckets[5].value += c.value; return; }
+            if (m <= 0.3){ cover_buckets[0].sku++; cover_buckets[0].value += c.value; }
+            else if (m <= 0.5){ cover_buckets[1].sku++; cover_buckets[1].value += c.value; }
+            else if (m <= 1){ cover_buckets[2].sku++; cover_buckets[2].value += c.value; }
+            else if (m <= 3){ cover_buckets[3].sku++; cover_buckets[3].value += c.value; }
+            else { cover_buckets[4].sku++; cover_buckets[4].value += c.value; }
+        });
+        //Trend demo — 6 tháng gần nhất, số cố định (kể câu chuyện: tăng đều rồi dip nhẹ tháng cuối).
+        //Ma trận [tháng][kho] tính bằng tỷ VND để dễ đọc, sau đó × 1e9.
+        const trendMatrix = [
+            //  HN    ĐN    HCM
+            [ 6.5,  3.4, 11.2 ], //T-5
+            [ 7.1,  3.8, 12.0 ], //T-4
+            [ 7.8,  3.9, 12.9 ], //T-3
+            [ 8.2,  4.1, 13.6 ], //T-2
+            [ 8.7,  4.4, 14.2 ], //T-1
+            [ 8.5,  4.2, 14.7 ], //T0 (khớp KPI hiện tại: 8.5 + 4.2 + 14.7 = 27.4 tỷ)
+        ];
+        const trendMonths = [];
+        const now2 = new Date();
+        for (let i = 5; i >= 0; i--){
+            const d = new Date(now2.getFullYear(), now2.getMonth() - i, 1);
+            const label = String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+            const rowIdx = 5 - i;
+            const row = trendMatrix[rowIdx];
+            const perWh = by_warehouse.map((w, wi) => ({
+                warehouse_id: w.warehouse_id,
+                name: w.warehouse,
+                value: Math.round(row[wi] * 1e9),
+            }));
+            trendMonths.push({
+                label, warehouses: perWh,
+                total: perWh.reduce((s, x) => s + x.value, 0),
+            });
+        }
+        return {
+            kpis: {
+                total_value: by_warehouse.reduce((s,w) => s + w.value, 0),
+                total_qty:   by_warehouse.reduce((s,w) => s + w.qty, 0),
+                sku_active:  products.length,
+                expired_sku: 1,
+            },
+            by_warehouse,
+            by_owner,
+            matrix: {owners: matrix_owner_cols, rows: matrix_rows, total: by_warehouse.reduce((s,w)=>s+w.value,0)},
+            age_buckets, age_details,
+            expiry_buckets, expiry_details,
+            cover_buckets, cover_details,
+            trend: trendMonths,
+        };
     }
 
     async _query(text, params){
@@ -1523,4 +2124,8 @@ OFFSET ${offset} LIMIT ${limit}`;
     }
 }
 
+//Expose demo generator để route public dùng lại (không cần khởi tạo model, không cần DB).
 module.exports = WhReport;
+module.exports.demoInstockDashboard = function(){
+    return WhReport.prototype._demo_instock_dashboard.call({});
+};

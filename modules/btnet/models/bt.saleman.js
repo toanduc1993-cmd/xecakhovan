@@ -340,8 +340,10 @@ class BtnetSaleman extends Model {
     }
 
     /**
-     * 44A — KPI THẬT (module KPI) cho App Sale: chỉ tiêu (kpi.assignment) + thực đạt realtime
-     * (auto_metrics) — TÁI DÙNG NGUYÊN results.saleman_scorecard, không viết lại logic tính.
+     * 44A — KPI THẬT (module KPI) cho App Sale: chỉ tiêu (kpi.assignment) + thực đạt TÍNH SẴN
+     * (job 2h sáng ghi kpi_actual — đổi 2026-08-13, trước là realtime) — TÁI DÙNG NGUYÊN
+     * results.saleman_scorecard, không viết lại logic tính. `refresh` của App chỉ bỏ qua cache
+     * 5' của endpoint này, KHÔNG tính live (số tính sẵn là số chuẩn; computed_at = giờ tính thật).
      * CHỈ ĐỌC. Chỉ số vận hành ngày (viếng thăm/độ phủ) vẫn ở rt.mobile.daily_kpi.
      * body { period?: 'YYYY-MM', refresh?: true } → { period, saleman, saleman_name, role,
      *   computed_at, message?, items: [{ code, kpi, unit, target, actual, revenue, pct,
@@ -370,7 +372,13 @@ class BtnetSaleman extends Model {
             saleman: data.saleman,
             saleman_name: data.saleman_name,
             role: data.role,
-            computed_at: new Date().toISOString(),
+            // Thời điểm TÍNH số thật (job 2h sáng ghi kpi_actual) — không phải giờ trả response:
+            // từ 2026-08-13 my_kpi đọc số tính sẵn, đóng dấu giờ gọi API là nói dối độ tươi.
+            // Lượt tính live (không xảy ra ở đây vì không truyền refresh) hoặc chưa có số tính
+            // sẵn → đành lấy giờ hiện tại (số đang là "chưa có số liệu", mốc nào cũng vô hại).
+            computed_at: !data.live && data.computed_at
+                ? new Date(data.computed_at).toISOString()
+                : new Date().toISOString(),
             items: (data.items || []).map((it) => Object.assign({}, it, KPI_BASIS[it.code] || { basis: null, basis_label: null })),
         };
         // Chưa được gán KPI → thông điệp thân thiện, KHÔNG ném lỗi (App hiện empty-state).
@@ -1129,7 +1137,9 @@ class BtnetSaleman extends Model {
             billing_address: customer.address,
             billing_notes: '',
 
-            shipping_name: customer.name,
+            // Người nhận: ưu tiên giá trị gửi kèm (App Member lấy theo địa chỉ giao đã chọn),
+            // không có thì dùng tên khách hàng như trước.
+            shipping_name: order.shipping_name || customer.name,
             shipping_address: order.address || customer.address,
             shipping_notes: '',
             shipping_mobile: order.mobile || customer.contact_number,

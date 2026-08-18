@@ -13,6 +13,8 @@ block subheader
         model-select(v-model="domains.category", model="product.category", method="list", label="fullpath", placeholder="Chọn danh mục")
       .filter-item
         model-search(v-model="domains.product", model="product", label="display_name", placeholder="Sản phẩm")
+      .filter-item.filter-item--asof
+        el-date-picker(v-model="domains.date", type="date", format="dd/MM/yyyy", value-format="yyyy-MM-dd", placeholder="Tồn đến ngày", :clearable="false")
       .filter-item.filter-item--date
         span.kt-font-bold.mr-2 Số bán kỳ trước:
         span.kt-font-brand {{ prevMonthLabel }}
@@ -32,7 +34,7 @@ block main
       .kt-portlet#table_main
         .kt-portlet__head
           .kt-portlet__head-label
-            h3.kt-portlet__head-title #{title}
+            h3.kt-portlet__head-title #{title} — Tồn đến ngày {{ dateLabel }}
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section
             .kt-section__content.my-datatable
@@ -50,7 +52,9 @@ block main
                         th.text-right SL theo ĐVT
                         th.text-right SL theo thùng/kiện
                         th Date (HSD)
+                        th.text-right Thời hạn sử dụng (tháng)
                         th.text-right Giá trị hàng
+                        th.text-right Tuổi tồn (ngày)
                         th.text-right Tuổi kho (ngày)
                         th.text-right Số tháng còn date
                         th.text-right Số bán kỳ trước
@@ -66,8 +70,10 @@ block main
                         td.text-right {{item.qty_instock | number}}
                         td.text-right {{item.qty_box | number}}
                         td {{item.expired_date | date}}
+                        td.text-right {{item.shelf_life | number}}
                         td.text-right {{item.value | number}}
                         td.text-right {{item.age | number}}
+                        td.text-right {{item.age_wh | number}}
                         td.text-right {{item.months_to_expire | number(1)}}
                         td.text-right {{item.first ? $options.filters.number(item.sold) : ''}}
                         td.text-right {{item.first && item.months_of_stock != null ? $options.filters.number(item.months_of_stock, 1) : ''}}
@@ -109,6 +115,12 @@ block css
     #kt_subheader .report-filters .filter-item > .el-select{
       width: 100%;
     }
+    #kt_subheader .report-filters .filter-item--asof{
+      width: 170px;
+    }
+    #kt_subheader .report-filters .filter-item--asof > .el-date-editor{
+      width: 100%;
+    }
     /* collapse-tags: giữ multi-select trên 1 dòng, không đẩy chiều cao subheader */
     #kt_subheader .report-filters .el-select__tags{
       flex-wrap: nowrap;
@@ -126,7 +138,6 @@ block script
       el: '#vueapp',
       data: {
         busy: false,
-        prevMonthLabel: moment().subtract(1, 'month').format('MM/YYYY'),
         options: {
           client_paging: true
         },
@@ -137,9 +148,23 @@ block script
           category: 0,
           product: 0,
           price_type: '#{priceType}',
+          //Ngày chốt tồn: đếm tồn đến hết ngày này, tuổi tồn/tuổi kho cũng tính đến ngày này.
+          date: moment().format('YYYY-MM-DD'),
         },
         modelId: '#{modelId}',
         printCategory: '#{printCategory}',
+      },
+      computed: {
+        asOf: function(){
+          return this.domains.date ? moment(this.domains.date, 'YYYY-MM-DD') : moment();
+        },
+        dateLabel: function(){
+          return this.asOf.format('DD/MM/YYYY');
+        },
+        //Kỳ bán tham chiếu = tháng liền trước ngày chốt (khớp backend).
+        prevMonthLabel: function(){
+          return this.asOf.clone().subtract(1, 'month').format('MM/YYYY');
+        },
       },
       methods: {
         _request_product(id){

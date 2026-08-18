@@ -35,6 +35,9 @@ var root = {
         'bt.member.account',
         'bt.member.address',
         'bt.member.app',
+        'bt.member.post',
+        'bt.member.banner',
+        'bt.member.report',
         'bt.member.device',
         'bt.member.admin',
         'bt.member',
@@ -100,6 +103,13 @@ root.init = function(app){
     root.install(app.db);
 }
 root.loaded = function(){
+    // Bề mặt API của App BTNET Member: POLICY do btnet sở hữu, CƠ CHẾ thực thi ở module api.
+    // Đăng ký tại `loaded` (mọi module đã nạp, trước request đầu tiên) — module api không cần
+    // biết gì về app di động.
+    const { registerScope } = require('../api/api_scope');
+    const { MEMBER_API_SCOPE, MEMBER_ACCOUNT_TYPE } = require('./lib/member_api_scope');
+    registerScope(MEMBER_ACCOUNT_TYPE, MEMBER_API_SCOPE);
+
     const loyalty = require('../loyalty/providers');
     loyalty.register(
         'condition',
@@ -137,6 +147,36 @@ root.router.use(async function(req, res, next){
     res.locals.moduleName = root.name;
     next();    
 })
+// Upload ảnh cho bài viết/banner App Member → MinIO (dùng lại provider ADR-0003 của module product).
+const multer = require('multer');
+const contentImgUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+}).array('files', 1);
+
+async function uploadContentImage(req, res) {
+    try {
+        req.required(p.MANAGE);
+        const kind = String(req.body.kind || 'post') === 'banner' ? 'banners' : 'posts';
+        const { getProvider } = require('../product/lib/image_storage');
+        const minio = await getProvider(req.db, { user: req.user });
+        if (!minio || !minio.isConfigured()) throw new Error('MinIO chưa cấu hình — vào System → Settings → Providers → minio');
+        const f = (req.files || [])[0];
+        if (!f) throw new Error('Chưa chọn ảnh');
+        const Jimp = require('jimp');
+        const img = await Jimp.read(f.buffer);
+        const MAX_PX = 1200; // đủ cho banner/ảnh bài viết full-width trên mobile
+        if (img.getWidth() > MAX_PX || img.getHeight() > MAX_PX) img.scaleToFit(MAX_PX, MAX_PX);
+        const buf = await img.quality(80).getBufferAsync(Jimp.MIME_JPEG);
+        // id=0: ảnh nội dung không gắn theo bản ghi nào (chưa có id lúc tạo mới).
+        const { key, url } = await minio.putObject(0, buf, { ext: 'jpg', contentType: 'image/jpeg', prefix: kind });
+        res.json({ ok: true, message: 'Đã tải ảnh', result: { key, url } });
+    } catch (e) {
+        if (req.core && req.core.logger) req.core.logger.error({ err: e.message }, 'btnet content image upload failed');
+        res.status(400).json({ ok: false, message: e.message });
+    }
+}
+
 function get(opts) {
     return function (req, res, next) {
         try {
@@ -161,6 +201,9 @@ rt.get('bt-target', '/targets', get({folder: '.', file: 'target', auth: [p.VIEW]
 rt.get('bt-target-progress', '/target/progress', get({folder: '.', file: 'target-progress', auth: [p.VIEW]}));
 rt.get('bt-member-admin', '/members', get({folder: 'member', file: 'list', auth: [p.MANAGE]}));
 rt.get('bt-region', '/regions', get({folder: 'region', file: 'list', auth: [p.MANAGE]}));
+rt.get('bt-member-post', '/posts', get({folder: 'content', file: 'post', auth: [p.MANAGE]}));
+rt.get('bt-member-banner', '/banners', get({folder: 'content', file: 'banner', auth: [p.MANAGE]}));
+rt.post('bt-content-image-upload', '/content/image/upload', [contentImgUpload, uploadContentImage]);
 rt.get('bt-region-price', '/region-prices', get({folder: 'region', file: 'price', auth: [p.MANAGE]}));
 rt.build(root.router);
 nav.register([
@@ -170,6 +213,8 @@ nav.register([
     {parent: 'root', id: 'bt-members', url: "bt-member-admin", text: 'Thành viên', p: p.MANAGE},
     {parent: 'root', id: 'bt-region', url: "bt-region", text: 'Khu vực', p: p.MANAGE},
     {parent: 'root', id: 'bt-region-price', url: "bt-region-price", text: 'Bảng giá KV×Nhóm', p: p.MANAGE},
+    {parent: 'root', id: 'bt-member-post', url: "bt-member-post", text: 'Bài viết app', p: p.MANAGE},
+    {parent: 'root', id: 'bt-member-banner', url: "bt-member-banner", text: 'Banner app', p: p.MANAGE},
     {parent: 'root', id: 'bt-report', url: "#", text: 'Báo cáo', p: p.VIEW},
     {parent: 'root', id: 'rp-helps', url: "common-docs", params: {folder: 'btnet', file: 'readme'}, text: 'Help', p: p.VIEW},
 ])
