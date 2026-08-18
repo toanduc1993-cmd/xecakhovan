@@ -306,6 +306,7 @@ class RtVisit extends Model {
      * 64A.3 — outcome='store_closed' (điểm bán đóng cửa): BỎ QUA bước bắt buộc và thời gian
      * tối thiểu (cửa đóng thì không có tồn/đơn/trưng bày là đúng), nhưng BẮT BUỘC có ảnh
      * check-in làm bằng chứng đã đến. Visit vẫn DONE → VẪN TÍNH độ phủ.
+     * 64E — Idempotent: visit đã DONE → trả ok theo trạng thái đã lưu (already_closed=true).
      */
     async close(arg) {
         arg = arg || {};
@@ -318,6 +319,21 @@ class RtVisit extends Model {
         // chủ visit được đóng, sale khác bị từ chối.
         if (this.user && Number(visit.saleman) !== Number(this.user.id)) {
             throw new Error('Không có quyền: lượt viếng thăm thuộc sale khác');
+        }
+        // 64E — Idempotent: App (64C) gửi lại close cho visit ĐÃ đóng → trả trạng thái đã lưu,
+        // KHÔNG ghi đè checkout_at/duration/outcome, KHÔNG kiểm bước lại (tránh nổ "Thiếu bước
+        // bắt buộc" khi lần đầu đóng bằng store_closed rồi lần sau gửi lại).
+        if (Number(visit.status) === this.STATUS.DONE) {
+            return {
+                id: visit.id,
+                status: this.STATUS.DONE,
+                duration_minutes: visit.duration_minutes,
+                outcome: visit.outcome || 'normal',
+                already_closed: true,
+            };
+        }
+        if (Number(visit.status) === this.STATUS.CANCELED) {
+            throw new Error('Lượt viếng thăm đã hủy, không thể check-out');
         }
         const rules = await this._rules();
         const storeClosed = arg.outcome === 'store_closed';

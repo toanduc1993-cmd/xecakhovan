@@ -371,6 +371,60 @@ describe('64A.3 · rt.visit.close outcome=store_closed (điểm bán đóng cử
     });
 });
 
+describe('64E · rt.visit.close idempotent — gọi lại trên visit đã đóng không đúp/không lỗi', () => {
+    function makeVisit({ status, outcome = 'normal', checkinPhoto = 'rt/x.jpg' } = {}) {
+        const models = {
+            'res.setting': { search: async () => [] },
+            'wh.customer': { search: async () => [] },
+            'rt.visit.step': { first: async () => null, search: async () => [], write: async (a) => a },
+        };
+        const m = new RtVisit(baseDb(models));
+        m.context = { user: { id: 7 } };
+        m.findById = async () => ({
+            id: 501, saleman: 7, status, outcome, checkin_photo: checkinPhoto,
+            checkin_at: '2026-06-01T02:00:00Z', checkout_at: '2026-06-01T02:03:00Z', duration_minutes: 3,
+        });
+        m._written = [];
+        m.write = async (a) => { m._written.push(a); return Object.assign({ id: 501 }, a); };
+        return m;
+    }
+
+    it('store_closed lần 2 trên visit đã DONE → ok, KHÔNG ghi lại (64C gửi lại không nổ)', async () => {
+        const m = makeVisit({ status: 2, outcome: 'store_closed' });
+        const r = await m.close({ visit: 501, at: '2026-06-01T02:09:00Z', outcome: 'store_closed' });
+        assert.equal(r.status, 2);
+        assert.equal(r.outcome, 'store_closed');
+        assert.equal(r.duration_minutes, 3, 'giữ duration lần đóng đầu');
+        assert.equal(r.already_closed, true);
+        assert.equal(m._written.length, 0, 'không ghi đè lần 2');
+    });
+
+    it('close thường lần 2 trên visit đã DONE (thiếu bước) → ok theo trạng thái đã lưu, không lỗi', async () => {
+        const m = makeVisit({ status: 2, outcome: 'normal' });
+        const r = await m.close({ visit: 501, at: '2026-06-01T02:12:00Z' });
+        assert.equal(r.status, 2);
+        assert.equal(r.outcome, 'normal');
+        assert.equal(m._written.length, 0);
+    });
+
+    it('close visit đã HỦY (CANCELED) → lỗi rõ ràng, không ghi', async () => {
+        const m = makeVisit({ status: 9 });
+        await assert.rejects(
+            () => m.close({ visit: 501, at: '2026-06-01T02:12:00Z', outcome: 'store_closed' }),
+            /đã hủy/
+        );
+        assert.equal(m._written.length, 0);
+    });
+
+    it('visit IN_PROGRESS + store_closed + có ảnh → vẫn đóng bình thường (regression)', async () => {
+        const m = makeVisit({ status: 1 });
+        const r = await m.close({ visit: 501, at: '2026-06-01T02:03:00Z', outcome: 'store_closed' });
+        assert.equal(r.status, 2);
+        assert.equal(r.already_closed, undefined);
+        assert.equal(m._written.length, 1);
+    });
+});
+
 describe('64A.4 · rt.visit.open chặn khi còn visit IN_PROGRESS (chưa check-out)', () => {
     // search domain-aware: phân biệt truy vấn idempotent (client_uuid) vs guard (saleman+status)
     function makeVisit({ existingByUuid = null, openVisits = [], customerName = 'Tạp hoá A' } = {}) {
