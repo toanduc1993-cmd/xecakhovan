@@ -422,6 +422,17 @@ describe('65A · buildRules hai chiều visit_steps ⇄ required_steps', () => {
         assert.equal(r1.visit_steps.length, 6);
         const r2 = buildRules({ 'route.visit_steps': '' });
         assert.deepEqual(r2.required_steps, ['checkin', 'checkout']);
+        const r3 = buildRules({ 'route.visit_steps': '[]' }); // giá trị seed mặc định = chưa cấu hình
+        assert.deepEqual(r3.required_steps, ['checkin', 'checkout']);
+        assert.equal(r3.visit_steps.length, 6);
+    });
+
+    it('seed DEFAULT_SETTINGS: mọi _value KHÔNG rỗng (res.setting validate _value bắt buộc → install() crash nếu rỗng)', () => {
+        for (const s of DEFAULT_SETTINGS) {
+            assert.ok(typeof s._value === 'string' && s._value.trim() !== '', `${s.id} có _value rỗng`);
+        }
+        const vs = DEFAULT_SETTINGS.find((s) => s.id === 'route.visit_steps');
+        assert.equal(vs._value, '[]');
     });
 
     it('visit_steps tắt checkin/checkout trong DB (ghi tay) → rules vẫn ép bắt buộc', () => {

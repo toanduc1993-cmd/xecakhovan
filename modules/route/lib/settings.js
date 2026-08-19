@@ -7,10 +7,11 @@ const DEFAULT_SETTINGS = [
     { id: 'route.allow_offline_order', name: 'Cho phép đặt đơn offline', datatype: 'boolean', _value: 'true' },
     // F9/QD-16: pilot chỉ bắt buộc check-in + check-out; các bước khác TUỲ CHỌN (có nút Bỏ qua)
     { id: 'route.required_steps', name: 'Các bước viếng thăm bắt buộc', datatype: 'json', _value: '["checkin","checkout"]' },
-    // 65A — cấu hình bước CHUNG: mảng có thứ tự [{step, present, required}]. Rỗng = CHƯA cấu hình →
+    // 65A — cấu hình bước CHUNG: mảng có thứ tự [{step, present, required}]. '[]' = CHƯA cấu hình →
     // buildRules dựng từ route.required_steps hiện hành (không đổi trải nghiệm, kể cả DB đã tuỳ chỉnh).
     // Khi có giá trị: required_steps trở thành DẪN XUẤT (present && required) — App cũ vẫn tương thích.
-    { id: 'route.visit_steps', name: 'Các bước viếng thăm (hiện/ẩn · bắt buộc · thứ tự)', datatype: 'json', _value: '' },
+    // ⚠ KHÔNG seed '' — res.setting validate _value bắt buộc (chuỗi rỗng = thiếu) → install() crash khi khởi động.
+    { id: 'route.visit_steps', name: 'Các bước viếng thăm (hiện/ẩn · bắt buộc · thứ tự)', datatype: 'json', _value: '[]' },
     { id: 'route.min_minutes_at_point', name: 'Thời gian tối thiểu tại điểm (phút)', datatype: 'number', _value: '3' },
     { id: 'route.max_minutes_at_point', name: 'Thời gian tối đa tại điểm (phút)', datatype: 'number', _value: '30' },
     { id: 'route.offroute_order_policy', name: 'Chính sách đặt đơn ngoại tuyến (allow/deny)', datatype: 'string', _value: 'deny' },
