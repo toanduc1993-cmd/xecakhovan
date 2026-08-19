@@ -7,6 +7,10 @@ const DEFAULT_SETTINGS = [
     { id: 'route.allow_offline_order', name: 'Cho phép đặt đơn offline', datatype: 'boolean', _value: 'true' },
     // F9/QD-16: pilot chỉ bắt buộc check-in + check-out; các bước khác TUỲ CHỌN (có nút Bỏ qua)
     { id: 'route.required_steps', name: 'Các bước viếng thăm bắt buộc', datatype: 'json', _value: '["checkin","checkout"]' },
+    // 65A — cấu hình bước CHUNG: mảng có thứ tự [{step, present, required}]. Rỗng = CHƯA cấu hình →
+    // buildRules dựng từ route.required_steps hiện hành (không đổi trải nghiệm, kể cả DB đã tuỳ chỉnh).
+    // Khi có giá trị: required_steps trở thành DẪN XUẤT (present && required) — App cũ vẫn tương thích.
+    { id: 'route.visit_steps', name: 'Các bước viếng thăm (hiện/ẩn · bắt buộc · thứ tự)', datatype: 'json', _value: '' },
     { id: 'route.min_minutes_at_point', name: 'Thời gian tối thiểu tại điểm (phút)', datatype: 'number', _value: '3' },
     { id: 'route.max_minutes_at_point', name: 'Thời gian tối đa tại điểm (phút)', datatype: 'number', _value: '30' },
     { id: 'route.offroute_order_policy', name: 'Chính sách đặt đơn ngoại tuyến (allow/deny)', datatype: 'string', _value: 'deny' },
@@ -68,6 +72,53 @@ function parseJson(v, fallback) {
     }
 }
 
+/** 65A — Catalog bước cấu hình được (khớp App VisitStep; KHÔNG gồm 'sync' nội bộ). Thứ tự = mặc định. */
+const VISIT_STEP_CATALOG = ['checkin', 'order', 'display_photo', 'stock_check', 'note', 'checkout'];
+/** Bước KHOÁ: luôn hiện + luôn bắt buộc, không cho tắt. */
+const LOCKED_STEPS = ['checkin', 'checkout'];
+
+/**
+ * 65A — Chuẩn hoá mảng visit_steps (dùng chung ĐỌC + GHI). Trả null nếu input không dùng được
+ * (không phải mảng / rỗng / không còn bước hợp lệ) để caller fallback.
+ * Quy tắc: loại step lạ; khử trùng (giữ bản đầu); required ⇒ present; checkin/checkout ép
+ * present+required; bù step thiếu dạng ẩn; giữ thứ tự người dùng, ép checkin ĐẦU · checkout CUỐI.
+ */
+function normalizeVisitSteps(input) {
+    if (!Array.isArray(input) || !input.length) return null;
+    const seen = new Set();
+    const middle = [];
+    for (const item of input) {
+        const step = item && typeof item === 'object' ? String(item.step || '') : String(item || '');
+        if (!VISIT_STEP_CATALOG.includes(step) || seen.has(step)) continue;
+        seen.add(step);
+        if (LOCKED_STEPS.includes(step)) continue;
+        const required = parseBool(item.required);
+        const present = required || parseBool(item.present);
+        middle.push({ step, present, required });
+    }
+    for (const step of VISIT_STEP_CATALOG) {
+        if (!seen.has(step) && !LOCKED_STEPS.includes(step)) {
+            middle.push({ step, present: false, required: false });
+        }
+    }
+    return [
+        { step: 'checkin', present: true, required: true },
+        ...middle,
+        { step: 'checkout', present: true, required: true },
+    ];
+}
+
+/** 65A — Dựng visit_steps từ mảng required_steps cũ: mọi bước catalog HIỆN, required theo danh sách. */
+function visitStepsFromRequired(required) {
+    const req = new Set(Array.isArray(required) ? required.map(String) : []);
+    return normalizeVisitSteps(VISIT_STEP_CATALOG.map((step) => ({ step, present: true, required: req.has(step) })));
+}
+
+/** 65A — required_steps DẪN XUẤT từ visit_steps: các step present && required, đúng thứ tự. */
+function requiredFromVisitSteps(steps) {
+    return (steps || []).filter((x) => x.present && x.required).map((x) => x.step);
+}
+
 /**
  * Nhận map { 'route.checkin_radius_m': '100', ... } (giá trị thô từ res.setting)
  * → trả object rules đúng shape Contract §1.1. Thiếu key nào dùng default key đó.
@@ -79,11 +130,17 @@ function buildRules(raw = {}) {
         return def ? def._value : undefined;
     };
     const radius = normRadius(get('route.checkin_radius_m'));
+    // 65A — hai chiều: có visit_steps hợp lệ → required_steps dẫn xuất; không → dựng visit_steps từ required_steps.
+    const rawRequired = parseJson(get('route.required_steps'), ['checkin', 'checkout']);
+    const rawVisitSteps = get('route.visit_steps');
+    const visitSteps = (rawVisitSteps ? normalizeVisitSteps(parseJson(rawVisitSteps, null)) : null)
+        || visitStepsFromRequired(rawRequired);
     return {
         checkin_radius_m: radius.m,
         checkin_radius_unlimited: radius.unlimited,
         allow_offline_order: parseBool(get('route.allow_offline_order')),
-        required_steps: parseJson(get('route.required_steps'), ['checkin', 'checkout']),
+        required_steps: requiredFromVisitSteps(visitSteps),
+        visit_steps: visitSteps,
         min_minutes_at_point: parseInt(get('route.min_minutes_at_point'), 10),
         max_minutes_at_point: parseInt(get('route.max_minutes_at_point'), 10),
         min_visit_enforce: String(get('route.min_visit_enforce') || 'warn'),
@@ -96,4 +153,7 @@ function buildRules(raw = {}) {
     };
 }
 
-module.exports = { DEFAULT_SETTINGS, buildRules, parseBool, parseJson, normRadius, UNLIMITED_RADIUS_M };
+module.exports = {
+    DEFAULT_SETTINGS, buildRules, parseBool, parseJson, normRadius, UNLIMITED_RADIUS_M,
+    VISIT_STEP_CATALOG, LOCKED_STEPS, normalizeVisitSteps, visitStepsFromRequired, requiredFromVisitSteps,
+};

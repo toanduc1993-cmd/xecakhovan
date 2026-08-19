@@ -5,7 +5,7 @@ const { FREQ, isValidFreq, freqPerMonth, normalizeWeekdays, freqToWeeks } = requ
 const { decodePolyline } = require('../lib/polyline');
 const { diffMinutes, computeWorkedMinutes, computeDurationMinutes } = require('../lib/time');
 const { hasDuplicateCustomerInRoute } = require('../lib/validators');
-const { DEFAULT_SETTINGS, buildRules, parseBool, parseJson } = require('../lib/settings');
+const { DEFAULT_SETTINGS, buildRules, parseBool, parseJson, VISIT_STEP_CATALOG, normalizeVisitSteps, visitStepsFromRequired, requiredFromVisitSteps } = require('../lib/settings');
 const { daysOf, projectRouteLines, ALL_DAYS, normalizeVisitWeekdays } = require('../lib/route_bridge');
 const { toJsonObject, toJsonArray } = require('../lib/visit');
 
@@ -112,7 +112,7 @@ describe('E-BE-2 · lib/validators', () => {
 
 describe('E-BE-2 · lib/settings', () => {
     it('có đủ 13 setting, id prefix route.', () => {
-        assert.equal(DEFAULT_SETTINGS.length, 13);
+        assert.equal(DEFAULT_SETTINGS.length, 14); // 65A: + route.visit_steps
         for (const s of DEFAULT_SETTINGS) assert.match(s.id, /^route\./);
     });
     it('buildRules default khớp Contract §1.1', () => {
@@ -304,5 +304,128 @@ describe('Mẫu import điểm bán · lib/line_template (border + hướng dẫ
         }
         const fk = fakeCell();
         assert.ok(Buffer.isBuffer(tpl.build_buffer([{ customer_code: 'KH1' }], { _cell: fk.Cell })));
+    });
+});
+
+describe('65A · cấu hình bước viếng thăm (route.visit_steps) — helper chuẩn hoá', () => {
+    const CATALOG = ['checkin', 'order', 'display_photo', 'stock_check', 'note', 'checkout'];
+
+    it('catalog 6 bước, khớp App (không có sync)', () => {
+        assert.deepEqual(VISIT_STEP_CATALOG, CATALOG);
+    });
+
+    it('visitStepsFromRequired: dựng từ required_steps → 6 bước present, required theo danh sách', () => {
+        const v = visitStepsFromRequired(['checkin', 'stock_check', 'checkout']);
+        assert.equal(v.length, 6);
+        assert.ok(v.every((x) => x.present === true));
+        assert.deepEqual(v.filter((x) => x.required).map((x) => x.step), ['checkin', 'stock_check', 'checkout']);
+        assert.equal(v[0].step, 'checkin');
+        assert.equal(v[5].step, 'checkout');
+    });
+
+    it('normalize: tắt checkin/checkout → ÉP LẠI present+required', () => {
+        const v = normalizeVisitSteps([
+            { step: 'checkin', present: false, required: false },
+            { step: 'order', present: true, required: false },
+            { step: 'checkout', present: false, required: false },
+        ]);
+        const ci = v.find((x) => x.step === 'checkin');
+        const co = v.find((x) => x.step === 'checkout');
+        assert.deepEqual([ci.present, ci.required, co.present, co.required], [true, true, true, true]);
+    });
+
+    it('normalize: required mà present:false → present=true (bước bắt buộc phải hiện)', () => {
+        const v = normalizeVisitSteps([{ step: 'note', present: false, required: true }]);
+        const n = v.find((x) => x.step === 'note');
+        assert.deepEqual([n.present, n.required], [true, true]);
+    });
+
+    it('normalize: loại step lạ + khử trùng, bù step thiếu (ẩn), checkin ĐẦU · checkout CUỐI', () => {
+        const v = normalizeVisitSteps([
+            { step: 'checkout', present: true, required: true },
+            { step: 'hack', present: true, required: true },
+            { step: 'order', present: true, required: true },
+            { step: 'order', present: false, required: false }, // trùng → bỏ
+            { step: 'checkin', present: true, required: true },
+        ]);
+        assert.deepEqual(v.map((x) => x.step), ['checkin', 'order', 'display_photo', 'stock_check', 'note', 'checkout']);
+        assert.equal(v.find((x) => x.step === 'order').required, true, 'giữ bản đầu tiên khi trùng');
+        const missing = v.find((x) => x.step === 'display_photo');
+        assert.deepEqual([missing.present, missing.required], [false, false], 'step thiếu → bù dạng ẩn');
+    });
+
+    it('normalize: giữ thứ tự người dùng đặt cho các bước giữa', () => {
+        const v = normalizeVisitSteps([
+            { step: 'checkin', present: true, required: true },
+            { step: 'note', present: true, required: false },
+            { step: 'stock_check', present: true, required: true },
+            { step: 'display_photo', present: false, required: false },
+            { step: 'order', present: true, required: false },
+            { step: 'checkout', present: true, required: true },
+        ]);
+        assert.deepEqual(v.map((x) => x.step), ['checkin', 'note', 'stock_check', 'display_photo', 'order', 'checkout']);
+    });
+
+    it('normalize: input rác (null/chuỗi/không phải mảng) → null (để caller fallback)', () => {
+        assert.equal(normalizeVisitSteps(null), null);
+        assert.equal(normalizeVisitSteps('abc'), null);
+        assert.equal(normalizeVisitSteps([]), null);
+    });
+
+    it('requiredFromVisitSteps = các step present && required, đúng thứ tự', () => {
+        const v = normalizeVisitSteps([
+            { step: 'checkin', present: true, required: true },
+            { step: 'note', present: true, required: true },
+            { step: 'stock_check', present: false, required: false },
+            { step: 'order', present: true, required: false },
+            { step: 'checkout', present: true, required: true },
+        ]);
+        assert.deepEqual(requiredFromVisitSteps(v), ['checkin', 'note', 'checkout']);
+    });
+});
+
+describe('65A · buildRules hai chiều visit_steps ⇄ required_steps', () => {
+    it('chưa có visit_steps (default) → dựng từ required_steps mặc định; trải nghiệm y hệt cũ', () => {
+        const r = buildRules();
+        assert.deepEqual(r.required_steps, ['checkin', 'checkout']);
+        assert.equal(r.visit_steps.length, 6);
+        assert.ok(r.visit_steps.every((x) => x.present === true));
+        assert.deepEqual(r.visit_steps.filter((x) => x.required).map((x) => x.step), ['checkin', 'checkout']);
+    });
+
+    it('chỉ có required_steps tuỳ chỉnh (DB cũ) → visit_steps required theo đó, không lệch', () => {
+        const r = buildRules({ 'route.required_steps': '["checkin","display_photo","stock_check","checkout"]' });
+        assert.deepEqual(r.required_steps, ['checkin', 'display_photo', 'stock_check', 'checkout']);
+        assert.deepEqual(r.visit_steps.filter((x) => x.required).map((x) => x.step), ['checkin', 'display_photo', 'stock_check', 'checkout']);
+    });
+
+    it('có visit_steps → required_steps DẪN XUẤT = present && required (bỏ qua required_steps thô lệch)', () => {
+        const r = buildRules({
+            'route.required_steps': '["checkin","checkout"]',
+            'route.visit_steps': JSON.stringify([
+                { step: 'checkin', present: true, required: true },
+                { step: 'stock_check', present: true, required: true },
+                { step: 'order', present: false, required: false },
+                { step: 'display_photo', present: true, required: false },
+                { step: 'note', present: true, required: false },
+                { step: 'checkout', present: true, required: true },
+            ]),
+        });
+        assert.deepEqual(r.required_steps, ['checkin', 'stock_check', 'checkout']);
+        assert.deepEqual(r.visit_steps.map((x) => x.step), ['checkin', 'stock_check', 'order', 'display_photo', 'note', 'checkout']);
+        assert.equal(r.visit_steps.find((x) => x.step === 'order').present, false);
+    });
+
+    it('visit_steps hỏng (JSON lỗi / rỗng) → fallback dựng từ required_steps', () => {
+        const r1 = buildRules({ 'route.visit_steps': '{bad json', 'route.required_steps': '["checkin","note","checkout"]' });
+        assert.deepEqual(r1.required_steps, ['checkin', 'note', 'checkout']);
+        assert.equal(r1.visit_steps.length, 6);
+        const r2 = buildRules({ 'route.visit_steps': '' });
+        assert.deepEqual(r2.required_steps, ['checkin', 'checkout']);
+    });
+
+    it('visit_steps tắt checkin/checkout trong DB (ghi tay) → rules vẫn ép bắt buộc', () => {
+        const r = buildRules({ 'route.visit_steps': JSON.stringify([{ step: 'checkin', present: false, required: false }, { step: 'checkout', present: false, required: false }]) });
+        assert.ok(r.required_steps.includes('checkin') && r.required_steps.includes('checkout'));
     });
 });
