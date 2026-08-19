@@ -11,6 +11,7 @@ const { visitDetailColumns } = require('./lib/reports');
 const importPoints = require('./lib/import_points');
 const routeImport = require('./lib/route_import');
 const routeTemplate = require('./lib/route_template');
+const { buildRules, normalizeVisitSteps, requiredFromVisitSteps, LOCKED_STEPS, parseJson } = require('./lib/settings');
 
 const ctrl = {};
 
@@ -751,6 +752,71 @@ ctrl.visit_time = async function (req, res, next) {
             saved: req.query.saved === '1',
             prefix: req.baseUrl,
         });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** 65A — nhãn tiếng Việt cho catalog bước (khớp App VisitStep). */
+const VISIT_STEP_LABELS = {
+    checkin: 'Check-in (chụp ảnh đến điểm)',
+    order: 'Lên đơn hàng',
+    display_photo: 'Chụp ảnh trưng bày',
+    stock_check: 'Kiểm tồn kho',
+    note: 'Ghi chú',
+    checkout: 'Check-out',
+};
+
+/**
+ * 65A — Màn admin "Các bước viếng thăm": hiện/ẩn · bắt buộc · thứ tự cho MỌI khách hàng
+ * (chưa phân theo loại KH). Đọc qua buildRules → luôn có visit_steps (chưa cấu hình thì dựng
+ * từ required_steps hiện hành → hiển thị đúng trải nghiệm đang chạy). checkin/checkout khoá.
+ */
+ctrl.visit_steps = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const S = req.db.getModel('res.setting', { user: req.user });
+        const raw = {};
+        for (const id of ['route.visit_steps', 'route.required_steps']) {
+            const v = await S.readStr(id);
+            if (v !== null && v !== undefined) raw[id] = v;
+        }
+        const steps = buildRules(raw).visit_steps.map((x) => ({
+            ...x, label: VISIT_STEP_LABELS[x.step] || x.step, locked: LOCKED_STEPS.includes(x.step),
+        }));
+        res.render('route:visit-steps', {
+            steps, saved: req.query.saved === '1', err: req.query.err ? String(req.query.err) : '', prefix: req.baseUrl,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * Lưu cấu hình bước: KHÔNG tin client — chuẩn hoá qua normalizeVisitSteps (ép checkin/checkout,
+ * required ⇒ present, loại step lạ, checkout cuối). Ghi route.visit_steps + route.required_steps
+ * DẪN XUẤT (App cũ + rt.visit.close vẫn đọc required_steps). Input hỏng → redirect kèm err,
+ * KHÔNG ghi (tránh báo thành công giả).
+ */
+ctrl.visit_steps_save = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const steps = normalizeVisitSteps(parseJson(req.body.steps_json, null));
+        if (!steps) {
+            res.redirect(req.baseUrl + '/settings/visit-steps?err=' + encodeURIComponent('Dữ liệu bước không hợp lệ, chưa lưu'));
+            return;
+        }
+        const S = req.db.getModel('res.setting', { user: req.user });
+        // Ghi đè giá trị sống (KHÔNG write_only) → base Model tự ghi sys_log (audit).
+        await S.write({
+            id: 'route.visit_steps', _value: JSON.stringify(steps),
+            category: 'route', module: 'route', datatype: 'json', name: 'Các bước viếng thăm (hiện/ẩn · bắt buộc · thứ tự)',
+        });
+        await S.write({
+            id: 'route.required_steps', _value: JSON.stringify(requiredFromVisitSteps(steps)),
+            category: 'route', module: 'route', datatype: 'json', name: 'Các bước viếng thăm bắt buộc',
+        });
+        res.redirect(req.baseUrl + '/settings/visit-steps?saved=1');
     } catch (error) {
         next(error);
     }

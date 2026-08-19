@@ -171,6 +171,9 @@ rt.post('rt-display-photos-save', '/settings/display-photos', controller.display
 // #12A (15_FIX_8_12_GUIDE) — màn admin "Thời gian viếng thăm" (min/max phút + chế độ ép check-out).
 rt.get('rt-visit-time', '/settings/visit-time', controller.visit_time);
 rt.post('rt-visit-time-save', '/settings/visit-time', controller.visit_time_save);
+// 65A — cấu hình bước viếng thăm chung (hiện/ẩn · bắt buộc · thứ tự)
+rt.get('rt-visit-steps', '/settings/visit-steps', controller.visit_steps);
+rt.post('rt-visit-steps-save', '/settings/visit-steps', controller.visit_steps_save);
 // Màn admin "Bán kính check-in" — 1 giá trị chung; để trống/0 = không giới hạn (route.checkin_radius_m).
 rt.get('rt-checkin-radius', '/settings/checkin-radius', controller.checkin_radius);
 rt.post('rt-checkin-radius-save', '/settings/checkin-radius', controller.checkin_radius_save);
@@ -193,6 +196,7 @@ nav.register([
     { parent: 'rt-settings-group', id: 'rt-assignment', url: 'rt-assignment', text: 'Phân công nhân sự', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-display-photos', url: 'rt-display-photos', text: 'Loại ảnh viếng thăm', p: p.MANAGE },
     { parent: 'rt-settings-group', id: 'rt-visit-time', url: 'rt-visit-time', text: 'Thời gian viếng thăm', p: p.MANAGE },
+    { parent: 'rt-settings-group', id: 'rt-visit-steps', url: 'rt-visit-steps', text: 'Các bước viếng thăm', p: p.MANAGE },
     { parent: 'rt-settings-group', id: 'rt-checkin-radius', url: 'rt-checkin-radius', text: 'Bán kính check-in', p: p.MANAGE },
     { parent: 'rt-settings-group', id: 'rt-customer-segments', url: 'rt-customer-segments', text: 'Phân khúc khách hàng', p: p.MANAGE },
     { parent: 'rt-settings-group', id: 'rt-coords-audit', url: 'rt-coords-audit', text: 'Rà soát toạ độ điểm bán', p: p.MANAGE },

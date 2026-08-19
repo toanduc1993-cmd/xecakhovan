@@ -1,0 +1,93 @@
+extends /layout
+block vars
+  - var title = "Các bước viếng thăm"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+block main
+  .row
+    .col-md-10
+      if saved
+        .alert.alert-success(role="alert")
+          .alert-text Đã lưu cấu hình các bước viếng thăm. App nhận cấu hình mới ở lần đồng bộ kế tiếp.
+      if err
+        .alert.alert-danger(role="alert")
+          .alert-text= err
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Cấu hình bước viếng thăm (áp dụng chung cho mọi điểm bán)
+        form(method="post" action=`${prefix}/settings/visit-steps` onsubmit="return collectVisitSteps()")
+          .kt-portlet__body
+            p.text-muted
+              | Thứ tự dòng = thứ tự bước trên App. Bước <b>ẩn</b> không hiện trên App; bước <b>bắt buộc</b> phải hoàn thành mới được check-out (bắt buộc ⇒ luôn hiện).
+              br
+              | <b>Check-in</b> và <b>Check-out</b> là bước bắt buộc của hệ thống, không thể tắt.
+            .table-responsive
+              table.table.table-bordered.table-hover#vs-tbl
+                thead
+                  tr
+                    th(style="width:60px;") STT
+                    th Bước
+                    th.text-center(style="width:100px;") Hiện
+                    th.text-center(style="width:110px;") Bắt buộc
+                    th.text-center(style="width:120px;") Thứ tự
+                tbody
+                  each s, i in steps
+                    tr(data-step=s.step data-locked=s.locked ? '1' : '0')
+                      td.text-center.vs-idx= i + 1
+                      td
+                        b= s.label
+                        if s.locked
+                          span.kt-badge.kt-badge--warning.kt-badge--inline.ml-2 bắt buộc, không thể tắt
+                        div.text-muted(style="font-size:11px;")= s.step
+                      td.text-center
+                        input(type="checkbox" name="present" checked=(s.present || s.locked) disabled=s.locked onchange="onPresentChange(this)")
+                        if s.locked
+                          input(type="hidden" name="present_locked" value="1")
+                      td.text-center
+                        input(type="checkbox" name="required" checked=(s.required || s.locked) disabled=s.locked onchange="onRequiredChange(this)")
+                      td.text-center
+                        if s.locked
+                          span.text-muted —
+                        else
+                          button.btn.btn-sm.btn-secondary(type="button" title="Lên" onclick="moveRow(this,-1)") ▲
+                          | &nbsp;
+                          button.btn.btn-sm.btn-secondary(type="button" title="Xuống" onclick="moveRow(this,1)") ▼
+          .kt-portlet__foot
+            input(type="hidden" name="steps_json" id="vs-steps-json")
+            button.btn.btn-primary(type="submit") Lưu cấu hình
+            a.btn.btn-secondary.ml-2(href=`${prefix}/settings/visit-steps`) Huỷ
+  script.
+    function renumber() {
+      var rows = document.querySelectorAll('#vs-tbl tbody tr');
+      for (var i = 0; i < rows.length; i++) rows[i].querySelector('.vs-idx').textContent = i + 1;
+    }
+    // Chỉ đổi chỗ giữa các bước KHÔNG khoá; checkin luôn đầu, checkout luôn cuối.
+    function moveRow(btn, dir) {
+      var tr = btn.closest('tr');
+      var sib = dir < 0 ? tr.previousElementSibling : tr.nextElementSibling;
+      if (!sib || sib.getAttribute('data-locked') === '1') return;
+      if (dir < 0) tr.parentNode.insertBefore(tr, sib); else tr.parentNode.insertBefore(sib, tr);
+      renumber();
+    }
+    // required ⇒ present: tick bắt buộc thì tự tick hiện; bỏ hiện thì tự bỏ bắt buộc.
+    function onRequiredChange(cb) {
+      if (cb.checked) cb.closest('tr').querySelector('[name=present]').checked = true;
+    }
+    function onPresentChange(cb) {
+      if (!cb.checked) cb.closest('tr').querySelector('[name=required]').checked = false;
+    }
+    function collectVisitSteps() {
+      var rows = [].map.call(document.querySelectorAll('#vs-tbl tbody tr'), function (tr) {
+        var locked = tr.getAttribute('data-locked') === '1';
+        return {
+          step: tr.getAttribute('data-step'),
+          present: locked || tr.querySelector('[name=present]').checked,
+          required: locked || tr.querySelector('[name=required]').checked
+        };
+      });
+      document.getElementById('vs-steps-json').value = JSON.stringify(rows);
+      return true;
+    }
