@@ -14,7 +14,10 @@ ctrl.login = function (req, res, next) {
         error = req.session.error;
         req.session.error = null;
     }
-    res.render('login', { title: config.app_name, error: error });
+    // `config` chưa bao giờ được khai báo trong file này (dòng require ở đầu file bị comment
+    // từ commit đầu tiên) — GET /system/login ném ReferenceError. Lấy từ req.core, là chỗ
+    // auth.middleware() gắn app vào request.
+    res.render('login', { title: req.core.config.app_name, error: error });
 }
 
 ctrl.processLogin = function (req, res, next) {
