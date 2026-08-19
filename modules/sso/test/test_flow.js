@@ -1,0 +1,343 @@
+/**
+ * Luồng OIDC đầu-cuối chạy trên provider THẬT (oidc-provider) + Express + Redis giả.
+ *
+ * Test này tồn tại vì phần lớn lỗi bảo mật của một OP không nằm ở đơn vị nào cả — chúng nằm
+ * ở chỗ ghép: PKCE có thật sự bắt buộc không, code có dùng lại được không, discovery có
+ * quảng cáo đúng issuer không, devInteractions đã tắt chưa.
+ */
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const express = require('express');
+
+const providerLib = require('../lib/provider');
+const interaction = require('../interaction');
+const secretbox = require('../lib/secretbox');
+const { fakeApp, TEST_SECRET } = require('./helpers');
+
+const PORT = 34099;
+const ORIGIN = `http://127.0.0.1:${PORT}`;
+const ISSUER = `${ORIGIN}/sso/oidc`;
+const REDIRECT_URI = 'https://rp.example.test/callback';
+const CLIENT_ID = 'rp-test';
+const CLIENT_SECRET = 'rp-test-secret-value';
+
+const USER = {
+    id: 7,
+    sso_sub: '11111111-2222-3333-4444-555555555555',
+    username: 'nvkd01',
+    name: 'Nguyễn Văn A',
+    email: 'a@lilog.vn',
+    password: '$argon2id$hash',
+    active: true,
+    admin: false,
+    is_external: false,
+    account_type: 'system',
+    party_id: 42,
+    updated_at: '2026-08-01T10:00:00.000Z',
+};
+
+let server;
+let app;
+let currentUser = USER;   // đổi được giữa các test để mô phỏng người đăng nhập khác
+
+// ── tiện ích ─────────────────────────────────────────────────────────────────────────────
+function pkce() {
+    const verifier = crypto.randomBytes(32).toString('base64url');
+    const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+    return { verifier, challenge };
+}
+
+/** Cookie jar tối thiểu — provider dùng cookie để nối authorize ↔ interaction. */
+function jar() {
+    const store = new Map();
+    return {
+        header() { return [...store.entries()].map(([k, v]) => `${k}=${v}`).join('; ') },
+        absorb(res) {
+            for (const line of res.headers.getSetCookie()) {
+                const [pair] = line.split(';');
+                const idx = pair.indexOf('=');
+                const name = pair.slice(0, idx);
+                const value = pair.slice(idx + 1);
+                if (value === '' ) { store.delete(name) } else { store.set(name, value) }
+            }
+        },
+    };
+}
+
+/** Đi theo chuỗi redirect nội bộ cho tới khi ra khỏi ORIGIN (tức là về redirect_uri của RP). */
+async function follow(url, cookies, maxHops = 10) {
+    let current = url;
+    for (let i = 0; i < maxHops; i += 1) {
+        const res = await fetch(current, { redirect: 'manual', headers: { cookie: cookies.header() } });
+        cookies.absorb(res);
+        if (res.status < 300 || res.status >= 400) { return { res, url: current } }
+        const location = new URL(res.headers.get('location'), ORIGIN).href;
+        if (!location.startsWith(ORIGIN)) { return { res, url: location, external: true } }
+        current = location;
+    }
+    throw new Error('quá nhiều redirect');
+}
+
+function authUrl({ challenge, scope = 'openid profile email lilog', extra = {} }) {
+    const params = new URLSearchParams(Object.assign({
+        client_id: CLIENT_ID,
+        response_type: 'code',
+        redirect_uri: REDIRECT_URI,
+        scope,
+        state: 'state-123',
+        nonce: 'nonce-123',
+    }, extra));
+    if (challenge) {
+        params.set('code_challenge', challenge);
+        params.set('code_challenge_method', 'S256');
+    }
+    return `${ISSUER}/auth?${params.toString()}`;
+}
+
+async function exchangeCode(code, verifier) {
+    const body = new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: REDIRECT_URI,
+        code_verifier: verifier,
+    });
+    const basic = Buffer.from(`${encodeURIComponent(CLIENT_ID)}:${encodeURIComponent(CLIENT_SECRET)}`).toString('base64');
+    const res = await fetch(`${ISSUER}/token`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', authorization: `Basic ${basic}` },
+        body,
+    });
+    return { status: res.status, body: await res.json() };
+}
+
+/** Chạy trọn một lần đăng nhập, trả về authorization code. */
+async function getCode(challenge) {
+    const cookies = jar();
+    const out = await follow(authUrl({ challenge }), cookies);
+    assert.ok(out.external, 'phải kết thúc bằng redirect về RP');
+    return new URL(out.url).searchParams;
+}
+
+// ── dựng server ──────────────────────────────────────────────────────────────────────────
+before(async () => {
+    const clientRow = {
+        id: 1,
+        client_id: CLIENT_ID,
+        client_name: 'RP thử nghiệm',
+        client_secret_enc: secretbox.seal(TEST_SECRET, 1, CLIENT_SECRET),
+        application_type: 'web',
+        token_endpoint_auth_method: 'client_secret_basic',
+        allowed_account_types: ['system'],
+        required_permission: null,
+        first_party: true,
+        post_logout_redirect_uris: [],
+        backchannel_logout_uri: null,
+        active: true,
+        _redirect_uris: [REDIRECT_URI],
+    };
+
+    app = fakeApp({
+        secret: TEST_SECRET,
+        users: [USER],
+        roles: { 7: [{ role_id_name: 'NVKD' }] },
+        clients: [clientRow],
+    });
+    app.config.sso.issuer = ISSUER;
+
+    interaction.init(app);
+
+    const server_app = express();
+    // Dùng đúng View của core: nó là thứ phân giải tên dạng 'module:view' (sso:denied).
+    // Express gốc không hiểu cú pháp đó nên nếu test tự cấu hình sẽ bỏ lọt lỗi view.
+    const path = require('node:path');
+    const CoreView = require('../../../core/lib/view');
+    server_app.set('view', CoreView);
+    server_app.set('views', [
+        path.join(process.cwd(), 'views', 'metronic'),
+        path.join(process.cwd(), 'modules', ':module', 'views'),
+    ]);
+    server_app.set('view engine', 'pug');
+    server_app.use(express.urlencoded({ extended: true }));
+
+    const router = express.Router();
+    router.use('/oidc', providerLib.middleware());
+    // Thay cho express-session + passport: gắn sẵn người dùng đang đăng nhập.
+    router.use((req, res, next) => {
+        req.user = currentUser;
+        req.core = app;
+        res.locals.app = { theme: 'metronic', name: 'test' };
+        next();
+    });
+    router.get('/interaction/:uid', interaction.show);
+    server_app.use('/sso', router);
+
+    server = server_app.listen(PORT);
+    await new Promise((r) => server.once('listening', r));
+    await providerLib.start(app);
+});
+
+after(() => { if (server) server.close(); });
+
+// ── test ─────────────────────────────────────────────────────────────────────────────────
+describe('SSO discovery', () => {
+    it('should quảng cáo đúng issuer kèm path của mount point', async () => {
+        const disc = await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json();
+        assert.equal(disc.issuer, ISSUER,
+            'issuer lệch là RP validate claim `iss` thất bại — lỗi im lặng khó truy nhất của setup này');
+    });
+
+    it('should chỉ hỗ trợ response_type=code', async () => {
+        const disc = await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json();
+        assert.deepEqual(disc.response_types_supported, ['code']);
+    });
+
+    it('should chỉ chấp nhận PKCE S256', async () => {
+        const disc = await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json();
+        assert.deepEqual(disc.code_challenge_methods_supported, ['S256']);
+    });
+
+    it('should KHÔNG lộ khoá riêng trong JWKS', async () => {
+        const jwks = await (await fetch(`${ISSUER}/jwks`)).json();
+        assert.ok(jwks.keys.length > 0);
+        for (const k of jwks.keys) {
+            assert.equal(k.d, undefined, 'trường "d" là khoá riêng — lộ ra là ai cũng ký được IdToken');
+        }
+    });
+});
+
+describe('SSO devInteractions', () => {
+    it('should tắt — bật là ai cũng đăng nhập được bằng username bất kỳ, không cần mật khẩu', async () => {
+        const res = await fetch(`${ISSUER}/interaction/bat-ky`, { redirect: 'manual' });
+        assert.equal(res.status, 404);
+    });
+});
+
+describe('SSO authorization_code + PKCE', () => {
+    it('should cấp code rồi đổi được thành token', async () => {
+        const { verifier, challenge } = pkce();
+        const params = await getCode(challenge);
+        const code = params.get('code');
+        assert.ok(code, 'phải có authorization code');
+        assert.equal(params.get('state'), 'state-123');
+
+        const { status, body } = await exchangeCode(code, verifier);
+        assert.equal(status, 200, JSON.stringify(body));
+        assert.ok(body.access_token);
+        assert.ok(body.id_token);
+        assert.equal(body.token_type, 'Bearer');
+    });
+
+    it('should reject khi thiếu code_challenge — PKCE là bắt buộc với MỌI client', async () => {
+        const cookies = jar();
+        const out = await follow(authUrl({ challenge: null }), cookies);
+        const target = new URL(out.url);
+        const err = target.searchParams.get('error') || '';
+        assert.match(err, /invalid_request/,
+            'không bắt buộc PKCE thì code bị lộ qua log/referrer là đủ để chiếm phiên');
+    });
+
+    it('should reject khi code_verifier sai', async () => {
+        const { challenge } = pkce();
+        const params = await getCode(challenge);
+        const { status, body } = await exchangeCode(params.get('code'), crypto.randomBytes(32).toString('base64url'));
+        assert.notEqual(status, 200);
+        assert.equal(body.error, 'invalid_grant');
+    });
+
+    it('should reject khi dùng lại authorization code lần thứ hai', async () => {
+        const { verifier, challenge } = pkce();
+        const params = await getCode(challenge);
+        const code = params.get('code');
+
+        const first = await exchangeCode(code, verifier);
+        assert.equal(first.status, 200);
+
+        const second = await exchangeCode(code, verifier);
+        assert.notEqual(second.status, 200, 'code dùng lại được là replay attack');
+        assert.equal(second.body.error, 'invalid_grant');
+    });
+
+    it('should reject redirect_uri không khớp tuyệt đối', async () => {
+        const { challenge } = pkce();
+        const cookies = jar();
+        const url = authUrl({ challenge, extra: { redirect_uri: `${REDIRECT_URI}/them` } });
+        const res = await fetch(url, { redirect: 'manual', headers: { cookie: cookies.header() } });
+        // Sai redirect_uri thì KHÔNG được redirect về đó — phải báo lỗi tại chỗ.
+        assert.ok(res.status !== 302 || !String(res.headers.get('location')).startsWith(REDIRECT_URI));
+    });
+});
+
+describe('SSO IdToken', () => {
+    it('should ký bằng Ed25519 và verify được bằng khoá công khai ở JWKS', async () => {
+        const { verifier, challenge } = pkce();
+        const params = await getCode(challenge);
+        const { body } = await exchangeCode(params.get('code'), verifier);
+
+        const [h, pl, sig] = body.id_token.split('.');
+        const header = JSON.parse(Buffer.from(h, 'base64url'));
+        assert.match(header.alg, /^(EdDSA|Ed25519)$/);
+
+        const jwks = await (await fetch(`${ISSUER}/jwks`)).json();
+        const jwk = jwks.keys.find((k) => k.kid === header.kid);
+        assert.ok(jwk, 'kid trong IdToken phải có mặt ở JWKS');
+
+        const pub = crypto.createPublicKey({ key: jwk, format: 'jwk' });
+        const ok = crypto.verify(null, Buffer.from(`${h}.${pl}`), pub, Buffer.from(sig, 'base64url'));
+        assert.equal(ok, true, 'chữ ký IdToken không verify được');
+    });
+
+    it('should đặt sub = account.sso_sub chứ KHÔNG phải account.id', async () => {
+        const { verifier, challenge } = pkce();
+        const params = await getCode(challenge);
+        const { body } = await exchangeCode(params.get('code'), verifier);
+        const payload = JSON.parse(Buffer.from(body.id_token.split('.')[1], 'base64url'));
+
+        assert.equal(payload.sub, USER.sso_sub);
+        assert.notEqual(String(payload.sub), String(USER.id),
+            'dùng serial id làm sub là để lộ quy mô hệ thống và cho phép dò tài khoản');
+        assert.equal(payload.iss, ISSUER);
+        assert.equal(payload.aud, CLIENT_ID);
+        assert.equal(payload.nonce, 'nonce-123');
+    });
+});
+
+describe('SSO userinfo', () => {
+    it('should trả claim theo scope và KHÔNG rò mật khẩu', async () => {
+        const { verifier, challenge } = pkce();
+        const params = await getCode(challenge);
+        const { body } = await exchangeCode(params.get('code'), verifier);
+
+        const res = await fetch(`${ISSUER}/me`, { headers: { authorization: `Bearer ${body.access_token}` } });
+        assert.equal(res.status, 200);
+        const info = await res.json();
+
+        assert.equal(info.sub, USER.sso_sub);
+        assert.equal(info.preferred_username, 'nvkd01');
+        assert.equal(info.email_verified, false);
+        assert.deepEqual(info.roles, ['NVKD']);
+        for (const leak of ['password', 'party_id', 'admin', 'id']) {
+            assert.equal(info[leak], undefined, `userinfo rò "${leak}"`);
+        }
+    });
+});
+
+describe('SSO kiểm soát truy cập theo client', () => {
+    it('should từ chối tài khoản member vào client chỉ cho phép system', async () => {
+        const member = Object.assign({}, USER, { id: 8, account_type: 'member', sso_sub: 'sub-member', username: 'member01' });
+        currentUser = member;
+        try {
+            const { challenge } = pkce();
+            const cookies = jar();
+            const out = await follow(authUrl({ challenge }), cookies);
+            assert.equal(out.res.status, 403, 'phải chặn tại màn interaction, không cấp code');
+            assert.ok(!out.external, 'không được redirect kèm code về RP');
+            const html = await out.res.text();
+            assert.match(html, /Không có quyền truy cập/, 'trang từ chối phải render được, không phải 500');
+            assert.ok(!/account_type|allowed_account_types|sys_manage/.test(html),
+                'lý do từ chối chỉ được ghi log, không hiện ra trình duyệt');
+        } finally {
+            currentUser = USER;
+        }
+    });
+});

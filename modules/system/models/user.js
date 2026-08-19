@@ -28,6 +28,13 @@ class User extends Model {
             account_type: {datatype: "VARCHAR(20)", required: true, label: "Loại tài khoản", default: "'system'"},
             force_change_password: {datatype: "BOOLEAN", label: "Phải đổi mật khẩu", default: false},
             login_failure_count: {datatype: DATATYPES.INTEGER, label: "Login Failure", default: 0},
+            // Định danh ĐỐI NGOẠI của tài khoản — claim `sub` trong IdToken cấp cho các app
+            // SSO (ADR-0005). Không dùng `id` vì id là serial: lộ ra ngoài là lộ quy mô hệ
+            // thống và cho phép dò tài khoản. Sinh 1 lần lúc tạo hàng, sau đó BẤT BIẾN —
+            // đổi sso_sub = mọi RP coi như một người dùng khác.
+            // Phải khai ở đây dù migration đã tạo cột: `db sync` DROP mọi cột model không biết.
+            sso_sub: {datatype: "UUID", required: true, unique: true, importable: false,
+                label: "SSO Subject", default: "gen_random_uuid()"},
         }, db)
         this.roles = new Model("account_role", {
             role_id: {pk: true, datatype: 'integer', relationship: {model: 'role', ondelete: 'CASCADE'}},
@@ -122,6 +129,10 @@ class User extends Model {
             //khong cap nhat truong nay
             delete args.admin;
         }
+        // sso_sub do DB sinh và bất biến. Cho ghi qua /model/write là mở đường cho hai chuyện:
+        // gán trùng sub của người khác (mạo danh trên mọi app SSO), hoặc đổi sub để cắt đứt
+        // liên kết tài khoản ở phía RP. Không có luồng nghiệp vụ nào cần sửa cột này.
+        delete args.sso_sub;
         if (args.password){
             await this.check_password_policy(args.password);
             args.password = await this.auth.hashAsync(args.password);

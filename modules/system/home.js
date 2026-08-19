@@ -1,6 +1,7 @@
 // const saga = require('../../saga'),
 //     config = saga.config;
 const passport = require('passport');
+const hooks = require('template-core/lib/hooks');
 const {ACCOUNT_TYPE} = require('./models/user');
 
 var ctrl = {};
@@ -60,7 +61,15 @@ ctrl.processLogin = function (req, res, next) {
 }
 
 ctrl.logout = function (req, res, next) {
+    // Giữ lại định danh SSO TRƯỚC khi huỷ session — sau destroy thì req.user không còn.
+    // sso_sub chỉ có khi module sso đã chạy migration; hệ chưa bật SSO thì nó là undefined
+    // và listener bên dưới tự bỏ qua.
+    const sso_sub = req.user && req.user.sso_sub;
     req.session.destroy(function () {
+        // Side-effect (bắn back-channel logout tới các RP) chỉ chạy SAU khi session đã mất
+        // thật, và chạy qua queue nên không giữ response lại. Module nào quan tâm thì
+        // addAction('user.logout') — modules/system không cần biết có SSO hay không.
+        hooks.doAction('user.logout', { sso_sub, username: req.user && req.user.username });
         res.redirect(req._url('login'));
     });
 }

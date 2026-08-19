@@ -26,9 +26,17 @@ const config = {
     },
     security: {
         secret: 'a-very-secure-secret',
+        // Tăng số này để xoay khoá ký SSO. KHÔNG xoay bằng cách đổi `secret` —
+        // làm vậy là văng toàn bộ session web và mọi API JWT đang lưu hành.
+        sso_key_version: 1,
         iterations: 92,
         permissionsize: 128,
         prefix: 'sess:'
+    },
+    // Module SSO (ADR-0005). issuer PHẢI kèm path /sso/oidc — router module được
+    // mount tại prefix nên Koa bên trong chỉ thấy path đã bị Express cắt.
+    sso: {
+        issuer: 'http://localhost:3403/sso/oidc',
     },
     session: {
         store: "redis", //pg
@@ -56,6 +64,6 @@ const config = {
         skip_models: [],
         single_flight_ttl_ms: 10000
     },
-    modules: ['system', 'portal', 'vehicle', 'website/admin', 'website/frontend'] //frontend module must alway be loaded last
+    modules: ['system', 'portal', 'vehicle', 'website/admin', 'sso', 'website/frontend'] //frontend module must alway be loaded last
 }
 module.exports = config;
