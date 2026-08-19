@@ -150,3 +150,35 @@ describe('E-BE-3 · rt.mobile.sync_delta (mock db)', () => {
         assert.equal(draft.reason, 'Thiếu ĐKKD');
     });
 });
+
+describe('65A · sync rules mang visit_steps + required_steps (bootstrap + delta)', () => {
+    const cfg = [
+        { step: 'checkin', present: true, required: true },
+        { step: 'stock_check', present: true, required: true },
+        { step: 'order', present: false, required: false },
+        { step: 'display_photo', present: true, required: false },
+        { step: 'note', present: true, required: false },
+        { step: 'checkout', present: true, required: true },
+    ];
+
+    it('bootstrap: chưa cấu hình → visit_steps mặc định 6 bước + required_steps cũ (tương thích App cũ)', async () => {
+        const m = makeMobile({ assignments: [] });
+        const r = await m.sync_bootstrap({ device: 'd1' });
+        assert.equal(r.rules.visit_steps.length, 6);
+        assert.deepEqual(r.rules.required_steps, ['checkin', 'checkout']);
+    });
+
+    it('bootstrap: đã cấu hình → visit_steps đúng thứ tự + required_steps DẪN XUẤT', async () => {
+        const m = makeMobile({ assignments: [], settings: [{ id: 'route.visit_steps', _value: JSON.stringify(cfg) }] });
+        const r = await m.sync_bootstrap({ device: 'd1' });
+        assert.deepEqual(r.rules.visit_steps.map((x) => x.step), ['checkin', 'stock_check', 'order', 'display_photo', 'note', 'checkout']);
+        assert.deepEqual(r.rules.required_steps, ['checkin', 'stock_check', 'checkout']);
+    });
+
+    it('delta: changed.rules cũng mang visit_steps + required_steps', async () => {
+        const m = makeMobile({ assignments: [], settings: [{ id: 'route.visit_steps', _value: JSON.stringify(cfg) }] });
+        const r = await m.sync_delta({ sync_token: '2026-05-30T00:00:00.000Z' });
+        assert.equal(r.changed.rules.visit_steps.length, 6);
+        assert.deepEqual(r.changed.rules.required_steps, ['checkin', 'stock_check', 'checkout']);
+    });
+});
