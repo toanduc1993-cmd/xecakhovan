@@ -139,7 +139,7 @@ http://app.liberico.vn/admin/transport/trip/driver-view`,
                 }
             }
         }
-        db.on('tp.trip:change', handle_trip_change);
+        //db.on('tp.trip:change', handle_trip_change);
         db.on('sys.notification:create', handle_notification);
         db.on('res.setting:change', async (msg) => {
             if (msg.id == 'sys.telegram.token'){
