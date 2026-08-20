@@ -20,13 +20,44 @@ function init(app) {
     accounts = createAccountService(app);
 }
 
+const NOT_READY = 'Dịch vụ đăng nhập chưa sẵn sàng, vui lòng thử lại sau ít phút.';
+
 function requireProvider(req, res) {
     const provider = providerLib.get();
     if (!provider) {
-        res.status(503).render('error', { message: 'Dịch vụ đăng nhập chưa sẵn sàng, vui lòng thử lại sau ít phút.', error: false });
+        res.status(503).render('error', { message: NOT_READY, error: false });
         return null;
     }
     return provider;
+}
+
+/**
+ * Bản dành cho POST đăng nhập: form login KHÔNG submit thường.
+ * views/metronic/login.pug nạp login-general.js, script này chặn nút bấm, ajaxSubmit và chờ
+ * JSON {ok, url} / {ok:false, message} — đúng giao kèo mà modules/system/home.processLogin
+ * đang dùng với ?noredirect=true. Trả redirect hoặc HTML ở đây thì jQuery đi theo redirect,
+ * nhận HTML, thấy response.ok là undefined và hiện một thanh đỏ RỖNG.
+ */
+function requireProviderJson(req, res) {
+    const provider = providerLib.get();
+    if (!provider) {
+        res.status(503).json({ ok: false, message: NOT_READY });
+        return null;
+    }
+    return provider;
+}
+
+/** Từ chối trong luồng AJAX. Lý do đầy đủ chỉ vào log, không ra trình duyệt. */
+function denyJson(req, res, client, reason) {
+    req.core.logger.warn({
+        username: req.user && req.user.username,
+        client_id: client && client.clientId,
+        reason,
+    }, 'SSO: từ chối đăng nhập vào ứng dụng');
+    res.json({
+        ok: false,
+        message: `Tài khoản của bạn không được phép đăng nhập vào ${(client && client.clientName) || 'ứng dụng này'}.`,
+    });
 }
 
 /** Người dùng hợp lệ nhưng không được vào app này. Lý do chỉ ghi log, không hiện ra ngoài. */
@@ -64,7 +95,6 @@ async function show(req, res, next) {
             }
             return res.render('login', {
                 title: req.core.config.app_name,
-                error: req.query.error === '1' ? 'Sai tên đăng nhập hoặc mật khẩu' : false,
                 form_action: `/sso/interaction/${uid}/login`,
                 login_title: `Đăng nhập vào ${client.clientName}`,
             });
@@ -81,17 +111,18 @@ async function show(req, res, next) {
     }
 }
 
-/** POST /sso/interaction/:uid/login */
+/**
+ * POST /sso/interaction/:uid/login — luôn trả JSON, xem requireProviderJson().
+ */
 function login(req, res, next) {
-    const provider = requireProvider(req, res);
+    const provider = requireProviderJson(req, res);
     if (!provider) { return }
-    const uid = req.params.uid;
 
     passport.authenticate('local', function (err, user) {
         if (err) { return next(err) }
         // Không phân biệt "sai mật khẩu" với "không có tài khoản" — nói rõ là cho phép dò
         // username. Thông báo giống hệt /system/login.
-        if (!user) { return res.redirect(`/sso/interaction/${uid}?error=1`) }
+        if (!user) { return res.json({ ok: false, message: 'Sai tên đăng nhập hoặc mật khẩu' }) }
 
         req.logIn(user, async function (loginErr) {
             if (loginErr) { return next(loginErr) }
@@ -99,18 +130,22 @@ function login(req, res, next) {
                 const details = await provider.interactionDetails(req, res);
                 const client = await provider.Client.find(details.params.client_id);
                 if (!client) {
-                    return renderDenied(req, res, null, `client_id "${details.params.client_id}" không tồn tại`);
+                    return denyJson(req, res, null, `client_id "${details.params.client_id}" không tồn tại`);
                 }
 
                 // Kiểm tra quyền SAU khi xác thực nhưng TRƯỚC khi kết thúc interaction.
                 // Đảo thứ tự (kiểm quyền trước khi biết mật khẩu đúng) sẽ để lộ tài khoản nào
                 // có tồn tại; kiểm sau khi đã phát code thì quá muộn.
                 const check = await accounts.checkClientAccess(user, clientMeta(client));
-                if (!check.ok) { return renderDenied(req, res, client, check.reason) }
+                if (!check.ok) { return denyJson(req, res, client, check.reason) }
 
-                await provider.interactionFinished(req, res, {
+                // interactionResult (KHÔNG phải interactionFinished): nó lưu kết quả rồi TRẢ VỀ
+                // url thay vì tự phát 303. Trình duyệt sẽ tự đi tiếp bằng location.href.
+                const returnTo = await provider.interactionResult(req, res, {
                     login: { accountId: user.sso_sub },
                 }, { mergeWithLastSubmission: false });
+
+                res.json({ ok: true, url: returnTo });
             } catch (e) {
                 next(e);
             }

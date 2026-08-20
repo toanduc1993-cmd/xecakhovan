@@ -21,6 +21,7 @@ const ISSUER = `${ORIGIN}/sso/oidc`;
 const REDIRECT_URI = 'https://rp.example.test/callback';
 const CLIENT_ID = 'rp-test';
 const CLIENT_SECRET = 'rp-test-secret-value';
+const CORRECT_PASSWORD = 'dung-mat-khau';
 
 const USER = {
     id: 7,
@@ -147,6 +148,18 @@ before(async () => {
 
     interaction.init(app);
 
+    // Passport + session THẬT: luồng POST đăng nhập đi qua passport.authenticate('local')
+    // và req.logIn, không thể giả bằng cách gắn req.user.
+    const session = require('express-session');
+    const passport = require('passport');
+    const LocalStrategy = require('passport-local').Strategy;
+    passport.use(new LocalStrategy((username, password, done) => {
+        if (username === USER.username && password === CORRECT_PASSWORD) { return done(null, USER) }
+        return done(null, false);
+    }));
+    passport.serializeUser((u, done) => done(null, u.id));
+    passport.deserializeUser((id, done) => done(null, id === USER.id ? USER : null));
+
     const server_app = express();
     // Dùng đúng View của core: nó là thứ phân giải tên dạng 'module:view' (sso:denied).
     // Express gốc không hiểu cú pháp đó nên nếu test tự cấu hình sẽ bỏ lọt lỗi view.
@@ -160,16 +173,21 @@ before(async () => {
     server_app.set('view engine', 'pug');
     server_app.use(express.urlencoded({ extended: true }));
 
+    server_app.use(session({ secret: 'test-session-secret', resave: false, saveUninitialized: false }));
+    server_app.use(passport.initialize());
+    server_app.use(passport.session());
+
     const router = express.Router();
     router.use('/oidc', providerLib.middleware());
-    // Thay cho express-session + passport: gắn sẵn người dùng đang đăng nhập.
     router.use((req, res, next) => {
-        req.user = currentUser;
+        // currentUser mô phỏng "đã có phiên web lilog". Đặt null để buộc hiện màn đăng nhập.
+        if (!req.user && currentUser) { req.user = currentUser }
         req.core = app;
         res.locals.app = { theme: 'metronic', name: 'test' };
         next();
     });
     router.get('/interaction/:uid', interaction.show);
+    router.post('/interaction/:uid/login', interaction.login);
     server_app.use('/sso', router);
 
     server = server_app.listen(PORT);
@@ -338,6 +356,98 @@ describe('SSO kiểm soát truy cập theo client', () => {
                 'lý do từ chối chỉ được ghi log, không hiện ra trình duyệt');
         } finally {
             currentUser = USER;
+        }
+    });
+});
+
+
+describe('SSO màn đăng nhập trả JSON cho login-general.js (regression)', () => {
+    /**
+     * views/metronic/login.pug nạp public/themes/metronic/app/custom/login/login-general.js.
+     * Script đó chặn nút submit, ajaxSubmit, rồi:
+     *     if (response.ok) location.href = response.url;
+     *     else showErrorMsg(form, 'danger', response.message);
+     * Nghĩa là endpoint PHẢI trả JSON. Trả 3xx thì jQuery đi theo redirect, nhận HTML,
+     * response.ok là undefined và người dùng thấy một thanh đỏ RỖNG — cả khi sai mật khẩu
+     * lẫn khi đăng nhập đúng.
+     */
+    async function startLogin() {
+        const { verifier, challenge } = pkce();
+        const cookies = jar();
+        const out = await follow(authUrl({ challenge }), cookies);
+        assert.equal(out.res.status, 200, 'phải dừng ở màn đăng nhập');
+        const uid = new URL(out.url).pathname.split('/').filter(Boolean).pop();
+        return { uid, cookies, verifier };
+    }
+
+    function postLogin(uid, cookies, username, password) {
+        return fetch(`${ORIGIN}/sso/interaction/${uid}/login`, {
+            method: 'POST',
+            redirect: 'manual',
+            headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: cookies.header() },
+            body: new URLSearchParams({ username, password }),
+        });
+    }
+
+    it('should trả JSON {ok:false, message} khi sai mật khẩu — KHÔNG phải redirect', async () => {
+        currentUser = null;
+        try {
+            const { uid, cookies } = await startLogin();
+            const res = await postLogin(uid, cookies, USER.username, 'sai-mat-khau');
+
+            assert.ok(res.status < 300, `trả ${res.status} (redirect) là hỏng: ajaxSubmit sẽ nhận HTML`);
+            assert.match(res.headers.get('content-type') || '', /application\/json/);
+
+            const body = await res.json();
+            assert.equal(body.ok, false);
+            assert.ok(body.message && body.message.length > 0,
+                'message rỗng chính là thanh đỏ rỗng người dùng nhìn thấy');
+        } finally { currentUser = USER; }
+    });
+
+    it('should KHÔNG phân biệt sai mật khẩu với không có tài khoản', async () => {
+        currentUser = null;
+        try {
+            const a = await startLogin();
+            const wrongPass = await (await postLogin(a.uid, a.cookies, USER.username, 'sai')).json();
+            const b = await startLogin();
+            const noUser = await (await postLogin(b.uid, b.cookies, 'khong-ton-tai', 'sai')).json();
+            assert.equal(wrongPass.message, noUser.message,
+                'thông báo khác nhau là cho phép dò username nào có thật');
+        } finally { currentUser = USER; }
+    });
+
+    it('should trả JSON {ok:true, url} khi đăng nhập đúng, url dẫn tiếp vào luồng OIDC', async () => {
+        currentUser = null;
+        try {
+            const { uid, cookies } = await startLogin();
+            const res = await postLogin(uid, cookies, USER.username, CORRECT_PASSWORD);
+
+            assert.ok(res.status < 300, `trả ${res.status} (redirect) là hỏng`);
+            const body = await res.json();
+            assert.equal(body.ok, true, JSON.stringify(body));
+            assert.ok(body.url, 'thiếu url thì trình duyệt không biết đi tiếp đâu');
+            assert.ok(body.url.includes(`/sso/oidc/auth/${uid}`),
+                `url phải quay lại authorization endpoint, nhận được: ${body.url}`);
+        } finally { currentUser = USER; }
+    });
+
+    it('should trả JSON khi tài khoản không được phép vào client, không rò lý do', async () => {
+        const member = Object.assign({}, USER, { account_type: 'member' });
+        currentUser = null;
+        const original = USER.account_type;
+        USER.account_type = 'member';   // strategy trả về chính object USER
+        try {
+            const { uid, cookies } = await startLogin();
+            const res = await postLogin(uid, cookies, USER.username, CORRECT_PASSWORD);
+            const body = await res.json();
+            assert.equal(body.ok, false);
+            assert.ok(!/account_type|allowed_account_types|permission/.test(body.message),
+                'lý do từ chối chỉ được ghi log, không trả ra trình duyệt');
+        } finally {
+            USER.account_type = original;
+            currentUser = USER;
+            void member;
         }
     });
 });
