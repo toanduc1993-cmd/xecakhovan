@@ -150,6 +150,25 @@ describe('SSO checkClientAccess', () => {
         assert.equal(r.ok, false);
     });
 
+    it('should cho tài khoản sso vào app khai allowed_account_types = [sso]', async () => {
+        const ssoUser = { ...USER, id: 9, account_type: 'sso', sso_sub: 'sub-sso' };
+        const { accounts } = svc({ users: [ssoUser] });
+        assert.equal((await accounts.checkClientAccess(ssoUser, { ...base, allowed_account_types: ['sso'] })).ok, true);
+    });
+
+    it('should NOT cho tài khoản sso vào app chỉ dành cho system', async () => {
+        const ssoUser = { ...USER, id: 9, account_type: 'sso', sso_sub: 'sub-sso' };
+        const { accounts } = svc({ users: [ssoUser] });
+        const r = await accounts.checkClientAccess(ssoUser, { ...base, allowed_account_types: ['system'] });
+        assert.equal(r.ok, false);
+    });
+
+    it('should chấp nhận sso khi client không khai allowed_account_types (mặc định mọi loại)', async () => {
+        const ssoUser = { ...USER, id: 9, account_type: 'sso', sso_sub: 'sub-sso' };
+        const { accounts } = svc({ users: [ssoUser] });
+        assert.equal((await accounts.checkClientAccess(ssoUser, base)).ok, true);
+    });
+
     it('should NOT cho tài khoản member vào app chỉ dành cho system', async () => {
         const member = { ...USER, id: 8, account_type: 'member', sso_sub: 'sub-member' };
         const { accounts } = svc({ users: [member] });

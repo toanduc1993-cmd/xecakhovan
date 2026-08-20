@@ -2,7 +2,7 @@
 //     config = saga.config;
 const passport = require('passport');
 const hooks = require('template-core/lib/hooks');
-const {ACCOUNT_TYPE} = require('./models/user');
+const {canUseAdminWeb, adminWebDeniedMessage} = require('./models/user');
 
 var ctrl = {};
 
@@ -32,11 +32,11 @@ ctrl.processLogin = function (req, res, next) {
                 return res.redirect(req._url('login'));
             }
         }
-        // Tài khoản App BTNET Member KHÔNG có phiên web quản trị: chặn TRƯỚC req.logIn để
-        // không tạo session. Đã xác thực đúng mật khẩu nên không báo "sai mật khẩu" —
-        // báo đúng lý do: sai kênh đăng nhập.
-        if (user.account_type === ACCOUNT_TYPE.MEMBER) {
-            const message = 'Tài khoản thành viên chỉ đăng nhập trên ứng dụng BTNET Member';
+        // Tài khoản không thuộc kênh web quản trị (member, sso) KHÔNG có phiên ở đây: chặn
+        // TRƯỚC req.logIn để không tạo session. Đã xác thực đúng mật khẩu nên không báo
+        // "sai mật khẩu" — báo đúng lý do: sai kênh đăng nhập.
+        if (!canUseAdminWeb(user.account_type)) {
+            const message = adminWebDeniedMessage(user.account_type);
             if (req.query.noredirect == 'true'){
                 return res.json({ok: false, message});
             }

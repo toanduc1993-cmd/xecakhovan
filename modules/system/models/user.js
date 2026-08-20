@@ -4,10 +4,61 @@ const auth = require('../auth');
 /**
  * Loại tài khoản trên bảng credential dùng chung `account`.
  * SYSTEM: nhân sự nội bộ + tài khoản tích hợp — được vào web quản trị.
- * MEMBER: tài khoản App BTNET Member (link qua bt_member_account) — CHỈ dùng trên app,
- *         bị chặn ở web quản trị (system/home.processLogin + middleware /system).
+ * MEMBER: tài khoản App BTNET Member (link qua bt_member_account) — CHỈ dùng trên app.
+ * SSO:    tài khoản chỉ để đăng nhập vào ứng dụng liên kết qua OpenID Connect (ADR-0005).
+ *
+ * MEMBER và SSO đều bị chặn khỏi web quản trị — xem canUseAdminWeb().
  */
-const ACCOUNT_TYPE = {SYSTEM: 'system', MEMBER: 'member'};
+const ACCOUNT_TYPE = {SYSTEM: 'system', MEMBER: 'member', SSO: 'sso'};
+const ACCOUNT_TYPES = Object.values(ACCOUNT_TYPE);
+
+/**
+ * Tài khoản có được vào web quản trị (/system) không?
+ *
+ * Viết dạng DANH SÁCH TRẮNG chứ không phải "chặn member": thêm loại tài khoản mới sau này
+ * sẽ mặc định BỊ CHẶN thay vì mặc định được vào. Sai sót kiểu đó im lặng và chỉ lộ ra khi
+ * ai đó đã vào được chỗ không nên vào.
+ *
+ * Cùng triết lý fail-closed với modules/api/api_scope.js (mọi account_type khác 'system'
+ * đều là tài khoản bị giới hạn).
+ */
+function canUseAdminWeb(accountType) {
+    // Giá trị TRỐNG = tài khoản chưa phân loại, coi như 'system'. Cột account_type là
+    // NOT NULL DEFAULT 'system' nên trong DB không bao giờ trống; trường hợp này chỉ xảy ra
+    // khi một đường code nạp user với tập cột rút gọn. Chặn ở đó là khoá nhầm nhân sự nội bộ
+    // vì lý do không liên quan. Quyết định này có sẵn từ đợt phân loại member
+    // (modules/btnet/test/test_member_account_type.js) — giữ nguyên.
+    if (accountType === undefined || accountType === null || accountType === '') { return true }
+    return accountType === ACCOUNT_TYPE.SYSTEM;
+}
+
+/**
+ * Chuẩn hoá account_type lúc TẠO tài khoản.
+ * Không khai gì = 'system' (giữ nguyên hành vi cũ). Khai sai thì NÉM, không im lặng đổi về
+ * 'system': gõ nhầm 'ssoo' mà lặng lẽ thành tài khoản system là vô tình cấp quyền vào web
+ * quản trị. Tách ra hàm riêng để kiểm thử được mà không phải dựng cả đường ghi DB.
+ */
+function normalizeAccountType(value) {
+    if (value === undefined || value === null || value === '') {
+        return ACCOUNT_TYPE.SYSTEM;
+    }
+    if (!ACCOUNT_TYPES.includes(value)) {
+        throw new Error(`Loại tài khoản "${value}" không hợp lệ (${ACCOUNT_TYPES.join(' | ')})`);
+    }
+    return value;
+}
+
+/** Lý do từ chối, nói đúng "sai kênh đăng nhập" thay vì để người dùng tưởng sai mật khẩu. */
+function adminWebDeniedMessage(accountType) {
+    switch (accountType) {
+        case ACCOUNT_TYPE.MEMBER:
+            return 'Tài khoản thành viên chỉ đăng nhập trên ứng dụng BTNET Member';
+        case ACCOUNT_TYPE.SSO:
+            return 'Tài khoản SSO chỉ dùng để đăng nhập vào ứng dụng liên kết, không dùng cho trang quản trị';
+        default:
+            return 'Tài khoản này không được truy cập trang quản trị';
+    }
+}
 
 class User extends Model {
     constructor(db){
@@ -160,11 +211,7 @@ class User extends Model {
                 }
             }else{
                 args.is_external = false;
-                // Mặc định 'system': chỉ nơi provisioning member (bt.member.admin) mới được
-                // khai báo 'member' — mọi đường tạo user khác không thể vô tình sinh member.
-                args.account_type = args.account_type === ACCOUNT_TYPE.MEMBER
-                    ? ACCOUNT_TYPE.MEMBER
-                    : ACCOUNT_TYPE.SYSTEM;
+                args.account_type = normalizeAccountType(args.account_type);
                 let party = await this.party.write({
                     name: args.name,
                     mobile: args.mobile
@@ -245,3 +292,7 @@ class User extends Model {
 
 module.exports = User;
 module.exports.ACCOUNT_TYPE = ACCOUNT_TYPE;
+module.exports.ACCOUNT_TYPES = ACCOUNT_TYPES;
+module.exports.canUseAdminWeb = canUseAdminWeb;
+module.exports.normalizeAccountType = normalizeAccountType;
+module.exports.adminWebDeniedMessage = adminWebDeniedMessage;

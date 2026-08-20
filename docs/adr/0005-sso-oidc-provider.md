@@ -164,9 +164,17 @@ các RP dự kiến đều là app nội bộ chạy Node (`openid-client` hỗ 
 
 Không phải mọi `account` đều được SSO vào mọi app. Kiểm soát 2 lớp:
 - Lớp 1: `active = true` và không bị khoá (`login_failure_count`).
-- Lớp 2: mỗi `sso_client` khai báo `allowed_account_types` (`system` / `member`,
-  theo `ACCOUNT_TYPE` tại `modules/system/models/user.js:10`) và **permission bắt
-  buộc** — user phải được `grant` permission đó mới vào được app tương ứng.
+- Lớp 2: mỗi `sso_client` khai báo `allowed_account_types` (`system` / `member` /
+  `sso`, theo `ACCOUNT_TYPE` tại `modules/system/models/user.js`) và **permission
+  bắt buộc** — user phải được `grant` permission đó mới vào được app tương ứng.
+
+Loại `sso` là tài khoản **chỉ** dùng để đăng nhập vào ứng dụng liên kết: bị chặn khỏi
+web quản trị giống `member`, và bị chặn khỏi API bởi `modules/api/api_scope.js`
+(fail-closed — mọi `account_type` khác `system` không có scope đăng ký đều bị từ chối).
+
+Cổng vào web quản trị viết dạng **danh sách trắng** (`canUseAdminWeb()` — chỉ `system`
+đi qua) chứ không phải "chặn member, chặn sso": thêm loại tài khoản mới sau này sẽ mặc
+định BỊ CHẶN thay vì mặc định được vào.
 
 Tài khoản `account_type = member` đã bị chặn khỏi toàn bộ `/system`
 (`modules/system/index.js:52-57`); SSO không được tạo đường vòng qua rào đó.

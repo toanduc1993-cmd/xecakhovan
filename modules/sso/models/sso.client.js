@@ -4,9 +4,11 @@ const auth = require('../auth');
 const { validate: validateRedirectUri } = require('../lib/redirect_uri');
 const required = true;
 
-// Khớp ACCOUNT_TYPE ở modules/system/models/user.js. Không import chéo module để
-// modules/sso không phụ thuộc thứ tự nạp module — giá trị là hằng của DB, đổi thì đổi cả hai.
-const ACCOUNT_TYPES = ['system', 'member'];
+// Lấy thẳng từ nguồn sự thật thay vì chép lại: chép lại thì thêm loại tài khoản mới ở
+// system mà quên sửa ở đây là màn cấu hình client thiếu lựa chọn, im lặng.
+// Import file model trực tiếp (không qua db.getModel) nên không phụ thuộc thứ tự nạp module
+// — cùng cách modules/api/api_scope.js đang làm.
+const { ACCOUNT_TYPES } = require('../../system/models/user');
 
 const AUTH_METHODS = ['client_secret_basic', 'none'];
 const APPLICATION_TYPES = ['web', 'native'];

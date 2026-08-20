@@ -153,7 +153,7 @@ Bảng `sso_client` giữ:
 | `client_name` | varchar | hiển thị ở màn consent |
 | `application_type` | varchar | `web` / `native` |
 | `token_endpoint_auth_method` | varchar | `client_secret_basic` / `none` |
-| `allowed_account_types` | varchar[] | `{system}` / `{member}` / cả hai |
+| `allowed_account_types` | jsonb | tập con của `system` / `member` / `sso`; trống = mọi loại |
 | `required_permission` | varchar | id permission user phải có; NULL = không yêu cầu |
 | `post_logout_redirect_uris` | text[] | |
 | `backchannel_logout_uri` | text | |
