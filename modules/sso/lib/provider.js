@@ -40,6 +40,27 @@ function issuerOf(app) {
     return issuer;
 }
 
+/**
+ * issuer https + không tin reverse proxy = discovery quảng cáo endpoint http://.
+ *
+ * `issuer` lấy nguyên văn từ config nên luôn đúng, nhưng MỌI endpoint khác được oidc-provider
+ * dựng từ request (helpers/oidc_context.js: `new URL(path, ctx.href)`), mà ctx.protocol của Koa
+ * chỉ trả 'https' khi app.proxy bật VÀ có X-Forwarded-Proto. Tắt proxy thì token_endpoint ra
+ * http:// — và RP đọc discovery sẽ POST client_secret + authorization code qua HTTP không mã hoá.
+ *
+ * Ném thay vì cảnh báo: chạy tiếp nghĩa là chủ động chỉ cho mọi RP một đường gửi bí mật
+ * bằng plaintext. Thà /sso/oidc trả 503 (middleware xử lý) còn hơn.
+ */
+function assertProxyConsistency(app, issuer, proxy) {
+    if (new URL(issuer).protocol !== 'https:' || proxy) { return }
+    throw new Error(
+        `SSO: config.sso.issuer là https ("${issuer}") nhưng chưa bật config.proxy_mode. `
+        + 'Discovery sẽ quảng cáo authorization_endpoint/token_endpoint bằng http:// và RP sẽ '
+        + 'gửi client_secret qua kết nối không mã hoá. Thêm `proxy_mode: true` vào config '
+        + '(core/index.js cũng dùng biến này cho app.set(\'trust proxy\') — cần cho cookie '
+        + 'secure và rate-limit theo IP thật).');
+}
+
 async function build(app) {
     const issuer = issuerOf(app);
 
@@ -60,6 +81,7 @@ async function build(app) {
     instance.proxy = app.config.proxy_mode !== undefined
         ? Boolean(app.config.proxy_mode)
         : app.config.sso.trust_proxy === true;
+    assertProxyConsistency(app, issuer, instance.proxy);
 
     provider = instance;
     handler = instance.callback();
@@ -106,4 +128,4 @@ function middleware() {
     };
 }
 
-module.exports = { start, build, reload, get, isReady, whenReady, middleware, issuerOf };
+module.exports = { start, build, reload, get, isReady, whenReady, middleware, issuerOf, assertProxyConsistency };

@@ -532,3 +532,37 @@ describe('SSO trang đăng xuất dùng giao diện hệ thống', () => {
         assert.ok(!/oops! something went wrong/.test(html), 'vẫn đang dùng trang mặc định của thư viện');
     });
 });
+
+
+describe('SSO issuer https bắt buộc đi kèm proxy_mode (regression)', () => {
+    /**
+     * `issuer` lấy nguyên văn từ config nên luôn đúng, nhưng MỌI endpoint khác được dựng từ
+     * request (helpers/oidc_context.js: new URL(path, ctx.href)). ctx.protocol của Koa chỉ trả
+     * 'https' khi app.proxy bật VÀ có X-Forwarded-Proto. Thiếu proxy_mode thì discovery quảng
+     * cáo token_endpoint http:// — RP sẽ gửi client_secret qua kết nối không mã hoá.
+     */
+    const { assertProxyConsistency } = providerLib;
+
+    it('should ném khi issuer https mà proxy tắt', () => {
+        assert.throws(
+            () => assertProxyConsistency({}, 'https://lilog.example.com/sso/oidc', false),
+            /proxy_mode/);
+    });
+
+    it('should cho qua khi issuer https và proxy bật', () => {
+        assert.doesNotThrow(() => assertProxyConsistency({}, 'https://lilog.example.com/sso/oidc', true));
+    });
+
+    it('should không đụng tới môi trường dev chạy http', () => {
+        assert.doesNotThrow(() => assertProxyConsistency({}, 'http://localhost:3407/sso/oidc', false));
+    });
+
+    it('should quảng cáo endpoint cùng scheme với issuer', async () => {
+        const disc = await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json();
+        const scheme = new URL(disc.issuer).protocol;
+        for (const key of ['authorization_endpoint', 'token_endpoint', 'jwks_uri', 'end_session_endpoint']) {
+            assert.equal(new URL(disc[key]).protocol, scheme,
+                `${key} lệch scheme với issuer — RP sẽ gửi bí mật qua kết nối không mã hoá`);
+        }
+    });
+});
