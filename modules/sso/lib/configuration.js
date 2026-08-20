@@ -5,6 +5,7 @@ const { RedisAdapter } = require('./adapter');
 const keys = require('./keys');
 const clients = require('./clients');
 const { createAccountService, SCOPES } = require('./account');
+const pages = require('./pages');
 
 // Ed25519 phát sinh HAI tên thuật toán trong JWA: 'EdDSA' (tên cũ, mọi thư viện RP đều
 // hiểu) và 'Ed25519' (tên mới theo RFC 8037bis). Bật cả hai để RP cũ/mới đều nói chuyện
@@ -25,6 +26,13 @@ const TTL = {
     Interaction: 15 * 60,
     Grant: 14 * 24 * 60 * 60,
 };
+
+/** Tên hiển thị của client trong ngữ cảnh Koa, an toàn khi không có client nào. */
+function clientLabel(ctx) {
+    const client = ctx.oidc && ctx.oidc.client;
+    if (!client) { return null }
+    return client.clientName || client.clientId || null;
+}
 
 async function build(app) {
     const { secret, version } = keys.fromConfig(app.config);
@@ -96,8 +104,34 @@ async function build(app) {
             devInteractions: { enabled: false },
             revocation: { enabled: true },
             introspection: { enabled: true },
-            rpInitiatedLogout: { enabled: true },
             backchannelLogout: { enabled: true },
+            rpInitiatedLogout: {
+                enabled: true,
+                /**
+                 * Trang xác nhận đăng xuất. Bản mặc định của thư viện là HTML trần với font
+                 * Google — lạc hẳn khỏi giao diện hệ thống, và chính thư viện cũng cảnh báo
+                 * (shouldChange) rằng phải thay.
+                 *
+                 * LƯU Ý: hook này chỉ chạy khi CÒN phiên OIDC. Không có phiên thì
+                 * lib/actions/end_session.js tự submit form và bỏ qua trang này — đó là hành
+                 * vi đúng (không có gì để hỏi), không phải lỗi cấu hình.
+                 */
+                async logoutSource(ctx, form) {
+                    ctx.type = 'html';
+                    ctx.body = pages.render('logout', Object.assign(pages.baseLocals(app.config), {
+                        client_name: clientLabel(ctx),
+                        // Nhúng nguyên văn: form này mang token xsrf do provider sinh.
+                        form_html: form,
+                    }));
+                },
+                /** Chỉ chạy khi RP không khai post_logout_redirect_uri. */
+                async postLogoutSuccessSource(ctx) {
+                    ctx.type = 'html';
+                    ctx.body = pages.render('logout-done', Object.assign(pages.baseLocals(app.config), {
+                        client_name: clientLabel(ctx),
+                    }));
+                },
+            },
             // Tắt hẳn các luồng không dùng để không phải bảo trì bề mặt tấn công thừa.
             deviceFlow: { enabled: false },
             clientCredentials: { enabled: false },
@@ -109,11 +143,12 @@ async function build(app) {
             app.logger.error({ err: err && err.message, error: out.error, description: out.error_description },
                 'SSO: lỗi trả về cho RP');
             ctx.type = 'html';
-            ctx.body = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Lỗi đăng nhập</title></head>`
-                + `<body style="font-family:sans-serif;max-width:40rem;margin:4rem auto">`
-                + `<h1>Không hoàn tất được đăng nhập</h1>`
-                + `<p>Mã lỗi: <code>${ctx.app.env === 'production' ? out.error : `${out.error} — ${out.error_description || ''}`}</code></p>`
-                + `<p>Vui lòng liên hệ quản trị hệ thống kèm mã lỗi trên.</p></body></html>`;
+            ctx.body = pages.render('oidc-error', Object.assign(pages.baseLocals(app.config), {
+                code: out.error,
+                // Mô tả lỗi hay lộ chi tiết cấu hình (redirect_uri nào không khớp, client nào
+                // không tồn tại). Người dùng cuối không cần, kẻ dò thì cần. Chỉ hiện ngoài production.
+                detail: app.config.env === 'production' ? null : (out.error_description || null),
+            }));
         },
     };
 }

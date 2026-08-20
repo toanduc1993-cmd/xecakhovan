@@ -1,0 +1,29 @@
+//- Trang xác nhận đăng xuất (features.rpInitiatedLogout.logoutSource).
+//- CHỈ hiện khi còn phiên OIDC: lib/actions/end_session.js bỏ qua trang này và tự submit
+//- khi ctx.oidc.session.accountId trống.
+//- `form_html` do oidc-provider truyền vào, chứa form id="op.logoutForm" kèm token xsrf —
+//- phải nhúng nguyên văn, hai nút bên dưới submit vào nó qua thuộc tính form=.
+doctype html
+html(lang='vi')
+  head
+    meta(charset='utf-8')
+    meta(name='viewport', content='width=device-width, initial-scale=1')
+    title Đăng xuất
+    link(href=`/themes/${app.theme}/default/base/style.bundle.css`, rel='stylesheet', type='text/css')
+  body
+    .kt-container(style='max-width:34rem;margin:5rem auto;padding:0 1rem')
+      .kt-portlet
+        .kt-portlet__body(style='padding:2.5rem 2rem;text-align:center')
+          i.flaticon2-open-text-book(style='font-size:2.5rem;color:#5d78ff')
+          h3(style='margin-top:1.5rem') Đăng xuất khỏi #{app.name}?
+          if client_name
+            p.kt-font-lg(style='margin-top:1rem')
+              | Yêu cầu đến từ #[strong= client_name].
+          p.kt-font-sm.kt-font-muted(style='margin-top:1rem')
+            | Bạn sẽ bị đăng xuất khỏi #{app.name} và mọi ứng dụng đang dùng chung tài khoản này.
+          != form_html
+          .row(style='margin-top:2rem')
+            .col-6
+              button.btn.btn-secondary.btn-pill.btn-block(type='submit', form='op.logoutForm') Ở lại
+            .col-6
+              button.btn.btn-brand.btn-pill.btn-block(type='submit', form='op.logoutForm', name='logout', value='yes', autofocus) Đăng xuất

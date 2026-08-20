@@ -112,12 +112,17 @@ async function exchangeCode(code, verifier) {
     return { status: res.status, body: await res.json() };
 }
 
-/** Chạy trọn một lần đăng nhập, trả về authorization code. */
-async function getCode(challenge) {
+/** Chạy trọn một lần đăng nhập, trả về authorization code KÈM cookie jar (có phiên OIDC). */
+async function loginWithJar(challenge) {
     const cookies = jar();
     const out = await follow(authUrl({ challenge }), cookies);
     assert.ok(out.external, 'phải kết thúc bằng redirect về RP');
-    return new URL(out.url).searchParams;
+    return { params: new URL(out.url).searchParams, cookies };
+}
+
+/** Chạy trọn một lần đăng nhập, trả về authorization code. */
+async function getCode(challenge) {
+    return (await loginWithJar(challenge)).params;
 }
 
 // ── dựng server ──────────────────────────────────────────────────────────────────────────
@@ -449,5 +454,81 @@ describe('SSO màn đăng nhập trả JSON cho login-general.js (regression)', 
             currentUser = USER;
             void member;
         }
+    });
+});
+
+
+describe('SSO trang đăng xuất dùng giao diện hệ thống', () => {
+    /**
+     * logoutSource CHỈ chạy khi còn phiên OIDC — lib/actions/end_session.js kiểm
+     * ctx.oidc.session.accountId, không có thì tự submit form và bỏ qua trang xác nhận.
+     * Nên test phải đăng nhập xong rồi mới gọi /session/end với đúng cookie đó.
+     */
+    it('should hiện trang xác nhận theo giao diện hệ thống khi còn phiên OIDC', async () => {
+        const { challenge } = pkce();
+        const { cookies } = await loginWithJar(challenge);
+
+        const res = await fetch(`${ISSUER}/session/end`, {
+            redirect: 'manual',
+            headers: { cookie: cookies.header() },
+        });
+        assert.equal(res.status, 200);
+        const html = await res.text();
+
+        assert.match(html, /Đăng xuất khỏi/, 'phải là trang của lilog');
+        assert.ok(!html.includes('Do you want to sign-out from'),
+            'vẫn đang dùng trang mặc định của thư viện');
+        assert.match(html, /style\.bundle\.css/, 'phải nạp theme của hệ thống');
+        assert.ok(html.includes('op.logoutForm'),
+            'thiếu form của provider thì hai nút không submit được');
+        assert.match(html, /name="xsrf"/, 'token xsrf phải được nhúng nguyên văn');
+    });
+
+    it('should tự submit (bỏ qua trang xác nhận) khi KHÔNG còn phiên OIDC', async () => {
+        // Không gửi cookie -> không có phiên. Đây là hành vi đúng của thư viện, ghi lại để
+        // lần sau không ai tưởng logoutSource hỏng.
+        const res = await fetch(`${ISSUER}/session/end`, { redirect: 'manual' });
+        assert.equal(res.status, 200);
+        const html = await res.text();
+        assert.ok(!/Đăng xuất khỏi/.test(html), 'không có gì để hỏi thì không hiện trang xác nhận');
+        assert.match(html, /name="logout" value="yes"/, 'phải là form tự submit');
+    });
+
+    it('should hiện trang "đã đăng xuất" theo giao diện hệ thống sau khi xác nhận', async () => {
+        const { challenge } = pkce();
+        const { cookies } = await loginWithJar(challenge);
+
+        const confirmPage = await fetch(`${ISSUER}/session/end`, { headers: { cookie: cookies.header() } });
+        cookies.absorb(confirmPage);
+        const html = await confirmPage.text();
+        const xsrf = /name="xsrf" value="([^"]+)"/.exec(html)[1];
+
+        const res = await fetch(`${ISSUER}/session/end/confirm`, {
+            method: 'POST',
+            redirect: 'manual',
+            headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: cookies.header() },
+            body: new URLSearchParams({ xsrf, logout: 'yes' }),
+        });
+        // confirm LUÔN trả 303: hoặc về post_logout_redirect_uri của RP, hoặc về route
+        // end_session_success — nơi postLogoutSuccessSource mới thật sự render.
+        assert.equal(res.status, 303);
+        cookies.absorb(res);
+        const successUrl = new URL(res.headers.get('location'), ORIGIN).href;
+        const doneRes = await fetch(successUrl, { headers: { cookie: cookies.header() } });
+        assert.equal(doneRes.status, 200);
+        const done = await doneRes.text();
+        assert.match(done, /Đã đăng xuất/);
+        assert.ok(!done.includes('Sign-out Success'), 'vẫn đang dùng trang mặc định của thư viện');
+    });
+
+    it('should không lộ chi tiết cấu hình ở trang lỗi của provider', async () => {
+        // client_id không tồn tại -> renderError. Trang phải là của lilog, không phải bản
+        // mặc định in nguyên object lỗi ra màn hình.
+        const res = await fetch(`${ISSUER}/auth?client_id=khong-ton-tai&response_type=code&scope=openid`, {
+            redirect: 'manual',
+        });
+        const html = await res.text();
+        assert.match(html, /Không hoàn tất được đăng nhập/, 'phải là trang lỗi của lilog');
+        assert.ok(!/oops! something went wrong/.test(html), 'vẫn đang dùng trang mặc định của thư viện');
     });
 });
