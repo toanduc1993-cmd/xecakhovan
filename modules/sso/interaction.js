@@ -47,6 +47,23 @@ function requireProviderJson(req, res) {
     return provider;
 }
 
+const NO_SUBJECT = 'Tài khoản chưa có định danh SSO. Vui lòng báo quản trị hệ thống.';
+
+/**
+ * accountId của phiên OIDC. Trả null nếu tài khoản không có sso_sub.
+ *
+ * Đưa thẳng undefined cho oidc-provider thì nó ném "accountId must be a non-empty string"
+ * và RP chỉ nhận được server_error — log không nói được là tài khoản nào, RP nào. Chặn tại
+ * đây để lỗi có ngữ cảnh, và để người dùng thấy câu tiếng Việt thay vì trang lỗi của provider.
+ */
+function subjectOf(req, user) {
+    const sub = user && user.sso_sub;
+    if (typeof sub === 'string' && sub) { return sub }
+    req.core.logger.error({ username: user && user.username, user_id: user && user.id },
+        'SSO: tài khoản không có sso_sub — không mở được phiên OIDC');
+    return null;
+}
+
 /** Từ chối trong luồng AJAX. Lý do đầy đủ chỉ vào log, không ra trình duyệt. */
 function denyJson(req, res, client, reason) {
     req.core.logger.warn({
@@ -89,8 +106,10 @@ async function show(req, res, next) {
             if (req.user) {
                 const check = await accounts.checkClientAccess(req.user, clientMeta(client));
                 if (!check.ok) { return renderDenied(req, res, client, check.reason) }
+                const sub = subjectOf(req, req.user);
+                if (!sub) { return res.status(500).render('error', { message: NO_SUBJECT, error: false }) }
                 return provider.interactionFinished(req, res, {
-                    login: { accountId: req.user.sso_sub },
+                    login: { accountId: sub },
                 }, { mergeWithLastSubmission: false });
             }
             return res.render('login', {
@@ -139,10 +158,16 @@ function login(req, res, next) {
                 const check = await accounts.checkClientAccess(user, clientMeta(client));
                 if (!check.ok) { return denyJson(req, res, client, check.reason) }
 
+                // `user` ở đây là dòng do LocalStrategy trả về (User.findForAuth), KHÔNG phải
+                // bản deserializeUser đầy đủ — nên sso_sub phải nằm trong danh sách cột của
+                // findForAuth. Kiểm tra ở đây để lỗi cấu hình đó không đi tiếp thành 500.
+                const sub = subjectOf(req, user);
+                if (!sub) { return res.json({ ok: false, message: NO_SUBJECT }) }
+
                 // interactionResult (KHÔNG phải interactionFinished): nó lưu kết quả rồi TRẢ VỀ
                 // url thay vì tự phát 303. Trình duyệt sẽ tự đi tiếp bằng location.href.
                 const returnTo = await provider.interactionResult(req, res, {
-                    login: { accountId: user.sso_sub },
+                    login: { accountId: sub },
                 }, { mergeWithLastSubmission: false });
 
                 res.json({ ok: true, url: returnTo });

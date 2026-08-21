@@ -437,6 +437,28 @@ describe('SSO màn đăng nhập trả JSON cho login-general.js (regression)', 
         } finally { currentUser = USER; }
     });
 
+    it('should trả JSON dễ hiểu khi tài khoản thiếu sso_sub, không đẩy server_error sang RP', async () => {
+        // Reproduce bug: User.findForAuth() không select sso_sub → object passport trả về
+        // thiếu cột đó → accountId = undefined → oidc-provider ném "accountId must be a
+        // non-empty string" và RP chỉ nhận được {"error":"server_error"}.
+        const original = USER.sso_sub;
+        currentUser = null;
+        delete USER.sso_sub;
+        try {
+            const { uid, cookies } = await startLogin();
+            const res = await postLogin(uid, cookies, USER.username, CORRECT_PASSWORD);
+
+            assert.ok(res.status < 500, `trả ${res.status} là để lỗi cấu hình rơi thành 500`);
+            assert.match(res.headers.get('content-type') || '', /application\/json/);
+            const body = await res.json();
+            assert.equal(body.ok, false);
+            assert.match(body.message, /định danh SSO/);
+        } finally {
+            USER.sso_sub = original;
+            currentUser = USER;
+        }
+    });
+
     it('should trả JSON khi tài khoản không được phép vào client, không rò lý do', async () => {
         const member = Object.assign({}, USER, { account_type: 'member' });
         currentUser = null;

@@ -270,9 +270,16 @@ class User extends Model {
      */
     async findForAuth(username){
         const rs = await this.pool.query({
-            // account_type: cổng chặn member đăng nhập web quản trị nằm ngay sau bước xác thực
-            // (passport LocalStrategy trả về CHÍNH dòng này) → phải có sẵn ở đây.
-            text: `SELECT id, username, password, active, is_external, account_type, party_id, login_failure_count FROM ${this.tableName} WHERE username=$1 AND active=true LIMIT 1`,
+            // Danh sách cột ở đây là HỢP ĐỒNG, không phải tối ưu vặt: passport LocalStrategy
+            // trả về CHÍNH dòng này và express gán nó thành req.user cho hết request đăng
+            // nhập. Cột nào thiếu ở đây thì mọi thứ chạy ngay sau bước xác thực đều thấy
+            // undefined, trong khi các request sau lại thấy đủ (deserializeUser đọc account.*)
+            // — sai lệch chỉ lộ ra ở đúng luồng đăng nhập, rất khó truy.
+            //   account_type — cổng chặn member đăng nhập web quản trị nằm ngay sau bước này.
+            //   sso_sub      — accountId của phiên OIDC, lấy ngay trong POST /sso/interaction.
+            //   admin        — nhánh admin đi qua mọi cổng phân quyền (core/auth.allowTo).
+            // Thêm cột mới vào bảng account mà luồng login cần đọc thì phải bổ sung vào đây.
+            text: `SELECT id, username, password, active, admin, is_external, account_type, sso_sub, party_id, login_failure_count FROM ${this.tableName} WHERE username=$1 AND active=true LIMIT 1`,
             values: [username],
         });
         return rs.rows[0] || null;
