@@ -17,6 +17,11 @@ block subheader
 block main
   .row
     .col-md-12
+      if error
+        .alert.alert-danger.alert-elevate
+          .alert-icon: i.flaticon-warning
+          .alert-text= error
+        #sso-list-error.d-none= error
       if !provider_ready
         .alert.alert-danger
           .alert-icon: i.flaticon-warning
@@ -93,3 +98,11 @@ block main
                                   span.kt-nav__link-text Xoá
                         form(id=`rotate-${c.id}`, action=url('sso-client-rotate', {id: c.id}), method='POST', style='display:none')
                         form(id=`delete-${c.id}`, action=url('sso-client-delete', {id: c.id}), method='POST', style='display:none')
+
+block script
+  script.
+    // Lấy nội dung lỗi từ DOM (đã được pug escape) thay vì nhúng thẳng vào JS.
+    (function () {
+      var el = document.getElementById('sso-list-error');
+      if (el && window.toastr) { toastr.error(el.textContent); }
+    })();

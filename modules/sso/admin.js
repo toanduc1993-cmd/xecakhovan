@@ -34,19 +34,66 @@ async function reloadProvider(req) {
     }
 }
 
+/**
+ * Lỗi nghiệp vụ (URI sai, client_id trùng...) là chuyện thường ngày của người quản trị,
+ * không phải sự cố hệ thống. Trả về đúng màn đang thao tác kèm thông báo, giữ nguyên số
+ * liệu vừa nhập — thay vì ném ra trang lỗi kèm stack trace.
+ */
+function friendly(e) {
+    if (e && (e.code === '23505' || /duplicate key|unique constraint/i.test(e.message || ''))) {
+        return 'Client ID này đã tồn tại — mỗi ứng dụng phải có một Client ID riêng.';
+    }
+    return (e && e.message) || 'Đã có lỗi xảy ra';
+}
+
+async function renderList(req, res, error) {
+    const Client = model(req);
+    const rows = await Client.search([], { limit: 200, order: ['client_name'] });
+    for (const row of rows) {
+        row.redirect_uris = await Client.get_redirect_uris(row.id);
+    }
+    res.render('sso:clients', {
+        clients: rows,
+        provider_ready: providerLib.isReady(),
+        issuer: (req.core.config.sso && req.core.config.sso.issuer) || null,
+        error: error || null,
+    });
+}
+
+function renderForm(req, res, { client, isEdit, redirectUris, postLogout, error }) {
+    res.render('sso:client-form', {
+        client,
+        is_edit: !!isEdit,
+        redirect_uris: (redirectUris || []).join('\n'),
+        post_logout: (postLogout || []).join('\n'),
+        account_types: ACCOUNT_TYPES,
+        auth_methods: AUTH_METHODS,
+        application_types: APPLICATION_TYPES,
+        permissions: req.core.auth.permissions,
+        error: error || null,
+    });
+}
+
+/** Dựng lại đối tượng client từ dữ liệu vừa gửi lên, để form hiện lại đúng thứ người dùng đã nhập. */
+function fromBody(body, id) {
+    return {
+        id: id || null,
+        client_id: (body.client_id || '').trim(),
+        client_name: (body.client_name || '').trim(),
+        application_type: body.application_type || 'web',
+        token_endpoint_auth_method: body.token_endpoint_auth_method || 'client_secret_basic',
+        allowed_account_types: [].concat(body.allowed_account_types || []).filter(Boolean),
+        required_permission: (body.required_permission || '').trim() || null,
+        first_party: body.first_party === 'on' || body.first_party === 'true',
+        backchannel_logout_uri: (body.backchannel_logout_uri || '').trim() || null,
+        active: body.active === 'on' || body.active === 'true',
+    };
+}
+
 ctrl.list = async function (req, res, next) {
     try {
         req.required(p.VIEW_CLIENT, p.MANAGE_CLIENT);
-        const Client = model(req);
-        const rows = await Client.search([], { limit: 200, order: ['client_name'] });
-        for (const row of rows) {
-            row.redirect_uris = await Client.get_redirect_uris(row.id);
-        }
-        res.render('sso:clients', {
-            clients: rows,
-            provider_ready: providerLib.isReady(),
-            issuer: (req.core.config.sso && req.core.config.sso.issuer) || null,
-        });
+        await renderList(req, res, null);
     } catch (e) { next(e) }
 };
 
@@ -61,32 +108,35 @@ ctrl.form = async function (req, res, next) {
             if (!client) { return next(Object.assign(new Error('Không tìm thấy ứng dụng'), { status: 404 })) }
             redirectUris = await Client.get_redirect_uris(client.id);
         }
-        res.render('sso:client-form', {
+        renderForm(req, res, {
             client,
-            redirect_uris: redirectUris.join('\n'),
-            post_logout: (client && Array.isArray(client.post_logout_redirect_uris)
-                ? client.post_logout_redirect_uris : []).join('\n'),
-            account_types: ACCOUNT_TYPES,
-            auth_methods: AUTH_METHODS,
-            application_types: APPLICATION_TYPES,
-            permissions: req.core.auth.permissions,
+            isEdit: !!client,
+            redirectUris,
+            postLogout: (client && Array.isArray(client.post_logout_redirect_uris))
+                ? client.post_logout_redirect_uris : [],
             error: null,
         });
     } catch (e) { next(e) }
 };
 
 ctrl.save = async function (req, res, next) {
+    const body = req.body || {};
+    const isNew = !req.params.id;
     try {
         req.required(p.MANAGE_CLIENT);
-        const Client = model(req);
-        const body = req.body || {};
-        const isNew = !req.params.id;
+    } catch (e) { return next(e) }
 
-        const redirectUris = lines(body.redirect_uris);
+    const redirectUris = lines(body.redirect_uris);
+    const postLogout = lines(body.post_logout_redirect_uris);
+    // Ghi xong rồi mới lỗi (vd nạp lại provider hỏng) thì đừng trả về form: người dùng bấm
+    // Lưu lần nữa sẽ đâm vào lỗi trùng client_id. Về danh sách kèm thông báo mới là đúng.
+    let persisted = false;
+
+    try {
+        const Client = model(req);
+
         if (!redirectUris.length) { throw new Error('Phải khai báo ít nhất 1 redirect URI') }
         redirectUris.forEach((u) => validateRedirectUri(u));
-
-        const postLogout = lines(body.post_logout_redirect_uris);
         postLogout.forEach((u) => validateRedirectUri(u));
 
         const authMethod = body.token_endpoint_auth_method || 'client_secret_basic';
@@ -122,16 +172,37 @@ ctrl.save = async function (req, res, next) {
 
         const saved = await Client.write(args, {});
         await Client.set_redirect_uris(saved.id, redirectUris);
-        await reloadProvider(req);
+        persisted = true;
+
+        try {
+            await reloadProvider(req);
+        } catch (e) {
+            // Secret sinh ra chỉ hiện đúng một lần — nuốt nó ở đây là ép người quản trị
+            // phải xoay lại ngay. Vẫn hiện secret, kèm cảnh báo provider chưa nhận cấu hình.
+            if (plainSecret) {
+                return res.render('sso:client-secret', { client: saved, secret: plainSecret, warning: e.message });
+            }
+            throw e;
+        }
 
         if (plainSecret) {
-            return res.render('sso:client-secret', {
-                client: saved,
-                secret: plainSecret,
-            });
+            return res.render('sso:client-secret', { client: saved, secret: plainSecret, warning: null });
         }
         res.redirect(req._url('sso-client-list'));
-    } catch (e) { next(e) }
+    } catch (e) {
+        // Quay lại chính form vừa nhập kèm thông báo — không ném ra trang lỗi hệ thống.
+        req.core.logger.warn({ err: e.message, client_id: body.client_id }, 'SSO: lưu ứng dụng thất bại');
+        if (persisted) { return renderList(req, res, friendly(e)).catch(next) }
+        try {
+            renderForm(req, res, {
+                client: fromBody(body, isNew ? null : Number(req.params.id)),
+                isEdit: !isNew,
+                redirectUris,
+                postLogout,
+                error: friendly(e),
+            });
+        } catch (renderErr) { next(renderErr) }
+    }
 };
 
 ctrl.rotate_secret = async function (req, res, next) {
@@ -141,7 +212,7 @@ ctrl.rotate_secret = async function (req, res, next) {
         const client = await Client.findById(Number(req.params.id));
         if (!client) { return next(Object.assign(new Error('Không tìm thấy ứng dụng'), { status: 404 })) }
         if (client.token_endpoint_auth_method === 'none') {
-            throw new Error('Public client không dùng client secret — bảo vệ bằng PKCE.');
+            return renderList(req, res, 'Public client không dùng client secret — bảo vệ bằng PKCE.');
         }
 
         const { secret, version } = keys.fromConfig(req.core.config);
@@ -152,8 +223,11 @@ ctrl.rotate_secret = async function (req, res, next) {
         // Xoay secret là làm RP hiện tại đăng nhập thất bại cho tới khi nó được cập nhật.
         req.core.logger.warn({ client_id: client.client_id, by: req.user.username },
             'SSO: đã xoay client secret — RP phải cập nhật cấu hình');
-        res.render('sso:client-secret', { client, secret: plainSecret });
-    } catch (e) { next(e) }
+        res.render('sso:client-secret', { client, secret: plainSecret, warning: null });
+    } catch (e) {
+        req.core.logger.warn({ err: e.message }, 'SSO: xoay client secret thất bại');
+        renderList(req, res, friendly(e)).catch(next);
+    }
 };
 
 ctrl.remove = async function (req, res, next) {
@@ -168,7 +242,10 @@ ctrl.remove = async function (req, res, next) {
         await reloadProvider(req);
         req.core.logger.warn({ client_id: client.client_id, by: req.user.username }, 'SSO: đã xoá ứng dụng');
         res.redirect(req._url('sso-client-list'));
-    } catch (e) { next(e) }
+    } catch (e) {
+        req.core.logger.warn({ err: e.message }, 'SSO: xoá ứng dụng thất bại');
+        renderList(req, res, friendly(e)).catch(next);
+    }
 };
 
 module.exports = ctrl;

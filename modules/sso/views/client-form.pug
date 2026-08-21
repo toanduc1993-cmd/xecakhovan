@@ -1,6 +1,6 @@
 extends /layout
 block vars
-  - var title = client ? client.client_name : "Thêm ứng dụng SSO"
+  - var title = is_edit ? client.client_name : "Thêm ứng dụng SSO"
 
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
@@ -13,13 +13,14 @@ block subheader
       button.btn.btn-success.btn-bold(type='submit', form='sso-client-form') Lưu
 
 block main
-  form#sso-client-form(method='POST', action=client ? url('sso-client-edit', {id: client.id}) : url('sso-client-new'))
+  form#sso-client-form(method='POST', action=is_edit ? url('sso-client-edit', {id: client.id}) : url('sso-client-new'))
     .row
       .col-md-8.offset-md-2
         if error
-          .alert.alert-danger
+          .alert.alert-danger.alert-elevate
             .alert-icon: i.flaticon-warning
             .alert-text= error
+          #sso-form-error.d-none= error
 
         .kt-portlet
           .kt-portlet__head
@@ -34,11 +35,11 @@ block main
               .form-group.row
                 label.col-3.col-form-label Client ID
                 .col-9
-                  if client
+                  if is_edit
                     input.form-control(value=client.client_id, disabled)
                     span.form-text.text-muted Không đổi được sau khi tạo — RP đã cấu hình cứng giá trị này.
                   else
-                    input.form-control(name='client_id', placeholder='vd: btcom2026-local', required)
+                    input.form-control(name='client_id', value=client ? client.client_id : '', placeholder='vd: btcom2026-local', required)
               .form-group.row
                 label.col-3.col-form-label Loại ứng dụng
                 .col-9
@@ -114,3 +115,12 @@ block main
                       input(type='checkbox', name='active', checked=!client || client.active !== false)
                       |  Hoạt động
                       span
+
+block script
+  script.
+    // Lấy nội dung lỗi từ DOM (đã được pug escape) thay vì nhúng thẳng vào JS — nội dung
+    // lỗi có chứa redirect_uri do người dùng nhập, nhúng thẳng là mở đường cho XSS.
+    (function () {
+      var el = document.getElementById('sso-form-error');
+      if (el && window.toastr) { toastr.error(el.textContent); }
+    })();
