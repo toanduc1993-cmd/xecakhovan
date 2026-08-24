@@ -1,0 +1,21 @@
+//- Người dùng đã xác thực đúng nhưng không có quyền vào ứng dụng RP này.
+//- Cố tình KHÔNG nói thiếu quyền nào / vì sao: đó là thông tin cấu trúc phân quyền nội bộ.
+//- Lý do đầy đủ nằm ở log (SSO: từ chối đăng nhập vào ứng dụng).
+doctype html
+html(lang='vi')
+  head
+    meta(charset='utf-8')
+    meta(name='viewport', content='width=device-width, initial-scale=1')
+    title Không có quyền truy cập
+    link(href=`/themes/${app.theme}/default/base/style.bundle.css`, rel='stylesheet', type='text/css')
+  body
+    .kt-container(style='max-width:40rem;margin:5rem auto;padding:0 1rem')
+      .kt-portlet
+        .kt-portlet__body(style='text-align:center;padding:3rem 2rem')
+          i.fa.fa-lock(style='font-size:3rem;color:#fd397a')
+          h3(style='margin-top:1.5rem') Không có quyền truy cập
+          p.kt-font-lg(style='margin-top:1rem')
+            | Tài khoản của bạn không được phép đăng nhập vào #[strong= client_name].
+          p.kt-font-sm.kt-font-muted(style='margin-top:1.5rem')
+            | Nếu bạn cho rằng đây là nhầm lẫn, liên hệ quản trị hệ thống để được cấp quyền.
+          a.btn.btn-secondary.btn-pill(href='/', style='margin-top:1.5rem') Về trang chủ

@@ -1,0 +1,35 @@
+//- Màn đồng ý cấp quyền — CHỈ hiện với client không phải nội bộ (first_party = false).
+//- App nội bộ được cấp thẳng ở interaction.finishConsent().
+doctype html
+html(lang='vi')
+  head
+    meta(charset='utf-8')
+    meta(name='viewport', content='width=device-width, initial-scale=1')
+    title Cấp quyền truy cập
+    link(href=`/themes/${app.theme}/default/base/style.bundle.css`, rel='stylesheet', type='text/css')
+  body
+    .kt-container(style='max-width:36rem;margin:5rem auto;padding:0 1rem')
+      .kt-portlet
+        .kt-portlet__body(style='padding:2.5rem 2rem')
+          h3(style='text-align:center') Cấp quyền truy cập
+          p(style='margin-top:1.5rem')
+            strong= client_name
+            |  muốn truy cập thông tin tài khoản của bạn:
+          ul.kt-font-lg(style='margin-top:1rem;line-height:2')
+            each scope in scopes
+              li
+                case scope
+                  when 'openid': | Định danh tài khoản
+                  when 'profile': | Họ tên và tên đăng nhập
+                  when 'email': | Địa chỉ email
+                  when 'lilog': | Loại tài khoản và danh sách vai trò
+                  when 'offline_access': | Duy trì đăng nhập khi bạn không mở ứng dụng
+                  default: |= scope
+          p.kt-font-sm.kt-font-muted(style='margin-top:1.5rem')
+            | Ứng dụng KHÔNG nhận được mật khẩu của bạn.
+          .row(style='margin-top:2rem')
+            .col-6
+              a.btn.btn-secondary.btn-pill.btn-block(href=`/sso/interaction/${uid}/abort`) Từ chối
+            .col-6
+              form(action=`/sso/interaction/${uid}/confirm`, method='POST')
+                button.btn.btn-brand.btn-pill.btn-block(type='submit') Cho phép

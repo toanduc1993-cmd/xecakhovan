@@ -1,0 +1,108 @@
+extends /layout
+block vars
+  - var title = "Ứng dụng SSO"
+
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-label-success.btn-bold(href=url('sso-client-new'))
+        i.flaticon2-plus
+        | Thêm ứng dụng
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        if issuer
+          span.kt-font-sm.kt-font-muted.mr-2 Discovery URL:
+          code.kt-font-sm= issuer + '/.well-known/openid-configuration'
+
+block main
+  .row
+    .col-md-12
+      if error
+        .alert.alert-danger.alert-elevate
+          .alert-icon: i.flaticon-warning
+          .alert-text= error
+        #sso-list-error.d-none= error
+      if !provider_ready
+        .alert.alert-danger
+          .alert-icon: i.flaticon-warning
+          .alert-text
+            strong Dịch vụ SSO chưa sẵn sàng.
+            |  Mọi yêu cầu tới /sso/oidc đang trả 503. Xem log khởi động để biết lý do.
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Ứng dụng SSO
+            small.kt-portlet__head-desc Các ứng dụng được phép dùng tài khoản lilog để đăng nhập
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              table.table.table-striped.table-hover
+                thead
+                  tr
+                    th Tên
+                    th Client ID
+                    th Loại
+                    th Redirect URI
+                    th Điều kiện truy cập
+                    th Trạng thái
+                    th.text-right
+                tbody
+                  if !clients.length
+                    tr
+                      td(colspan=7).text-center.kt-font-muted.py-4 Chưa có ứng dụng nào.
+                  each c in clients
+                    tr
+                      td
+                        span.kt-font-bold= c.client_name
+                        if !c.first_party
+                          span.kt-badge.kt-badge--warning.kt-badge--inline.ml-2 Bên ngoài
+                      td: code= c.client_id
+                      td
+                        span= c.application_type
+                        br
+                        small.kt-font-muted= c.token_endpoint_auth_method === 'none' ? 'public · PKCE' : 'confidential'
+                      td
+                        each u in c.redirect_uris
+                          div: small: code= u
+                      td
+                        if c.allowed_account_types && c.allowed_account_types.length
+                          div: small Loại TK: #{c.allowed_account_types.join(', ')}
+                        if c.required_permission
+                          div: small Quyền: #[code= c.required_permission]
+                        if !c.required_permission && !(c.allowed_account_types && c.allowed_account_types.length)
+                          small.kt-font-muted Mọi tài khoản
+                      td
+                        if c.active
+                          span.kt-badge.kt-badge--success.kt-badge--inline Hoạt động
+                        else
+                          span.kt-badge.kt-badge--dark.kt-badge--inline Đã tắt
+                      td.text-right.kt-align-right
+                        .dropdown.dropdown-inline
+                          a.btn.btn-sm.btn-clean.btn-icon.dropdown-toggle(href='#', data-toggle='dropdown')
+                            i.flaticon-more-1
+                          .dropdown-menu.dropdown-menu-right
+                            ul.kt-nav
+                              li.kt-nav__item
+                                a.kt-nav__link(href=url('sso-client-edit', {id: c.id}))
+                                  i.kt-nav__link-icon.flaticon2-contract
+                                  span.kt-nav__link-text Sửa
+                              if c.token_endpoint_auth_method !== 'none'
+                                li.kt-nav__item
+                                  a.kt-nav__link(href='#', onclick=`if(confirm('Xoay secret sẽ làm ứng dụng này đăng nhập thất bại cho tới khi bạn cập nhật cấu hình phía nó. Tiếp tục?')) document.getElementById('rotate-${c.id}').submit(); return false;`)
+                                    i.kt-nav__link-icon.flaticon2-refresh-arrow
+                                    span.kt-nav__link-text Xoay secret
+                              li.kt-nav__separator
+                              li.kt-nav__item
+                                a.kt-nav__link(href='#', onclick=`if(confirm('Xoá ứng dụng này? Mọi phiên đăng nhập qua nó sẽ ngừng hoạt động.')) document.getElementById('delete-${c.id}').submit(); return false;`)
+                                  i.kt-nav__link-icon.flaticon2-trash
+                                  span.kt-nav__link-text Xoá
+                        form(id=`rotate-${c.id}`, action=url('sso-client-rotate', {id: c.id}), method='POST', style='display:none')
+                        form(id=`delete-${c.id}`, action=url('sso-client-delete', {id: c.id}), method='POST', style='display:none')
+
+block script
+  script.
+    // Lấy nội dung lỗi từ DOM (đã được pug escape) thay vì nhúng thẳng vào JS.
+    (function () {
+      var el = document.getElementById('sso-list-error');
+      if (el && window.toastr) { toastr.error(el.textContent); }
+    })();

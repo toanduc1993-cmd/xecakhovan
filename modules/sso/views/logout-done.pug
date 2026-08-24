@@ -1,0 +1,22 @@
+//- Trang báo đã đăng xuất (features.rpInitiatedLogout.postLogoutSuccessSource).
+//- Chỉ hiện khi RP KHÔNG khai post_logout_redirect_uri — có khai thì provider chuyển hướng
+//- thẳng về đó và trang này không bao giờ chạy.
+doctype html
+html(lang='vi')
+  head
+    meta(charset='utf-8')
+    meta(name='viewport', content='width=device-width, initial-scale=1')
+    title Đã đăng xuất
+    link(href=`/themes/${app.theme}/default/base/style.bundle.css`, rel='stylesheet', type='text/css')
+  body
+    .kt-container(style='max-width:34rem;margin:5rem auto;padding:0 1rem')
+      .kt-portlet
+        .kt-portlet__body(style='padding:3rem 2rem;text-align:center')
+          i.flaticon2-check-mark(style='font-size:2.5rem;color:#1dc9b7')
+          h3(style='margin-top:1.5rem') Đã đăng xuất
+          p.kt-font-lg(style='margin-top:1rem')
+            if client_name
+              | Bạn đã đăng xuất khỏi #[strong= client_name] và #{app.name}.
+            else
+              | Bạn đã đăng xuất khỏi #{app.name}.
+          a.btn.btn-brand.btn-pill(href='/system/login', style='margin-top:1.5rem') Đăng nhập lại

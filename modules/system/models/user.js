@@ -4,10 +4,61 @@ const auth = require('../auth');
 /**
  * Loại tài khoản trên bảng credential dùng chung `account`.
  * SYSTEM: nhân sự nội bộ + tài khoản tích hợp — được vào web quản trị.
- * MEMBER: tài khoản App BTNET Member (link qua bt_member_account) — CHỈ dùng trên app,
- *         bị chặn ở web quản trị (system/home.processLogin + middleware /system).
+ * MEMBER: tài khoản App BTNET Member (link qua bt_member_account) — CHỈ dùng trên app.
+ * SSO:    tài khoản chỉ để đăng nhập vào ứng dụng liên kết qua OpenID Connect (ADR-0005).
+ *
+ * MEMBER và SSO đều bị chặn khỏi web quản trị — xem canUseAdminWeb().
  */
-const ACCOUNT_TYPE = {SYSTEM: 'system', MEMBER: 'member'};
+const ACCOUNT_TYPE = {SYSTEM: 'system', MEMBER: 'member', SSO: 'sso'};
+const ACCOUNT_TYPES = Object.values(ACCOUNT_TYPE);
+
+/**
+ * Tài khoản có được vào web quản trị (/system) không?
+ *
+ * Viết dạng DANH SÁCH TRẮNG chứ không phải "chặn member": thêm loại tài khoản mới sau này
+ * sẽ mặc định BỊ CHẶN thay vì mặc định được vào. Sai sót kiểu đó im lặng và chỉ lộ ra khi
+ * ai đó đã vào được chỗ không nên vào.
+ *
+ * Cùng triết lý fail-closed với modules/api/api_scope.js (mọi account_type khác 'system'
+ * đều là tài khoản bị giới hạn).
+ */
+function canUseAdminWeb(accountType) {
+    // Giá trị TRỐNG = tài khoản chưa phân loại, coi như 'system'. Cột account_type là
+    // NOT NULL DEFAULT 'system' nên trong DB không bao giờ trống; trường hợp này chỉ xảy ra
+    // khi một đường code nạp user với tập cột rút gọn. Chặn ở đó là khoá nhầm nhân sự nội bộ
+    // vì lý do không liên quan. Quyết định này có sẵn từ đợt phân loại member
+    // (modules/btnet/test/test_member_account_type.js) — giữ nguyên.
+    if (accountType === undefined || accountType === null || accountType === '') { return true }
+    return accountType === ACCOUNT_TYPE.SYSTEM;
+}
+
+/**
+ * Chuẩn hoá account_type lúc TẠO tài khoản.
+ * Không khai gì = 'system' (giữ nguyên hành vi cũ). Khai sai thì NÉM, không im lặng đổi về
+ * 'system': gõ nhầm 'ssoo' mà lặng lẽ thành tài khoản system là vô tình cấp quyền vào web
+ * quản trị. Tách ra hàm riêng để kiểm thử được mà không phải dựng cả đường ghi DB.
+ */
+function normalizeAccountType(value) {
+    if (value === undefined || value === null || value === '') {
+        return ACCOUNT_TYPE.SYSTEM;
+    }
+    if (!ACCOUNT_TYPES.includes(value)) {
+        throw new Error(`Loại tài khoản "${value}" không hợp lệ (${ACCOUNT_TYPES.join(' | ')})`);
+    }
+    return value;
+}
+
+/** Lý do từ chối, nói đúng "sai kênh đăng nhập" thay vì để người dùng tưởng sai mật khẩu. */
+function adminWebDeniedMessage(accountType) {
+    switch (accountType) {
+        case ACCOUNT_TYPE.MEMBER:
+            return 'Tài khoản thành viên chỉ đăng nhập trên ứng dụng BTNET Member';
+        case ACCOUNT_TYPE.SSO:
+            return 'Tài khoản SSO chỉ dùng để đăng nhập vào ứng dụng liên kết, không dùng cho trang quản trị';
+        default:
+            return 'Tài khoản này không được truy cập trang quản trị';
+    }
+}
 
 class User extends Model {
     constructor(db){
@@ -28,6 +79,13 @@ class User extends Model {
             account_type: {datatype: "VARCHAR(20)", required: true, label: "Loại tài khoản", default: "'system'"},
             force_change_password: {datatype: "BOOLEAN", label: "Phải đổi mật khẩu", default: false},
             login_failure_count: {datatype: DATATYPES.INTEGER, label: "Login Failure", default: 0},
+            // Định danh ĐỐI NGOẠI của tài khoản — claim `sub` trong IdToken cấp cho các app
+            // SSO (ADR-0005). Không dùng `id` vì id là serial: lộ ra ngoài là lộ quy mô hệ
+            // thống và cho phép dò tài khoản. Sinh 1 lần lúc tạo hàng, sau đó BẤT BIẾN —
+            // đổi sso_sub = mọi RP coi như một người dùng khác.
+            // Phải khai ở đây dù migration đã tạo cột: `db sync` DROP mọi cột model không biết.
+            sso_sub: {datatype: "UUID", required: true, unique: true, importable: false,
+                label: "SSO Subject", default: "gen_random_uuid()"},
         }, db)
         this.roles = new Model("account_role", {
             role_id: {pk: true, datatype: 'integer', relationship: {model: 'role', ondelete: 'CASCADE'}},
@@ -122,6 +180,10 @@ class User extends Model {
             //khong cap nhat truong nay
             delete args.admin;
         }
+        // sso_sub do DB sinh và bất biến. Cho ghi qua /model/write là mở đường cho hai chuyện:
+        // gán trùng sub của người khác (mạo danh trên mọi app SSO), hoặc đổi sub để cắt đứt
+        // liên kết tài khoản ở phía RP. Không có luồng nghiệp vụ nào cần sửa cột này.
+        delete args.sso_sub;
         if (args.password){
             await this.check_password_policy(args.password);
             args.password = await this.auth.hashAsync(args.password);
@@ -149,11 +211,7 @@ class User extends Model {
                 }
             }else{
                 args.is_external = false;
-                // Mặc định 'system': chỉ nơi provisioning member (bt.member.admin) mới được
-                // khai báo 'member' — mọi đường tạo user khác không thể vô tình sinh member.
-                args.account_type = args.account_type === ACCOUNT_TYPE.MEMBER
-                    ? ACCOUNT_TYPE.MEMBER
-                    : ACCOUNT_TYPE.SYSTEM;
+                args.account_type = normalizeAccountType(args.account_type);
                 let party = await this.party.write({
                     name: args.name,
                     mobile: args.mobile
@@ -212,9 +270,16 @@ class User extends Model {
      */
     async findForAuth(username){
         const rs = await this.pool.query({
-            // account_type: cổng chặn member đăng nhập web quản trị nằm ngay sau bước xác thực
-            // (passport LocalStrategy trả về CHÍNH dòng này) → phải có sẵn ở đây.
-            text: `SELECT id, username, password, active, is_external, account_type, party_id, login_failure_count FROM ${this.tableName} WHERE username=$1 AND active=true LIMIT 1`,
+            // Danh sách cột ở đây là HỢP ĐỒNG, không phải tối ưu vặt: passport LocalStrategy
+            // trả về CHÍNH dòng này và express gán nó thành req.user cho hết request đăng
+            // nhập. Cột nào thiếu ở đây thì mọi thứ chạy ngay sau bước xác thực đều thấy
+            // undefined, trong khi các request sau lại thấy đủ (deserializeUser đọc account.*)
+            // — sai lệch chỉ lộ ra ở đúng luồng đăng nhập, rất khó truy.
+            //   account_type — cổng chặn member đăng nhập web quản trị nằm ngay sau bước này.
+            //   sso_sub      — accountId của phiên OIDC, lấy ngay trong POST /sso/interaction.
+            //   admin        — nhánh admin đi qua mọi cổng phân quyền (core/auth.allowTo).
+            // Thêm cột mới vào bảng account mà luồng login cần đọc thì phải bổ sung vào đây.
+            text: `SELECT id, username, password, active, admin, is_external, account_type, sso_sub, party_id, login_failure_count FROM ${this.tableName} WHERE username=$1 AND active=true LIMIT 1`,
             values: [username],
         });
         return rs.rows[0] || null;
@@ -234,3 +299,7 @@ class User extends Model {
 
 module.exports = User;
 module.exports.ACCOUNT_TYPE = ACCOUNT_TYPE;
+module.exports.ACCOUNT_TYPES = ACCOUNT_TYPES;
+module.exports.canUseAdminWeb = canUseAdminWeb;
+module.exports.normalizeAccountType = normalizeAccountType;
+module.exports.adminWebDeniedMessage = adminWebDeniedMessage;

@@ -150,9 +150,18 @@ describe('account_type · gán tại nguồn + bất biến', () => {
     });
 
     it('user.write tạo mới → mặc định system nếu không khai báo member', () => {
-        const src = User.prototype.write.toString();
-        assert.match(src, /account_type\s*===\s*ACCOUNT_TYPE\.MEMBER/,
-            'chỉ giá trị member tường minh mới thành member; còn lại là system');
+        // Trước đây test này soi SOURCE của write(). Việc chuẩn hoá đã tách ra
+        // normalizeAccountType() (system/models/user.js) nên kiểm HÀNH VI thay vì chữ trong
+        // code — đỡ vỡ mỗi lần refactor mà vẫn chốt đúng điều cần chốt.
+        const { normalizeAccountType } = require('../../system/models/user');
+        assert.equal(normalizeAccountType(undefined), ACCOUNT_TYPE.SYSTEM,
+            'không khai báo thì phải là system');
+        assert.equal(normalizeAccountType(ACCOUNT_TYPE.MEMBER), ACCOUNT_TYPE.MEMBER,
+            'chỉ giá trị member tường minh mới thành member');
+        assert.throws(() => normalizeAccountType('memberr'), /không hợp lệ/,
+            'gõ nhầm phải NÉM, không âm thầm thành system');
+        // write() vẫn phải gọi hàm chuẩn hoá đó ở nhánh tạo mới.
+        assert.match(User.prototype.write.toString(), /normalizeAccountType\(args\.account_type\)/);
     });
 });
 

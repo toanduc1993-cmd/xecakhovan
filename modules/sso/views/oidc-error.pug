@@ -1,0 +1,21 @@
+//- Trang lỗi của provider (renderError). Bản mặc định của thư viện in nguyên object lỗi ra
+//- màn hình — tiện khi dev, nhưng lộ chi tiết cấu hình cho bất kỳ ai gõ URL sai.
+doctype html
+html(lang='vi')
+  head
+    meta(charset='utf-8')
+    meta(name='viewport', content='width=device-width, initial-scale=1')
+    title Lỗi đăng nhập
+    link(href=`/themes/${app.theme}/default/base/style.bundle.css`, rel='stylesheet', type='text/css')
+  body
+    .kt-container(style='max-width:34rem;margin:5rem auto;padding:0 1rem')
+      .kt-portlet
+        .kt-portlet__body(style='padding:3rem 2rem;text-align:center')
+          i.flaticon-warning(style='font-size:2.5rem;color:#fd397a')
+          h3(style='margin-top:1.5rem') Không hoàn tất được đăng nhập
+          p.kt-font-lg(style='margin-top:1rem')
+            | Mã lỗi: #[code= code]
+          if detail
+            p.kt-font-sm.kt-font-muted(style='margin-top:.5rem')= detail
+          p.kt-font-sm.kt-font-muted(style='margin-top:1.5rem')
+            | Vui lòng liên hệ quản trị hệ thống kèm mã lỗi trên.

@@ -72,8 +72,10 @@ html(lang='en')
                   img(src=`/themes/${app.theme}/media/logos/logo-5.png`)
               .kt-login__signin
                 .kt-login__head
-                  h3.kt-login__title Sign In To Admin
-                form.kt-form(action=url("login", {noredirect: "true"}), method="POST")
+                  h3.kt-login__title= typeof login_title !== 'undefined' ? login_title : 'Sign In To Admin'
+                  //- form_action do luồng SSO truyền vào (POST về /sso/interaction/:uid/login).
+                  //- Không có thì giữ nguyên hành vi cũ của /system/login.
+                form.kt-form(action=(typeof form_action !== 'undefined' ? form_action : url("login", {noredirect: "true"})), method="POST")
                   .input-group
                     input.form-control(type='text', placeholder='Username or Email', name='username', autocomplete='off')
                   .input-group

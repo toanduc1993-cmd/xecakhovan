@@ -1,0 +1,126 @@
+extends /layout
+block vars
+  - var title = is_edit ? client.client_name : "Thêm ứng dụng SSO"
+
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url('sso-client-list'))
+        i.flaticon2-back
+        | Quay lại
+      //- Nút submit đặt ngoài <form> — dùng thuộc tính form="" của HTML5 để vẫn gửi được,
+      //- giữ đúng chỗ đặt nút Lưu như các màn khác trong hệ thống.
+      button.btn.btn-success.btn-bold(type='submit', form='sso-client-form') Lưu
+
+block main
+  form#sso-client-form(method='POST', action=is_edit ? url('sso-client-edit', {id: client.id}) : url('sso-client-new'))
+    .row
+      .col-md-8.offset-md-2
+        if error
+          .alert.alert-danger.alert-elevate
+            .alert-icon: i.flaticon-warning
+            .alert-text= error
+          #sso-form-error.d-none= error
+
+        .kt-portlet
+          .kt-portlet__head
+            .kt-portlet__head-label
+              h3.kt-portlet__head-title Thông tin ứng dụng
+          .kt-portlet__body
+            .kt-form.kt-form--label-right
+              .form-group.row
+                label.col-3.col-form-label Tên ứng dụng
+                .col-9
+                  input.form-control(name='client_name', value=client ? client.client_name : '', required)
+              .form-group.row
+                label.col-3.col-form-label Client ID
+                .col-9
+                  if is_edit
+                    input.form-control(value=client.client_id, disabled)
+                    span.form-text.text-muted Không đổi được sau khi tạo — RP đã cấu hình cứng giá trị này.
+                  else
+                    input.form-control(name='client_id', value=client ? client.client_id : '', placeholder='vd: btcom2026-local', required)
+              .form-group.row
+                label.col-3.col-form-label Loại ứng dụng
+                .col-9
+                  select.form-control(name='application_type')
+                    each t in application_types
+                      option(value=t, selected=client && client.application_type === t)= t
+              .form-group.row
+                label.col-3.col-form-label Cách xác thực client
+                .col-9
+                  select.form-control(name='token_endpoint_auth_method')
+                    each m in auth_methods
+                      option(value=m, selected=client && client.token_endpoint_auth_method === m)= m === 'none' ? 'none — public client (SPA/mobile, dùng PKCE)' : m
+                  span.form-text.text-muted SPA và app mobile KHÔNG giữ được bí mật — chọn "none".
+
+        .kt-portlet
+          .kt-portlet__head
+            .kt-portlet__head-label
+              h3.kt-portlet__head-title Địa chỉ chuyển hướng
+              small.kt-portlet__head-desc Khớp tuyệt đối, không wildcard
+          .kt-portlet__body
+            .kt-form.kt-form--label-right
+              .form-group.row
+                label.col-3.col-form-label Redirect URI
+                .col-9
+                  textarea.form-control(name='redirect_uris', rows=3, required)= redirect_uris
+                  span.form-text.text-muted Mỗi dòng một URI. Chỉ https, hoặc http://localhost khi dev.
+              .form-group.row
+                label.col-3.col-form-label URL sau đăng xuất
+                .col-9
+                  textarea.form-control(name='post_logout_redirect_uris', rows=2)= post_logout
+              .form-group.row
+                label.col-3.col-form-label Back-channel logout URI
+                .col-9
+                  input.form-control(name='backchannel_logout_uri', value=client ? (client.backchannel_logout_uri || '') : '')
+                  span.form-text.text-muted Để trống thì RP sẽ không được báo khi người dùng đăng xuất khỏi lilog.
+
+        .kt-portlet
+          .kt-portlet__head
+            .kt-portlet__head-label
+              h3.kt-portlet__head-title Điều kiện truy cập
+              small.kt-portlet__head-desc Ai được đăng nhập vào ứng dụng này
+          .kt-portlet__body
+            .kt-form.kt-form--label-right
+              .form-group.row
+                label.col-3.col-form-label Loại tài khoản
+                .col-9
+                  .kt-checkbox-inline
+                    each t in account_types
+                      label.kt-checkbox
+                        input(type='checkbox', name='allowed_account_types', value=t,
+                          checked=client && Array.isArray(client.allowed_account_types) && client.allowed_account_types.indexOf(t) >= 0)
+                        |  #{t}
+                        span
+                  span.form-text.text-muted Không chọn gì = chấp nhận mọi loại tài khoản.
+              .form-group.row
+                label.col-3.col-form-label Quyền bắt buộc
+                .col-9
+                  select.form-control(name='required_permission')
+                    option(value='') — Không yêu cầu quyền riêng —
+                    each group in permissions
+                      optgroup(label=group.name)
+                        each item in group.items
+                          option(value=item.id, selected=client && client.required_permission === item.id)= item.text + ' (' + item.id + ')'
+              .form-group.row
+                label.col-3.col-form-label Tuỳ chọn
+                .col-9
+                  .kt-checkbox-list
+                    label.kt-checkbox
+                      input(type='checkbox', name='first_party', checked=!client || client.first_party !== false)
+                      |  Ứng dụng nội bộ — bỏ qua màn hình đồng ý cấp quyền
+                      span
+                    label.kt-checkbox
+                      input(type='checkbox', name='active', checked=!client || client.active !== false)
+                      |  Hoạt động
+                      span
+
+block script
+  script.
+    // Lấy nội dung lỗi từ DOM (đã được pug escape) thay vì nhúng thẳng vào JS — nội dung
+    // lỗi có chứa redirect_uri do người dùng nhập, nhúng thẳng là mở đường cho XSS.
+    (function () {
+      var el = document.getElementById('sso-form-error');
+      if (el && window.toastr) { toastr.error(el.textContent); }
+    })();
