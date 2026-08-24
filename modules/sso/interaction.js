@@ -64,6 +64,30 @@ function subjectOf(req, user) {
     return null;
 }
 
+/**
+ * Client_id không có trong provider — đây là LỖI CẤU HÌNH, không phải chuyện phân quyền.
+ *
+ * Tách hẳn khỏi renderDenied/denyJson vì gộp chung đã trả giá một lần: người dùng thấy
+ * "Không có quyền truy cập" trong khi bảng sso_client có đủ client, quản trị đi soi
+ * allowed_account_types và quyền của tài khoản, còn nguyên nhân thật nằm ở chỗ tiến trình
+ * đang phục vụ request chưa nạp client (xem lib/provider.CHANNEL). Thông báo phải chỉ đúng
+ * hướng ngay từ dòng đầu.
+ *
+ * client_id đưa ra ngoài được: chính RP đã gửi nó lên trong URL, không phải bí mật.
+ */
+function unknownClient(req, res, clientId, { json = false } = {}) {
+    req.core.logger.error({ client_id: clientId || null },
+        'SSO: client_id không có trong provider — cấu hình chưa được nạp hoặc client bị bỏ qua lúc nạp');
+    if (json) {
+        return res.json({
+            ok: false,
+            message: `Ứng dụng "${clientId || '(không rõ)'}" chưa được nạp vào dịch vụ SSO. Đây là lỗi `
+                + 'cấu hình phía hệ thống, không phải lỗi tài khoản của bạn — vui lòng báo quản trị hệ thống.',
+        });
+    }
+    return res.status(400).render('sso:client-unknown', { client_id: clientId || '(không rõ)' });
+}
+
 /** Từ chối trong luồng AJAX. Lý do đầy đủ chỉ vào log, không ra trình duyệt. */
 function denyJson(req, res, client, reason) {
     req.core.logger.warn({
@@ -97,9 +121,7 @@ async function show(req, res, next) {
         const details = await provider.interactionDetails(req, res);
         const { prompt, params, uid } = details;
         const client = await provider.Client.find(params.client_id);
-        if (!client) {
-            return renderDenied(req, res, null, `client_id "${params.client_id}" không tồn tại`);
-        }
+        if (!client) { return unknownClient(req, res, params.client_id) }
 
         if (prompt.name === 'login') {
             // Đã có phiên web lilog → đây chính là trải nghiệm SSO: không hỏi lại mật khẩu.
@@ -148,9 +170,7 @@ function login(req, res, next) {
             try {
                 const details = await provider.interactionDetails(req, res);
                 const client = await provider.Client.find(details.params.client_id);
-                if (!client) {
-                    return denyJson(req, res, null, `client_id "${details.params.client_id}" không tồn tại`);
-                }
+                if (!client) { return unknownClient(req, res, details.params.client_id, { json: true }) }
 
                 // Kiểm tra quyền SAU khi xác thực nhưng TRƯỚC khi kết thúc interaction.
                 // Đảo thứ tự (kiểm quyền trước khi biết mật khẩu đúng) sẽ để lộ tài khoản nào
@@ -185,6 +205,9 @@ async function confirm(req, res, next) {
     try {
         const details = await provider.interactionDetails(req, res);
         const client = await provider.Client.find(details.params.client_id);
+        // finishConsent đọc client.clientName ngay dòng đầu — không chặn ở đây thì cấu hình
+        // thiếu client biến thành TypeError và RP nhận server_error.
+        if (!client) { return unknownClient(req, res, details.params.client_id) }
         return finishConsent(req, res, provider, details, client, { explicit: true });
     } catch (e) {
         next(e);

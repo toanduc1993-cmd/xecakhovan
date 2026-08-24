@@ -125,29 +125,32 @@ async function getCode(challenge) {
     return (await loginWithJar(challenge)).params;
 }
 
+// Danh sách client mà provider nạp vào lúc dựng. Để ở module scope vì có test cần bỏ client
+// ra rồi dựng lại provider — mô phỏng tiến trình chưa nạp client (sự cố live).
+const CLIENT_ROW = {
+    id: 1,
+    client_id: CLIENT_ID,
+    client_name: 'RP thử nghiệm',
+    client_secret_enc: secretbox.seal(TEST_SECRET, 1, CLIENT_SECRET),
+    application_type: 'web',
+    token_endpoint_auth_method: 'client_secret_basic',
+    allowed_account_types: ['system'],
+    required_permission: null,
+    first_party: true,
+    post_logout_redirect_uris: [],
+    backchannel_logout_uri: null,
+    active: true,
+    _redirect_uris: [REDIRECT_URI],
+};
+const clients = [CLIENT_ROW];
+
 // ── dựng server ──────────────────────────────────────────────────────────────────────────
 before(async () => {
-    const clientRow = {
-        id: 1,
-        client_id: CLIENT_ID,
-        client_name: 'RP thử nghiệm',
-        client_secret_enc: secretbox.seal(TEST_SECRET, 1, CLIENT_SECRET),
-        application_type: 'web',
-        token_endpoint_auth_method: 'client_secret_basic',
-        allowed_account_types: ['system'],
-        required_permission: null,
-        first_party: true,
-        post_logout_redirect_uris: [],
-        backchannel_logout_uri: null,
-        active: true,
-        _redirect_uris: [REDIRECT_URI],
-    };
-
     app = fakeApp({
         secret: TEST_SECRET,
         users: [USER],
         roles: { 7: [{ role_id_name: 'NVKD' }] },
-        clients: [clientRow],
+        clients,
     });
     app.config.sso.issuer = ISSUER;
 
@@ -475,6 +478,79 @@ describe('SSO màn đăng nhập trả JSON cho login-general.js (regression)', 
             USER.account_type = original;
             currentUser = USER;
             void member;
+        }
+    });
+});
+
+
+describe('SSO client không có trong provider đang phục vụ (regression sự cố live)', () => {
+    /**
+     * Ngày 2026-08 trên live: client `btcom2026-lab` có đủ trong bảng sso_client, đang bật,
+     * đủ redirect_uri — nhưng người dùng đăng nhập lại nhận trang "Không có quyền truy cập",
+     * log ghi `client_id "btcom2026-lab" không tồn tại`. Tiến trình phục vụ request đó chưa
+     * nạp client (nạp tĩnh lúc boot, reload chỉ chạy trong tiến trình quản trị).
+     *
+     * Cách chữa gốc nằm ở lib/provider (pub/sub, xem test_client_reload.js). Test này khoá
+     * phần còn lại: khi chuyện đó vẫn xảy ra — client bị bỏ qua lúc nạp vì cấu hình sai,
+     * Redis chết, quản trị vừa xoá client giữa chừng — thì màn hình phải chỉ ĐÚNG hướng.
+     */
+    async function interactionUrl() {
+        const { challenge } = pkce();
+        const cookies = jar();
+        const out = await follow(authUrl({ challenge }), cookies);
+        assert.equal(out.res.status, 200, 'phải dừng ở màn đăng nhập');
+        return { url: out.url, uid: new URL(out.url).pathname.split('/').filter(Boolean).pop(), cookies };
+    }
+
+    /** Bỏ client khỏi provider (giữ nguyên DB) rồi trả lại như cũ. */
+    async function withoutClient(fn) {
+        clients.length = 0;
+        await providerLib.reload(app);
+        try {
+            return await fn();
+        } finally {
+            clients.push(CLIENT_ROW);
+            await providerLib.reload(app);
+        }
+    }
+
+    it('should nói là lỗi cấu hình, KHÔNG đổ cho quyền của tài khoản', async () => {
+        currentUser = null;
+        try {
+            const { url, cookies } = await interactionUrl();
+            const html = await withoutClient(async () => {
+                const res = await fetch(url, { redirect: 'manual', headers: { cookie: cookies.header() } });
+                assert.equal(res.status, 400, 'lỗi cấu hình client là 400, không phải 403');
+                return res.text();
+            });
+            assert.match(html, /chưa được nạp vào dịch vụ SSO/);
+            assert.match(html, new RegExp(CLIENT_ID), 'phải nêu client_id để quản trị lần ra ngay');
+            assert.ok(!/Không có quyền truy cập/.test(html),
+                'chính câu này đã đẩy quản trị đi soi phân quyền suốt buổi trong khi DB có đủ client');
+        } finally {
+            currentUser = USER;
+        }
+    });
+
+    it('should trả JSON đúng hướng ở POST đăng nhập, không phải "không được phép đăng nhập"', async () => {
+        currentUser = null;
+        try {
+            const { uid, cookies } = await interactionUrl();
+            const body = await withoutClient(async () => {
+                const res = await fetch(`${ORIGIN}/sso/interaction/${uid}/login`, {
+                    method: 'POST',
+                    redirect: 'manual',
+                    headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: cookies.header() },
+                    body: new URLSearchParams({ username: USER.username, password: CORRECT_PASSWORD }),
+                });
+                return res.json();
+            });
+            assert.equal(body.ok, false);
+            assert.match(body.message, /chưa được nạp vào dịch vụ SSO/);
+            assert.ok(!/không được phép đăng nhập/.test(body.message),
+                'mật khẩu đúng, tài khoản đủ quyền — nói "không được phép" là chỉ sai hướng');
+        } finally {
+            currentUser = USER;
         }
     });
 });

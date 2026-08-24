@@ -61,6 +61,16 @@ IdP chuyên dụng đứng giữa sẽ hợp lý hơn.
    `root.router.use('/oidc', provider.callback())` cho đường dẫn thật `/sso/oidc/*`.
    **`issuer` phải khai báo đầy đủ kèm path**: `https://<host>/sso/oidc`.
 4. Thêm `koa@3`, `jose@6`, `debug` vào cây phụ thuộc (transitive của `oidc-provider`).
+5. **Client nạp tĩnh vào instance provider** (`config.clients`, không qua storage
+   adapter) — provider validate metadata ngay lúc boot thay vì lúc có request thật.
+   Cái giá: danh sách client là **trạng thái trong bộ nhớ của từng tiến trình**, nên
+   sửa client trên web quản trị phải dựng lại provider. Chạy nhiều tiến trình
+   (pm2 cluster) thì dựng lại tại chỗ là chưa đủ — đã gặp trên live 2026-08: client
+   có trong DB nhưng worker khác trả `client_id không tồn tại`. Vì vậy
+   `modules/sso/admin.js` **phát tín hiệu qua Redis pub/sub**
+   (kênh `sso:clients-changed`, envelope chuẩn `sso_client.changed`) và mọi tiến
+   trình nghe kênh đó để tự nạp lại (`lib/provider.listen`). Đây là cache
+   invalidation trong cùng một ứng dụng, không phải integration pattern mới.
 
 ## Quyết định phụ
 

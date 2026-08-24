@@ -22,7 +22,15 @@ function lines(value) {
     return String(value || '').split('\n').map((s) => s.trim()).filter(Boolean);
 }
 
-/** Nạp lại provider sau khi danh sách client đổi — client được nạp tĩnh lúc khởi tạo. */
+/**
+ * Nạp lại provider sau khi danh sách client đổi — client được nạp tĩnh lúc khởi tạo.
+ *
+ * Hai bước, không được bỏ bước nào:
+ *  1. reload() tại chỗ — để chính người vừa bấm Lưu thấy ngay lỗi nếu cấu hình mới hỏng.
+ *  2. broadcast() — tiến trình khác (pm2 cluster) KHÔNG hề biết có thay đổi. Thiếu bước này
+ *     thì client mới chỉ tồn tại ở đúng worker phục vụ request quản trị, các worker còn lại
+ *     trả "client_id không tồn tại" cho tới lần restart gần nhất.
+ */
 async function reloadProvider(req) {
     try {
         await providerLib.reload(req.core);
@@ -32,6 +40,7 @@ async function reloadProvider(req) {
         req.core.logger.error({ err: e.message }, 'SSO: nạp lại provider sau khi sửa client thất bại');
         throw new Error('Đã lưu vào CSDL nhưng nạp lại dịch vụ SSO thất bại: ' + e.message);
     }
+    await providerLib.broadcast(req.core);
 }
 
 /**

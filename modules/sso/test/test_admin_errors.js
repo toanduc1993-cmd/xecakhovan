@@ -8,6 +8,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
 const admin = require('../admin');
+const providerLib = require('../lib/provider');
 
 /** Bản ghi client giả, đủ cho ctrl.save/remove/rotate_secret. */
 function fakeModel(overrides = {}) {
@@ -143,6 +144,50 @@ describe('SSO admin — lỗi nghiệp vụ hiển thị trên giao diện', () 
 
         assert.equal(res.rendered.view, 'sso:clients');
         assert.match(res.rendered.locals.error, /còn phiên đăng nhập/);
+    });
+
+    /**
+     * Regression sự cố live: client nằm trong DB nhưng tiến trình khác không hề biết, vì
+     * reload() chỉ dựng lại provider TRONG tiến trình phục vụ request quản trị. Lưu xong
+     * phải phát tín hiệu, nếu không các worker còn lại trả "client_id không tồn tại" tới
+     * tận lần restart.
+     */
+    it('should nạp lại tại chỗ RỒI phát tín hiệu cho các tiến trình khác', async () => {
+        const original = { reload: providerLib.reload, broadcast: providerLib.broadcast };
+        const calls = [];
+        providerLib.reload = async () => { calls.push('reload'); return {} };
+        providerLib.broadcast = async () => { calls.push('broadcast'); return {} };
+        try {
+            const req = fakeReq({ body: VALID_BODY });
+            const res = fakeRes();
+            await admin.save(req, res, failingNext());
+
+            assert.deepEqual(calls, ['reload', 'broadcast'],
+                'phát trước khi nạp tại chỗ là báo cho cả cụm một cấu hình mà chính mình '
+                + 'chưa xác nhận nạp được');
+            assert.equal(res.redirected, '/sso-client-list');
+        } finally {
+            Object.assign(providerLib, original);
+        }
+    });
+
+    it('should KHÔNG phát tín hiệu khi cấu hình mới không nạp được', async () => {
+        const original = { reload: providerLib.reload, broadcast: providerLib.broadcast };
+        let broadcasted = false;
+        providerLib.reload = async () => { throw new Error('client secret giải mã thất bại') };
+        providerLib.broadcast = async () => { broadcasted = true };
+        try {
+            const req = fakeReq({ body: VALID_BODY });
+            const res = fakeRes();
+            await admin.save(req, res, failingNext());
+
+            assert.equal(broadcasted, false,
+                'bảo cả cụm nạp một cấu hình hỏng là biến sự cố một tiến trình thành sự cố toàn hệ thống');
+            assert.equal(res.rendered.view, 'sso:clients');
+            assert.match(res.rendered.locals.error, /nạp lại dịch vụ SSO thất bại/);
+        } finally {
+            Object.assign(providerLib, original);
+        }
     });
 
     it('should vẫn đẩy lỗi phân quyền xuống error handler (403 là việc của hệ thống)', async () => {

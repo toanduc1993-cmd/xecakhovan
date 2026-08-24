@@ -5,7 +5,11 @@
  *  - client là dữ liệu quản trị, đổi vài lần một năm — không cần đọc DB mỗi request;
  *  - nạp tĩnh thì oidc-provider validate metadata NGAY lúc khởi động, sai cấu hình lộ ra
  *    ở log boot chứ không đợi tới lúc một RP thật gặp lỗi 500.
- * Đổi lại: mỗi lần CRUD client trên web quản trị phải dựng lại provider (xem lib/provider.js).
+ * Đổi lại: mỗi lần CRUD client trên web quản trị phải dựng lại provider (xem lib/provider.js)
+ * — và phải dựng lại ở MỌI tiến trình, không chỉ tiến trình phục vụ request quản trị. Việc
+ * đó đi qua kênh pub/sub `sso:clients-changed` (lib/provider.listen/broadcast); thiếu nó thì
+ * client mới chỉ tồn tại ở đúng một worker, các worker khác báo "client_id không tồn tại"
+ * trong khi bảng sso_client có đủ.
  */
 const secretbox = require('./secretbox');
 const keys = require('./keys');

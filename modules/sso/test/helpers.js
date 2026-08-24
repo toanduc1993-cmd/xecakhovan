@@ -3,6 +3,7 @@
  * chạy được trên máy trắng và trong CI, không phụ thuộc dịch vụ ngoài.
  */
 const crypto = require('crypto');
+const EventEmitter = require('events');
 
 /** Secret đủ dài để qua assertSecret mà không dính nhánh cảnh báo. */
 const TEST_SECRET = crypto.createHash('sha256').update('lilog-sso-test').digest('base64url');
@@ -86,6 +87,36 @@ class FakeRedis {
     }
 }
 
+/**
+ * Pub/sub giả, bám đúng ngữ nghĩa của core/db/index.js: publish() gửi chuỗi, còn phía nhận
+ * JSON.parse rồi emit theo tên kênh (parse hỏng thì emit nguyên chuỗi). Tiến trình phát cũng
+ * nhận lại thông điệp của chính nó — Redis pub/sub là vậy, và đó chính là lý do provider phải
+ * lọc theo origin.
+ */
+class FakeBus extends EventEmitter {
+    constructor() {
+        super();
+        this.setMaxListeners(50);
+        this.channels = new Set();
+        this.published = [];
+        // core dựng riêng một kết nối cho subscribe; provider.listen() dùng nó để biết có
+        // Redis hay không.
+        this.sub = {};
+    }
+
+    subscribe(name) { this.channels.add(name); return Promise.resolve(1) }
+    unsubscribe(name) { this.channels.delete(name); return Promise.resolve(1) }
+
+    publish(channel, message) {
+        this.published.push({ channel, message });
+        if (!this.channels.has(channel)) { return Promise.resolve(0) }
+        let payload;
+        try { payload = JSON.parse(message) } catch (e) { payload = message }
+        this.emit(channel, payload);
+        return Promise.resolve(1);
+    }
+}
+
 /** Logger giả, giữ lại log để test khẳng định có ghi nhận đúng chỗ. */
 function fakeLogger() {
     const entries = [];
@@ -100,6 +131,7 @@ function fakeLogger() {
 function fakeApp({ secret = TEST_SECRET, users = [], roles = {}, clients = [], permissionKey = {}, granted = {} } = {}) {
     const logger = fakeLogger();
     const redis = new FakeRedis();
+    const bus = new FakeBus();
 
     return {
         logger,
@@ -115,7 +147,7 @@ function fakeApp({ secret = TEST_SECRET, users = [], roles = {}, clients = [], p
                 return { get: (idx) => set.has(idx) };
             },
         },
-        db: {
+        db: Object.assign(bus, {
             redis,
             getModel(name) {
                 if (name === 'user') {
@@ -140,8 +172,8 @@ function fakeApp({ secret = TEST_SECRET, users = [], roles = {}, clients = [], p
                 }
                 throw new Error('model không mong đợi: ' + name);
             },
-        },
+        }),
     };
 }
 
-module.exports = { FakeRedis, fakeApp, fakeLogger, TEST_SECRET, SHORT_REAL_SECRET };
+module.exports = { FakeRedis, FakeBus, fakeApp, fakeLogger, TEST_SECRET, SHORT_REAL_SECRET };

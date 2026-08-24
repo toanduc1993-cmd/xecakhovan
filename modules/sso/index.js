@@ -51,10 +51,17 @@ nav.register([
 root.init = function (app) {
     interaction.init(app);
 
+    // Listener của provider gắn vào INSTANCE, mà mỗi lần sửa client là một instance mới.
+    // Đăng ký qua onBuild để lần dựng nào cũng gắn lại — trước đây chỉ gắn cho instance đầu
+    // tiên, nên sau lần sửa client đầu tiên là RP-initiated logout ngừng huỷ session lilog.
+    providerLib.onBuild(function (a, provider) { logout.registerProviderHooks(a, provider) });
+
     // Dựng provider bất đồng bộ (thư viện là ESM). Cho tới khi xong, /sso/oidc trả 503.
-    providerLib.start(app).then((provider) => {
-        if (provider) { logout.registerProviderHooks(app, provider) }
-    });
+    providerLib.start(app);
+
+    // Client nạp tĩnh vào từng instance → phải nghe tín hiệu để MỌI tiến trình cùng nạp lại
+    // khi web quản trị đổi danh sách client. Xem lib/provider.CHANNEL.
+    providerLib.listen(app);
 
     logout.listen(app);
 

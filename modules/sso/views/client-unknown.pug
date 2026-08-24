@@ -1,0 +1,24 @@
+//- client_id mà RP gửi lên KHÔNG có trong provider đang phục vụ request này.
+//- Đây là lỗi CẤU HÌNH phía hệ thống, không phải chuyện quyền của người dùng — trang này
+//- tồn tại để tách hẳn khỏi sso:denied. Gộp chung đã trả giá một lần: người dùng thấy
+//- "Không có quyền truy cập", quản trị đi soi phân quyền, còn nguyên nhân thật là tiến trình
+//- này chưa nạp client (xem lib/provider.CHANNEL).
+doctype html
+html(lang='vi')
+  head
+    meta(charset='utf-8')
+    meta(name='viewport', content='width=device-width, initial-scale=1')
+    title Ứng dụng chưa được cấu hình
+    link(href=`/themes/${app.theme}/default/base/style.bundle.css`, rel='stylesheet', type='text/css')
+  body
+    .kt-container(style='max-width:40rem;margin:5rem auto;padding:0 1rem')
+      .kt-portlet
+        .kt-portlet__body(style='text-align:center;padding:3rem 2rem')
+          i.fa.fa-plug(style='font-size:3rem;color:#ffb822')
+          h3(style='margin-top:1.5rem') Ứng dụng chưa được cấu hình
+          p.kt-font-lg(style='margin-top:1rem')
+            | Ứng dụng #[strong= client_id] chưa được nạp vào dịch vụ SSO.
+          p.kt-font-sm.kt-font-muted(style='margin-top:1rem')
+            | Đây là lỗi cấu hình phía hệ thống, không phải lỗi tài khoản của bạn.
+            |  Vui lòng báo quản trị hệ thống.
+          a.btn.btn-secondary.btn-pill(href='/', style='margin-top:1.5rem') Về trang chủ
