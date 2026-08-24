@@ -1362,10 +1362,10 @@ Vue.component('chart-table', {
             :placeholder="config.search_placeholder || '🔍 Tìm...'"
             style="flex:1 1 auto; max-width:100%" />
         <button v-if="config.exportable" class="btn btn-sm btn-label-success btn-bold"
-            :disabled="busy || !displayed_rows.length"
-            @click="export_csv"
+            :disabled="busy || exporting || !displayed_rows.length"
+            @click="export_excel"
             style="flex:0 0 auto; white-space:nowrap">
-            <i class="flaticon2-download-symbol"></i> Xuất dữ liệu
+            <i class="flaticon2-download-symbol"></i> {{exporting ? 'Đang xuất...' : 'Xuất Excel'}}
         </button>
     </div>
     <div style="flex:1 1 auto; overflow:auto; min-height:0">
@@ -1424,6 +1424,7 @@ Vue.component('chart-table', {
             rows: [],
             search_text: '',
             page: 1,
+            exporting: false,
         };
     },
     computed: {
@@ -1584,40 +1585,73 @@ Vue.component('chart-table', {
             } catch (e) { console.log(e); }
             this.busy = false;
         },
-        export_csv() {
+        // Xuất .xlsx qua endpoint rp-export-table (server dựng workbook bằng aspose — đúng
+        // convention export của hệ thống, client không cần thêm thư viện excel nào).
+        // Gửi đúng displayed_rows: user lọc bằng ô tìm kiếm thì file phải khớp cái đang nhìn thấy.
+        // Cột đặt tên vị trí c0..cN để key gốc có dấu chấm (parseValue ở excel-worker hiểu là
+        // đường dẫn lồng nhau) hay '$index' không làm lệch dữ liệu.
+        export_excel() {
+            if (this.exporting) return;
             const rows = this.displayed_rows || [];
             if (!rows.length) return;
             const cols = this.columns || [];
-            const esc = (v) => {
-                if (v == null) return '';
-                let s = String(v);
-                if (s.indexOf('"') >= 0) s = s.replace(/"/g, '""');
-                if (/[",\r\n]/.test(s)) s = '"' + s + '"';
-                return s;
+            const notify = (msg) => {
+                if (typeof toastr !== 'undefined') toastr.error(msg);
+                else alert(msg);
             };
-            const cellValue = (row, col) => {
+            if (rows.length > 20000) {
+                return notify('Số dòng (' + rows.length + ') vượt giới hạn 20000. Hãy thu hẹp khoảng ngày hoặc bộ lọc rồi xuất lại.');
+            }
+            // Giữ nguyên quy tắc của bản CSV: ngày format theo cột, số để nguyên kiểu số cho
+            // Excel tính tổng được.
+            const cellValue = (row, col, i) => {
+                if (col.key === '$index') return i + 1;
                 const v = row[col.key];
                 if (v == null) return '';
-                if (col.format === 'date' && v) {
+                if (col.format === 'date') {
                     try { return moment(v).format('DD/MM/YYYY'); } catch (e) { return v; }
                 }
-                if (col.format === 'datetime' && v) {
+                if (col.format === 'datetime') {
                     try { return moment(v).format('DD/MM/YYYY HH:mm'); } catch (e) { return v; }
                 }
-                return v;
+                return typeof v === 'object' ? String(v) : v;
             };
-            const header = cols.map(c => esc(c.label || c.key)).join(',');
-            const body = rows.map(r => cols.map(c => esc(cellValue(r, c))).join(',')).join('\r\n');
-            const csv = '﻿' + header + '\r\n' + body;
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-            const fname = (this.config.export_filename || this.title || 'export') + '_' + moment().format('YYYYMMDD_HHmm') + '.csv';
-            const link = document.createElement('a');
-            link.href = URL.createObjectURL(blob);
-            link.download = fname;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            URL.revokeObjectURL(link.href);
+            const payload = {
+                filename: this.config.export_filename || 'export',
+                columns: cols.map((c, j) => ({ col: 'c' + j, label: c.label || c.key })),
+                rows: rows.map((r, i) => {
+                    const o = {};
+                    cols.forEach((c, j) => { o['c' + j] = cellValue(r, c, i); });
+                    return o;
+                }),
+            };
+            const fname = (this.config.export_filename || this.title || 'export')
+                + '_' + moment().format('YYYYMMDD_HHmm') + '.xlsx';
+            this.exporting = true;
+            this.$http.post(Route.url('rp-export-table'), payload, { responseType: 'blob' }).then((res) => {
+                this.exporting = false;
+                const url = window.URL.createObjectURL(res.body);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = fname;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                window.URL.revokeObjectURL(url);
+            }, (res) => {
+                this.exporting = false;
+                // responseType blob → thân lỗi cũng là Blob, phải đọc text mới lấy được message.
+                const body = res && res.body;
+                if (body && typeof body.text === 'function') {
+                    body.text().then((t) => {
+                        let msg = '';
+                        try { msg = (JSON.parse(t) || {}).message; } catch (e) { msg = ''; }
+                        notify(msg || 'Lỗi xuất file Excel');
+                    }, () => notify('Lỗi xuất file Excel'));
+                } else {
+                    notify((body && body.message) || 'Lỗi xuất file Excel');
+                }
+            });
         },
     },
 })

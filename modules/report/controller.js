@@ -487,6 +487,75 @@ ctrl.getData = async function(req, res, next){
     }
 }
 
+/**
+ * Giới hạn của endpoint xuất bảng: client gửi nguyên dữ liệu đang hiển thị lên nên phải chặn
+ * payload quá khổ (bodyParser giới hạn 10mb ở core/index.js — vượt là 413 khó hiểu cho user).
+ */
+const EXPORT_TABLE_MAX_ROWS = 20000;
+const EXPORT_TABLE_MAX_COLUMNS = 100;
+
+/**
+ * Xuất ra .xlsx đúng bảng đang hiển thị trên chart-table của dashboard.
+ *
+ * Vì sao nhận rows từ client mà không query lại: chart-table đã tải toàn bộ dữ liệu (fetchall)
+ * rồi lọc/tìm kiếm ở client, nên chỉ có client mới biết chính xác "đang hiển thị cái gì".
+ * Query lại theo report_id sẽ ra file khác với màn hình khi user đang gõ ô tìm kiếm.
+ * Dữ liệu này vốn do chính user vừa đọc được qua rp-data nên không có rò rỉ mới; quyền vẫn
+ * kiểm tra như khi đọc dữ liệu báo cáo.
+ *
+ * Body: { filename, columns: [{col, label}], rows: [{<col>: value}] }
+ */
+ctrl.exportTable = async function(req, res, next){
+    try {
+        req.required(_actions.VIEW, 'rp_read_data');
+        const body = req.body || {};
+        const rows = Array.isArray(body.rows) ? body.rows : null;
+        const columns = Array.isArray(body.columns) ? body.columns : null;
+        function bad(message){
+            const e = new Error(message);
+            e.code = 400;
+            return e;
+        }
+        if (!columns || columns.length === 0){
+            throw bad('Thiếu danh sách cột để xuất dữ liệu');
+        }
+        if (!rows || rows.length === 0){
+            throw bad('Không có dữ liệu để xuất');
+        }
+        if (columns.length > EXPORT_TABLE_MAX_COLUMNS){
+            throw bad(`Số cột vượt giới hạn ${EXPORT_TABLE_MAX_COLUMNS}`);
+        }
+        if (rows.length > EXPORT_TABLE_MAX_ROWS){
+            throw bad(`Số dòng (${rows.length}) vượt giới hạn ${EXPORT_TABLE_MAX_ROWS}. Hãy thu hẹp khoảng ngày hoặc bộ lọc rồi xuất lại.`);
+        }
+        const cols = columns.map(c => {
+            const col = c && c.col != null ? String(c.col) : '';
+            if (!col){
+                throw bad('Cột không hợp lệ (thiếu "col")');
+            }
+            return {col, label: c.label != null ? String(c.label) : col};
+        });
+        //filename bị nối thẳng vào đường dẫn file tạm VÀ vào header Content-disposition trong
+        //print_table_to_res → chỉ cho ASCII an toàn (ký tự có dấu trong header làm Node ném
+        //ERR_INVALID_CHAR; tên file người dùng thấy do client tự đặt khi lưu blob).
+        let filename = String(body.filename || 'export').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+/, '').slice(0, 100);
+        if (!filename){
+            filename = 'export';
+        }
+        const Print = req.db.getModel('res.printable', {user: req.user});
+        res.setHeader('x-filename', encodeURIComponent(`${filename}.xlsx`));
+        Print.print_table_to_res(res, {columns: cols}, rows, {
+            format: 'excel',
+            filename,
+        });
+    } catch (error) {
+        //Endpoint này chỉ gọi bằng XHR: trả JSON để client hiện đúng lý do (error handler
+        //toàn cục render trang HTML — client đọc blob sẽ không lấy được message nào).
+        req.core.logger.error({err: error.message}, 'report export table error');
+        res.status(error.code === 400 ? 400 : (error.status || 500)).json({message: error.message});
+    }
+}
+
 ctrl.exportFile = async function(req, res, next){
     try {
         req.required(_actions.VIEW);

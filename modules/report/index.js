@@ -91,6 +91,7 @@ rt.post('rp-data-api', '/api/data', controller.getData);
 rt.get('rp-startpage', '/', controller.startpage);
 rt.post('rp-data', '/data', controller.getData);
 rt.post('rp-export', '/export', controller.exportFile);
+rt.post('rp-export-table', '/export-table', controller.exportTable);
 
 const fs = require('fs');
 
