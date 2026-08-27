@@ -102,22 +102,25 @@ describe('auto_metrics · CUST_REPEAT', () => {
         // chọn nó làm "đơn đầu tiên" và KH rớt oan dù đơn thật sau đó đã hoàn tất
         assert.match(sql, /o\.total_cost > 0/);
     });
-    it('đổi 2026-08-13: giao + thu đủ ghi nhận đến MỐC CHỐT (+5 ngày sau kỳ), đơn vẫn phải phát sinh trong kỳ', async () => {
+    it('đổi 2026-08-27: XUẤT KHO phải TRONG KỲ (≤ $4); chỉ THANH TOÁN được +5 ngày (< $5 cutoff)', async () => {
         const cap = [];
         await METRICS.CUST_REPEAT(queryDb([{ c: 1 }], cap), { username: 'nv1', party_id: 12, start: START, end: END });
         const sql = cap[0].text;
         // ngưỡng XUẤT KHO TRỌN ĐƠN: 50/60/61/63/80 — LOẠI 40 xuất một phần, 62 trả lại, 64 giao thất bại
         assert.match(sql, /f\.status IN \(50, 60, 61, 63, 80\) AND f\.payment_status = 80/);
-        // thời điểm hoàn tất = GREATEST(ngày chạm ngưỡng xuất kho, ngày thu đủ) đọc từ sale_order_history
-        assert.match(sql, /GREATEST\(/);
         assert.match(sql, /h1\.category = 'update-status'/);
         assert.match(sql, /\(h1\.info->>'to'\) IN \('50', '60', '61', '63', '80'\)/);
         assert.match(sql, /h2\.category = 'payment\.confirm'/);
         // thiếu log → fallback created_at của đơn (giữ hành vi cũ cho dữ liệu lịch sử)
         assert.match(sql, /COALESCE\(\(SELECT MIN\(h1\.created_at\)[\s\S]*?\), f\.created_at\)/);
-        // đơn PHÁT SINH trong kỳ, hoàn tất TRƯỚC mốc chốt ($5 = cutoff)
+        // đơn PHÁT SINH trong kỳ
         assert.match(sql, /o\.created_at >= \$3 AND o\.created_at <= \$4/);
-        assert.match(sql, /\) < \$5/);
+        // mốc XUẤT KHO (h1) ≤ cuối kỳ $4 — KHÔNG hưởng ân hạn
+        assert.match(sql, /update-status'[\s\S]*?\), f\.created_at\) <= \$4/);
+        // mốc THU ĐỦ (h2) < mốc chốt $5 (+5 ngày)
+        assert.match(sql, /payment\.confirm'[\s\S]*?\), f\.created_at\) < \$5/);
+        // hết GREATEST gộp 2 mốc ở điều kiện trong kỳ (GREATEST còn lại thuộc vế thành viên)
+        assert.ok(!/GREATEST\(\s*COALESCE\(\(SELECT MIN\(h1[\s\S]*?f\.created_at\)\s*\) < \$5/.test(sql));
     });
     it('tư cách thành viên theo KỲ GHI NHẬN: đơn phát sinh trước kỳ + hoàn tất trước hạn ân hạn của tháng phát sinh', async () => {
         const cap = [];
@@ -126,9 +129,11 @@ describe('auto_metrics · CUST_REPEAT', () => {
         assert.match(sql, /p\.status IN \(50, 60, 61, 63, 80\) AND p\.payment_status = 80/);
         // đơn phải PHÁT SINH trước kỳ đang xét (nay là điều kiện nghiệp vụ)
         assert.match(sql, /p\.created_at < \$3/);
-        // hạn hoàn tất = GREATEST(đầu kỳ, mốc chốt tháng phát sinh) — đơn tháng trước hoàn tất
-        // trong cửa ân hạn (đã tính cho kỳ trước) vẫn cấp tư cách thành viên (chốt 2026-08-13)
-        assert.match(sql, /< GREATEST\(\s*\$3::timestamptz,\s*date_trunc\('month', p\.created_at\) \+ interval '1 month' \+ interval '5 days'\)/);
+        // đổi 2026-08-27 — tách 2 mốc như điều kiện trong kỳ:
+        // XUẤT KHO < GREATEST(đầu kỳ, hết tháng phát sinh) — không ân hạn;
+        // THU ĐỦ < GREATEST(đầu kỳ, hết tháng phát sinh + 5 ngày) — chỉ thanh toán được ân hạn
+        assert.match(sql, /update-status'[\s\S]*?p\.created_at\) < GREATEST\(\s*\$3::timestamptz,\s*date_trunc\('month', p\.created_at\) \+ interval '1 month'\)/);
+        assert.match(sql, /payment\.confirm'[\s\S]*?p\.created_at\) < GREATEST\(\s*\$3::timestamptz,\s*date_trunc\('month', p\.created_at\) \+ interval '1 month' \+ interval '5 days'\)/);
     });
 });
 
@@ -494,8 +499,9 @@ describe('auto_metrics · VNPOST_MEMBER_NEW (phát triển thành viên VNPOST)'
         // vế loại trừ (thành viên cũ) dùng CÙNG mốc hoàn tất < đầu kỳ
         assert.match(sql, /p\.status IN \(50, 60, 61, 63, 80\) AND p\.payment_status = 80/);
         assert.match(sql, /o\.created_at >= \$3 AND o\.created_at <= \$4/);
-        // hoàn tất trước mốc chốt (+5 ngày sau kỳ) — đổi 2026-08-13
-        assert.match(sql, /\) < \$5/);
+        // đổi 2026-08-27: XUẤT KHO ≤ cuối kỳ $4; THU ĐỦ < mốc chốt $5 (+5 ngày)
+        assert.match(sql, /update-status'[\s\S]*?\), o\.created_at\) <= \$4/);
+        assert.match(sql, /payment\.confirm'[\s\S]*?\), o\.created_at\) < \$5/);
     });
     it('KHÔNG còn ràng buộc combo ở CẢ HAI vế (mặt hàng nào cũng tính) — đổi 2026-08-05', async () => {
         const cap = [];
@@ -561,8 +567,9 @@ describe('auto_metrics · RUOU_COVERAGE (độ phủ điểm bán — SL tối t
         assert.match(sql, /h1\.category = 'update-status'/);
         assert.match(sql, /h2\.category = 'payment\.confirm'/);
         assert.match(sql, /o\.created_at >= \$3 AND o\.created_at <= \$4/);
-        // hoàn tất trước mốc chốt +5 ngày sau kỳ ($6 = cutoff) — đổi 2026-08-13
-        assert.match(sql, /\) < \$6/);
+        // đổi 2026-08-27: XUẤT KHO ≤ cuối kỳ $4; THU ĐỦ < mốc chốt $6 (+5 ngày)
+        assert.match(sql, /update-status'[\s\S]*?\), o\.created_at\) <= \$4/);
+        assert.match(sql, /payment\.confirm'[\s\S]*?\), o\.created_at\) < \$6/);
         // thành viên cũ: đơn HOÀN TẤT trước kỳ (cùng helper với KPI thành viên Nhóm 3)
         assert.match(sql, /p\.status IN \(50, 60, 61, 63, 80\) AND p\.payment_status = 80/);
         assert.match(sql, /p\.created_at < \$3/);

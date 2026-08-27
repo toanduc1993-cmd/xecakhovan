@@ -155,26 +155,29 @@ function completed_sql(alias) {
 }
 
 /**
- * THỜI ĐIỂM đơn đạt đủ hai điều kiện = GREATEST(ngày xuất kho, ngày thu đủ).
+ * HAI MỐC đơn đạt điều kiện — tách riêng (đổi 2026-08-27, chốt user: XUẤT KHO phải TRONG KỲ,
+ * chỉ THANH TOÁN được hưởng ân hạn +5 ngày; trước đó GREATEST gộp 2 mốc nên xuất kho cũng
+ * được nới theo).
  *
  * Hệ thống KHÔNG có cột lưu hai mốc này, nên đọc từ `sale_order_history` (log ghi cùng transaction
  * với thao tác thật):
- *   - ngày xuất kho = created_at SỚM NHẤT của log 'update-status' chuyển tới trạng thái đạt ngưỡng
+ *   - exported_at = created_at SỚM NHẤT của log 'update-status' chuyển tới trạng thái đạt ngưỡng
  *                  xuất kho (info.to ∈ 50/60/61/63/80) — lần ĐẦU chạm ngưỡng, không phải lần
  *                  cuối. Danh sách phải khớp EXPORTED_STATUSES.
- *   - ngày thu đủ = created_at MUỘN NHẤT của log 'payment.confirm' (phiếu thu ghi log mỗi lần thu;
+ *   - paid_at     = created_at MUỘN NHẤT của log 'payment.confirm' (phiếu thu ghi log mỗi lần thu;
  *                  đơn hiện trả đủ thì log cuối chính là lúc trả hết).
  * Thiếu log (đơn cũ, hoặc thanh toán qua đường không ghi history) → fallback về created_at của đơn,
  * tức GIỮ NGUYÊN hành vi cũ cho dữ liệu lịch sử thay vì làm đơn đó biến mất khỏi mọi kỳ.
  */
-function qualified_at_sql(alias) {
-    return `GREATEST(
-                    COALESCE((SELECT MIN(h1.created_at) FROM sale_order_history h1
+function exported_at_sql(alias) {
+    return `COALESCE((SELECT MIN(h1.created_at) FROM sale_order_history h1
                                WHERE h1.order_id = ${alias}.id AND h1.category = 'update-status'
-                                 AND (h1.info->>'to') IN ('50', '60', '61', '63', '80')), ${alias}.created_at),
-                    COALESCE((SELECT MAX(h2.created_at) FROM sale_order_history h2
-                               WHERE h2.order_id = ${alias}.id AND h2.category = 'payment.confirm'), ${alias}.created_at)
-                )`;
+                                 AND (h1.info->>'to') IN ('50', '60', '61', '63', '80')), ${alias}.created_at)`;
+}
+
+function paid_at_sql(alias) {
+    return `COALESCE((SELECT MAX(h2.created_at) FROM sale_order_history h2
+                               WHERE h2.order_id = ${alias}.id AND h2.category = 'payment.confirm'), ${alias}.created_at)`;
 }
 
 /**
@@ -195,7 +198,10 @@ function was_member_sql(custCol, pStart) {
                      WHERE p.customer = ${custCol}
                        AND ${completed_sql('p')}
                        AND p.created_at < $${pStart}
-                       AND ${qualified_at_sql('p')} < GREATEST(
+                       AND ${exported_at_sql('p')} < GREATEST(
+                             $${pStart}::timestamptz,
+                             date_trunc('month', p.created_at) + interval '1 month')
+                       AND ${paid_at_sql('p')} < GREATEST(
                              $${pStart}::timestamptz,
                              date_trunc('month', p.created_at) + interval '1 month' + interval '${RESULT_GRACE_DAYS} days')
                    )`;
@@ -211,8 +217,9 @@ function was_member_sql(custCol, pStart) {
  *   - Chỉ xét ĐƠN PHÁT SINH SỚM NHẤT trong kỳ của mỗi KH (đơn đã xác nhận — loại nháp 1 /
  *     đã tách 31 / huỷ 90). Đơn đầu đã xuất kho + thu đủ → KH ĐẠT, các đơn sau chưa trả đủ không
  *     kéo KH rớt. Đơn đầu chưa hoàn tất → KH KHÔNG đạt, dù đơn sau đã trả đủ (chốt user).
- *   - Giao hàng / thu đủ được ghi nhận đến MỐC CHỐT = 0h ngày 6 tháng kế tiếp (period_cutoff),
- *     không còn bó trong kỳ — đơn cuối tháng có 5 ngày ân hạn hoàn tất.
+ *   - Đổi 2026-08-27 (chốt user): XUẤT KHO phải TRONG KỲ (≤ cuối kỳ); chỉ THU ĐỦ TIỀN được
+ *     ghi nhận đến MỐC CHỐT = 0h ngày 6 tháng kế tiếp (period_cutoff) — ân hạn +5 ngày chỉ áp
+ *     cho thanh toán, không áp cho xuất kho.
  * Đơn vẫn phải PHÁT SINH trong kỳ; đơn tạo tháng trước hoàn tất tháng này không tính cho kỳ nào.
  * Đổi 2026-08-27 — LOẠI ĐƠN 0 ĐỒNG (total_cost > 0): đơn trả thưởng cho thành viên có giá trị 0
  * và không bao giờ thanh toán; nếu không loại, nó bị DISTINCT ON bắt làm "đơn đầu tiên" và KH
@@ -258,7 +265,8 @@ function cust_repeat_rows(ownerClause) {
                    ORDER BY o.customer, o.created_at, o.id
                  ) f
                  WHERE ${completed_sql('f')}
-                   AND ${qualified_at_sql('f')} < $5`;
+                   AND ${exported_at_sql('f')} <= $4
+                   AND ${paid_at_sql('f')} < $5`;
 }
 
 /**
@@ -694,10 +702,10 @@ async function CHANNEL_REVENUE(db, ctx) {
  * (có đơn trả đủ trước kỳ = đã là thành viên).
  *
  * Đổi nghiệp vụ 2026-08-10: "đạt chuẩn" = đơn PHÁT SINH trong kỳ, XUẤT KHO và THU ĐỦ TIỀN
- * (xem qualified_at_sql). Vế loại trừ (đã là thành viên trước kỳ) xét theo thời điểm hoàn tất
+ * (xem exported_at_sql/paid_at_sql). Vế loại trừ (đã là thành viên trước kỳ) xét theo thời điểm hoàn tất
  * < đầu kỳ, nếu không KH thu đủ tiền tháng 8 vẫn bị coi là thành viên cũ khi xem tháng 7.
- * Đổi 2026-08-13: giao/thu đủ ghi nhận đến MỐC CHỐT +5 ngày sau kỳ (period_cutoff) thay vì
- * phải nằm trong kỳ.
+ * Đổi 2026-08-13: thu đủ ghi nhận đến MỐC CHỐT +5 ngày sau kỳ (period_cutoff).
+ * Đổi 2026-08-27 (chốt user): XUẤT KHO phải TRONG KỲ — ân hạn +5 ngày CHỈ áp cho thanh toán.
  */
 async function VNPOST_MEMBER_NEW(db, ctx) {
     const { usernames, party_ids } = sale_arrays(ctx);
@@ -728,7 +736,8 @@ function vnpost_member_where(ownerClause) {
                      AND (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
                      AND ${completed_sql('o')}
                      AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
-                     AND ${qualified_at_sql('o')} < $5
+                     AND ${exported_at_sql('o')} <= $4
+                     AND ${paid_at_sql('o')} < $5
                  )
                  AND NOT ${was_member_sql('c.id', 3)}`;
 }
@@ -738,11 +747,12 @@ function vnpost_member_where(ownerClause) {
  * cùng quy ước tư cách thành viên với CUST_REPEAT) mà trong kỳ có ÍT NHẤT MỘT ĐƠN mua đủ SL TỐI THIỂU ở
  * ÍT NHẤT MỘT mã SP cấu hình (chốt 2026-07-24).
  * - Đơn trong kỳ (đổi 2026-08-10): chỉ đơn PHÁT SINH trong kỳ, XUẤT KHO TRỌN ĐƠN (status 50/60/61/63/80)
- *   và THU ĐỦ TIỀN (xem qualified_at_sql). Trước đây lấy mọi đơn đã xác nhận theo ngày TẠO ĐƠN
+ *   và THU ĐỦ TIỀN (xem exported_at_sql/paid_at_sql). Trước đây lấy mọi đơn đã xác nhận theo ngày TẠO ĐƠN
  *   và không xét thanh toán, nên số lệch báo cáo bán hàng (báo cáo chỉ gồm đơn đã xuất kho, tính
  *   theo ngày chứng từ công nợ). Đơn chưa xuất/chưa thu đủ KHÔNG tính sản lượng, và cũng
  *   không dồn sang kỳ sau. Gắn NVKD (created_by/support) + lọc chủ hàng nếu bản gán có.
- *   Đổi 2026-08-13: giao/thu đủ ghi nhận đến MỐC CHỐT +5 ngày sau kỳ (period_cutoff).
+ *   Đổi 2026-08-13: thu đủ ghi nhận đến MỐC CHỐT +5 ngày sau kỳ (period_cutoff).
+ *   Đổi 2026-08-27 (chốt user): XUẤT KHO phải TRONG KỲ — ân hạn chỉ áp cho thanh toán.
  * - Cấu hình assignment.meta.coverage_lines = [{ product, min_qty, unit }] — unit (res.unit id)
  *   quy đổi min về ĐƠN VỊ CƠ BẢN để so với SUM(l.qty_base); không chọn unit → min coi là base.
  *   min_qty ≤ 0 → dòng cấu hình bị bỏ qua (không ai đạt theo mã đó).
@@ -815,7 +825,6 @@ async function ruou_coverage_scan(db, ctx) {
     // chốt, chỉ KH đã là thành viên. GROUP BY thêm o.id (chốt user 2026-08-13): ngưỡng SL
     // tối thiểu phải đạt TRONG MỘT ĐƠN, không cộng dồn nhiều đơn nhỏ trong kỳ — 3 đơn mỗi
     // đơn 1 thùng KHÔNG bằng 1 đơn 3 thùng.
-    const qualified = qualified_at_sql('o');
     const r = await db.pool.query({
         text: `SELECT o.customer AS customer, l.product AS product, COALESCE(SUM(l.qty_base), 0) AS qty
                FROM sale_order o
@@ -823,7 +832,8 @@ async function ruou_coverage_scan(db, ctx) {
                WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
                  AND ${completed_sql('o')}
                  AND o.created_at >= $3 AND o.created_at <= $4
-                 AND ${qualified} < $6
+                 AND ${exported_at_sql('o')} <= $4
+                 AND ${paid_at_sql('o')} < $6
                  AND l.product = ANY($5::int[])${ownerClause}
                  AND ${was_member_sql('o.customer', 3)}
                GROUP BY o.customer, l.product, o.id`,
