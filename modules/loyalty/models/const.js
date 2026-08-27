@@ -25,6 +25,20 @@ const SALE_PAYMENT_STATUS_MAP = {
     80: PAYMENT_STATUS.COMPLETED,
 };
 
+// Phân loại loại điểm (loyalty_point_type.kind).
+//   SPEND — điểm tiêu dùng: đổi quà, trừ vào đơn.
+//   RANK  — điểm xét hạng: chỉ dùng xếp hạng thành viên, KHÔNG tiêu được.
+// Sổ cái điểm xét hạng là SUM(points) thuần — remaining/FEFO/maturity/expiry vô nghĩa ở đó.
+const POINT_KIND = {
+    SPEND: 'spend',
+    RANK:  'rank',
+};
+
+/** @param {{kind?: string}} pt bản ghi loyalty.point.type */
+function is_rank(pt) {
+    return !!pt && pt.kind === POINT_KIND.RANK;
+}
+
 const CONDITIONS_LOGIC = {
     AND: 'AND',
     OR:  'OR',
@@ -43,6 +57,8 @@ const REASONS = {
 
 module.exports = {
     TRIGGERS,
+    POINT_KIND,
+    is_rank,
     CONDITIONS_LOGIC,
     REASONS,
     PAYMENT_STATUS,

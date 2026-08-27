@@ -14,6 +14,8 @@
                     customer: row.customer,
                     point_type: row.point_type,
                     point_type_name: row.point_type_name || '',
+                    // 'rank' = điểm xét hạng: ẩn ô ngày hết hạn (backend luôn ép NULL).
+                    point_kind: row.point_kind || 'spend',
                     customer_name: row.customer_name || row.customer_code || ('#' + row.customer),
                     type: 'add',
                     magnitude: 1,
@@ -38,7 +40,8 @@
                     point_type: f.point_type,
                     points: points,
                     note: f.note,
-                    expires_at: f.expires_at || null,
+                    // Điểm xét hạng không có hạn dùng — không gửi lên để khỏi bị nuốt im lặng.
+                    expires_at: f.point_kind === 'rank' ? null : (f.expires_at || null),
                 }]).then(function (res) {
                     f.saving = false;
                     if (res && res.ok) {

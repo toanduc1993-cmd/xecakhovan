@@ -22,13 +22,23 @@ class BtMemberLoyalty extends Model {
         };
     }
 
-    /** Loại điểm mặc định (point_type) — cấu hình qua setting, fallback bản ghi đầu tiên. */
+    /**
+     * Loại điểm của ví (point_type) — cấu hình qua setting, fallback bản ghi đầu tiên.
+     *
+     * Luôn loại trừ loại điểm XÉT HẠNG (kind='rank'): nó không tiêu được nên không phải ví.
+     * Cả setting trỏ nhầm lẫn fallback theo id ASC đều có thể vớ phải nó.
+     */
     async _default_point_type() {
+        const PT = this.db.getModel('loyalty.point.type', this.context);
         const Setting = this.db.getModel('res.setting', this.context);
         const configured = await Setting.readInt('bt.member.point_type', 0);
-        if (configured > 0) return configured;
-        const PT = this.db.getModel('loyalty.point.type', this.context);
-        const rows = await PT.search([], { limit: 1, orderBy: 'id ASC' });
+        if (configured > 0) {
+            const pt = await PT.first([['id', '=', configured]]);
+            if (pt && pt.kind !== 'rank') return configured;
+            this.log && this.log.warn({ point_type: configured },
+                'bt.member.point_type trỏ vào loại điểm xét hạng — bỏ qua, dùng fallback');
+        }
+        const rows = await PT.search([['kind', '<>', 'rank']], { limit: 1, orderBy: 'id ASC' });
         return rows.length ? rows[0].id : null;
     }
 
@@ -67,7 +77,13 @@ class BtMemberLoyalty extends Model {
         const Member = this.db.getModel('loyalty.member', ctx);
         const member = await Member.ensure(owner, customer_id);
         const Tx = this.db.getModel('loyalty.point.transaction', ctx);
-        const dom = [['member', '=', member.id]].concat(Array.isArray(domains) ? domains : []);
+        // Lọc theo loại điểm của ví: sau khi tách điểm tiêu dùng / xét hạng, mỗi đơn sinh
+        // 2 giao dịch — không lọc thì lịch sử ví hiện mỗi đơn 2 dòng, khách đọc ra như
+        // điểm bị nhân đôi.
+        const pointType = await this._default_point_type();
+        const dom = [['member', '=', member.id]];
+        if (pointType) dom.push(['point_type', '=', pointType]);
+        dom.push(...(Array.isArray(domains) ? domains : []));
         return Tx.search(dom, Object.assign({ orderBy: 'created_at DESC', limit: 20 }, opts || {}));
     }
 

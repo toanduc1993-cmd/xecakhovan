@@ -132,13 +132,15 @@ function createMockClient(txRows = []) {
     return client;
 }
 
-function createMockDb(client, txRows = []) {
+// pointKind: 'spend' (mặc định) = điểm tiêu dùng — có FEFO/remaining/expiry, có guard số dư âm.
+//            'rank'            = điểm xét hạng — remaining NULL, không FEFO, cho phép số dư âm.
+function createMockDb(client, txRows = [], pointKind = 'spend') {
     return {
         app: { logger: { warn: () => {}, info: () => {}, error: () => {} } },
         pool: { connect: async () => client },
         getModel: (name) => {
             if (name === 'loyalty.point.type') {
-                return { findById: async () => ({ id: 1, owner: 1 }) };
+                return { findById: async () => ({ id: 1, owner: 1, kind: pointKind }) };
             }
             if (name === 'loyalty.member') {
                 return {
@@ -418,7 +420,9 @@ describe('ledger.award_points — available check', () => {
 
 // ─── recompute_tier — tier change paths (lines 212-234) ───
 describe('ledger.recompute_tier — tier change', () => {
-    function makeDbWithTier({ existingTier = null, newTierFound = null, hasTierHistory = true } = {}) {
+    // pointKind mặc định 'rank': recompute_tier chỉ duy trì hạng cho loại điểm XÉT HẠNG.
+    function makeDbWithTier({ existingTier = null, newTierFound = null, hasTierHistory = true,
+                              pointKind = 'rank' } = {}) {
         const client = createMockClient([]);
         let memberTierWritten = null;
         let tierHistoryWritten = null;
@@ -427,7 +431,7 @@ describe('ledger.recompute_tier — tier change', () => {
             app: { logger: { warn: () => {}, info: () => {}, error: () => {} } },
             pool: { connect: async () => client },
             getModel: (name) => {
-                if (name === 'loyalty.point.type') return { findById: async () => ({ id: 1, owner: 1 }) };
+                if (name === 'loyalty.point.type') return { findById: async () => ({ id: 1, owner: 1, kind: pointKind }) };
                 if (name === 'loyalty.member') return { ensure: async () => ({ id: 1, owner: 1 }) };
                 if (name === 'loyalty.point.transaction') {
                     return {
@@ -542,5 +546,149 @@ describe('ledger.count_awards_for_program', () => {
             }),
         };
         assert.equal(await ledger.count_awards_for_program(db, { program: 1, member: 1 }), 0);
+    });
+});
+
+// ─── Điểm XÉT HẠNG (kind='rank') — sổ cái SUM(points) thuần ───
+//
+// Bốn bất biến của loại rank, mỗi cái đóng một chuỗi hỏng im lặng:
+//   1. matures_at/expires_at = NULL — thừa kế expires_days của chương trình sẽ làm dòng
+//      điểm xét hạng "hết hạn" mà job expiry không dọn (nó bỏ qua loại rank).
+//   2. remaining = NULL — bất biến tầng ghi để mọi câu quét `remaining > 0` tự bỏ qua.
+//   3. Không check-available/FEFO khi trừ — điểm xét hạng không có khái niệm "khả dụng".
+//   4. balance_after được phép âm — nhiều phiếu trả từng phần trên cùng một đơn cộng dồn
+//      có thể vượt 100% dòng award gốc (ratio tính lại cho từng phiếu).
+// Vỡ bất kỳ cái nào thì award_points throw → worker nuốt lỗi → khách giữ nguyên hạng của
+// đơn đã trả, không lỗi, chỉ một dòng log.warn.
+describe('ledger.award_points — điểm xét hạng (kind=rank)', () => {
+    it('ép matures_at / expires_at / remaining = NULL dù caller truyền vào', async () => {
+        const client = createMockClient([]);
+        const db = createMockDb(client, [], 'rank');
+        const soon = new Date(Date.now() + 86400000);
+
+        await ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: 100, reason: REASONS.PROGRAM_AWARD,
+            matures_at: soon, expires_at: soon,
+        });
+
+        const written = client._rows[client._rows.length - 1];
+        assert.equal(written.matures_at, null, 'điểm xét hạng không chờ chín');
+        assert.equal(written.expires_at, null, 'điểm xét hạng không hết hạn');
+        assert.equal(written.remaining, null, 'remaining phải NULL để mọi câu quét bỏ qua');
+    });
+
+    it('trừ điểm KHÔNG chạy check-available/FEFO — không throw dù remaining đã cạn', async () => {
+        // Dòng award gốc có remaining = null (đúng hình dạng dòng rank): với loại tiêu dùng
+        // thì đây là "số dư khả dụng = 0" và trừ điểm sẽ throw.
+        const client = createMockClient([
+            { id: 1, remaining: null, points: 100, balance_after: 100 },
+        ]);
+        const db = createMockDb(client, [], 'rank');
+
+        const r = await ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: -60, reason: REASONS.RETURN_DEDUCT, source_tx: 1,
+        });
+        assert.equal(r.points, -60);
+        assert.equal(r.balance_after, 40);
+    });
+
+    it('cho phép balance_after âm — 2 phiếu trả 60% + 60% trên cùng một đơn', async () => {
+        const client = createMockClient([
+            { id: 1, remaining: null, points: 100, balance_after: 100 },
+        ]);
+        const db = createMockDb(client, [], 'rank');
+
+        await ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: -60, reason: REASONS.RETURN_DEDUCT,
+        });
+        const second = await ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: -60, reason: REASONS.RETURN_DEDUCT,
+        });
+
+        assert.equal(second.balance_after, -20, 'tổng trừ 120% vẫn ghi được, không throw');
+        assert.equal(client._rolledback, false, 'không được rollback');
+    });
+
+    it('loại TIÊU DÙNG vẫn giữ nguyên guard số dư âm', async () => {
+        const client = createMockClient([
+            { id: 1, remaining: 100, points: 100, balance_after: 100 },
+        ]);
+        const db = createMockDb(client, [], 'spend');
+        await assert.rejects(
+            () => ledger.award_points(db, {
+                owner: 1, customer: 1, point_type: 1,
+                points: -150, reason: REASONS.RETURN_DEDUCT,
+            }),
+            /Số dư điểm không đủ/,
+        );
+    });
+});
+
+describe('ledger.recompute_tier — chỉ loại xét hạng mới có hạng', () => {
+    it('KHÔNG tạo dòng loyalty_member_tier cho loại điểm tiêu dùng', async () => {
+        const client = createMockClient([]);
+        let memberTierWritten = null;
+        const db = {
+            app: { logger: { warn: () => {}, info: () => {}, error: () => {} } },
+            pool: { connect: async () => client },
+            getModel: (name) => {
+                if (name === 'loyalty.point.type') {
+                    return { findById: async () => ({ id: 1, owner: 1, kind: 'spend' }) };
+                }
+                if (name === 'loyalty.member') return { ensure: async () => ({ id: 1, owner: 1 }) };
+                if (name === 'loyalty.point.transaction') {
+                    return {
+                        tableName: 'loyalty_point_transaction',
+                        _write: async (data) => { client._rows.push({ id: 100, ...data }); return { id: 100 }; },
+                        ytd_earned: async () => 500,
+                    };
+                }
+                if (name === 'loyalty.tier') return { _search: async () => [{ id: 99 }] };
+                if (name === 'loyalty.member.tier') {
+                    return {
+                        _search: async () => [],
+                        _write: async (d) => { memberTierWritten = d; return {}; },
+                    };
+                }
+                return {};
+            },
+        };
+
+        await ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: 100, reason: REASONS.PROGRAM_AWARD,
+        });
+        assert.equal(memberTierWritten, null,
+            'loại tiêu dùng không được sinh dòng hạng — nếu không mỗi member có 1 dòng rác');
+    });
+});
+
+describe('ledger.count_awards_for_program — chương trình có nhiều dòng reward', () => {
+    it('cắt hậu tố :<reward_id> để một sự kiện chỉ tính MỘT lần', async () => {
+        // Sau khi tách điểm tiêu dùng / xét hạng, một chương trình có 2 dòng reward nên mỗi
+        // đơn sinh 2 giao dịch: 'order:55:7' (điểm tiêu) và 'order:55:8' (điểm xét hạng).
+        // Đếm thô theo event_ref sẽ ra 2 → max_awards_per_member bị chia đôi.
+        let captured = null;
+        const db = {
+            getModel: () => ({
+                tableName: 'loyalty_point_transaction',
+                pool: {
+                    query: async (q) => {
+                        captured = q.text.replace(/\s+/g, ' ');
+                        return { rows: [{ total: '1' }] };
+                    },
+                },
+            }),
+        };
+        const n = await ledger.count_awards_for_program(db, { program: 1, member: 1 });
+        assert.equal(n, 1);
+        assert.match(captured, /regexp_replace\(event_ref, ':\[0-9\]\+\$', ''\)/,
+            'phải cắt hậu tố reward_id trước khi COUNT DISTINCT');
+        assert.doesNotMatch(captured, /sale_order/,
+            'không dùng sale_order: trigger sinh nhật/kỷ niệm có sale_order NULL nên vẫn nhân đôi');
     });
 });

@@ -13,6 +13,7 @@ class LoyaltyKpi extends Model {
             owner:             { datatype: DATATYPES.INTEGER, label: 'Chủ hàng', relationship: { model: 'wh.storer' } },
             point_type:        { datatype: DATATYPES.INTEGER, label: 'Loại điểm', relationship: { model: 'loyalty.point.type' } },
             point_type_name:   { datatype: DATATYPES.STRING, label: 'Tên loại điểm' },
+            point_kind:        { datatype: DATATYPES.STRING, label: 'Phân loại điểm' },
             total_earned:      { datatype: DATATYPES.DECIMAL, label: 'Tổng tích lũy' },
             total_spent:       { datatype: DATATYPES.DECIMAL, label: 'Tổng đã tiêu' },
             total_outstanding: { datatype: DATATYPES.DECIMAL, label: 'Điểm outstanding' },
@@ -33,6 +34,7 @@ class LoyaltyKpi extends Model {
                 t.owner,
                 t.point_type,
                 pt.name AS point_type_name,
+                pt.kind AS point_kind,
                 COALESCE(pt.value_per_point, 0) AS value_per_point,
                 SUM(CASE WHEN t.points > 0 THEN t.points ELSE 0 END)::NUMERIC          AS total_earned,
                 SUM(CASE WHEN t.points < 0 THEN ABS(t.points) ELSE 0 END)::NUMERIC     AS total_spent,
@@ -45,7 +47,7 @@ class LoyaltyKpi extends Model {
                 (SUM(t.points) * COALESCE(pt.value_per_point, 0))::NUMERIC              AS liability_vnd
             FROM loyalty_point_transaction t
             JOIN loyalty_point_type pt ON pt.id = t.point_type
-            GROUP BY t.owner, t.point_type, pt.name, pt.value_per_point
+            GROUP BY t.owner, t.point_type, pt.name, pt.kind, pt.value_per_point
         `;
         return this.pool.query(sql);
     }

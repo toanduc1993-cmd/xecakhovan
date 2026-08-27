@@ -12,3 +12,4 @@ config/dev.js
 .env
 media/
 *.sqlite
+tmp/

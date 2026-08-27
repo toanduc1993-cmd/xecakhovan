@@ -42,24 +42,33 @@ block main
                         th Hạng
                         th(is="sorting-cell", title="Tham gia", field="joined_at", @sorting="data.sort")
                         th.text-right(is="sorting-cell", :title="earned_label", :field="earned_field", @sorting="data.sort")
-                        th.text-right(is="sorting-cell", title="Đã tiêu", :field="spent_field", @sorting="data.sort")
+                        th.text-right(is="sorting-cell", title="Đã tiêu / Bị trừ", :field="spent_field", @sorting="data.sort")
                         th.text-right(is="sorting-cell", title="Số dư", field="balance", @sorting="data.sort")
-                        th.text-right(is="sorting-cell", title="Khả dụng", field="available", @sorting="data.sort")
+                        th.text-right(is="sorting-cell", title="Khả dụng / Điểm xét hạng", field="available", @sorting="data.sort")
                         th(is="sorting-cell", title="Lần tích gần nhất", field="last_earn_at", @sorting="data.sort")
                         th
                     tbody
                       tr(v-for="(item, idx) in data.items")
                         td {{item.customer_code}} {{item.customer_name}}
                         td {{item.owner_name}}
-                        td {{item.point_type_name}}
+                        td
+                          | {{item.point_type_name}}
+                          span.badge.badge-warning.ml-1(v-if="item.point_kind === 'rank'") Xét hạng
                         td
                           span.badge.badge-primary(v-if="item.tier_name") {{item.tier_name}}
                           span.text-muted(v-else) —
                         td {{item.joined_at | date}}
                         td.text-right.text-success {{earned_val(item) | number}}
-                        td.text-right.text-danger {{spent_val(item) | number}}
+                        td.text-right.text-danger(
+                          :title="item.point_kind === 'rank' ? 'Điểm xét hạng không tiêu được — số này là phần bị trừ do hoàn đơn hoặc điều chỉnh tay' : 'Điểm đã tiêu (đổi quà, trừ vào đơn)'")
+                          | {{spent_val(item) | number}}
                         td.text-right {{item.balance | number}}
-                        td.text-right.text-success {{item.available | number}}
+                        td.text-right
+                          //- Loại rank không tiêu được: `available` luôn 0 (remaining = NULL).
+                          //- Hiện điểm xét hạng trong năm — con số thực sự quyết định hạng.
+                          span.text-primary(v-if="item.point_kind === 'rank'", title="Điểm xét hạng trong năm")
+                            | {{item.ytd_earned | number}}
+                          span.text-success(v-else) {{item.available | number}}
                         td {{item.last_earn_at | date}}
                         td
                           a(:href="detail_url(item)") Chi tiết

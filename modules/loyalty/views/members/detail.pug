@@ -37,19 +37,25 @@ block main
               th Hạng
               th.text-right Số dư
               th.text-right Đang chờ
-              th.text-right Khả dụng
+              th.text-right Khả dụng / Điểm xét hạng
               if can_adjust
                 th
             tbody
               tr(v-for="b in balances")
-                td {{b.point_type_name}} {{b.is_global ? '(global)' : ''}}
+                td
+                  | {{b.point_type_name}} {{b.is_global ? '(global)' : ''}}
+                  span.badge.badge-warning.ml-1(v-if="b.point_kind === 'rank'") Xét hạng
                 td
                   span.badge.badge-primary(v-if="b.tier_name") {{b.tier_name}}
                   span.text-muted(v-else) —
                 td.text-right {{b.balance | number}}
                 td.text-right.text-warning(v-if="b.pending > 0") {{b.pending | number}}
                 td.text-right(v-else) —
-                td.text-right.text-success {{b.available | number}}
+                td.text-right
+                  //- Loại rank không tiêu được: available luôn 0 (remaining = NULL).
+                  span.text-primary(v-if="b.point_kind === 'rank'", title="Điểm xét hạng trong năm")
+                    | {{b.ytd_earned | number}}
+                  span.text-success(v-else) {{b.available | number}}
                 if can_adjust
                   td.text-right
                     a(href="javascript:;", @click="adjust_balance(b)") Điều chỉnh
@@ -180,10 +186,12 @@ block script
               return {
                 point_type: r.point_type,
                 point_type_name: r.point_type_name,
+                point_kind: r.point_kind,
                 is_global: r.point_type_owner == null,
                 balance: Number(r.balance),
                 pending: pendingMap[r.point_type] || 0,
                 available: Number(r.available),
+                ytd_earned: Number(r.ytd_earned),
                 tier_name: r.tier_name || null,
               };
             });
@@ -195,6 +203,7 @@ block script
             customer: this.member.customer,
             point_type: b.point_type,
             point_type_name: b.point_type_name,
+            point_kind: b.point_kind,
             customer_name: this.member.customer_name,
           });
         },

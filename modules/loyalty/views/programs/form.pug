@@ -121,6 +121,8 @@ block main
                       span.lp-item__desc(v-if="reward_describe(r)") &nbsp;—&nbsp;{{reward_describe(r)}}
                       span.lp-item__empty(v-else) &nbsp;Chưa cấu hình
                     span.lp-item__notes(v-if="r.notes") &nbsp;·&nbsp;{{r.notes}}
+                  button.btn.btn-sm.btn-icon.btn-light.lp-item__del.mr-1(@click.stop="clone_reward(i)", title="Nhân bản sang loại điểm khác")
+                    i.fa.fa-clone
                   button.btn.btn-sm.btn-icon.btn-danger.lp-item__del(@click.stop="del_reward(i)", title="Xóa")
                     i.fa.fa-times
                 .lp-add-btn(@click="add_reward")
@@ -374,6 +376,18 @@ block script
         add_reward(){
           this.model.rewards.push({reward_provider: 'fixed_points', point_type: null, config: {}, ordering: this.model.rewards.length});
           this.open_reward(this.model.rewards.length - 1);
+        },
+        clone_reward(i){
+          // Tách điểm tiêu dùng / điểm xét hạng: một chương trình thường cần 2 dòng reward
+          // cùng công thức, khác loại điểm. Nhân bản rồi chỉ việc đổi loại điểm ở bản sao.
+          const src = this.model.rewards[i];
+          const copy = JSON.parse(JSON.stringify(src));
+          delete copy.id;
+          copy.point_type = null;
+          copy.ordering = this.model.rewards.length;
+          this.model.rewards.splice(i + 1, 0, copy);
+          this.model.rewards.forEach((r, idx) => { r.ordering = idx; });
+          toastr.info('Đã nhân bản — chọn loại điểm cho dòng mới');
         },
         del_reward(i){
           this.model.rewards.splice(i, 1);

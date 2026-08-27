@@ -100,6 +100,14 @@ class LoyaltyPointTransaction extends Model {
                 ON ${this.tableName} (event_ref)
                 WHERE reason = 'expiry_deduct'
         `);
+        // Chống nhân đôi dòng mirror của script cutover tách điểm xét hạng.
+        // idx_loyalty_ptx_program_event_ref KHÔNG đỡ được: khoá của nó có `program`, mà mirror
+        // của manual_adjust có program = NULL — Postgres coi mỗi NULL là distinct.
+        await this.pool.query(`
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_loyalty_ptx_rankmirror
+                ON ${this.tableName} (event_ref)
+                WHERE event_ref LIKE 'rankmirror:%'
+        `);
         await this.pool.query(`
             DO $$ BEGIN
                 IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'loyalty_ptx_points_nonzero') THEN

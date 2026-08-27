@@ -9,6 +9,8 @@ el-dialog(title="Điều chỉnh điểm thủ công", :visible.sync="adjustForm
     .form-group
       label Loại điểm
       input.form-control(:value="adjustForm.point_type_name", readonly="")
+      small.text-muted(v-if="adjustForm.point_kind === 'rank'")
+        | Điểm xét hạng — không tiêu được, chỉ ảnh hưởng thứ hạng thành viên.
     .form-group
       label Thao tác
       div
@@ -25,7 +27,9 @@ el-dialog(title="Điều chỉnh điểm thủ công", :visible.sync="adjustForm
     .form-group
       label Ghi chú / Lý do
       textarea.form-control(v-model="adjustForm.note", rows="2", placeholder="Lý do điều chỉnh (hiển thị trong lịch sử)")
-    .form-group
+    //- Điểm xét hạng luôn có expires_at = NULL ở tầng ghi (lib/ledger.js) nên ẩn ô,
+    //- không để người vận hành nhập vào chỗ sẽ bị bỏ qua trong im lặng.
+    .form-group(v-if="adjustForm.point_kind !== 'rank'")
       label Ngày hết hạn
       input.form-control(type="date", v-model="adjustForm.expires_at")
       small.text-muted Để trống nếu điểm không hết hạn.

@@ -208,8 +208,9 @@ async function recompute_all_tiers(db) {
             const member = await Member.findById(row.member);
             if (!member) continue;
             const pt = await PointType.findById(row.point_type);
-            const isGlobal = pt && pt.owner == null;
-            await ledger.recompute_tier(db, member, row.point_type, isGlobal, member.customer);
+            if (!pt) continue;
+            const isGlobal = pt.owner == null;
+            await ledger.recompute_tier(db, member, pt, isGlobal, member.customer);
             count++;
         } catch (e) {
             log.error({
@@ -355,6 +356,10 @@ async function clear_inactive_points(db) {
                                ELSE 0
                            END) AS available
                   FROM ${Tx.tableName} t
+                  JOIN loyalty_point_type pt ON pt.id = t.point_type
+                 -- Hàng rào: điểm xét hạng đã có remaining = NULL (lib/ledger.js) nên
+                 -- không bao giờ lọt vào đây. Giữ điều kiện này làm lớp phòng vệ thứ hai.
+                 WHERE pt.kind <> 'rank'
                  GROUP BY t.owner, t.member, t.customer, t.point_type
             )
             SELECT b.owner, b.member, b.customer, b.point_type, b.available,
@@ -409,7 +414,11 @@ async function expire_points(db) {
         const rs = await Tx.pool.query({
             text: `SELECT t.id, t.owner, t.customer, t.point_type, t.remaining
                      FROM ${Tx.tableName} t
-                    WHERE t.expires_at IS NOT NULL
+                     JOIN loyalty_point_type pt ON pt.id = t.point_type
+                    WHERE pt.kind <> 'rank'
+                      -- Thừa trên thực tế: điểm xét hạng luôn có expires_at = NULL và
+                      -- remaining = NULL. Giữ làm hàng rào, không phải cơ chế chính.
+                      AND t.expires_at IS NOT NULL
                       AND t.expires_at <= NOW()
                       AND t.remaining > 0
                     ORDER BY t.id

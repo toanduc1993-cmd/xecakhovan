@@ -14,6 +14,7 @@ class LoyaltyPointBalanceMonthly extends Model {
             month:          { datatype: DATATYPES.DATE, label: 'Tháng' },
             owner:          { datatype: DATATYPES.INTEGER, label: 'Chủ hàng', relationship: { model: 'wh.storer' } },
             point_type:     { datatype: DATATYPES.INTEGER, label: 'Loại điểm', relationship: { model: 'loyalty.point.type' } },
+            point_kind:     { datatype: DATATYPES.STRING, label: 'Phân loại điểm' },
             group_code:     { datatype: DATATYPES.STRING, label: 'Mã nhóm' },
             group_name:     { datatype: DATATYPES.STRING, label: 'Nhóm KH' },
             balance:        { datatype: DATATYPES.DECIMAL, label: 'Số dư điểm' },
@@ -47,18 +48,21 @@ class LoyaltyPointBalanceMonthly extends Model {
                 m.month::DATE                                   AS month,
                 t.owner,
                 t.point_type,
+                pt.kind                                         AS point_kind,
                 COALESCE(pg.group_code, 'N/A')                 AS group_code,
                 COALESCE(pg.group_name, 'Không có nhóm')       AS group_name,
                 SUM(t.points)::NUMERIC                          AS balance
             FROM months m
             JOIN loyalty_point_transaction t
                 ON DATE_TRUNC('month', t.created_at) <= m.month
+            JOIN loyalty_point_type pt ON pt.id = t.point_type
             LEFT JOIN primary_group pg
                 ON pg.customer = t.customer AND pg.rn = 1
             GROUP BY
                 m.month,
                 t.owner,
                 t.point_type,
+                pt.kind,
                 COALESCE(pg.group_code, 'N/A'),
                 COALESCE(pg.group_name, 'Không có nhóm')
         `;

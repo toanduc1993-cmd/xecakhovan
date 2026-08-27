@@ -2,6 +2,7 @@ const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 
 const auth = require('../auth');
+const { is_rank } = require('./const');
 
 class LoyaltyTier extends Model {
     constructor(db) {
@@ -36,6 +37,16 @@ class LoyaltyTier extends Model {
         const StorerUser = this.db.getModel('wh.storer.user');
         if (!(await StorerUser.has_access(args.owner))) {
             throw new Error('Không có quyền với chủ hàng này');
+        }
+        // Bậc hạng chỉ gắn được vào loại điểm XÉT HẠNG. Chỉ chặn khi TẠO MỚI —
+        // các ladder cũ (đang nằm trên loại điểm tiêu dùng) vẫn phải sửa được cho tới
+        // khi script cutover chuyển chúng sang loại rank.
+        if (!args.id && args.point_type) {
+            const PointType = this.db.getModel('loyalty.point.type');
+            const pt = await PointType.findById(args.point_type);
+            if (!is_rank(pt)) {
+                throw new Error('Bậc hạng chỉ gắn được vào loại điểm xét hạng');
+            }
         }
         return super.write(args, options);
     }
