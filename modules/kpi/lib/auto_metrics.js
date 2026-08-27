@@ -214,6 +214,9 @@ function was_member_sql(custCol, pStart) {
  *   - Giao hàng / thu đủ được ghi nhận đến MỐC CHỐT = 0h ngày 6 tháng kế tiếp (period_cutoff),
  *     không còn bó trong kỳ — đơn cuối tháng có 5 ngày ân hạn hoàn tất.
  * Đơn vẫn phải PHÁT SINH trong kỳ; đơn tạo tháng trước hoàn tất tháng này không tính cho kỳ nào.
+ * Đổi 2026-08-27 — LOẠI ĐƠN 0 ĐỒNG (total_cost > 0): đơn trả thưởng cho thành viên có giá trị 0
+ * và không bao giờ thanh toán; nếu không loại, nó bị DISTINCT ON bắt làm "đơn đầu tiên" và KH
+ * rớt oan dù đơn mua thật sau đó đã hoàn tất (báo user 2026-08-27).
  */
 async function CUST_REPEAT(db, ctx) {
     const { usernames, party_ids } = sale_arrays(ctx);
@@ -249,6 +252,7 @@ function cust_repeat_rows(ownerClause) {
                    FROM sale_order o
                    WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
                      AND o.status NOT IN (1, 31, 90)
+                     AND o.total_cost > 0
                      AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
                      AND ${was_member_sql('o.customer', 3)}
                    ORDER BY o.customer, o.created_at, o.id

@@ -94,6 +94,14 @@ describe('auto_metrics · CUST_REPEAT', () => {
         // lọc hoàn tất nằm NGOÀI subquery: đơn đầu chưa hoàn tất → KH rớt hẳn, không rơi xuống đơn sau
         assert.match(sql, /\) f\s*WHERE f\.status IN \(50, 60, 61, 63, 80\) AND f\.payment_status = 80/);
     });
+    it('đổi 2026-08-27: LOẠI đơn 0 đồng (đơn trả thưởng) khỏi tập đơn xét — không bị bắt nhầm làm đơn đầu tiên', async () => {
+        const cap = [];
+        await METRICS.CUST_REPEAT(queryDb([{ c: 1 }], cap), { username: 'nv1', party_id: 12, start: START, end: END });
+        const sql = cap[0].text;
+        // đơn trả thưởng: total_cost = 0, không bao giờ thanh toán → nếu không loại, DISTINCT ON
+        // chọn nó làm "đơn đầu tiên" và KH rớt oan dù đơn thật sau đó đã hoàn tất
+        assert.match(sql, /o\.total_cost > 0/);
+    });
     it('đổi 2026-08-13: giao + thu đủ ghi nhận đến MỐC CHỐT (+5 ngày sau kỳ), đơn vẫn phải phát sinh trong kỳ', async () => {
         const cap = [];
         await METRICS.CUST_REPEAT(queryDb([{ c: 1 }], cap), { username: 'nv1', party_id: 12, start: START, end: END });
