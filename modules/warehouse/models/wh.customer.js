@@ -41,6 +41,31 @@ class WhCustomer extends Model {
             contact_number: '0',
         })
     }
+    /** Sinh mã KH từ res.sequence 'wh.customer', lặp tới khi không trùng — dùng chung write() + _import(). */
+    async _generate_code(args){
+        const Sequence = await this.db.getModel('res.sequence');
+        const sequence = await Sequence.findById('wh.customer');
+        let exist = 0
+        do{
+            args.code = await Sequence.generate(sequence, args);
+            exist = await this.count([['code', '=', args.code]]);
+        }while(exist > 0)
+    }
+
+    /**
+     * Import Excel (màn /admin/warehouse/import) đi qua base _import → _write, KHÔNG qua write()
+     * nên trước đây dòng thiếu "code" fail "Trường Mã là bắt buộc". Override: dòng TẠO MỚI
+     * (không id) mà file không có code (hoặc code rỗng) → tự sinh mã như write(); có code →
+     * giữ nguyên mã trong file. Dòng update (có id) không đụng mã.
+     */
+    async _import(args, opts){
+        args = args || {};
+        if (!args.id && (!args.code || String(args.code).trim() === '')){
+            await this._generate_code(args);
+        }
+        return super._import(args, opts);
+    }
+
     async write(args, options){
         if (args.address == 0){
             args.address = null;
@@ -54,14 +79,7 @@ class WhCustomer extends Model {
             }
         }
         if (!args.id && !args.code){
-            const Sequence = await this.db.getModel('res.sequence');
-            let sequence = await Sequence.findById('wh.customer');
-            let exist = 0
-            do{
-                args.code = await Sequence.generate(sequence, args);
-                exist = await this.count([['code', '=', args.code]]);
-            }while(exist > 0)
-            
+            await this._generate_code(args);
         }
         if (args.id){
             delete args.code;
