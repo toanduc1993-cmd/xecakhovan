@@ -161,7 +161,20 @@ async function ensure_rank_type(db, src, apply) {
         if (pt.kind !== POINT_KIND.RANK) {
             throw new Error(`Loại điểm "${code}" đã tồn tại nhưng KHÔNG phải kind='rank' — dừng để tránh ghi nhầm`);
         }
-        console.log(`  pha 2: loại điểm "${code}" đã có (id ${pt.id}) — chế độ resume`);
+        // Cặp tạo trước khi có cột rank_of (hoặc bị gỡ dây) — nối lại, không thì view
+        // vw_loyalty_member_points không gộp được và màn thành viên mất hạng.
+        if (pt.rank_of !== src.id) {
+            if (pt.rank_of != null) {
+                throw new Error(`Loại điểm "${code}" đang nối với loại điểm id ${pt.rank_of}, không phải "${src.code}" (id ${src.id}) — kiểm tra lại trước khi chạy`);
+            }
+            console.log(`  pha 2: loại điểm "${code}" đã có (id ${pt.id}) nhưng CHƯA nối — sẽ nối rank_of = ${src.id}`);
+            if (apply) {
+                await PointType.write({ id: pt.id, rank_of: src.id });
+                return await PointType.findById(pt.id);
+            }
+            return pt;
+        }
+        console.log(`  pha 2: loại điểm "${code}" đã có (id ${pt.id}), đã nối — chế độ resume`);
         return pt;
     }
     console.log(`  pha 2: sẽ tạo loại điểm "${code}" (kind=rank, không có giá trị quy đổi)`);
@@ -173,6 +186,7 @@ async function ensure_rank_type(db, src, apply) {
         description: `Điểm xét hạng tách từ "${src.name}". Không tiêu được.`,
         active: true,
         kind: POINT_KIND.RANK,
+        rank_of: src.id,
         value_per_point: null,
     });
     return await PointType.findById(created.id);

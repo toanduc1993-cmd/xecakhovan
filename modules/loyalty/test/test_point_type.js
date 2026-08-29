@@ -125,3 +125,86 @@ describe('[PointType] is_rank', () => {
         assert.equal(is_rank(undefined), false);
     });
 });
+
+/**
+ * `rank_of` là dây ghép cặp DUY NHẤT giữa loại xét hạng và loại tiêu dùng — view
+ * vw_loyalty_member_points dựa vào nó để gộp 2 loại điểm vào một dòng. Sai ở đây thì
+ * màn thành viên ghép nhầm cặp hoặc mất cột hạng mà không có lỗi nào báo.
+ */
+describe('[PointType] rank_of — nối loại xét hạng với loại tiêu dùng', () => {
+    // makeModel chỉ mock _search theo `current`; ở đây cần tra thêm bản ghi ĐÍCH.
+    function makeModelWithTargets({ current = null, targets = {} } = {}) {
+        const m = makeModel({ current });
+        m._search = async (domains) => {
+            const idDom = (domains || []).find(d => Array.isArray(d) && d[0] === 'id');
+            const id = idDom ? idDom[2] : null;
+            if (current && id === current.id) return [current];
+            return targets[id] ? [targets[id]] : [];
+        };
+        return m;
+    }
+
+    it('loại tiêu dùng không được có rank_of', async () => {
+        const m = makeModelWithTargets({});
+        await assert.rejects(
+            () => m._assert_kind({ code: 'abc', kind: POINT_KIND.SPEND, rank_of: 5 }, {}),
+            /Chỉ loại điểm xét hạng mới nối được/,
+        );
+    });
+
+    it('nối được với loại tiêu dùng cùng chủ hàng', async () => {
+        const m = makeModelWithTargets({
+            targets: { 5: { id: 5, kind: POINT_KIND.SPEND, owner: null } },
+        });
+        const args = { code: 'x_xh', kind: POINT_KIND.RANK, owner: null, rank_of: 5 };
+        await m._assert_kind(args, {});
+        assert.equal(args.rank_of, 5);
+    });
+
+    it('từ chối khi đích không tồn tại', async () => {
+        const m = makeModelWithTargets({ targets: {} });
+        await assert.rejects(
+            () => m._assert_kind({ code: 'x_xh', kind: POINT_KIND.RANK, rank_of: 99 }, {}),
+            /không tồn tại/,
+        );
+    });
+
+    it('từ chối khi đích cũng là loại xét hạng', async () => {
+        const m = makeModelWithTargets({
+            targets: { 7: { id: 7, kind: POINT_KIND.RANK, owner: null } },
+        });
+        await assert.rejects(
+            () => m._assert_kind({ code: 'x_xh', kind: POINT_KIND.RANK, rank_of: 7 }, {}),
+            /không phải loại xét hạng khác/,
+        );
+    });
+
+    it('từ chối khi khác chủ hàng — ghép chéo tenant', async () => {
+        const m = makeModelWithTargets({
+            targets: { 5: { id: 5, kind: POINT_KIND.SPEND, owner: 2 } },
+        });
+        await assert.rejects(
+            () => m._assert_kind({ code: 'x_xh', kind: POINT_KIND.RANK, owner: 3, rank_of: 5 }, {}),
+            /cùng chủ hàng/,
+        );
+    });
+
+    it('từ chối tự nối với chính mình', async () => {
+        const m = makeModelWithTargets({
+            current: { id: 9, kind: POINT_KIND.RANK, owner: null, value_per_point: null },
+        });
+        await assert.rejects(
+            () => m._assert_kind({ id: 9, kind: POINT_KIND.RANK, rank_of: 9 }, {}),
+            /tự nối với chính nó/,
+        );
+    });
+
+    it('đổi loại rank → spend thì xoá luôn rank_of', async () => {
+        const m = makeModelWithTargets({
+            current: { id: 9, kind: POINT_KIND.RANK, owner: null, value_per_point: null, rank_of: 5 },
+        });
+        const args = { id: 9, kind: POINT_KIND.SPEND };
+        await m._assert_kind(args, {});
+        assert.equal(args.rank_of, null);
+    });
+});

@@ -19,6 +19,14 @@ class LoyaltyPointType extends Model {
             // lệch kiểu sẽ khiến sync() phát ALTER COLUMN TYPE ở mỗi lần deploy.
             kind:          { datatype: 'VARCHAR(10)', required: true, default: "'spend'",
                              label: 'Phân loại' },
+            // Loại RANK trỏ về loại SPEND của nó. Đây là dây ghép cặp DUY NHẤT — view
+            // vw_loyalty_member_points dựa vào nó để gộp 2 loại điểm vào một dòng.
+            // 'self': tự tham chiếu. KHÔNG dùng tên model ở đây — lúc constructor chạy thì
+            // chính nó chưa nằm trong registry, db.getModel() trả undefined và vỡ ở
+            // base.js khi đọc .columns.
+            rank_of:       { datatype: DATATYPES.INTEGER,
+                             relationship: { model: 'self', ondelete: 'SET NULL' },
+                             label: 'Điểm xét hạng của' },
             value_per_point: { datatype: DATATYPES.DECIMAL, label: 'Giá trị quy đổi (VNĐ/điểm)' },
         }, db);
         this._query_search_fields = ['code', 'name'];
@@ -100,7 +108,49 @@ class LoyaltyPointType extends Model {
             throw new Error('Điểm xét hạng không tiêu được — không được đặt giá trị quy đổi (VNĐ/điểm)');
         }
 
+        await this._assert_rank_of(args, current, kind, client);
         args.kind = kind;
+    }
+
+    /**
+     * `rank_of` nối loại xét hạng với loại tiêu dùng của nó. Sai ở đây thì màn thành viên
+     * ghép nhầm cặp hoặc mất hạng mà không có lỗi nào báo, nên chặn chặt:
+     *   - chỉ loại 'rank' được có rank_of;
+     *   - đích phải tồn tại, phải là loại 'spend', và cùng chủ hàng;
+     *   - không tự trỏ chính mình.
+     */
+    async _assert_rank_of(args, current, kind, client) {
+        const raw = args.rank_of !== undefined ? args.rank_of : (current ? current.rank_of : null);
+        const rankOf = (raw === '' || raw === 0) ? null : (raw == null ? null : parseInt(raw));
+
+        if (!is_rank({ kind })) {
+            // Chỉ báo lỗi khi caller CHỦ ĐỘNG gán rank_of cho loại tiêu dùng. Giá trị kế thừa
+            // từ bản ghi cũ (đổi rank → spend) thì lặng lẽ xoá, không phải lỗi người dùng.
+            const explicit = args.rank_of !== undefined && args.rank_of !== null
+                && args.rank_of !== '' && args.rank_of !== 0;
+            if (explicit) {
+                throw new Error('Chỉ loại điểm xét hạng mới nối được với loại điểm tiêu dùng');
+            }
+            args.rank_of = null;
+            return;
+        }
+        if (rankOf == null) { args.rank_of = null; return; }
+
+        if (current && rankOf === current.id) {
+            throw new Error('Loại điểm không thể tự nối với chính nó');
+        }
+        const target = await this._search([['id', '=', rankOf]], client ? { _client: client } : {});
+        if (!target.length) throw new Error('Loại điểm tiêu dùng được nối không tồn tại');
+        const t = target[0];
+        if (is_rank(t)) {
+            throw new Error('Chỉ nối được với loại điểm TIÊU DÙNG, không phải loại xét hạng khác');
+        }
+        const owner = args.owner !== undefined ? args.owner : (current ? current.owner : null);
+        const normOwner = (owner === '' || owner === 0) ? null : owner;
+        if ((t.owner ?? null) !== (normOwner ?? null)) {
+            throw new Error('Loại điểm xét hạng và loại điểm tiêu dùng phải cùng chủ hàng');
+        }
+        args.rank_of = rankOf;
     }
 
     async write(args, options) {
