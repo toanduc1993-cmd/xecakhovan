@@ -154,7 +154,14 @@ class LoyaltyProgram extends Model {
         const Reward = this.db.getModel('loyalty.program.reward');
         for (const record of records) {
             record.conditions = await Condition.search([['program', '=', record.id]], { orderBy: ['ordering', 'asc', 'id', 'asc'] });
-            record.rewards = await Reward.search([['program', '=', record.id]], { orderBy: ['ordering', 'asc', 'id', 'asc'] });
+            // Kèm tên + phân loại điểm: sau khi tách điểm tiêu dùng / xét hạng, một chương
+            // trình thường có 2 dòng reward cùng công thức khác loại điểm — không hiện loại
+            // điểm thì 2 dòng trông y hệt nhau trên form.
+            record.rewards = await Reward.search([['program', '=', record.id]], {
+                orderBy: ['ordering', 'asc', 'id', 'asc'],
+                includes: ['point_type'],
+                fields: ['*', 'point_type.name', 'point_type.kind'],
+            });
         }
         return records;
     }

@@ -37,7 +37,7 @@ block main
               th Hạng
               th.text-right Số dư
               th.text-right Đang chờ
-              th.text-right Khả dụng / Điểm xét hạng
+              th.text-right Khả dụng
               if can_adjust
                 th
             tbody
@@ -52,9 +52,8 @@ block main
                 td.text-right.text-warning(v-if="b.pending > 0") {{b.pending | number}}
                 td.text-right(v-else) —
                 td.text-right
-                  //- Loại rank không tiêu được: available luôn 0 (remaining = NULL).
-                  span.text-primary(v-if="b.point_kind === 'rank'", title="Điểm xét hạng trong năm")
-                    | {{b.ytd_earned | number}}
+                  //- Điểm xét hạng không tiêu được nên cột này vô nghĩa với nó.
+                  span.text-muted(v-if="b.point_kind === 'rank'", title="Điểm xét hạng không tiêu được") —
                   span.text-success(v-else) {{b.available | number}}
                 if can_adjust
                   td.text-right
@@ -191,7 +190,6 @@ block script
                 balance: Number(r.balance),
                 pending: pendingMap[r.point_type] || 0,
                 available: Number(r.available),
-                ytd_earned: Number(r.ytd_earned),
                 tier_name: r.tier_name || null,
               };
             });

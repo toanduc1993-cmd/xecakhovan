@@ -42,9 +42,9 @@ block main
                         th Hạng
                         th(is="sorting-cell", title="Tham gia", field="joined_at", @sorting="data.sort")
                         th.text-right(is="sorting-cell", :title="earned_label", :field="earned_field", @sorting="data.sort")
-                        th.text-right(is="sorting-cell", title="Đã tiêu / Bị trừ", :field="spent_field", @sorting="data.sort")
+                        th.text-right(is="sorting-cell", title="Đã tiêu", :field="spent_field", @sorting="data.sort")
                         th.text-right(is="sorting-cell", title="Số dư", field="balance", @sorting="data.sort")
-                        th.text-right(is="sorting-cell", title="Khả dụng / Điểm xét hạng", field="available", @sorting="data.sort")
+                        th.text-right(is="sorting-cell", title="Khả dụng", field="available", @sorting="data.sort")
                         th(is="sorting-cell", title="Lần tích gần nhất", field="last_earn_at", @sorting="data.sort")
                         th
                     tbody
@@ -64,10 +64,10 @@ block main
                           | {{spent_val(item) | number}}
                         td.text-right {{item.balance | number}}
                         td.text-right
-                          //- Loại rank không tiêu được: `available` luôn 0 (remaining = NULL).
-                          //- Hiện điểm xét hạng trong năm — con số thực sự quyết định hạng.
-                          span.text-primary(v-if="item.point_kind === 'rank'", title="Điểm xét hạng trong năm")
-                            | {{item.ytd_earned | number}}
+                          //- Điểm xét hạng không tiêu được nên cột này vô nghĩa với nó.
+                          //- Muốn xem điểm quyết định hạng thì chuyển chế độ "Năm nay" ở đầu màn —
+                          //- khi đó cột "Tích lũy trong năm" chính là cơ sở xét hạng.
+                          span.text-muted(v-if="item.point_kind === 'rank'", title="Điểm xét hạng không tiêu được — xem chế độ \"Năm nay\" để biết điểm quyết định hạng") —
                           span.text-success(v-else) {{item.available | number}}
                         td {{item.last_earn_at | date}}
                         td

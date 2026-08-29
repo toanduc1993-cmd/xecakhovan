@@ -180,6 +180,13 @@ async function ensure_rank_type(db, src, apply) {
 
 // ───────────────────────── pha 3: nhân bản reward ─────────────────────────
 
+/** Khoá nhận diện một dòng reward: provider + config đã chuẩn hoá thứ tự khoá. */
+function reward_key(r) {
+    const cfg = r.config || {};
+    const canon = JSON.stringify(Object.keys(cfg).sort().map(k => [k, cfg[k]]));
+    return `${r.reward_provider}|${canon}`;
+}
+
 async function clone_rewards(db, src, rankPt, apply) {
     const Reward = db.getModel('loyalty.program.reward', SYSTEM);
     const rs = await db.pool.query({
@@ -191,15 +198,33 @@ async function clone_rewards(db, src, rankPt, apply) {
                   AND (p.expires_date IS NULL OR p.expires_date >= NOW())`,
         values: [src.id],
     });
-    let created = 0, skipped = 0;
+
+    // Dòng reward loại rank đã có, gom theo chương trình để check trùng.
+    const existingByProgram = new Map();
+    if (rankPt) {
+        const ex = await db.pool.query({
+            text: `SELECT program, reward_provider, config FROM loyalty_program_reward WHERE point_type = $1`,
+            values: [rankPt.id],
+        });
+        for (const r of ex.rows) {
+            if (!existingByProgram.has(r.program)) existingByProgram.set(r.program, new Set());
+            existingByProgram.get(r.program).add(reward_key(r));
+        }
+    }
+
+    let created = 0, skipped = 0, delegated = 0;
     for (const r of rs.rows) {
-        // Check-before-write: dòng nhân bản nhận diện bằng (program, reward_provider, point_type).
-        const dup = await Reward._search([
-            ['program', '=', r.program],
-            ['point_type', '=', rankPt ? rankPt.id : -1],
-            ['reward_provider', '=', r.reward_provider],
-        ], {});
-        if (dup.length) { skipped++; continue; }
+        // KHÔNG nhân bản run_program: provider này không đọc point_type — lib/engine.js gặp nó
+        // là delegate sang sub-program rồi continue. Điểm thật do reward của SUB-PROGRAM sinh,
+        // và sub-program đó đã nằm trong vòng lặp này rồi (nếu đang active). Nhân bản chỉ tạo
+        // ra một lần chạy sub-program thừa — idempotency chặn nên vô hại, nhưng là rác.
+        if (r.reward_provider === 'run_program') { delegated++; continue; }
+
+        // Check trùng theo provider + config, KHÔNG theo (program, point_type, provider):
+        // một chương trình được phép có nhiều reward cùng provider khác config.
+        const seen = existingByProgram.get(r.program);
+        if (seen && seen.has(reward_key(r))) { skipped++; continue; }
+
         console.log(`  pha 3: chương trình ${r.program} — nhân bản reward "${r.reward_provider}" sang loại xét hạng`);
         if (!apply) { created++; continue; }
         await Reward.write({
@@ -210,10 +235,12 @@ async function clone_rewards(db, src, rankPt, apply) {
             notes: (r.notes ? r.notes + ' — ' : '') + 'điểm xét hạng (nhân bản 1:1)',
             ordering: (r.ordering || 0) + 100,
         });
+        if (seen) seen.add(reward_key(r));
         created++;
     }
-    console.log(`  pha 3: ${created} dòng reward nhân bản, ${skipped} đã có sẵn`);
-    return { created, skipped };
+    console.log(`  pha 3: ${created} dòng reward nhân bản, ${skipped} đã có sẵn`
+        + (delegated ? `, ${delegated} dòng run_program bỏ qua (điểm do sub-program sinh)` : ''));
+    return { created, skipped, delegated };
 }
 
 /**
