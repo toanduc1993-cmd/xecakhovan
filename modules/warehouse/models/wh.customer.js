@@ -53,13 +53,75 @@ class WhCustomer extends Model {
     }
 
     /**
+     * Cột địa chỉ nhận thêm trong file import. KHÔNG phải field của wh_customer nên phải bóc
+     * khỏi args trước khi ghi — thay vào đó dùng để tìm/tạo res.address rồi set field address.
+     */
+    static ADDRESS_IMPORT_COLUMNS = [
+        {field: 'address_line', label: 'Địa chỉ - số nhà/đường'},
+        {field: 'address_ward', label: 'Địa chỉ - ID phường/xã'},
+    ];
+
+    /**
+     * Bổ sung 2 cột địa chỉ vào bảng cột gợi ý + file mẫu của màn import. Không khai ở đây
+     * thì người nhập không biết là nhập được địa chỉ (chúng không nằm trong fields của model).
+     */
+    importable_fields(){
+        return super.importable_fields().concat(WhCustomer.ADDRESS_IMPORT_COLUMNS);
+    }
+
+    /**
+     * Gắn địa chỉ cho 1 dòng import từ 2 cột address_line (số nhà/đường, text) và address_ward
+     * (ID phường/xã của res.address.entity — file xuất sẵn ID, KHÔNG phải tên). Tìm res.address
+     * khớp chính xác (cùng phường/xã + cùng line1), chưa có thì tạo mới, rồi set args.address.
+     * Tỉnh/huyện suy ra từ cây res.address.entity nên file không cần cột riêng.
+     *
+     * Dòng bỏ trống cả 2 cột → không đụng tới address (dòng update giữ nguyên địa chỉ cũ).
+     *
+     * ID phường/xã sai → NÉM LỖI cho dòng đó hiện ở bảng lỗi của màn import. Nếu im lặng bỏ
+     * địa chỉ, người nhập không hề biết mà nạp lại file lần nữa thì đẻ ra khách trùng.
+     */
+    async _import_address(args){
+        const line1 = args.address_line == null ? '' : String(args.address_line).trim();
+        const ward = args.address_ward == null ? '' : String(args.address_ward).trim();
+        for(const c of WhCustomer.ADDRESS_IMPORT_COLUMNS){
+            delete args[c.field];
+        }
+        if (!line1 && !ward){
+            return;
+        }
+        if (!ward){
+            throw new Error(`Địa chỉ "${line1}" thiếu cột address_ward (ID phường/xã)`);
+        }
+        if (!/^\d+$/.test(ward)){
+            throw new Error(`address_ward "${ward}" không phải ID phường/xã hợp lệ`);
+        }
+        const ward_id = parseInt(ward, 10);
+        // Kiểm tra trước để báo lỗi rõ ràng: find_or_create() gặp ID lạ sẽ ném lỗi kỹ thuật
+        // ("Cannot find res.address.entity with id N"), người nhập Excel không hiểu được.
+        const Entity = this.db.getModel('res.address.entity');
+        const entity = await Entity.first([['id', '=', ward_id]]);
+        if (!entity){
+            throw new Error(`Không có phường/xã nào mang ID ${ward_id} trong danh mục hành chính`);
+        }
+        const Address = this.db.getModel('res.address');
+        const address = await Address.find_or_create({ward_id, line1});
+        args.address = address.id;
+    }
+
+    /**
      * Import Excel (màn /admin/warehouse/import) đi qua base _import → _write, KHÔNG qua write()
      * nên trước đây dòng thiếu "code" fail "Trường Mã là bắt buộc". Override: dòng TẠO MỚI
      * (không id) mà file không có code (hoặc code rỗng) → tự sinh mã như write(); có code →
      * giữ nguyên mã trong file. Dòng update (có id) không đụng mã.
+     *
+     * Kèm theo: bóc 2 cột address_line/address_ward → tìm hoặc tạo res.address (xem
+     * _import_address).
      */
     async _import(args, opts){
         args = args || {};
+        // Địa chỉ TRƯỚC khi sinh mã: dòng lỗi địa chỉ mà đã sinh mã rồi thì số sequence đó
+        // mất luôn (res.sequence không hoàn lại), để lại lỗ hổng trong dãy mã KH.
+        await this._import_address(args);
         if (!args.id && (!args.code || String(args.code).trim() === '')){
             await this._generate_code(args);
         }
