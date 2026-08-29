@@ -3,14 +3,16 @@ const assert = require('node:assert/strict');
 
 const Model = require('template-core').models.Model;
 const WhCustomer = require('../models/wh.customer');
+const RealAddress = require('../../../core/db/models/res.address');
 
-/* Import Excel wh.customer nhận thêm 2 cột địa chỉ: address_line (số nhà/đường) và
- * address_ward (ID phường/xã của res.address.entity — file xuất sẵn ID, không phải tên).
- * _import bóc 2 cột này ra, tìm res.address khớp chính xác (find_or_create), chưa có thì
- * tạo mới, rồi set field address. Cột địa chỉ KHÔNG được lọt xuống _write vì không phải
- * field của wh_customer. */
+/* Import Excel wh.customer nhận thêm các cột địa chỉ: address_line (số nhà/đường),
+ * address_ward (ID phường/xã của res.address.entity — file xuất sẵn ID, không phải tên),
+ * address_lat + address_lng (toạ độ). _import bóc các cột này ra, tìm res.address khớp
+ * chính xác (find_or_create), chưa có thì tạo mới, set field address, rồi ghi toạ độ lên
+ * chính bản ghi địa chỉ đó. Cột địa chỉ KHÔNG được lọt xuống _write vì không phải field
+ * của wh_customer. */
 
-function makeCustomer({ existingCodes = [], seq = ['KH0001', 'KH0002'], wards = [11393] } = {}) {
+function makeCustomer({ existingCodes = [], seq = ['KH0001', 'KH0002'], wards = [11393], existing_address = null } = {}) {
     const m = Object.create(WhCustomer.prototype);
     let i = 0;
     const calls = { generated: 0, find_or_create: [] };
@@ -33,8 +35,15 @@ function makeCustomer({ existingCodes = [], seq = ['KH0001', 'KH0002'], wards = 
                     find_or_create: async (addr) => {
                         calls.find_or_create.push(addr);
                         const found = addr.ward_id === 11393 && addr.line1 === '12 Lê Lợi';
-                        return { id: found ? 500 : 900 };
+                        if (found) {
+                            return Object.assign({ id: 500, district_id: 1, lat: null, lng: null }, existing_address || {});
+                        }
+                        return { id: 900, district_id: 1 };
                     },
+                    // Việc ghi/không ghi toạ độ là của res.address.find_or_create — test riêng ở
+                    // modules/system/test/test_address_find_or_create.js. Ở đây chỉ kiểm phần
+                    // import: bóc cột, parse, và chuyển đúng xuống find_or_create.
+                    parse_coords: RealAddress.prototype.parse_coords,
                 };
             }
             throw new Error('no ' + n);
@@ -151,8 +160,105 @@ describe('wh.customer._import · cột địa chỉ address_line + address_ward'
     });
 });
 
+describe('wh.customer._import · toạ độ address_lat + address_lng', () => {
+    it('chuyển toạ độ đã parse xuống find_or_create', async () => {
+        const m = makeCustomer();
+        const out = await importWith(m, {
+            name: 'Tạp hoá M', address_line: '12 Lê Lợi', address_ward: 11393,
+            address_lat: 21.028511, address_lng: 105.804817,
+        });
+        assert.equal(out.address, 500);
+        assert.deepEqual(m.calls.find_or_create, [
+            { ward_id: 11393, line1: '12 Lê Lợi', lat: 21.028511, lng: 105.804817 },
+        ]);
+    });
+
+    it('dấu phẩy thập phân (Excel locale vi-VN) → chuyển xuống dạng số, không phải chuỗi', async () => {
+        const m = makeCustomer();
+        await importWith(m, {
+            name: 'Tạp hoá Q', address_line: '12 Lê Lợi', address_ward: 11393,
+            address_lat: '21,028511', address_lng: '105,804817',
+        });
+        assert.deepEqual(m.calls.find_or_create, [
+            { ward_id: 11393, line1: '12 Lê Lợi', lat: 21.028511, lng: 105.804817 },
+        ]);
+    });
+
+    it('không khai toạ độ → không truyền lat/lng, find_or_create giữ nguyên toạ độ cũ', async () => {
+        const m = makeCustomer();
+        await importWith(m, { name: 'Tạp hoá R', address_line: '12 Lê Lợi', address_ward: 11393 });
+        assert.deepEqual(m.calls.find_or_create, [{ ward_id: 11393, line1: '12 Lê Lợi' }]);
+    });
+
+    it('cột toạ độ bị bóc khỏi args — không lọt xuống _write', async () => {
+        const m = makeCustomer();
+        const out = await importWith(m, {
+            name: 'Tạp hoá S', address_line: '12 Lê Lợi', address_ward: 11393,
+            address_lat: 21.5, address_lng: 105.5,
+        });
+        assert.ok(!('address_lat' in out));
+        assert.ok(!('address_lng' in out));
+    });
+
+    it('chỉ có 1 trong 2 cột toạ độ → báo lỗi', async () => {
+        const m = makeCustomer();
+        await assert.rejects(
+            () => importWith(m, { name: 'T1', address_line: '12 Lê Lợi', address_ward: 11393, address_lat: 21.5 }),
+            /đủ cả vĩ độ và kinh độ/
+        );
+    });
+
+    it('toạ độ không phải số → báo lỗi', async () => {
+        const m = makeCustomer();
+        await assert.rejects(
+            () => importWith(m, { name: 'T2', address_line: '12 Lê Lợi', address_ward: 11393, address_lat: 'x', address_lng: 105.5 }),
+            /Vĩ độ "x" không phải toạ độ hợp lệ/
+        );
+    });
+
+    it('đảo nhầm vĩ độ / kinh độ → báo lỗi thay vì ghi sai vị trí', async () => {
+        const m = makeCustomer();
+        await assert.rejects(
+            () => importWith(m, { name: 'T3', address_line: '12 Lê Lợi', address_ward: 11393, address_lat: 105.804817, address_lng: 21.028511 }),
+            /ngoài khoảng -90\.\.90/
+        );
+    });
+
+    it('có toạ độ nhưng không có số nhà → CHẶN: địa chỉ cấp xã dùng chung cả xã', async () => {
+        const m = makeCustomer();
+        await assert.rejects(
+            () => importWith(m, { name: 'T6', address_ward: 11393, address_lat: 21.5, address_lng: 105.5 }),
+            /thiếu address_line/
+        );
+        assert.equal(m.calls.find_or_create.length, 0);
+    });
+
+    it('không khai toạ độ thì vẫn gắn được địa chỉ cấp xã như thường', async () => {
+        const m = makeCustomer();
+        const out = await importWith(m, { name: 'T7', address_ward: 11393 });
+        assert.equal(out.address, 900);
+    });
+
+    it('có toạ độ nhưng không có cột địa chỉ → báo lỗi, không âm thầm bỏ', async () => {
+        const m = makeCustomer();
+        await assert.rejects(
+            () => importWith(m, { name: 'T4', address_lat: 21.5, address_lng: 105.5 }),
+            /thiếu cột address_ward/
+        );
+    });
+
+    it('toạ độ sai thì KHÔNG tạo địa chỉ và KHÔNG tiêu số sequence', async () => {
+        const m = makeCustomer();
+        await assert.rejects(() => importWith(m, {
+            name: 'T5', address_line: '12 Lê Lợi', address_ward: 11393, address_lat: 'x', address_lng: 'y',
+        }));
+        assert.equal(m.calls.generated, 0);
+        assert.equal(m.calls.find_or_create.length, 0);
+    });
+});
+
 describe('wh.customer.importable_fields · gợi ý cột địa chỉ trên màn import', () => {
-    it('liệt kê thêm address_line và address_ward sau các field của model', async () => {
+    it('liệt kê thêm các cột address_* sau các field của model', async () => {
         const m = Object.create(WhCustomer.prototype);
         const origin = Model.prototype.importable_fields;
         Model.prototype.importable_fields = function () {
@@ -160,7 +266,7 @@ describe('wh.customer.importable_fields · gợi ý cột địa chỉ trên mà
         };
         try {
             const fields = m.importable_fields().map((f) => f.field);
-            assert.deepEqual(fields, ['code', 'address_line', 'address_ward']);
+            assert.deepEqual(fields, ['code', 'address_line', 'address_ward', 'address_lat', 'address_lng']);
         } finally {
             Model.prototype.importable_fields = origin;
         }

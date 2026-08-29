@@ -40,9 +40,31 @@ class Address extends Model {
         }
     }
 
+    /**
+     * Tìm địa chỉ khớp CHÍNH XÁC (cùng phường/xã + cùng line1), chưa có thì tạo mới.
+     * Tỉnh/huyện suy ra từ cây res.address.entity nên caller chỉ cần ward_id + line1.
+     *
+     * addr.lat/addr.lng (tuỳ chọn): ghi luôn toạ độ vào bản ghi — tạo mới thì ghi 1 lần cùng
+     * lúc, bản ghi có sẵn thì cập nhật nếu khác. Caller không truyền → KHÔNG đụng toạ độ cũ.
+     *
+     * LƯU Ý cho caller: bản ghi địa chỉ DÙNG CHUNG cho mọi đối tượng cùng (phường/xã + số
+     * nhà), nên truyền lat/lng vào đây là đổi toạ độ của cả nhóm đó. Toạ độ riêng của từng
+     * điểm (vd GPS cửa hàng) phải lưu ở bảng của platform, đừng nhét vào đây.
+     */
     async find_or_create(addr){
         let ad = await this.first([['ward_id', '=', addr.ward_id], ['line1', 'IEQ', addr.line1]]);
+        const coords = this.parse_coords(addr);
         if (ad){
+            const same = coords && ad.lat != null && ad.lng != null
+                && Number(ad.lat) === coords.lat && Number(ad.lng) === coords.lng;
+            if (coords && !same){
+                // Truyền kèm district_id: write() tự đặt district_id = 1 khi thiếu (mô hình
+                // 2 cấp từ 1.7.2025), update từng phần mà bỏ trống sẽ xoá quận/huyện của
+                // địa chỉ cũ 3 cấp.
+                await this.write({id: ad.id, district_id: ad.district_id, lat: coords.lat, lng: coords.lng});
+                ad.lat = coords.lat;
+                ad.lng = coords.lng;
+            }
             return ad;
         }
         //create new address
@@ -76,9 +98,47 @@ class Address extends Model {
                 line1: addr.line1
             }
         }
+        // Sau khi dựng payload để dùng chung cho cả 2 nhánh (2 cấp / 3 cấp), và là giá trị
+        // ĐÃ parse — gán thẳng addr.lat sẽ đẩy nguyên chuỗi "21,028511" xuống DB.
+        if (coords){
+            address.lat = coords.lat;
+            address.lng = coords.lng;
+        }
         let a = await this.write(address);
         address.id = a.id;
         return address;
+    }
+
+    /**
+     * Cặp toạ độ hợp lệ từ addr, hoặc null nếu caller không khai. Khai thiếu một vế hoặc sai
+     * kiểu/khoảng thì NÉM LỖI — toạ độ sai chỉ lộ ra khi mở bản đồ, lúc đó không truy được nguồn.
+     */
+    parse_coords(addr){
+        addr = addr || {};
+        const num = (raw, label) => {
+            // Dấu phẩy thập phân: Excel locale vi-VN xuất "21,028511".
+            const str = raw == null ? '' : String(raw).trim().replace(',', '.');
+            if (!str) return null;
+            const n = Number(str);
+            if (!Number.isFinite(n)){
+                throw new Error(`${label} "${raw}" không phải toạ độ hợp lệ`);
+            }
+            return n;
+        };
+        const lat = num(addr.lat, 'Vĩ độ');
+        const lng = num(addr.lng, 'Kinh độ');
+        if (lat === null && lng === null) return null;
+        if (lat === null || lng === null){
+            throw new Error('Toạ độ phải có đủ cả vĩ độ và kinh độ');
+        }
+        // Vĩ độ ngoài -90..90 gần như luôn là ca đảo nhầm 2 giá trị (kinh độ VN ~102..110).
+        if (lat < -90 || lat > 90){
+            throw new Error(`Vĩ độ ${lat} ngoài khoảng -90..90 — có nhầm với kinh độ không?`);
+        }
+        if (lng < -180 || lng > 180){
+            throw new Error(`Kinh độ ${lng} ngoài khoảng -180..180`);
+        }
+        return {lat, lng};
     }
 
     async add_mine(args){
@@ -102,8 +162,7 @@ class Address extends Model {
         }
         let results = await super.search(domains, options);
         for(let record of results){
-            if (record.district_id == 1){
-            }else{
+            if (record.district_id != 1){
                 record.ward = `${record.ward} (${record.district})`
             }
             record.display_text = [record.line1, record.ward, record.province].filter(i => !!i).join(", ");
@@ -112,8 +171,7 @@ class Address extends Model {
     }
 
     format_display_text(record){
-        if (record.district_id == 1){
-        }else{
+        if (record.district_id != 1){
             record.ward = `${record.ward} (${record.district})`
         }
         return [record.line1, record.ward, record.province].filter(i => !!i).join(", ");

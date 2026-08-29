@@ -59,10 +59,12 @@ class WhCustomer extends Model {
     static ADDRESS_IMPORT_COLUMNS = [
         {field: 'address_line', label: 'Địa chỉ - số nhà/đường'},
         {field: 'address_ward', label: 'Địa chỉ - ID phường/xã'},
+        {field: 'address_lat', label: 'Địa chỉ - vĩ độ'},
+        {field: 'address_lng', label: 'Địa chỉ - kinh độ'},
     ];
 
     /**
-     * Bổ sung 2 cột địa chỉ vào bảng cột gợi ý + file mẫu của màn import. Không khai ở đây
+     * Bổ sung các cột địa chỉ vào bảng cột gợi ý + file mẫu của màn import. Không khai ở đây
      * thì người nhập không biết là nhập được địa chỉ (chúng không nằm trong fields của model).
      */
     importable_fields(){
@@ -70,12 +72,15 @@ class WhCustomer extends Model {
     }
 
     /**
-     * Gắn địa chỉ cho 1 dòng import từ 2 cột address_line (số nhà/đường, text) và address_ward
+     * Gắn địa chỉ cho 1 dòng import từ address_line (số nhà/đường, text) và address_ward
      * (ID phường/xã của res.address.entity — file xuất sẵn ID, KHÔNG phải tên). Tìm res.address
      * khớp chính xác (cùng phường/xã + cùng line1), chưa có thì tạo mới, rồi set args.address.
      * Tỉnh/huyện suy ra từ cây res.address.entity nên file không cần cột riêng.
      *
-     * Dòng bỏ trống cả 2 cột → không đụng tới address (dòng update giữ nguyên địa chỉ cũ).
+     * Kèm 2 cột tuỳ chọn address_lat/address_lng → find_or_create ghi toạ độ lên chính bản
+     * ghi res.address đó (tạo mới ghi cùng lúc, bản ghi có sẵn thì cập nhật nếu khác).
+     *
+     * Dòng bỏ trống hết các cột → không đụng tới address (dòng update giữ nguyên địa chỉ cũ).
      *
      * ID phường/xã sai → NÉM LỖI cho dòng đó hiện ở bảng lỗi của màn import. Nếu im lặng bỏ
      * địa chỉ, người nhập không hề biết mà nạp lại file lần nữa thì đẻ ra khách trùng.
@@ -83,11 +88,24 @@ class WhCustomer extends Model {
     async _import_address(args){
         const line1 = args.address_line == null ? '' : String(args.address_line).trim();
         const ward = args.address_ward == null ? '' : String(args.address_ward).trim();
+        const lat = args.address_lat, lng = args.address_lng;
         for(const c of WhCustomer.ADDRESS_IMPORT_COLUMNS){
             delete args[c.field];
         }
-        if (!line1 && !ward){
+        const blank = (v) => v == null || String(v).trim() === '';
+        // Dòng không khai cột địa chỉ nào → thoát trước khi chạm tới model, giữ nguyên
+        // hành vi cũ cho các file import không có địa chỉ.
+        if (!line1 && !ward && blank(lat) && blank(lng)){
             return;
+        }
+        const Address = this.db.getModel('res.address');
+        // Parse toạ độ TRƯỚC mọi thao tác DB: dòng khai toạ độ sai thì hỏng ngay từ đầu,
+        // không kịp tạo địa chỉ hay tiêu số sequence mã KH.
+        const coords = Address.parse_coords({lat, lng});
+        if (!line1 && !ward){
+            // Toạ độ nằm trên res_address chứ không phải trên wh_customer — không có địa chỉ
+            // thì không có chỗ nào để lưu, im lặng bỏ đi là mất dữ liệu người nhập đã khai.
+            throw new Error('Có toạ độ nhưng thiếu cột address_ward — toạ độ lưu trên bản ghi địa chỉ');
         }
         if (!ward){
             throw new Error(`Địa chỉ "${line1}" thiếu cột address_ward (ID phường/xã)`);
@@ -103,8 +121,19 @@ class WhCustomer extends Model {
         if (!entity){
             throw new Error(`Không có phường/xã nào mang ID ${ward_id} trong danh mục hành chính`);
         }
-        const Address = this.db.getModel('res.address');
-        const address = await Address.find_or_create({ward_id, line1});
+        // CHẶN ca hỏng diện rộng: địa chỉ KHÔNG có số nhà là bản ghi cấp xã, find_or_create
+        // gộp CẢ XÃ vào chung 1 res_address — ghi toạ độ vào đó là đè toạ độ của mọi KH trong
+        // xã. Đúng ca mà migration 1779000000008/009 phải đi dọn (thêm cờ coords_untrusted +
+        // màn "Rà soát toạ độ"). Muốn có toạ độ thì phải khai kèm số nhà/đường.
+        if (coords && !line1){
+            throw new Error('Có toạ độ nhưng thiếu address_line — địa chỉ cấp xã dùng chung cho '
+                + 'cả xã, ghi toạ độ vào sẽ đè toạ độ của mọi khách hàng trong xã đó');
+        }
+        // Ngay cả khi có số nhà, bản ghi địa chỉ vẫn DÙNG CHUNG cho mọi KH cùng (xã + số nhà)
+        // — khai toạ độ ở file import là đổi toạ độ của cả nhóm đó. Chấp nhận ở phạm vi này vì
+        // cùng số nhà thì cùng một chỗ, và người nhập chủ động khai cho chính địa chỉ ấy.
+        const address = await Address.find_or_create(
+            coords ? {ward_id, line1, lat: coords.lat, lng: coords.lng} : {ward_id, line1});
         args.address = address.id;
     }
 
@@ -114,8 +143,7 @@ class WhCustomer extends Model {
      * (không id) mà file không có code (hoặc code rỗng) → tự sinh mã như write(); có code →
      * giữ nguyên mã trong file. Dòng update (có id) không đụng mã.
      *
-     * Kèm theo: bóc 2 cột address_line/address_ward → tìm hoặc tạo res.address (xem
-     * _import_address).
+     * Kèm theo: bóc các cột address_* → tìm hoặc tạo res.address (xem _import_address).
      */
     async _import(args, opts){
         args = args || {};
