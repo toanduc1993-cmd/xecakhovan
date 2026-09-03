@@ -111,8 +111,11 @@ function buildVisitDetailRows(visits, ctx = {}) {
             'Check in': v.checkin_at ? local(v.checkin_at).format('HH:mm') : '',
             'Check out': v.checkout_at ? local(v.checkout_at).format('HH:mm') : '',
             'Số giờ': hoursMinutes(v.duration_minutes),
-            // 64A.3C — lượt đóng cửa vẫn là visit hợp lệ (tính độ phủ), chỉ dán nhãn phân biệt
-            'Kết cục': v.outcome === 'store_closed' ? 'Điểm bán đóng cửa' : '',
+            // 64A.3C — lượt đóng cửa vẫn là visit hợp lệ (tính độ phủ), chỉ dán nhãn phân biệt.
+            // 64F — auto_closed: hệ thống tự đóng lượt bỏ quên; vẫn tính đã thăm (đã có ảnh
+            // check-in từ open) nhưng phân biệt được với check-out chủ động trên báo cáo.
+            'Kết cục': v.outcome === 'store_closed' ? 'Điểm bán đóng cửa'
+                : v.outcome === 'auto_closed' ? 'Hệ thống tự đóng (quên check-out)' : '',
             'Địa chỉ checkin': checkinAddr,
             'Ghi chú': notesBy[v.id] || '',
             photos,

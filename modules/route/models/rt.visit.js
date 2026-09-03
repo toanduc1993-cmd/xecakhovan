@@ -29,6 +29,7 @@ class RtVisit extends Model {
             checkin_distance_m: { datatype: DATATYPES.FLOAT, label: 'Khoảng cách check-in (m)' },
             checkin_photo: { datatype: DATATYPES.STRING, label: 'Ảnh check-in' },
             // 64A.3 — 'normal' | 'store_closed' (điểm bán đóng cửa — vẫn tính độ phủ)
+            // 64F   — | 'auto_closed' (hệ thống tự đóng lượt bỏ quên quá N giờ — vẫn tính đã thăm)
             outcome: { datatype: DATATYPES.STRING, label: 'Kết cục viếng thăm' },
             photo_taken_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Thời điểm chụp ảnh check-in' },
             checkout_lat: { datatype: DATATYPES.FLOAT, label: 'Check-out Lat' },
@@ -127,10 +128,29 @@ class RtVisit extends Model {
         // 64A.4 — CHẶN CỨNG: phải check-out (hoặc báo đóng cửa) điểm đang mở trước khi mở
         // điểm mới. Đặt SAU bước idempotent: retry cùng client_uuid trả visit cũ ở trên,
         // KHÔNG coi là vi phạm. Kèm details để App điều hướng về điểm đang mở.
-        const openVisit = (await this.search(
+        let openVisit = (await this.search(
             [['saleman', '=', this.user.id], ['status', '=', this.STATUS.IN_PROGRESS]],
             { limit: 1 }
         ))[0];
+        // 64F — lượt BỎ QUÊN treo quá rules.visit_stale_hours giờ (mặc định 12; 0 = tắt):
+        // TỰ ĐÓNG outcome='auto_closed' rồi cho open mới đi qua — sale quên check-out hôm trước
+        // không kẹt cả tuyến hôm nay. checkout_at = thời điểm xử lý, không có toạ độ check-out;
+        // duration = từ check-in tới lúc tự đóng. Lượt tươi (≤ N giờ) giữ nguyên chặn cứng
+        // 64A + structured 64C bên dưới (chống thăm 2 điểm cùng lúc).
+        if (openVisit && rules.visit_stale_hours > 0) {
+            const nowAt = arg.at || new Date();
+            const openMinutes = computeDurationMinutes(openVisit.checkin_at, nowAt);
+            if (openMinutes > rules.visit_stale_hours * 60) {
+                await this.write({
+                    id: openVisit.id,
+                    status: this.STATUS.DONE,
+                    checkout_at: nowAt,
+                    duration_minutes: openMinutes,
+                    outcome: 'auto_closed',
+                });
+                openVisit = null;
+            }
+        }
         if (openVisit) {
             let openName = String(openVisit.customer || '');
             try {

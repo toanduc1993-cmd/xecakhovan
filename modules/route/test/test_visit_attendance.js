@@ -371,6 +371,67 @@ describe('64A.3 · rt.visit.close outcome=store_closed (điểm bán đóng cử
     });
 });
 
+describe('64F · rt.visit.open tự đóng lượt BỎ QUÊN quá N giờ (auto_closed) — guard 64A giữ nguyên cho lượt tươi', () => {
+    // makeVisit: db mock domain-aware như 64A.4; openVisits = lượt IN_PROGRESS sẵn có của sale.
+    function makeVisit({ openVisit = null, staleHours = 12 } = {}) {
+        const models = {
+            'res.setting': { search: async () => [{ id: 'route.visit_stale_hours', _value: String(staleHours) }] },
+            'wh.customer': {
+                search: async () => [{ id: 115, address_lat: 21.0376, address_lng: 105.7825 }],
+                findById: async () => ({ id: 99, name: 'Tạp hoá Cũ' }),
+            },
+        };
+        const m = new RtVisit(baseDb(models));
+        m.context = { user: { id: 7 } };
+        m.search = async (domains) => {
+            const byUuid = domains.some((d) => d[0] === 'client_uuid');
+            if (byUuid) return [];
+            return openVisit ? [openVisit] : [];
+        };
+        m._written = [];
+        m.write = async (a) => { m._written.push(a); return Object.assign({ id: a.id || 601 }, a); };
+        return m;
+    }
+    const NOW = '2026-06-02T02:00:00Z';
+    const openArgs = {
+        client_uuid: 'new-1', customer: 115, lat: 21.0376, lng: 105.7825,
+        photo_id: 5, photo_taken_at: NOW, at: NOW,
+    };
+
+    it('lượt treo 13h (> N=12) → TỰ ĐÓNG outcome=auto_closed rồi cho open mới đi qua', async () => {
+        const m = makeVisit({ openVisit: { id: 501, customer: 99, status: 1, checkin_at: '2026-06-01T13:00:00Z', checkin_photo: 'rt/x.jpg' } });
+        const r = await m.open(openArgs);
+        assert.ok(r.id, 'open mới thành công');
+        const closed = m._written.find((w) => w.id === 501);
+        assert.equal(closed.status, 2);
+        assert.equal(closed.outcome, 'auto_closed');
+        assert.ok(closed.checkout_at, 'checkout_at = thời điểm tự đóng');
+        assert.ok(closed.duration_minutes > 0, 'duration tính từ check-in đến lúc tự đóng');
+        const opened = m._written.find((w) => w.client_uuid === 'new-1');
+        assert.equal(opened.status, 1, 'visit mới IN_PROGRESS');
+    });
+
+    it('lượt treo 1h (< N) → VẪN chặn kèm structured 64C (error_code + open_visit)', async () => {
+        const m = makeVisit({ openVisit: { id: 502, customer: 99, status: 1, checkin_at: '2026-06-02T01:00:00Z' } });
+        await assert.rejects(() => m.open(openArgs), (e) => {
+            assert.match(e.message, /check-out/);
+            assert.equal(e.details.error_code, 'visit_in_progress');
+            assert.equal(e.details.open_visit.id, 502);
+            return true;
+        });
+        assert.equal(m._written.length, 0, 'không ghi gì');
+    });
+
+    it('N=0 (tắt auto-close) → lượt treo dù 100h vẫn bị chặn', async () => {
+        const m = makeVisit({
+            staleHours: 0,
+            openVisit: { id: 503, customer: 99, status: 1, checkin_at: '2026-05-28T00:00:00Z' },
+        });
+        await assert.rejects(() => m.open(openArgs), /check-out/);
+        assert.equal(m._written.length, 0);
+    });
+});
+
 describe('64E · rt.visit.close idempotent — gọi lại trên visit đã đóng không đúp/không lỗi', () => {
     function makeVisit({ status, outcome = 'normal', checkinPhoto = 'rt/x.jpg' } = {}) {
         const models = {
@@ -397,6 +458,15 @@ describe('64E · rt.visit.close idempotent — gọi lại trên visit đã đó
         assert.equal(r.duration_minutes, 3, 'giữ duration lần đóng đầu');
         assert.equal(r.already_closed, true);
         assert.equal(m._written.length, 0, 'không ghi đè lần 2');
+    });
+
+    it('64F · close vào visit đã auto_closed → ok:true, GIỮ outcome auto_closed (App check-out lại không SnackBar đỏ)', async () => {
+        const m = makeVisit({ status: 2, outcome: 'auto_closed' });
+        const r = await m.close({ visit: 501, at: '2026-06-01T02:09:00Z' });
+        assert.equal(r.status, 2);
+        assert.equal(r.outcome, 'auto_closed');
+        assert.equal(r.already_closed, true);
+        assert.equal(m._written.length, 0, 'không ghi đè closed_at/outcome');
     });
 
     it('close thường lần 2 trên visit đã DONE (thiếu bước) → ok theo trạng thái đã lưu, không lỗi', async () => {

@@ -71,17 +71,22 @@ describe('E-BE-4 · rt.mobile.today_route (mock db)', () => {
                 { id: 102, route: 12, customer: 116, weekdays: [1], sequence: 2, active: true },
                 { id: 103, route: 12, customer: 117, weekdays: [1], sequence: 3, active: true },
                 { id: 104, route: 12, customer: 118, weekdays: [1], sequence: 4, active: true },
+                { id: 105, route: 12, customer: 119, weekdays: [1], sequence: 5, active: true },
             ],
             customers: [
                 { id: 115, address_lat: 21, address_lng: 105 },
                 { id: 116, address_lat: 21, address_lng: 105 },
                 { id: 117, address_lat: 21, address_lng: 105 },
                 { id: 118, address_lat: 21, address_lng: 105 },
+                { id: 119, address_lat: 21, address_lng: 105 },
             ],
             visits: [
                 { customer: 115, status: 2, checkin_at: '2026-06-01T03:00:00Z' }, // đã check-out
                 { customer: 116, status: 1, checkin_at: '2026-06-01T04:00:00Z' }, // check-in, CHƯA check-out
                 { customer: 117, status: 9, checkin_at: '2026-06-01T05:00:00Z' }, // huỷ → không tính
+                // 64F — lượt hệ thống tự đóng (quên check-out): DONE + outcome=auto_closed,
+                // đã có ảnh check-in từ open (QĐ-09) → VẪN tính đã thăm (chốt 64F)
+                { customer: 119, status: 2, outcome: 'auto_closed', checkin_at: '2026-06-01T06:00:00Z' },
             ],
         });
         const r = await m.today_route({ date: '2026-06-01' }); // Monday
@@ -98,6 +103,9 @@ describe('E-BE-4 · rt.mobile.today_route (mock db)', () => {
         // Huỷ → coi như chưa ghé.
         assert.equal(byCust[117].checkin_today, false);
         assert.equal(byCust[117].checkout_today, false);
+        // 64F — auto_closed (DONE) vẫn tính đã thăm: checkout_today=true, visited=true.
+        assert.equal(byCust[119].checkout_today, true);
+        assert.equal(byCust[119].visited, true);
         // Chưa có visit nào.
         assert.equal(byCust[118].checkin_today, false);
         assert.equal(byCust[118].checkout_today, false);

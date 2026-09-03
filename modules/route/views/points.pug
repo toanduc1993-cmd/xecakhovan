@@ -298,6 +298,8 @@ block main
                           div {{v.checkin_type}}
                           //- 64A.3C — nhãn lượt đóng cửa (vẫn tính độ phủ, chỉ để quản lý phân biệt)
                           span.badge.badge-warning(v-if="v.outcome === 'store_closed'") Điểm bán đóng cửa
+                          //- 64F — lượt hệ thống tự đóng (quên check-out)
+                          span.badge.badge-secondary(v-if="v.outcome === 'auto_closed'") Tự đóng (quên check-out)
                         //- 64A.2A — ảnh check-in (viền xanh) + ảnh trưng bày theo lượt ghé
                         td
                           img(v-if="v.checkin_photo", :src="photo(v.checkin_photo)", style="width:44px;height:44px;object-fit:cover;border-radius:4px;margin:0 4px 4px 0;border:2px solid #5d78ff;cursor:zoom-in;", title="Ảnh check-in", @error="onImgErr", @click="openLightbox(photo(v.checkin_photo))")

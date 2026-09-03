@@ -112,9 +112,16 @@ describe('E-BE-2 · lib/validators', () => {
 
 describe('E-BE-2 · lib/settings', () => {
     it('có đủ 13 setting, id prefix route.', () => {
-        assert.equal(DEFAULT_SETTINGS.length, 14); // 65A: + route.visit_steps
+        assert.equal(DEFAULT_SETTINGS.length, 15); // 65A: + route.visit_steps · 64F: + route.visit_stale_hours
         for (const s of DEFAULT_SETTINGS) assert.match(s.id, /^route\./);
     });
+    it('64F · buildRules phơi visit_stale_hours (mặc định 12h, số ≤0 → 0 = tắt auto-close)', () => {
+        assert.equal(buildRules().visit_stale_hours, 12);
+        assert.equal(buildRules({ 'route.visit_stale_hours': '6' }).visit_stale_hours, 6);
+        assert.equal(buildRules({ 'route.visit_stale_hours': '0' }).visit_stale_hours, 0);
+        assert.equal(buildRules({ 'route.visit_stale_hours': 'abc' }).visit_stale_hours, 12);
+    });
+
     it('buildRules default khớp Contract §1.1', () => {
         const r = buildRules();
         assert.equal(r.checkin_radius_m, 100);

@@ -21,6 +21,9 @@ const DEFAULT_SETTINGS = [
     { id: 'route.checkin_photo_max_age_sec', name: 'Ảnh check-in tối đa cũ (giây)', datatype: 'number', _value: '180' },
     { id: 'route.checkin_camera_only', name: 'Chỉ cho chụp ảnh bằng camera (cờ App)', datatype: 'boolean', _value: 'true' },
     { id: 'route.staff_online_threshold_min', name: 'Ngưỡng NV online (phút)', datatype: 'number', _value: '15' },
+    // 64F — lượt IN_PROGRESS bỏ quên quá N giờ: open() mới TỰ ĐÓNG lượt cũ (outcome=auto_closed)
+    // thay vì chặn cứng 64A. 0 = tắt (luôn chặn như cũ).
+    { id: 'route.visit_stale_hours', name: 'Lượt viếng thăm treo quá N giờ thì tự đóng khi mở lượt mới (0 = tắt)', datatype: 'number', _value: '12' },
     // #12A (15_FIX_8_12_GUIDE) — chế độ ép thời gian tối thiểu lúc check-out: 'warn' (cảnh báo) | 'block' (chặn).
     { id: 'route.min_visit_enforce', name: 'Khi chưa đủ thời gian tối thiểu lúc check-out', datatype: 'string', _value: 'warn' },
     // B1 (13_DISPLAY_PHOTOS_GUIDE) — danh sách "loại ảnh trưng bày" cấu hình động; App đọc qua rules.rawJson.
@@ -71,6 +74,13 @@ function parseJson(v, fallback) {
     } catch (e) {
         return fallback;
     }
+}
+
+/** 64F — N giờ treo thì auto-close: NaN/thiếu → 12 (mặc định), số âm → 0 (tắt). */
+function normStaleHours(raw) {
+    const n = parseInt(raw, 10);
+    if (Number.isNaN(n)) return 12;
+    return n < 0 ? 0 : n;
 }
 
 /** 65A — Catalog bước cấu hình được (khớp App VisitStep; KHÔNG gồm 'sync' nội bộ). Thứ tự = mặc định. */
@@ -151,6 +161,7 @@ function buildRules(raw = {}) {
         checkin_photo_max_age_sec: parseInt(get('route.checkin_photo_max_age_sec'), 10),
         checkin_camera_only: parseBool(get('route.checkin_camera_only')),
         display_photo_types: parseJson(get('route.display_photo_types'), []),
+        visit_stale_hours: normStaleHours(get('route.visit_stale_hours')),
     };
 }
 
