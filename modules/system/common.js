@@ -130,6 +130,9 @@ ctrl.execute = async function(req, res, next){
         let model = req.db.getModel(req.body.model, {user: req.user});
         let permission = model.permissions();
         permission.search = permission.read;
+        if (permission.remove === undefined && permission.delete !== undefined){
+            permission.remove = permission.delete;
+        }
         if (permission[data.method] === undefined){
             permission = model._base_permissions();
         }
@@ -198,6 +201,9 @@ ctrl.delete = async function(req, res, next){
         let model = req.db.getModel(req.body.model, {user: req.user});
         req._usage_object.action = `[${data.model}]`;
         let permission = model.permissions();
+        if (permission.remove !== undefined && permission.delete === undefined){
+            permission.delete = permission.remove;
+        }
         if (permission.delete === undefined){
             if (permission.write !== true){
                 req.required(permission.write);

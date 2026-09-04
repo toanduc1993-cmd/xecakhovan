@@ -29,6 +29,7 @@ class Supplier extends Model {
     permissions(){
         return {
             write: auth.MANAGE_SUPPLIER.id,
+            delete: auth.MANAGE.id,
             read: auth.VIEW.id
         }
     }
