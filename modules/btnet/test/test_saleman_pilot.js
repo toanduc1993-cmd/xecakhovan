@@ -65,6 +65,8 @@ function makeSaleman(fx = {}) {
             },
         },
         'bt.saleman.checkin': { search: async () => fx.checkins || [] },
+        // 64H — nguồn trạng thái lượt viếng thăm DMS cho cờ checkout_today/đang thăm
+        'rt.visit': { search: async () => fx.visits || [] },
         'sale.customer.group.member': {
             // Lọc theo customer_group IN (dùng cho _segment_customer_ids); call per-customer (group_list)
             // không có filter này → trả toàn bộ groupMembers (giữ hành vi test cũ).
@@ -157,6 +159,8 @@ describe('R-BE-2 · bt.saleman.today_route', () => {
         const c115 = r.customers.find((c) => c.id === 115);
         assert.equal(c115.tier, 'A');
         assert.equal(c115.checkin_today, true);
+        // 64H — pilot-only check-in (không có rt_visit) không có khái niệm check-out → coi ĐÃ thăm
+        assert.equal(c115.checkout_today, true);
         assert.equal(c115.sequence, 1);
         const c116 = r.customers.find((c) => c.id === 116);
         assert.equal(c116.tier, 'C');
@@ -591,5 +595,80 @@ describe('PHẦN C · bt.saleman.read_order — hết "Exception: Thành công!"
         const m = makeRead({ orderRows: [{ id: 57, customer: 999, created_by: 'sale7', shipping_address: null }] });
         const r = await m.read_order(57);
         assert.equal(r.id, 57);
+    });
+});
+
+
+describe('64H · bt.saleman.today_route cờ checkout_today — lượt ĐÃ ĐÓNG (mọi outcome) phải hết "đang thăm"', () => {
+    function fx(visits, checkins) {
+        return {
+            assigns: [{ route: 10, from_date: null, to_date: null }],
+            routes: [{ id: 10, unlimited: false, visit_weekdays: [], active: true }],
+            lines: [
+                { route: 10, customer: 115, weekdays: [], sequence: 1, active: true },
+                { route: 10, customer: 116, weekdays: [], sequence: 2, active: true },
+                { route: 10, customer: 117, weekdays: [], sequence: 3, active: true },
+                { route: 10, customer: 118, weekdays: [], sequence: 4, active: true },
+            ],
+            customers: [{ id: 115 }, { id: 116 }, { id: 117 }, { id: 118 }],
+            visits,
+            checkins,
+        };
+    }
+
+    it('visit DONE mọi outcome (normal/auto_closed/store_closed) → checkin+checkout=true, đếm vào visited', async () => {
+        const m = makeSaleman(fx([
+            { customer: 115, status: 2, outcome: 'normal' },
+            { customer: 116, status: 2, outcome: 'auto_closed' },
+            { customer: 117, status: 2, outcome: 'store_closed' },
+        ], [{ customer_id: 115 }, { customer_id: 116 }, { customer_id: 117 }]));
+        const r = await m.today_route({ date: '2026-06-01' });
+        for (const id of [115, 116, 117]) {
+            const c = r.customers.find((x) => x.id === id);
+            assert.equal(c.checkin_today, true, `KH ${id} checkin`);
+            assert.equal(c.checkout_today, true, `KH ${id} checkout (outcome không ảnh hưởng)`);
+        }
+        assert.equal(r.visited, 3, 'visited = số KH đã đóng lượt');
+    });
+
+    it('visit IN_PROGRESS thật → checkin=true, checkout=false (đang thăm), KHÔNG đếm visited', async () => {
+        const m = makeSaleman(fx(
+            [{ customer: 115, status: 1 }],
+            [{ customer_id: 115 }]
+        ));
+        const r = await m.today_route({ date: '2026-06-01' });
+        const c = r.customers.find((x) => x.id === 115);
+        assert.equal(c.checkin_today, true);
+        assert.equal(c.checkout_today, false);
+        assert.equal(r.visited, 0);
+    });
+
+    it('visit từ rt_visit nhưng bridge checkin thiếu → checkin_today vẫn true (hợp nhất 2 nguồn)', async () => {
+        const m = makeSaleman(fx([{ customer: 115, status: 2, outcome: 'normal' }], []));
+        const r = await m.today_route({ date: '2026-06-01' });
+        const c = r.customers.find((x) => x.id === 115);
+        assert.equal(c.checkin_today, true);
+        assert.equal(c.checkout_today, true);
+        assert.equal(r.visited, 1);
+    });
+
+    it('visit HỦY (status 9) → không tính checkin từ rt_visit (giữ nguyên nghĩa cũ)', async () => {
+        const m = makeSaleman(fx([{ customer: 118, status: 9 }], []));
+        const r = await m.today_route({ date: '2026-06-01' });
+        const c = r.customers.find((x) => x.id === 118);
+        assert.equal(c.checkin_today, false);
+        assert.equal(c.checkout_today, false);
+    });
+
+    it('soft-fail: không có model rt.visit (deploy thiếu module route) → hành vi cũ, checkout = checkin', async () => {
+        const m = makeSaleman(fx(undefined, [{ customer_id: 115 }]));
+        // makeSaleman luôn có mock rt.visit → giả lập thiếu bằng cách ném lỗi
+        const origin = m.db.getModel;
+        m.db.getModel = (n) => { if (n === 'rt.visit') throw new Error('no model'); return origin(n); };
+        const r = await m.today_route({ date: '2026-06-01' });
+        const c = r.customers.find((x) => x.id === 115);
+        assert.equal(c.checkin_today, true);
+        assert.equal(c.checkout_today, true);
+        assert.equal(r.visited, 1);
     });
 });

@@ -265,6 +265,35 @@ class BtnetSaleman extends Model {
     }
 
     /**
+     * 64H — Trạng thái lượt viếng thăm DMS trong ngày theo KH, từ rt_visit (nguồn sự thật):
+     * { inProgress:Set, closed:Set, any:Set } (any = mọi visit chưa huỷ, status ≠ 9).
+     * Soft-fail (deploy không có module route) → sets rỗng, today_route giữ hành vi cũ.
+     */
+    async _visit_state_today(customerIds, date) {
+        const st = { inProgress: new Set(), closed: new Set(), any: new Set() };
+        if (!customerIds.length) return st;
+        try {
+            const Visit = this.db.getModel('rt.visit');
+            const start = moment(date).startOf('day').toDate();
+            const end = moment(date).endOf('day').toDate();
+            const rows = await Visit.search([
+                ['saleman', '=', this.user.id],
+                ['customer', 'IN', customerIds],
+                ['checkin_at', '>=', start], ['checkin_at', '<=', end],
+            ], { fields: ['customer', 'status'] });
+            for (const v of rows) {
+                if (v.status === 9) continue;
+                st.any.add(v.customer);
+                if (v.status === 1) st.inProgress.add(v.customer);
+                if (v.status === 2) st.closed.add(v.customer);
+            }
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message }, '64H visit state soft-fail');
+        }
+        return st;
+    }
+
+    /**
      * R-BE-2 (F2) — Danh sách KH cần thăm hôm nay theo tuyến. body [{date?}]
      */
     /**
@@ -297,12 +326,13 @@ class BtnetSaleman extends Model {
         const selected = selectLinesForDay(routeById, lines, dow);
         const custIds = selected.map((s) => s.customer);
 
-        const [custMap, tierMap, lastMap, orderStats, checkinSet] = await Promise.all([
+        const [custMap, tierMap, lastMap, orderStats, checkinSet, visitState] = await Promise.all([
             this._customers_map(custIds),
             this._tier_map(custIds),
             this._last_order_map(custIds),
             this._orders_today_stats(date),
             this._checkins_today_set(custIds, date),
+            this._visit_state_today(custIds, date),
         ]);
         const orderSet = orderStats.set;
 
@@ -320,7 +350,15 @@ class BtnetSaleman extends Model {
                 tier: tierMap[s.customer] || 'C',
                 last_order_date: last ? last.date : null,
                 last_order_value: last ? last.value : 0,
-                checkin_today: checkinSet.has(s.customer),
+                // 64H — hợp nhất 2 nguồn check-in: bridge bt_saleman_checkin ∪ rt_visit chưa huỷ
+                // (bridge best-effort có thể thiếu → không được để "chưa ghé" oan).
+                checkin_today: checkinSet.has(s.customer) || visitState.any.has(s.customer),
+                // 64H — checkout_today: "đang thăm" CHỈ khi rt_visit thật sự IN_PROGRESS;
+                // mọi lượt ĐÃ ĐÓNG (normal / store_closed / auto_closed — không xét outcome) và
+                // check-in pilot không có khái niệm check-out đều coi ĐÃ thăm. Trước 64H field này
+                // KHÔNG tồn tại → App (checkin && !checkout) hiện "Đang viếng thăm" vĩnh viễn.
+                checkout_today: (checkinSet.has(s.customer) || visitState.any.has(s.customer))
+                    && !visitState.inProgress.has(s.customer),
                 order_today: orderSet.has(s.customer),
                 sequence: s.sequence,
             };
@@ -331,7 +369,9 @@ class BtnetSaleman extends Model {
             day_of_week: dow,
             customers,
             total: customers.length,
-            visited: customers.filter((c) => c.checkin_today).length,
+            // 64H — visited = KH ĐÃ ĐÓNG lượt (checkout_today), không còn đếm mọi check-in:
+            // "Đã thăm x/22" trên App phải khớp số lượt hoàn tất.
+            visited: customers.filter((c) => c.checkout_today).length,
             // 35A — tổng đơn HÔM NAY của sale ở cấp route (TẤT CẢ đơn, kể cả KH ngoài tuyến;
             // loại đơn huỷ — cùng tiêu chí cờ order_today từng KH).
             orders_today: orderStats.count,
