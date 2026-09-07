@@ -13,7 +13,7 @@ const routeImport = require('./lib/route_import');
 const routeTemplate = require('./lib/route_template');
 const customerSalemanTemplate = require('./lib/customer_saleman_template');
 const pointsTemplate = require('./lib/points_template');
-const { buildRules, normalizeVisitSteps, requiredFromVisitSteps, LOCKED_STEPS, parseJson } = require('./lib/settings');
+const { buildRules, normalizeVisitSteps, requiredFromVisitSteps, LOCKED_STEPS, parseJson, APPLIES_TO, normalizeAppliesTo, normalizeDisplayPhotoTypes } = require('./lib/settings');
 
 const ctrl = {};
 
@@ -735,8 +735,8 @@ ctrl.display_photos = async function (req, res, next) {
         const Setting = req.db.getModel('res.setting', { user: req.user });
         let types = [];
         try { types = JSON.parse((await Setting.readStr('route.display_photo_types')) || '[]'); } catch (e) { types = []; }
-        if (!Array.isArray(types)) types = [];
-        res.render('route:display-photos', { types, saved: req.query.saved === '1', prefix: req.baseUrl });
+        types = normalizeDisplayPhotoTypes(types); // 2D — applies_to mặc định 'both'
+        res.render('route:display-photos', { types, applies_to_options: APPLIES_TO, saved: req.query.saved === '1', prefix: req.baseUrl });
     } catch (error) {
         next(error);
     }
@@ -759,7 +759,8 @@ ctrl.display_photos_save = async function (req, res, next) {
             if (!/^[a-z0-9_]+$/.test(key)) throw new Error(`Key không hợp lệ (chỉ a-z, 0-9, _): ${key}`);
             if (seen.has(key)) throw new Error(`Key trùng: ${key}`);
             seen.add(key);
-            out.push({ key, label, required: !!(r && r.required) });
+            // 2D — áp dụng theo loại điểm bán (both|btnet|vnpost); lạ → both.
+            out.push({ key, label, required: !!(r && r.required), applies_to: normalizeAppliesTo(r && r.applies_to) });
         }
         const Setting = req.db.getModel('res.setting', { user: req.user });
         // Ghi đè giá trị sống (KHÔNG write_only) → base Model tự ghi sys_log (audit).
@@ -886,7 +887,7 @@ ctrl.visit_steps = async function (req, res, next) {
             ...x, label: VISIT_STEP_LABELS[x.step] || x.step, locked: LOCKED_STEPS.includes(x.step),
         }));
         res.render('route:visit-steps', {
-            steps, saved: req.query.saved === '1', err: req.query.err ? String(req.query.err) : '', prefix: req.baseUrl,
+            steps, applies_to_options: APPLIES_TO, saved: req.query.saved === '1', err: req.query.err ? String(req.query.err) : '', prefix: req.baseUrl,
         });
     } catch (error) {
         next(error);

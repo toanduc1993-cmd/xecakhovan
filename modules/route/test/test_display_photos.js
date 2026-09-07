@@ -40,8 +40,8 @@ describe('B4 · controller display_photos_save', () => {
         assert.equal(w.id, 'route.display_photo_types');
         assert.equal(w.datatype, 'json');
         assert.deepEqual(JSON.parse(w._value), [
-            { key: 'storefront', label: 'Ảnh trước cửa', required: true },
-            { key: 'after_display', label: 'Ảnh sau', required: false },
+            { key: 'storefront', label: 'Ảnh trước cửa', required: true, applies_to: 'both' }, // 2D: thiếu → both
+            { key: 'after_display', label: 'Ảnh sau', required: false, applies_to: 'both' },
         ]);
         assert.equal(ctx.redirected, '/admin/route/settings/display-photos?saved=1');
     });

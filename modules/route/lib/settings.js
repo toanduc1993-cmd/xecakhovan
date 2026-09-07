@@ -88,6 +88,20 @@ const VISIT_STEP_CATALOG = ['checkin', 'order', 'display_photo', 'stock_check', 
 /** Bước KHOÁ: luôn hiện + luôn bắt buộc, không cho tắt. */
 const LOCKED_STEPS = ['checkin', 'checkout'];
 
+/* C2-2D — Áp dụng theo LOẠI ĐIỂM BÁN (pos_type): 'both' (mặc định) | 'btnet' | 'vnpost'.
+ * Dùng cho CẢ bước viếng thăm (route.visit_steps) lẫn loại ảnh (route.display_photo_types).
+ * checkin/checkout luôn 'both'. App tự lọc theo pos_type của điểm; BE kiểm ở rt.visit.close. */
+const APPLIES_TO = ['both', 'btnet', 'vnpost'];
+function normalizeAppliesTo(v) {
+    const t = String(v == null ? '' : v).trim().toLowerCase();
+    return APPLIES_TO.includes(t) ? t : 'both';
+}
+/** Cấu hình (bước/loại ảnh) có áp cho điểm loại posType không. */
+function appliesToPosType(item, posType) {
+    const a = normalizeAppliesTo(item && item.applies_to);
+    return a === 'both' || a === (posType === 'vnpost' ? 'vnpost' : 'btnet');
+}
+
 /**
  * 65A — Chuẩn hoá mảng visit_steps (dùng chung ĐỌC + GHI). Trả null nếu input không dùng được
  * (không phải mảng / rỗng / không còn bước hợp lệ) để caller fallback.
@@ -105,18 +119,40 @@ function normalizeVisitSteps(input) {
         if (LOCKED_STEPS.includes(step)) continue;
         const required = parseBool(item.required);
         const present = required || parseBool(item.present);
-        middle.push({ step, present, required });
+        // 2D — applies_to: giá trị lạ/thiếu → 'both' (hành vi y cũ: áp cho mọi điểm).
+        middle.push({ step, present, required, applies_to: normalizeAppliesTo(item.applies_to) });
     }
     for (const step of VISIT_STEP_CATALOG) {
         if (!seen.has(step) && !LOCKED_STEPS.includes(step)) {
-            middle.push({ step, present: false, required: false });
+            middle.push({ step, present: false, required: false, applies_to: 'both' });
         }
     }
     return [
-        { step: 'checkin', present: true, required: true },
+        { step: 'checkin', present: true, required: true, applies_to: 'both' },
         ...middle,
-        { step: 'checkout', present: true, required: true },
+        { step: 'checkout', present: true, required: true, applies_to: 'both' },
     ];
+}
+
+/**
+ * 2D — Bước BẮT BUỘC cho điểm loại posType: present && required && applies_to ∈ {both, posType}.
+ * Dùng server-side ở rt.visit.close (thay required_steps chung — nếu không BE chặn check-out sai
+ * cho VNPOST khi bước chỉ áp BTNET). Không có visit_steps (rules cũ) → fallback requiredSteps.
+ */
+function requiredStepsFor(steps, posType, fallbackRequired) {
+    if (!Array.isArray(steps) || !steps.length) return Array.isArray(fallbackRequired) ? fallbackRequired : [];
+    return steps.filter((x) => x.present && x.required && appliesToPosType(x, posType)).map((x) => x.step);
+}
+
+/**
+ * 2D — Chuẩn hoá route.display_photo_types (đọc): mảng {key, label, required, applies_to}.
+ * Không phải mảng → []. Phần tử thiếu key → bỏ. applies_to thiếu/lạ → 'both'.
+ */
+function normalizeDisplayPhotoTypes(input) {
+    if (!Array.isArray(input)) return [];
+    return input
+        .filter((t) => t && typeof t === 'object' && String(t.key || '').trim())
+        .map((t) => ({ key: String(t.key).trim(), label: String(t.label || '').trim(), required: !!t.required, applies_to: normalizeAppliesTo(t.applies_to) }));
 }
 
 /** 65A — Dựng visit_steps từ mảng required_steps cũ: mọi bước catalog HIỆN, required theo danh sách. */
@@ -160,7 +196,7 @@ function buildRules(raw = {}) {
         checkin_photo_required: parseBool(get('route.checkin_photo_required')),
         checkin_photo_max_age_sec: parseInt(get('route.checkin_photo_max_age_sec'), 10),
         checkin_camera_only: parseBool(get('route.checkin_camera_only')),
-        display_photo_types: parseJson(get('route.display_photo_types'), []),
+        display_photo_types: normalizeDisplayPhotoTypes(parseJson(get('route.display_photo_types'), [])),
         visit_stale_hours: normStaleHours(get('route.visit_stale_hours')),
     };
 }
@@ -168,4 +204,5 @@ function buildRules(raw = {}) {
 module.exports = {
     DEFAULT_SETTINGS, buildRules, parseBool, parseJson, normRadius, UNLIMITED_RADIUS_M,
     VISIT_STEP_CATALOG, LOCKED_STEPS, normalizeVisitSteps, visitStepsFromRequired, requiredFromVisitSteps,
+    APPLIES_TO, normalizeAppliesTo, appliesToPosType, requiredStepsFor, normalizeDisplayPhotoTypes,
 };
