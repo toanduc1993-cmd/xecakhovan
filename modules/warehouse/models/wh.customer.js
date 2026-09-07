@@ -164,7 +164,11 @@ class WhCustomer extends Model {
         //Vì chưa thể đặt index nên phải check như này.
         //Khi dữ liệu đã sạch rồi thì có thể đặt index và bỏ đoạn này đi.
         if (args.tax_code){
-            const exist = await this.first([['tax_code', '=', args.tax_code], ['id', '<>', args.id]]);
+            // A1: rule cũ bỏ "-" khi lưu (0123456789001), rule mới giữ "-" (0123456789-001) → so trùng
+            // cả 2 biến thể để KH cũ/mới không lọt nhau.
+            const raw = String(args.tax_code);
+            const variants = [...new Set([raw, raw.replace(/-/g, '')])];
+            const exist = await this.first([['tax_code', 'IN', variants], ['id', '<>', args.id]]);
             if (exist){
                 throw new Error(`Trùng MST/CCCD với khách hàng: ${exist.code} ${exist.name}`);
             }

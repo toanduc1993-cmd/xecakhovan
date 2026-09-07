@@ -51,6 +51,13 @@ describe('trường KH mới · normalizeCustomerFields — validate NHẸ, ch�
         assert.throws(() => normalizeCustomerFields({ tax_code: '0123 456 78x' }), /chỉ gồm chữ số/);
         assert.equal(normalizeCustomerFields({ tax_code: ' 0123.456-001 ' }).tax_code, '0123456-001');
     });
+    it('"-" chỉ được nằm giữa các cụm số: "-", "-01", "01-", "1--2" → lỗi; trần 64 ký tự', () => {
+        for (const bad of ['-', '--', '-0123', '0123-', '1--2']) {
+            assert.throws(() => normalizeCustomerFields({ tax_code: bad }), /chỉ gồm chữ số và dấu "-"/, bad);
+        }
+        assert.equal(normalizeCustomerFields({ tax_code: '1'.repeat(64) }).tax_code, '1'.repeat(64));
+        assert.throws(() => normalizeCustomerFields({ tax_code: '1'.repeat(65) }), /tối đa 64 ký tự/);
+    });
     it('tax_code gửi rỗng (có key) → null để xoá giá trị cũ; không gửi key → không đụng', () => {
         assert.equal(normalizeCustomerFields({ tax_code: '' }).tax_code, null);
         assert.equal(normalizeCustomerFields({ tax_code: '   ' }).tax_code, null);

@@ -140,8 +140,13 @@ const FIELD_LABELS = {
     segment: 'Phân khúc', // chỉ để hiển thị diff duyệt/lịch sử — không phải cột bảng
 };
 
-/** Rule MST/CCCD (A1): chỉ chữ số và dấu "-" (vd 0101234567, 012345678901, 0123456789-001). */
-const TAX_CODE_RE = /^[0-9-]+$/;
+/**
+ * Rule MST/CCCD (A1): chỉ chữ số và dấu "-" (vd 0101234567, 012345678901, 0123456789-001);
+ * "-" chỉ được nằm GIỮA các cụm số ("-", "-01", "01-" bị loại). Trần 64 ký tự = cột DB varchar(64)
+ * (chặn ở BE để lỗi rõ tiếng Việt thay vì lỗi Postgres "value too long").
+ */
+const TAX_CODE_RE = /^\d+(-\d+)*$/;
+const TAX_CODE_MAX = 64;
 
 /**
  * Validate NHẸ các trường KH mới — CHỈ khi có nhập (để trống → bỏ qua, không lỗi).
@@ -165,6 +170,7 @@ function normalizeCustomerFields(arg) {
     if (has('tax_code')) {
         const v = String(out.tax_code).replace(/[\s.]/g, '');
         if (!TAX_CODE_RE.test(v)) throw new Error('MST/CCCD chỉ gồm chữ số và dấu "-"');
+        if (v.length > TAX_CODE_MAX) throw new Error(`MST/CCCD tối đa ${TAX_CODE_MAX} ký tự`);
         out.tax_code = v;
     }
     if (has('facebook_url')) {
@@ -314,4 +320,5 @@ module.exports = {
     GENERAL_FIELDS, EXT_FIELDS, FIELD_LABELS, splitCustomerFields, buildHistoryRows, buildEditDiff,
     normalizeCustomerFields,
     TAX_CODE_RE,
+    TAX_CODE_MAX,
 };

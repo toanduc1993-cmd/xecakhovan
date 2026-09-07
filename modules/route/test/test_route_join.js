@@ -21,36 +21,59 @@ function baseDb(models = {}) {
 describe('B1 · rt.customer.draft.request_route_join', () => {
     function make(fx) {
         const writes = [];
-        const m = new RtCustomerDraft(baseDb({}));
-        m.context = { user: { id: 7 } };
-        m.search = async (dom) => { m._dom = dom; return fx.pending || []; };
+        const m = new RtCustomerDraft(baseDb({
+            'wh.customer': { first: async (dom) => ((fx.customers || [1850]).includes(dom[0][2]) ? { id: dom[0][2] } : null) },
+            'rt.route': { first: async (dom) => { fx._routeDom = dom; return (fx.routes || [10]).includes(dom[0][2]) ? { id: dom[0][2] } : null; } },
+        }));
+        m.context = fx.noUser ? {} : { user: { id: 7 } };
+        // Idempotent dò qua first([status=0, client_uuid STARTS prefix]) — mock so prefix thật.
+        m.first = async (dom) => {
+            m._dom = dom;
+            const prefix = (dom.find((d) => d[1] === 'STARTS') || [])[2];
+            return (fx.pending || []).find((d) => d.status === 0 && String(d.client_uuid).startsWith(prefix)) || null;
+        };
         m.write = async (a) => { writes.push(a); return { id: 501, status: 0 }; };
         return { m, writes };
     }
-    it('tạo draft loại route_join: license_data.route_join={customer,route}, status 0, saleman, name có KH', async () => {
+    it('tạo draft loại route_join: license_data.route_join={customer,route}, status 0, saleman=user, name có KH', async () => {
         const { m, writes } = make({});
-        const r = await m.request_route_join({ customer: 1850, route: 10, saleman: 7 });
+        const r = await m.request_route_join({ customer: 1850, route: 10, saleman: 99 }); // 99 bị bỏ qua: có user
         assert.deepEqual(r, { id: 501, status: 0, existed: false });
         assert.deepEqual(writes[0].license_data, { route_join: { customer: 1850, route: 10 } });
         assert.equal(writes[0].status, 0);
         assert.equal(writes[0].saleman, 7);
-        assert.match(writes[0].client_uuid, /^route_join:1850:10:/);
+        assert.match(writes[0].client_uuid, /^route_join:1850:10:\d+$/);
         assert.match(writes[0].name, /1850/);
-        assert.deepEqual(m._dom, [['status', '=', 0]]); // chỉ dò trong hàng chờ
+        assert.deepEqual(m._dom[0], ['status', '=', 0]); // chỉ dò trong hàng chờ
+        assert.deepEqual(m._dom[1], ['client_uuid', 'STARTS', 'route_join:1850:10:']); // cột thường, không quét JSONB
+    });
+    it('gọi NỘI BỘ không user (bt.saleman lấy model không context) → nhận arg.saleman', async () => {
+        const { m, writes } = make({ noUser: true });
+        await m.request_route_join({ customer: 1850, route: 10, saleman: 7 });
+        assert.equal(writes[0].saleman, 7);
+        await assert.rejects(() => m.request_route_join({ customer: 1850, route: 10 }), /người gửi/);
     });
     it('IDEMPOTENT: đã có yêu cầu chờ duyệt cùng (customer, route) → trả lại, KHÔNG tạo thêm', async () => {
-        const { m, writes } = make({ pending: [{ id: 400, status: 0, license_data: { route_join: { customer: 1850, route: 10 } } }] });
+        const { m, writes } = make({ pending: [{ id: 400, status: 0, client_uuid: 'route_join:1850:10:1700000000000' }] });
         const r = await m.request_route_join({ customer: 1850, route: 10 });
         assert.deepEqual(r, { id: 400, status: 0, existed: true });
         assert.equal(writes.length, 0);
     });
-    it('cùng KH nhưng tuyến khác / draft loại khác → KHÔNG tính trùng', async () => {
-        const { m, writes } = make({ pending: [
-            { id: 400, status: 0, license_data: { route_join: { customer: 1850, route: 11 } } },
-            { id: 401, status: 0, license_data: { edit_for: 1850, changes: {} } },
+    it('cùng KH nhưng tuyến khác / yêu cầu đã từ chối (status 2) → KHÔNG tính trùng, gửi lại được', async () => {
+        const { m, writes } = make({ routes: [10, 11], pending: [
+            { id: 400, status: 0, client_uuid: 'route_join:1850:11:1700000000000' },
+            { id: 401, status: 2, client_uuid: 'route_join:1850:10:1700000000000' },
         ] });
         await m.request_route_join({ customer: 1850, route: 10 });
         assert.equal(writes.length, 1);
+    });
+    it('KH không tồn tại / tuyến không tồn tại hoặc ngừng dùng → lỗi rõ, không vào hàng đợi', async () => {
+        const fx = {};
+        const { m, writes } = make(fx);
+        await assert.rejects(() => m.request_route_join({ customer: 9999, route: 10 }), /Không tìm thấy khách hàng #9999/);
+        await assert.rejects(() => m.request_route_join({ customer: 1850, route: 77 }), /Không tìm thấy tuyến #77/);
+        assert.deepEqual(fx._routeDom, [['id', '=', 77], ['active', '=', true]]);
+        assert.equal(writes.length, 0);
     });
     it('thiếu customer/route → lỗi rõ', async () => {
         const { m } = make({});
@@ -77,7 +100,7 @@ describe('B1 · duyệt / từ chối yêu cầu gia nhập tuyến', () => {
         m.write = async (a) => { writes.push(a); return { id: a.id, status: a.status }; };
         return { m, writes, lineWrites };
     }
-    const DRAFT = { id: 5, saleman: 7, license_data: { route_join: { customer: 1850, route: 10 } } };
+    const DRAFT = { id: 5, saleman: 7, status: 0, license_data: { route_join: { customer: 1850, route: 10 } } };
 
     it('approve → rt.route.line.write({route, customer, active}) QUA MODEL + status=1, approver, approved_at, created_customer=KH', async () => {
         const { m, writes, lineWrites } = make({ draft: DRAFT });
@@ -104,6 +127,16 @@ describe('B1 · duyệt / từ chối yêu cầu gia nhập tuyến', () => {
         assert.equal(writes[0].status, 2);
         assert.equal(writes[0].reject_reason, 'Sai tuyến');
     });
+    it('GUARD: duyệt/từ chối lại yêu cầu ĐÃ xử lý (status 1/2) hoặc không tồn tại → lỗi, KHÔNG tạo dòng tuyến', async () => {
+        const rejected = make({ draft: { ...DRAFT, status: 2 } });
+        await assert.rejects(() => rejected.m.approve({ id: 5 }), /đã được xử lý/);
+        assert.equal(rejected.lineWrites.length, 0);
+        const approved = make({ draft: { ...DRAFT, status: 1 } });
+        await assert.rejects(() => approved.m.reject({ id: 5, reason: 'x' }), /đã được xử lý/);
+        assert.equal(approved.writes.length, 0);
+        const missing = make({ draft: null });
+        await assert.rejects(() => missing.m.approve({ id: 5 }), /Không tìm thấy yêu cầu #5/);
+    });
 });
 
 describe('B1 · pending() + history() hiện KH + tuyến đề xuất + sale, type route_join', () => {
@@ -124,9 +157,19 @@ describe('B1 · pending() + history() hiện KH + tuyến đề xuất + sale, t
         m.count = async () => fx.drafts.length;
         return m;
     }
-    it('pending: type route_join + customer_code/name + route_code/name + saleman_name', async () => {
-        const fx = { drafts: [{ id: 5, saleman: 7, status: 0, created_at: T1, license_data: { route_join: { customer: 1850, route: 10 } } }] };
-        const [row] = await make(fx).pending();
+    it('pending: type route_join + customer_code/name + route_code/name + saleman_name (KH gom 1 truy vấn IN)', async () => {
+        const fx = { drafts: [
+            { id: 5, saleman: 7, status: 0, created_at: T1, license_data: { route_join: { customer: 1850, route: 10 } } },
+            { id: 6, saleman: 7, status: 0, created_at: T1, license_data: { route_join: { customer: 1850, route: 10 } } },
+        ] };
+        const m = make(fx);
+        let custSearch = 0, custFirst = 0;
+        const C = m.db.getModel('wh.customer');
+        const origSearch = C.search; C.search = async (...a) => { custSearch += 1; return origSearch(...a); };
+        const origFirst = C.first; C.first = async (...a) => { custFirst += 1; return origFirst(...a); };
+        const [row] = await m.pending();
+        assert.equal(custSearch, 1);
+        assert.equal(custFirst, 0);
         assert.equal(row.type, 'route_join');
         assert.equal(row.customer_code, 'KH1850');
         assert.equal(row.customer_name, 'Tạp hoá Mới');

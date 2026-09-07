@@ -63,22 +63,34 @@ class RtCustomerDraft extends Model {
         const customer = Number(arg.customer), route = Number(arg.route);
         if (!customer) throw new Error('Thiếu khách hàng');
         if (!route) throw new Error('Thiếu tuyến');
-        const saleman = arg.saleman != null ? arg.saleman : (this.user && this.user.id);
-        const pending = await this.search([['status', '=', 0]], { orderBy: 'id DESC', limit: 1000 });
-        const dup = pending.find((d) => {
-            const rj = RtCustomerDraft.routeJoinOf(d);
-            return rj && Number(rj.customer) === customer && Number(rj.route) === route;
-        });
+        // Người gửi = user đang đăng nhập (RPC không được gán hộ); gọi NỘI BỘ không có user
+        // (bt.saleman.create_customer lấy model không context) mới nhận arg.saleman.
+        const saleman = (this.user && this.user.id) || arg.saleman;
+        if (!saleman) throw new Error('Thiếu người gửi yêu cầu');
+        // KH + tuyến phải tồn tại (tuyến đang dùng) — chặn id rác từ RPC, tránh duyệt xong mới vỡ FK.
+        const cust = await this.db.getModel('wh.customer').first([['id', '=', customer]], { fields: ['id'] });
+        if (!cust) throw new Error(`Không tìm thấy khách hàng #${customer}`);
+        const rt = await this.db.getModel('rt.route').first([['id', '=', route], ['active', '=', true]], { fields: ['id'] });
+        if (!rt) throw new Error(`Không tìm thấy tuyến #${route} (hoặc tuyến đã ngừng dùng)`);
+        // Idempotent: dò theo cột thường client_uuid (prefix cố định) — không quét/lọc JSONB trong JS.
+        const prefix = `route_join:${customer}:${route}:`;
+        const dup = await this.first([['status', '=', 0], ['client_uuid', 'STARTS', prefix]], { fields: ['id'] });
         if (dup) return { id: dup.id, status: 0, existed: true };
         const rec = await this.write({
-            // client_uuid unique: kèm mốc thời gian để yêu cầu bị TỪ CHỐI trước đó không chặn gửi lại.
-            client_uuid: `route_join:${customer}:${route}:${Date.now()}`,
+            // client_uuid unique: prefix + mốc thời gian → yêu cầu bị TỪ CHỐI trước đó không chặn gửi lại.
+            client_uuid: `${prefix}${Date.now()}`,
             saleman,
             name: `(Gia nhập tuyến KH #${customer})`,
             license_data: { route_join: { customer, route } },
             status: 0,
         });
         return { id: rec.id, status: 0, existed: false };
+    }
+
+    /** Chỉ yêu cầu ĐANG CHỜ (status 0) mới được duyệt/từ chối — duyệt lại yêu cầu đã từ chối là tạo dòng tuyến sai. */
+    _assert_pending(draft, id) {
+        if (!draft) throw new Error(`Không tìm thấy yêu cầu #${id}`);
+        if (Number(draft.status || 0) !== 0) throw new Error(`Yêu cầu #${id} đã được xử lý trước đó`);
     }
 
     /** B1 — mã/tên tuyến theo id (1 truy vấn, soft-fail → {}). */
@@ -119,8 +131,14 @@ class RtCustomerDraft extends Model {
             this.log.warn({ err: e.message }, 'rt.customer.draft.pending tên NV soft-fail');
         }
 
-        // B1: tên tuyến cho yêu cầu gia nhập tuyến (chỉ truy vấn khi có loại này).
-        const routeById = await this._routes_by_ids(drafts.map((d) => (RtCustomerDraft.routeJoinOf(d) || {}).route));
+        // B1: tên tuyến + KH cho yêu cầu gia nhập tuyến — gom 1 truy vấn mỗi loại (chỉ khi có loại này).
+        const rjs = drafts.map((d) => RtCustomerDraft.routeJoinOf(d)).filter(Boolean);
+        const routeById = await this._routes_by_ids(rjs.map((rj) => rj.route));
+        const rjCustById = {};
+        if (rjs.length) {
+            const ids = [...new Set(rjs.map((rj) => rj.customer))];
+            for (const c of await Customer.search([['id', 'IN', ids]], { fields: ['id', 'code', 'name'], limit: 1000 })) rjCustById[c.id] = c;
+        }
 
         const out = [];
         for (const d of drafts) {
@@ -128,7 +146,7 @@ class RtCustomerDraft extends Model {
             const base = { id: d.id, saleman: d.saleman, saleman_name: namesById[d.saleman] || '', created_at: d.created_at };
             const rj = RtCustomerDraft.routeJoinOf(d);
             if (rj) {
-                const cust = await Customer.first([['id', '=', rj.customer]]);
+                const cust = rjCustById[rj.customer];
                 const route = routeById[rj.route] || {};
                 out.push(Object.assign(base, {
                     type: 'route_join',
@@ -175,6 +193,7 @@ class RtCustomerDraft extends Model {
     async approve(arg) {
         arg = arg || {};
         const draft = await this.findById(arg.id);
+        this._assert_pending(draft, arg.id);
         const Customer = this.db.getModel('wh.customer');
         const editFor = draft.license_data && draft.license_data.edit_for;
 
@@ -215,6 +234,7 @@ class RtCustomerDraft extends Model {
     /** Từ chối KH mới / yêu cầu sửa. approved_at = mốc RA QUYẾT ĐỊNH (kể cả từ chối). */
     async reject(arg) {
         arg = arg || {};
+        this._assert_pending(await this.findById(arg.id), arg.id);
         const rec = await this.write({ id: arg.id, status: 2, approver: this.user.id, approved_at: new Date(), reject_reason: arg.reason || null });
         return { id: rec.id, status: 2 };
     }

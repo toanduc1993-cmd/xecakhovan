@@ -17,6 +17,8 @@ const kpiResults = require('../../kpi/lib/results');
 /* 44A — my_kpi: cache ngắn theo (saleman, period) — KPI auto chạy SQL tổng hợp từng chỉ tiêu,
  * App mở màn liên tục sẽ nặng. TTL 90s (giữa 60–120s theo spec); refresh:true bỏ cache. */
 const MY_KPI_TTL_MS = 90 * 1000;
+/* A4 — trần độ dài sale_order.delivery_address (STRING_LONG = varchar(1250)). */
+const DELIVERY_ADDRESS_MAX = 1250;
 const MY_KPI_CACHE = new Map(); // `${saleman}|${period}` → { at, data }
 
 /* Nhãn CÁCH TÍNH per-KPI — sale không hiểu "thực thu" sẽ tưởng hệ thống sai
@@ -1150,13 +1152,16 @@ class BtnetSaleman extends Model {
      * KHÔNG chặn tạo đơn (địa chỉ giao là thông tin phụ, không phải điều kiện lên đơn).
      */
     async _delivery_address_snapshot(order) {
+        // Cột sale_order.delivery_address = varchar(1250): cắt thay vì để Postgres từ chối cả đơn
+        // vì một trường phụ (App/ext có thể dán text dài).
+        const clip = (v) => (v.length > DELIVERY_ADDRESS_MAX ? v.slice(0, DELIVERY_ADDRESS_MAX) : v);
         const sent = order.delivery_address != null ? String(order.delivery_address).trim() : '';
-        if (sent) return sent;
+        if (sent) return clip(sent);
         try {
             const Ext = this.db.getModel('rt.customer.ext');
             const ext = await Ext.first([['customer', '=', order.customer]], { fields: ['delivery_address'] });
             const v = ext && ext.delivery_address != null ? String(ext.delivery_address).trim() : '';
-            return v || null;
+            return v ? clip(v) : null;
         } catch (e) {
             this.log.warn({ err: e.message, customer: order.customer }, 'A4 đọc rt.customer.ext.delivery_address thất bại → đơn không có địa chỉ giao hàng');
             return null;
@@ -1165,6 +1170,9 @@ class BtnetSaleman extends Model {
 
     /**
      * hàm này sẽ tạo đơn bán.
+     * order { customer, owner, lines[], notes?, shipping_name?, address?, mobile?, expected_delivery?,
+     *         delivery_address? (A4 — text địa chỉ giao hàng sale sửa tại chỗ; không gửi → chép từ
+     *         rt_customer_ext.delivery_address của KH; tối đa 1250 ký tự, dài hơn bị cắt) }
      */
     async create_order(order) {
         // Truyền context xuống sale.order để check quyền chủ hàng theo user hiện tại

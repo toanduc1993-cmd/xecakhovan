@@ -90,6 +90,15 @@ describe('A4 · bt.saleman.create_order snapshot địa chỉ giao hàng', () =>
         assert.equal(db._captured.order.delivery_address, null);
         assert.ok(fx.warns && fx.warns.length >= 1);
     });
+    it('text dài hơn 1250 (cột varchar) → CẮT 1250, đơn vẫn tạo (App gửi lẫn từ ext)', async () => {
+        const long = 'A'.repeat(1300);
+        const a = makeSaleman({ settings: SETTINGS, ext: { delivery_address: long } });
+        await a.m.create_order({ customer: 5, owner: 7, lines: LINES, notes: '' });
+        assert.equal(a.db._captured.order.delivery_address.length, 1250);
+        const b = makeSaleman({ settings: SETTINGS, ext: null });
+        await b.m.create_order({ customer: 5, owner: 7, lines: LINES, notes: '', delivery_address: long });
+        assert.equal(b.db._captured.order.delivery_address.length, 1250);
+    });
     it('App gửi delivery_address (sale sửa tại chỗ) → ưu tiên giá trị gửi (trim), bỏ qua ext', async () => {
         const { m, db } = makeSaleman({ settings: SETTINGS, ext: { delivery_address: 'Từ hồ sơ' } });
         await m.create_order({ customer: 5, owner: 7, lines: LINES, notes: '', delivery_address: '  Giao tại kho phụ  ' });
