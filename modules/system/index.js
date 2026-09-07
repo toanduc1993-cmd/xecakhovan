@@ -166,6 +166,7 @@ providers.register_file(path.resolve(__dirname, './providers/mattermost'));
 providers.register_file(path.resolve(__dirname, './providers/telegram'));
 providers.register_file(path.resolve(__dirname, './providers/meinvoice'));
 providers.register_file(path.resolve(__dirname, './providers/minio'));
+providers.register_file(path.resolve(__dirname, './providers/btcom26')); // C3 — tồn kho VNPOST
 
 root.init = function(app){
     schedule.run(app);
