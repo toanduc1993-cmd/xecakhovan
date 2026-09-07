@@ -137,6 +137,12 @@ describe('btcom26 provider · profile interactive — ≤12s, không ngủ 60s',
         assert.ok(now <= 12000 + 6000, 'không vượt xa ngân sách: ' + now);
         assert.ok(timeouts.every((t) => t <= 8000), JSON.stringify(timeouts));
     });
+    it('test() dùng hồ sơ interactive: mạng hỏng → lỗi sau 1 lần thử lại (2s), không treo 60s', async () => {
+        const sleeps = [];
+        const p = new Btcom26({ baseUrl: 'https://x', apiKey: 'k', _http: async () => { const e = new Error('connect ETIMEDOUT'); e.code = 'ETIMEDOUT'; throw e; }, _sleep: async (ms) => { sleeps.push(ms); } });
+        await assert.rejects(() => p.test(), (e) => e.code === 'upstream_unavailable' && /ETIMEDOUT/.test(e.message));
+        assert.deepEqual(sleeps, [2000]);
+    });
     it('lỗi mạng (throw) interactive → 1 lần thử lại rồi upstream_unavailable (cause), không ném code network', async () => {
         const sleeps = [];
         let n = 0;

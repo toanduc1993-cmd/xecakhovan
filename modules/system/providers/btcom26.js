@@ -213,7 +213,9 @@ class Btcom26Provider extends BaseProvider {
 
     /** Nút Test ở Providers: gọi /health. Màn Providers hiện `result.message` → phải có message (không thì toast rỗng). */
     async test() {
-        const h = await this.health();
+        // Nút Test chạy TRONG request HTTP → hồ sơ interactive (≤12s): lab không gọi ra được btcom26 mà dùng
+        // batch là treo 60s → nginx 504, người dùng bấm Test "không thấy gì".
+        const h = await this.health({ profile: 'interactive' });
         const ok = !!h.ok;
         return {
             ok, client: h.client || null, server_time: h.server_time || null, data_as_of: h.data_as_of || null, unmapped_sku_count: h.unmapped_sku_count,
