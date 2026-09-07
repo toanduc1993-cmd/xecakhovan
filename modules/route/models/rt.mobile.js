@@ -10,7 +10,7 @@ const { customerCoords } = require('../lib/points');
 const { parseSegments, segmentOfCustomer } = require('../../btnet/lib/segments');
 const { isCustomerInSalemanScope } = require('../lib/route_membership');
 const { comboAvailable, explodeToBaseItems } = require('../../sale/lib/combo_stock');
-const { directCustomerIdsOfSaleman } = require('../lib/route_membership');
+const { directCustomerIdsOfSaleman, unionCustomerIdsOfSaleman } = require('../lib/route_membership');
 const { isAllowedMime, normalizeContext, buildFileId, MAX_EDGE } = require('../lib/upload');
 const { getProvider } = require('../../product/lib/image_storage');
 const Jimp = require('jimp');
@@ -48,7 +48,39 @@ class RtMobile extends Model {
             customer_request_edit: auth.MOBILE,
             products_stock: auth.MOBILE,
             update_customer_coords: auth.MOBILE,
+            vnpost_stock: auth.MOBILE, // C3 — tồn VNPOST gọi theo nhu cầu (proxy btcom26, đệm 5')
         };
+    }
+
+    /**
+     * C3 (thiết kế lại) — Tồn kho VNPOST GỌI THEO NHU CẦU cho App: { customers: [id…] (≤200), force? }
+     * → { server_time, results: [{ customer, ok, as_of, cached, items[] } | { customer, ok:false, reason }] }.
+     * Chỉ KH TRONG PHẠM VI sale (hợp 3 nguồn C1); ngoài phạm vi → reason 'out_of_scope'. Không lưu tồn,
+     * không đụng sync_bootstrap/sync_delta (App tự đệm trên máy: đầu ngày kéo điểm VNPOST của tuyến hôm nay,
+     * mở bước Kiểm tồn có mạng thì làm tươi với force). Lỗi btcom26 trả cấu trúc, không ném.
+     */
+    async vnpost_stock(arg) {
+        arg = arg || {};
+        const { fetchStockFor, getBtcom26Provider, summarize } = require('../lib/vnpost_stock_live');
+        const ids = [...new Set((Array.isArray(arg.customers) ? arg.customers : [arg.customers]).map((x) => parseInt(x, 10)).filter((x) => x > 0))];
+        if (!ids.length) throw new Error('Thiếu danh sách điểm bán (customers)');
+        if (ids.length > 200) throw new Error('Tối đa 200 điểm bán mỗi lần — gọi nhiều lần nếu hơn');
+        const scope = new Set(await this._safe(() => unionCustomerIdsOfSaleman(this.db, this.user.id), []));
+        const inScope = ids.filter((id) => scope.has(id));
+        const out = ids.filter((id) => !scope.has(id)).map((customer) => ({ customer, ok: false, reason: 'out_of_scope', message: 'Điểm bán không thuộc phạm vi của bạn' }));
+        let r = { server_time: new Date().toISOString(), results: [], stats: { requested: 0, cached: 0, fetched: 0 } };
+        if (inScope.length) {
+            let provider;
+            try {
+                provider = await getBtcom26Provider(this.db);
+            } catch (e) {
+                // Chưa cấu hình provider → mọi KH trong phạm vi trả upstream_auth kèm message (App hiện rõ, không vỡ).
+                return { server_time: r.server_time, results: out.concat(inScope.map((customer) => ({ customer, ok: false, reason: 'upstream_auth', message: e.message }))) };
+            }
+            r = await fetchStockFor(this.db, provider, inScope, { force: !!arg.force });
+        }
+        if (this.log) this.log.info(Object.assign({ saleman: this.user && this.user.id, out_of_scope: out.length, force: !!arg.force }, summarize(r)), 'rt.mobile.vnpost_stock');
+        return { server_time: r.server_time, results: out.concat(r.results) };
     }
 
     /**
