@@ -36,6 +36,8 @@ const root = {
         'rt.customer.draft',
         'rt.customer.ext',
         'rt.customer.saleman',
+        'rt.vnpost.stock',
+        'rt.vnpost.stock.sync.log',
         'rt.survey',
         'rt.survey.answer',
         'rt.alert',
