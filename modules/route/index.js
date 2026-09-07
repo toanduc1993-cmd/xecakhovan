@@ -158,6 +158,8 @@ rt.get('rt-heatmap', '/heatmap', controller.heatmap);
 rt.get('rt-reports', '/reports', get({ folder: '.', file: 'reports', auth: [p.VIEW] }));
 rt.get('rt-report-export', '/reports/export', controller.export_report);
 rt.get('rt-report-visit-detail-export', '/reports/visit-detail/export', controller.export_visit_detail);
+rt.get('rt-report-vnpost-stock', '/reports/vnpost-stock-check', get({ folder: '.', file: 'report-vnpost-stock', auth: [p.VIEW] })); // C3 5B
+rt.get('rt-report-vnpost-stock-export', '/reports/vnpost-stock-check/export', controller.export_vnpost_stock_check);
 rt.get('rt-line-export', '/lines/export', controller.export_lines);
 // Guide 23 — Xuất Excel lịch sử thêm/bớt KH của tuyến (tab Lịch sử KH panel tuyến).
 rt.get('rt-route-history-export', '/routes/history/export', controller.export_route_history);
@@ -222,6 +224,7 @@ nav.register([
     { parent: 'root', id: 'rt-report-group', url: '#', text: 'Báo cáo', p: p.VIEW },
     { parent: 'rt-report-group', id: 'rt-reports', url: 'rt-reports', text: 'Báo cáo viếng thăm', p: p.VIEW },
     { parent: 'rt-report-group', id: 'rt-timesheet', url: 'rt-timesheet', text: 'Báo cáo chấm công', p: p.VIEW },
+    { parent: 'rt-report-group', id: 'rt-report-vnpost-stock', url: 'rt-report-vnpost-stock', text: 'Báo cáo kiểm tồn VNPOST', p: p.VIEW },
 ]);
 
 module.exports = root;

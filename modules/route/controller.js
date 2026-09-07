@@ -327,6 +327,22 @@ ctrl.export_visit_detail = async function (req, res, next) {
     }
 };
 
+/** C3 5B — Xuất Excel báo cáo Kiểm tồn VNPOST (bám khuôn export_visit_detail). */
+ctrl.export_vnpost_stock_check = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Report = req.db.getModel('rt.report', { user: req.user });
+        const r = await Report.vnpost_stock_check({
+            from: req.query.from, to: req.query.to, saleman: req.query.saleman, customer: req.query.customer,
+            only_diff: req.query.only_diff === '1', only_uncounted: req.query.only_uncounted === '1',
+        });
+        const Print = req.db.getModel('res.printable', { user: req.user });
+        Print.print_table_to_res(res, { columns: r.columns }, r.rows, { format: 'xlsx', filename: `bao-cao-kiem-ton-vnpost-${moment().unix()}` });
+    } catch (error) {
+        next(error);
+    }
+};
+
 /**
  * 64A.2B — Tải toàn bộ ảnh của MỘT điểm bán (.zip): ảnh check-in + trưng bày theo từng
  * lượt ghé. Tên file `{yyyy-mm-dd}_{ma_KH}_{loai}_{n}.jpg` (loai = checkin/trung_bay).

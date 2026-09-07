@@ -3,6 +3,7 @@ const { DATATYPES, Model } = core.models;
 const moment = require('moment');
 const auth = require('../auth');
 const { aggregateAttendance, aggregateVisits, summarizeSales, buildVisitDetailRows, photoIdOf } = require('../lib/reports');
+const { VNPOST_STOCK_CHECK_COLUMNS, buildVnpostStockCheckRows, summarizeVnpostStockCheck } = require('../lib/vnpost_stock_report');
 const { notesByVisit } = require('../lib/visit_notes');
 
 /**
@@ -29,7 +30,44 @@ class RtReport extends Model {
             visit_detail: auth.VIEW,
             sales: auth.VIEW,
             stock: auth.VIEW,
+            vnpost_stock_check: auth.VIEW, // C3 5B
         };
+    }
+
+    /**
+     * C3 5B — Báo cáo "Kiểm tồn VNPOST": 1 dòng / SKU đã kiểm; tồn hệ thống = SNAPSHOT lúc kiểm (payload).
+     * filter { from, to, customer?, saleman?, only_diff?, only_uncounted? } → { rows, totals, columns }.
+     * 3 truy vấn gộp (visit, step, ext) — không N+1.
+     */
+    async vnpost_stock_check(filter) {
+        filter = filter || {};
+        const { from, to } = this._range(filter);
+        const Visit = this.db.getModel('rt.visit');
+        const domains = [['checkin_at', '>=', from], ['checkin_at', '<=', to]];
+        if (filter.saleman) domains.push(['saleman', '=', parseInt(filter.saleman, 10)]);
+        if (filter.customer) domains.push(['customer', '=', parseInt(filter.customer, 10)]);
+        const visits = await Visit.search(domains, {
+            includes: ['saleman', 'customer'],
+            fields: ['*', 'saleman.name', 'customer.code', 'customer.name'],
+            orderBy: 'checkin_at ASC',
+            limit: 5000,
+        });
+        if (!visits.length) return { rows: [], totals: summarizeVnpostStockCheck([]), columns: VNPOST_STOCK_CHECK_COLUMNS };
+        const Step = this.db.getModel('rt.visit.step');
+        const steps = await Step.search([['visit', 'IN', visits.map((v) => v.id)], ['step', '=', 'stock_check']], { limit: 20000 });
+        const stepsByVisit = {};
+        for (const st of steps) {
+            const p = typeof st.payload === 'string' ? JSON.parse(st.payload) : st.payload;
+            if (p && p.kind === 'vnpost') stepsByVisit[st.visit] = p;
+        }
+        const custIds = [...new Set(visits.filter((v) => stepsByVisit[v.id]).map((v) => v.customer).filter((x) => x != null))];
+        const extByCustomer = {};
+        if (custIds.length) {
+            const exts = await this.db.getModel('rt.customer.ext').search([['customer', 'IN', custIds]], { fields: ['customer', 'external_code', 'pos_type'], limit: 100000 });
+            for (const e of exts) extByCustomer[e.customer] = e;
+        }
+        const rows = buildVnpostStockCheckRows(visits, { stepsByVisit, extByCustomer }, { only_diff: !!filter.only_diff, only_uncounted: !!filter.only_uncounted });
+        return { rows, totals: summarizeVnpostStockCheck(rows), columns: VNPOST_STOCK_CHECK_COLUMNS };
     }
 
     _range(filter) {

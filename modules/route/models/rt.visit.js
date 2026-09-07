@@ -3,7 +3,7 @@ const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
 const moment = require('moment');
 const { haversineMeters, isWithinRadius } = require('../lib/geo');
-const { isValidStep, missingRequiredSteps, toJsonObject, toJsonArray } = require('../lib/visit');
+const { isValidStep, missingRequiredSteps, toJsonObject, toJsonArray, normalizeVnpostStockCheck } = require('../lib/visit');
 const { computeDurationMinutes } = require('../lib/time');
 const { buildRules, requiredStepsFor } = require('../lib/settings');
 const { normalizePosType } = require('../lib/points');
@@ -320,10 +320,12 @@ class RtVisit extends Model {
         }
         // Core _write KHÔNG serialize JSONB → mảng JS bị node-pg gửi dạng Postgres array '{...}'
         // gây "invalid input syntax for type json". Stringify trước khi ghi (giống rt.route.line.weekdays).
+        // C3 5A — kiểm tồn VNPOST (payload.kind='vnpost'): chuẩn hoá số + diff, giữ snapshot system_qty App gửi.
+        const payload = arg.step === 'stock_check' ? normalizeVnpostStockCheck(arg.payload) : toJsonObject(arg.payload);
         const data = {
             visit: arg.visit,
             step: arg.step,
-            payload: JSON.stringify(toJsonObject(arg.payload)),
+            payload: JSON.stringify(payload),
             photos: JSON.stringify(toJsonArray(arg.photo_ids)),
         };
         if (existing) data.id = existing.id;
