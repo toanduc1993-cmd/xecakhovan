@@ -10,7 +10,7 @@ const { customerCoords } = require('../lib/points');
 const { parseSegments, segmentOfCustomer } = require('../../btnet/lib/segments');
 const { isCustomerInSalemanScope } = require('../lib/route_membership');
 const { comboAvailable, explodeToBaseItems } = require('../../sale/lib/combo_stock');
-const { directCustomerIdsOfSaleman } = require('../lib/route_membership');
+const { directCustomerIdsOfSaleman, unionCustomerIdsOfSaleman } = require('../lib/route_membership');
 const { isAllowedMime, normalizeContext, buildFileId, MAX_EDGE } = require('../lib/upload');
 const { getProvider } = require('../../product/lib/image_storage');
 const Jimp = require('jimp');
@@ -734,10 +734,20 @@ class RtMobile extends Model {
         const customers = await this._customers_by_ids(customerIds);
         const sp = await this._salable_products();
         const surveys = await this._active_surveys();
+        const vnpost_stock = await this._vnpost_stock_rows(customerIds, null); // C3 4B
         return Object.assign(buildBootstrap({
             serverTime, rules, routes, route_lines, customers, products: sp.products, surveys,
-            price_source: sp.price_source, price_error: sp.price_error,
+            price_source: sp.price_source, price_error: sp.price_error, vnpost_stock,
         }), { open_visit });
+    }
+
+    /**
+     * C3 4B — Tồn kho VNPOST cho App (offline-first): dòng rt.vnpost.stock của các KH vnpost TRONG PHẠM VI
+     * sale (hợp 3 nguồn C1). since → chỉ dòng synced_at > since. Soft-fail (thiếu model/bảng) → [].
+     */
+    async _vnpost_stock_rows(customerIds, since) {
+        if (!customerIds || !customerIds.length) return [];
+        return this._safe(() => this.db.getModel('rt.vnpost.stock').for_customers(customerIds, since), []);
     }
 
     /**
@@ -1042,6 +1052,17 @@ class RtMobile extends Model {
         // KH bị gỡ nhưng SAU ĐÓ được gán lại (có trong changed.customers) → không gửi deleted (App giữ KH).
         const keep = new Set(changed.customers.map((c) => c.id));
         tombstones = tombstones.concat(custTombs.filter((t) => !keep.has(t.ref_id)));
+        // C3 4B — tồn VNPOST đổi từ token cho TOÀN BỘ KH trong phạm vi (không chỉ KH vừa đổi) + tombstone
+        // dòng tồn bị xoá sau full (model 'rt.vnpost.stock', không lọc theo sale — App bỏ qua id không có).
+        const scopeIds = await this._safe(() => unionCustomerIdsOfSaleman(this.db, this.user.id), []);
+        changed.vnpost_stock = await this._vnpost_stock_rows(scopeIds, sinceToken);
+        const stockTombs = await this._safe(async () => {
+            const dom = [['model', '=', 'rt.vnpost.stock']];
+            if (sinceToken) dom.push(['at', '>', sinceToken]);
+            const rows = await this.db.getModel('rt.tombstone').search(dom);
+            return rows.filter((t) => t.model === 'rt.vnpost.stock');
+        }, []);
+        tombstones = tombstones.concat(stockTombs);
         changed.surveys = await this._active_surveys(sinceToken);
         const approvals = await this._approvals(sinceToken);
 

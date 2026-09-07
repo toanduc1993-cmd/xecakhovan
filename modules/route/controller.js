@@ -528,6 +528,16 @@ ctrl.points_template = async function (req, res, next) {
     }
 };
 
+/** C3 4A — Màn admin "Đồng bộ tồn kho VNPOST" (trạng thái, log, nút Đồng bộ ngay / toàn bộ). */
+ctrl.vnpost_stock_page = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        res.render('route:vnpost-stock', { prefix: req.baseUrl });
+    } catch (error) {
+        next(error);
+    }
+};
+
 /** C1 — Màn "Quản lý điểm bán theo Sale" (hợp 3 nguồn: tuyến · gán tay · tự tạo). */
 ctrl.points_by_sale = async function (req, res, next) {
     try {

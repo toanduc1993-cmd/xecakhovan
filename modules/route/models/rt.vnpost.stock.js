@@ -144,6 +144,32 @@ class RtVnpostStock extends Model {
         return { customer, external_code: ext.external_code, synced_at: synced, rows };
     }
 
+    /**
+     * 4B — Dòng tồn cho SYNC APP: các KH (id DMS) trong phạm vi sale là điểm vnpost (map qua external_code),
+     * kèm `customer`. sinceToken → chỉ dòng synced_at > token (delta). 2 truy vấn gộp, không N+1.
+     * Một external_code có thể gắn nhiều KH (dữ liệu lệch) → nhân dòng theo KH để App khớp theo customer.
+     */
+    async for_customers(customerIds, sinceToken) {
+        const ids = [...new Set((customerIds || []).filter((x) => x != null))];
+        if (!ids.length) return [];
+        const Ext = this.db.getModel('rt.customer.ext');
+        const exts = await Ext.search([['customer', 'IN', ids], ['pos_type', '=', 'vnpost'], ['external_code', '<>', null]], { fields: ['customer', 'external_code'], limit: 100000 });
+        const custByCode = {};
+        for (const e of exts) {
+            const code = e.external_code && String(e.external_code).trim();
+            if (!code) continue;
+            (custByCode[code] = custByCode[code] || []).push(e.customer);
+        }
+        const codes = Object.keys(custByCode);
+        if (!codes.length) return [];
+        const dom = [['external_code', 'IN', codes]];
+        if (sinceToken) dom.push(['synced_at', '>', sinceToken]);
+        const rows = await this.search(dom, { orderBy: 'external_code ASC, sku ASC', limit: 200000 });
+        const out = [];
+        for (const r of rows) for (const customer of custByCode[r.external_code] || []) out.push(Object.assign({}, r, { customer }));
+        return out;
+    }
+
     /** Trạng thái đồng bộ gần nhất (settings + log cuối) cho màn admin + placeholder màn VNPOST. */
     async status() {
         const { SETTING_IDS } = require('../lib/vnpost_stock_sync');

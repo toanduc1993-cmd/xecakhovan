@@ -200,6 +200,7 @@ rt.post('rt-display-photos-save', '/settings/display-photos', controller.display
 rt.get('rt-visit-time', '/settings/visit-time', controller.visit_time);
 rt.post('rt-visit-time-save', '/settings/visit-time', controller.visit_time_save);
 // 65A — cấu hình bước viếng thăm chung (hiện/ẩn · bắt buộc · thứ tự)
+rt.get('rt-vnpost-stock', '/settings/vnpost-stock', controller.vnpost_stock_page); // C3 4A
 rt.get('rt-visit-steps', '/settings/visit-steps', controller.visit_steps);
 rt.post('rt-visit-steps-save', '/settings/visit-steps', controller.visit_steps_save);
 // Màn admin "Bán kính check-in" — 1 giá trị chung; để trống/0 = không giới hạn (route.checkin_radius_m).
@@ -222,6 +223,7 @@ nav.register([
     { parent: 'rt-settings-group', id: 'rt-points', url: 'rt-points', text: 'Quản lý điểm bán', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-points-vnpost', url: 'rt-points-vnpost', text: 'Quản lý điểm bán VNPOST', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-points-by-sale', url: 'rt-points-by-sale', text: 'Quản lý điểm bán theo Sale', p: p.VIEW },
+    { parent: 'rt-settings-group', id: 'rt-vnpost-stock', url: 'rt-vnpost-stock', text: 'Đồng bộ tồn kho VNPOST', p: p.MANAGE },
     { parent: 'rt-settings-group', id: 'rt-line', url: 'rt-line', text: 'Điểm bán trong tuyến', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-assignment', url: 'rt-assignment', text: 'Phân công nhân sự', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-display-photos', url: 'rt-display-photos', text: 'Loại ảnh viếng thăm', p: p.MANAGE },

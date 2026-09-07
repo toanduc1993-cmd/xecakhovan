@@ -42,8 +42,13 @@ block main
           .kt-portlet__head
             .kt-portlet__head-label
               h3.kt-portlet__head-title Tồn kho VNPOST đã đồng bộ (btcom26)
-          .kt-portlet__body
-            .alert.alert-light.mb-0 Chưa có dữ liệu — tồn kho VNPOST sẽ đồng bộ định kỳ từ btcom26 khi có API (ghép theo "Mã điểm VNPOST" của từng điểm). Chỉ đọc, phục vụ bước Kiểm tồn trên App.
+          .kt-portlet__body(style="font-size:13px;")
+            div(v-if="stockStatus")
+              | Mốc dữ liệu btcom26: #[b {{stockStatus.last_sync || 'chưa đồng bộ'}}] · Thành công gần nhất: #[b {{fmtVN(stockStatus.last_success_at) || '—'}}] · Điểm trong phạm vi: #[b {{stockStatus.scope_outlets}}] · Dòng tồn: #[b {{stockStatus.rows_total}}]
+              span.ml-2(v-if="stockStatus.last_run")
+                span.kt-badge.kt-badge--inline(:class="stockStatus.last_run.status === 'success' ? 'kt-badge--success' : (stockStatus.last_run.status === 'deferred' ? 'kt-badge--warning' : 'kt-badge--danger')") {{stockStatus.last_run.status}}
+              a.ml-2(href=url("rt-vnpost-stock")) Quản lý đồng bộ ›
+            div.text-muted(v-else) Chưa có dữ liệu — vào "Đồng bộ tồn kho VNPOST" để cấu hình/chạy. Chỉ đọc, phục vụ bước Kiểm tồn trên App (ghép theo "Mã điểm VNPOST").
   .row
     .col-md-12
       .kt-portlet
@@ -95,6 +100,8 @@ block main
                     a.nav-link(href="javascript:;", :class="{active: tab==='routes'}", @click="go('routes')") Tuyến ({{detail.routes.length}})
                   li.nav-item
                     a.nav-link(href="javascript:;", :class="{active: tab==='visits'}", @click="go('visits')") Viếng thăm ({{detail.visits.length}})
+                  li.nav-item(v-if="detail.ext.pos_type === 'vnpost'")
+                    a.nav-link(href="javascript:;", :class="{active: tab==='stock'}", @click="go('stock')") Tồn kho
                 hr
                 .font-weight-bold.text-muted.mb-2 Liên kết
                 a.btn.btn-outline-brand.btn-sm.btn-block(:href="link('orders')", target="_blank", rel="noopener") Đơn hàng
@@ -306,6 +313,29 @@ block main
                       tr(v-if="!detail.routes.length")
                         td(colspan="4") Điểm bán chưa được gán tuyến.
                 //- ===== Viếng thăm =====
+                //- ===== C3 4A — Tồn kho VNPOST đã đồng bộ (chỉ điểm vnpost) =====
+                div(v-show="tab==='stock'")
+                  .text-muted(v-if="stockLoading") Đang tải tồn kho…
+                  template(v-else)
+                    .text-muted.mb-2(v-if="stock && stock.synced_at") Đồng bộ lúc {{fmtVN(stock.synced_at)}} · Mã điểm VNPOST {{stock.external_code}}
+                    .alert.alert-light(v-if="!stock || !stock.rows.length") Chưa đồng bộ — chưa có dòng tồn cho điểm này (kiểm tra Mã điểm VNPOST và màn Đồng bộ tồn kho VNPOST).
+                    table.table.table-sm.table-striped(v-else, style="font-size:13px;")
+                      thead
+                        tr
+                          th Tên sản phẩm
+                          th SKU
+                          th ĐVT
+                          th.text-right Tồn
+                          th Đổi gần nhất
+                      tbody
+                        tr(v-for="r in stock.rows", :key="r.id")
+                          td {{r.name}}
+                          td {{r.sku}}
+                          td {{r.unit}}{{r.unit_box ? ' (' + r.items_per_box + '/' + r.unit_box + ')' : ''}}
+                          td.text-right(:class="Number(r.qty) < 0 ? 'kt-font-danger kt-font-bold' : ''")
+                            | {{r.qty}}
+                            span.kt-badge.kt-badge--inline.kt-badge--danger.ml-1(v-if="Number(r.qty) < 0") Bán vượt tồn
+                          td {{fmtVN(r.last_changed_at)}}
                 div(v-show="tab==='visits'")
                   //- 64A.2B — tải zip toàn bộ ảnh (check-in + trưng bày) của điểm bán
                   .text-right(style="margin-bottom:6px;")
@@ -498,6 +528,7 @@ block script
         columns: (POS_TYPE === 'vnpost' ? ['Mã KH','Mã điểm VNPOST'] : ['Mã KH','Loại điểm bán']).concat(['Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật']),
         templateUrl: '#{url("rt-points-template")}' + '?pos_type=' + POS_TYPE,
         detail: null, tab: 'general', editing: false, form: {}, noteOpen: null,
+        stock: null, stockLoading: false, stockStatus: null,
         exportPhotosUrl: '#{url("rt-point-photos-export")}',
         coordsEdit: false, coordsSaving: false, coordsForm: { lat: '', lng: '' },
         history: [], historyLoaded: false, historyLoading: false,
@@ -639,7 +670,7 @@ block script
           callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'detail', args: [{ customer: row.customer }] }).then(function(res){
             vm.detail = (res.body && res.body.result) || null;
             if (!vm.detail) { toastr.error('Không tải được chi tiết'); return; }
-            vm.tab = 'general'; vm.editing = false; vm.history = []; vm.historyLoaded = false;
+            vm.tab = 'general'; vm.editing = false; vm.history = []; vm.historyLoaded = false; vm.stock = null;
             vm.coordsEdit = false; vm.coordsSaving = false;
             $('#detail_modal').modal('show');
             vm.$nextTick(function(){ vm.drawMap(); });
@@ -648,8 +679,23 @@ block script
         closeDetail: function(){ this.destroyMap(); $('#detail_modal').modal('hide'); this.detail = null; this.editing = false; },
         go: function(t){
           this.tab = t;
+          if (t === 'stock' && !this.stock) this.loadStock();
           if (t === 'history' && !this.historyLoaded) this.loadHistory();
           if (t === 'general') { var vm = this; this.$nextTick(function(){ vm.drawMap(); }); }
+        },
+        loadStock: function(){
+          var vm = this; vm.stockLoading = true;
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.vnpost.stock', method: 'by_customer', args: [{ customer: this.detail.customer.id }] }).then(function(res){
+            vm.stockLoading = false;
+            if (!res.body || !res.body.ok) return toastr.error((res.body && res.body.message) || 'Lỗi tải tồn kho');
+            vm.stock = res.body.result || { rows: [] };
+          }, function(res){ vm.stockLoading = false; toastr.error((res.body && res.body.message) || 'Lỗi tải tồn kho'); });
+        },
+        loadStockStatus: function(){
+          var vm = this;
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.vnpost.stock', method: 'status', args: [] }).then(function(res){
+            if (res.body && res.body.ok) vm.stockStatus = res.body.result;
+          }, function(){ /* placeholder: không có quyền/đã tắt → giữ trạng thái trống */ });
         },
         loadHistory: function(){
           var vm = this; this.historyLoading = true;
@@ -723,5 +769,5 @@ block script
         },
         destroyMap: function(){ if (this.map){ try { this.map.remove(); } catch (e) {} this.map = null; } }
       },
-      created: function(){ this.load(); }
+      created: function(){ this.load(); if (POS_TYPE === 'vnpost') this.loadStockStatus(); }
     });
