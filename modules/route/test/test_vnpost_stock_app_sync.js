@@ -24,7 +24,7 @@ const STOCK = [
 describe('C3 4B · rt.vnpost.stock.for_customers — map external_code → customer, lọc phạm vi + since', () => {
     function make(fx) {
         const m = new RtVnpostStock(baseDb({ 'rt.customer.ext': { search: async (d) => { fx._extDom = d; const ids = dom(d, 'customer', 'IN'); return (fx.exts || []).filter((e) => ids.includes(e.customer)); } } }));
-        m.search = async (d) => { fx._dom = d; const codes = dom(d, 'external_code', 'IN'); const since = dom(d, 'synced_at', '>'); return STOCK.filter((r) => codes.includes(r.external_code) && (!since || r.synced_at > new Date(since))); };
+        m.search = async (d) => { fx._dom = d; const codes = dom(d, 'external_code', 'IN'); const since = dom(d, 'updated_at', '>'); return STOCK.filter((r) => codes.includes(r.external_code) && (!since || r.updated_at > new Date(since))); };
         return m;
     }
     it('chỉ KH vnpost có external_code trong danh sách; mỗi dòng kèm customer; KH btnet/ngoài phạm vi bị bỏ', async () => {
@@ -33,11 +33,12 @@ describe('C3 4B · rt.vnpost.stock.for_customers — map external_code → custo
         assert.deepEqual(rows.map((r) => [r.customer, r.sku]), [[11, 'A'], [11, 'B']]);
         assert.deepEqual(dom(fx._extDom, 'pos_type', '='), 'vnpost');
     });
-    it('since → domain synced_at > since; rỗng ids → [] không truy vấn', async () => {
+    it('since → domain updated_at > since (KHÔNG phải synced_at — mốc lượt cố định làm mất trang ghi sau); rỗng ids → []', async () => {
         const fx = { exts: [{ customer: 11, external_code: '448710' }] };
         const m = make(fx);
         await m.for_customers([11], '2026-09-07T02:00:00Z');
-        assert.equal(dom(fx._dom, 'synced_at', '>'), '2026-09-07T02:00:00Z');
+        assert.equal(dom(fx._dom, 'updated_at', '>'), '2026-09-07T02:00:00Z');
+        assert.equal(dom(fx._dom, 'synced_at', '>'), undefined);
         assert.deepEqual(await m.for_customers([]), []);
     });
     it('1 external_code gắn 2 KH → nhân dòng theo KH', async () => {
@@ -79,13 +80,14 @@ describe('C3 4B · rt.mobile sync_bootstrap / sync_delta mang vnpost_stock theo 
             'rt.route.assignment': { search: async () => fx.assigns || [] },
             'rt.route': { search: async () => fx.routes || [] },
             'rt.route.line': { search: async () => fx.lines || [] },
-            'wh.customer': { search: async (d) => { const ids = dom(d, 'id', 'IN'); if (ids) return (fx.customers || []).filter((c) => ids.includes(c.id)); if (dom(d, 'created_by_saleman', '=') != null) return fx.created || []; return []; } },
-            'rt.customer.saleman': { search: async () => fx.direct || [] },
+            'wh.customer': { search: async (d) => { const ids = dom(d, 'id', 'IN'); const since = dom(d, 'updated_at', '>'); if (ids) return (fx.customers || []).filter((c) => ids.includes(c.id) && (!since || (c.updated_at && c.updated_at > new Date(since)))); if (dom(d, 'created_by_saleman', '=') != null) return since ? [] : (fx.created || []); return []; } },
+            'rt.customer.saleman': { search: async (d) => (dom(d, 'updated_at', '>') ? (fx.directChanged || []) : (fx.direct || [])) },
             product: { search: async () => [] }, 'product.units': { search: async () => [] }, 'rt.survey': { search: async () => [] },
-            'rt.tombstone': { search: async (d) => (fx.tombstones || []).filter((t) => t.model === dom(d, 'model', '=')) },
+            'rt.tombstone': { search: async (d) => { fx._tombDom = d; const keys = dom(d, 'ref_key', 'IN'); return (fx.tombstones || []).filter((t) => t.model === dom(d, 'model', '=') && (!keys || keys.includes(t.ref_key))); } },
+            'rt.customer.ext': { search: async (d) => (fx.exts || []).filter((e) => dom(d, 'customer', 'IN').includes(e.customer)) },
             'rt.offroute': { search: async () => [] }, 'rt.customer.draft': { search: async () => [] },
             'rt.visit': { STATUS: { IN_PROGRESS: 1 }, search: async () => [] },
-            'rt.vnpost.stock': { for_customers: async (ids, since) => { fx._forCustomers = { ids, since }; return (fx.stock || []).filter((r) => ids.includes(r.customer) && (!since || r.synced_at > new Date(since))); } },
+            'rt.vnpost.stock': { for_customers: async (ids, since) => { (fx._forCustomers = fx._forCustomers || []).push({ ids, since }); return (fx.stock || []).filter((r) => ids.includes(r.customer) && (!since || r.updated_at > new Date(since))); } },
         });
         const m = new RtMobile(db);
         m.context = { user: { id: 7 } };
@@ -107,18 +109,23 @@ describe('C3 4B · rt.mobile sync_bootstrap / sync_delta mang vnpost_stock theo 
         assert.deepEqual(r.vnpost_stock, []);
         assert.equal(fx._forCustomers, undefined);
     });
-    it('delta: dòng synced_at > token cho TOÀN phạm vi (kể cả KH không đổi) + deleted.vnpost_stock từ tombstone', async () => {
+    it('delta: KH mới vào phạm vi (trong changed.customers) nhận TOÀN BỘ tồn; KH còn lại chỉ dòng updated_at > token; tombstone lọc ref_key theo mã điểm trong phạm vi', async () => {
         const fx = {
-            assigns: [{ route: 10 }], lines: [{ id: 1, route: 10, customer: 11, active: true, updated_at: T1 }], customers: CUST, direct: [{ customer: 12 }],
-            stock: [Object.assign({ customer: 11 }, STOCK[0], { synced_at: new Date('2026-09-08T01:00:00Z') }), Object.assign({ customer: 12 }, STOCK[2])],
-            tombstones: [{ model: 'rt.vnpost.stock', ref_id: 3, at: new Date('2026-09-08T01:00:00Z') }],
+            assigns: [{ route: 10 }], lines: [{ id: 1, route: 10, customer: 11, active: true, updated_at: new Date('2026-09-08T00:00:00Z') }], customers: CUST, direct: [{ customer: 12 }],
+            exts: [{ customer: 11, external_code: '448710' }, { customer: 12, external_code: '234020' }],
+            stock: [Object.assign({ customer: 11 }, STOCK[0]), Object.assign({ customer: 12 }, STOCK[2], { updated_at: new Date('2026-09-08T01:00:00Z') })],
+            tombstones: [{ model: 'rt.vnpost.stock', ref_id: 3, ref_key: '448710', at: new Date('2026-09-08T01:00:00Z') }, { model: 'rt.vnpost.stock', ref_id: 4, ref_key: '999999', at: new Date('2026-09-08T01:00:00Z') }],
         };
         const m = makeMobile(fx);
         const r = await m.sync_delta({ sync_token: '2026-09-07T12:00:00.000Z' });
-        assert.deepEqual(fx._forCustomers.ids.sort(), [11, 12]); // toàn phạm vi
-        assert.equal(fx._forCustomers.since, '2026-09-07T12:00:00.000Z');
-        assert.deepEqual(r.changed.vnpost_stock.map((x) => x.customer), [11]);
-        assert.deepEqual(r.deleted.vnpost_stock, [3]);
+        // KH 11 vừa đổi dòng tuyến (updated_at > token) → trong changed.customers → tồn cũ (updated_at T1 < token) vẫn xuống
+        const full = fx._forCustomers.find((c) => c.since == null);
+        const delta = fx._forCustomers.find((c) => c.since != null);
+        assert.deepEqual(full.ids, [11]);
+        assert.deepEqual(delta.ids, [12]);
+        assert.deepEqual(r.changed.vnpost_stock.map((x) => x.customer).sort(), [11, 12]);
+        assert.deepEqual(r.deleted.vnpost_stock, [3]); // 999999 ngoài phạm vi → không đẩy
+        assert.deepEqual(dom(fx._tombDom, 'ref_key', 'IN').sort(), ['234020', '448710']);
     });
     it('thiếu model rt.vnpost.stock (module tắt/test cũ) → soft-fail, bootstrap vẫn trả vnpost_stock=[]', async () => {
         const m = makeMobile({ assigns: [{ route: 10 }], routes: [{ id: 10 }], lines: [{ id: 1, route: 10, customer: 11, active: true }], customers: CUST });

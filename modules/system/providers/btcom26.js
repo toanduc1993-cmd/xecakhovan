@@ -59,7 +59,9 @@ class Btcom26Provider extends BaseProvider {
 
     /** Chờ cho tới khi còn "vé" trong cửa sổ 60s (≤ 60 request/phút). */
     async _throttle() {
-        for (;;) {
+        // Contract cho test: _sleep(ms) phải làm _now() tiến ≥ ms — nếu không, guard vòng lặp bên dưới ném lỗi.
+        for (let guard = 0; ; guard += 1) {
+            if (guard > 1000) throw new Error('btcom26 throttle: không thể lấy vé sau 1000 vòng chờ (đồng hồ không tiến?)');
             const now = this._now();
             this._sent = this._sent.filter((t) => now - t < 60000);
             if (this._sent.length < this._maxPerMinute) {

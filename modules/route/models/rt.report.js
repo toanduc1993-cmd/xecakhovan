@@ -57,7 +57,8 @@ class RtReport extends Model {
         const steps = await Step.search([['visit', 'IN', visits.map((v) => v.id)], ['step', '=', 'stock_check']], { limit: 20000 });
         const stepsByVisit = {};
         for (const st of steps) {
-            const p = typeof st.payload === 'string' ? JSON.parse(st.payload) : st.payload;
+            let p = st.payload;
+            if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = null; } } // 1 payload hỏng không sập báo cáo
             if (p && p.kind === 'vnpost') stepsByVisit[st.visit] = p;
         }
         const custIds = [...new Set(visits.filter((v) => stepsByVisit[v.id]).map((v) => v.customer).filter((x) => x != null))];

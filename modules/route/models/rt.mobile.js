@@ -1055,9 +1055,22 @@ class RtMobile extends Model {
         // C3 4B — tồn VNPOST đổi từ token cho TOÀN BỘ KH trong phạm vi (không chỉ KH vừa đổi) + tombstone
         // dòng tồn bị xoá sau full (model 'rt.vnpost.stock', không lọc theo sale — App bỏ qua id không có).
         const scopeIds = await this._safe(() => unionCustomerIdsOfSaleman(this.db, this.user.id), []);
-        changed.vnpost_stock = await this._vnpost_stock_rows(scopeIds, sinceToken);
+        // KH VỪA vào phạm vi (có trong changed.customers) → gửi TOÀN BỘ tồn của KH đó (không lọc token),
+        // KH còn lại → chỉ dòng đổi (updated_at > token).
+        const newIds = changed.customers.map((c) => c.id);
+        const newSet = new Set(newIds);
+        const restIds = scopeIds.filter((id) => !newSet.has(id));
+        const fullRows = await this._vnpost_stock_rows(newIds, null);
+        const deltaRows = await this._vnpost_stock_rows(restIds, sinceToken);
+        changed.vnpost_stock = fullRows.concat(deltaRows);
+        // Tombstone dòng tồn (sau full purge) — lọc theo MÃ ĐIỂM trong phạm vi sale (ref_key), không đẩy
+        // hàng chục nghìn id của điểm khác xuống mọi App.
         const stockTombs = await this._safe(async () => {
-            const dom = [['model', '=', 'rt.vnpost.stock']];
+            if (!scopeIds.length) return [];
+            const exts = await this.db.getModel('rt.customer.ext').search([['customer', 'IN', scopeIds], ['pos_type', '=', 'vnpost'], ['external_code', '<>', null]], { fields: ['external_code'], limit: 100000 });
+            const codes = [...new Set(exts.map((e) => e.external_code && String(e.external_code).trim()).filter(Boolean))];
+            if (!codes.length) return [];
+            const dom = [['model', '=', 'rt.vnpost.stock'], ['ref_key', 'IN', codes]];
             if (sinceToken) dom.push(['at', '>', sinceToken]);
             const rows = await this.db.getModel('rt.tombstone').search(dom);
             return rows.filter((t) => t.model === 'rt.vnpost.stock');

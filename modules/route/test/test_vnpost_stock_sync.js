@@ -26,11 +26,12 @@ function makeEnv(fx = {}) {
         },
         'sys.schedule': {
             status: ScheduleStatus,
-            first: async (d) => schedules.find((s) => s.name === d[0][2] && s.status === d[1][2]) || null,
+            first: async (d) => schedules.find((s) => s.name === d[0][2]) || null,
             write: async (a) => { if (a.id) { Object.assign(schedules.find((s) => s.id === a.id), a); return a; } const rec = Object.assign({ id: schedules.length + 1 }, a); schedules.push(rec); return rec; },
         },
         'rt.vnpost.stock.sync.log': {
             write: async (a) => { if (a.id) { Object.assign(logs.find((l) => l.id === a.id), a); return a; } const rec = Object.assign({ id: logs.length + 1 }, a); logs.push(rec); return rec; },
+            search: async (d) => logs.filter((l) => l.status === 'running' && (fx.runningStale ? false : true)).slice(-1),
         },
     };
     const db = { pool: {}, app: { logger, getContext: () => ({}) }, getModel: (n) => { if (!models[n]) throw new Error('no ' + n); return models[n]; } };
@@ -39,6 +40,7 @@ function makeEnv(fx = {}) {
         scope_codes: async () => fx.codes || ['448710'],
         upsert_rows: async (rows) => { for (const r of rows) store.set(`${r.external_code}|${r.sku}`, r); return rows.length; },
         purge_missing: async (scope, seen) => { purges.push({ scope, seen }); let n = 0; for (const k of [...store.keys()]) { const code = k.split('|')[0]; if (scope.includes(code) && !seen.includes(code)) { store.delete(k); n += 1; } } return n; },
+        purge_stale: async (seen, before) => { let n = 0; for (const [k, r] of [...store.entries()]) { if (seen.includes(r.external_code) && r.synced_at < before) { store.delete(k); n += 1; } } fx._stale = { seen, before }; return n; },
     };
     return { db, model, settings, schedules, logs, store, purges };
 }
@@ -85,13 +87,25 @@ describe('C3 · sync full — phân trang tới has_more=false, trang rỗng v�
         assert.equal(JSON.stringify([...env.store.entries()]), snap);
         assert.equal(env.logs.length, 2);
     });
-    it('full: điểm trong phạm vi KHÔNG xuất hiện → xoá dòng cũ (purge)', async () => {
+    it('full: điểm trong phạm vi KHÔNG xuất hiện → xoá dòng cũ (purge); SKU không còn ở điểm có dữ liệu → xoá dòng "ma" (synced_at cũ)', async () => {
         const env = makeEnv({ codes: ['448710', '999999'] });
-        env.store.set('999999|X', { external_code: '999999', sku: 'X', qty: 1 });
+        env.store.set('999999|X', { external_code: '999999', sku: 'X', qty: 1, synced_at: new Date(0) });
+        env.store.set('448710|OLD', { external_code: '448710', sku: 'OLD', qty: 9, synced_at: new Date(0) }); // SKU đã gỡ khỏi danh mục
         const r = await syncVnpostStock(env.db, { mode: 'full', provider: makeMockBtcom26({ stockPages: [P1, P2] }).provider(), model: env.model, now: () => NOW });
-        assert.equal(r.deleted, 1);
+        assert.equal(r.deleted, 2);
         assert.ok(!env.store.has('999999|X'));
+        assert.ok(!env.store.has('448710|OLD'));
+        assert.ok(env.store.has('448710|A'));
         assert.deepEqual(env.purges[0], { scope: ['448710', '999999'], seen: ['448710'] });
+        assert.equal(env.model && env.model.constructor === RtVnpostStock, true);
+    });
+    it('KHOÁ: có log running còn tươi → lượt mới bị bỏ qua (skipped), không gọi API', async () => {
+        const env = makeEnv();
+        env.logs.push({ id: 9, status: 'running', started_at: NOW, mode: 'full' });
+        const mock = makeMockBtcom26({ stockPages: [P2] });
+        const r = await syncVnpostStock(env.db, { mode: 'incremental', provider: mock.provider(), model: env.model, now: () => NOW });
+        assert.equal(r.status, 'skipped');
+        assert.equal(mock.calls.length, 0);
     });
     it('> 200 mã → chia lô ≤200 (2 lô), outlets_returned đếm distinct', async () => {
         const codes = Array.from({ length: 250 }, (_, i) => String(100000 + i));
@@ -140,9 +154,11 @@ describe('C3 · sync incremental — updated_since=last_sync, gate hoãn, lịch
         assert.equal(moment(env.schedules[0].start_date).diff(moment(NOW), 'minutes'), 30);
         assert.deepEqual(JSON.parse(env.settings.get(SETTING_IDS.defer)), { date: '2026-09-07', count: 1 });
         assert.equal(env.settings.get(SETTING_IDS.last_sync), '2026-09-06T08:00:00+07:00'); // không đổi
-        // hoãn lần 2 → cập nhật dòng lịch cũ (không tạo thêm), count 2
+        // hoãn lần 2 → cập nhật dòng lịch cũ (kể cả đã COMPLETED lần trước — không tích tụ dòng), count 2
+        env.schedules[0].status = 3; // COMPLETED sau khi runner chạy
         await syncVnpostStock(env.db, { mode: 'incremental', provider: mock.provider(), model: env.model, now: () => NOW });
         assert.equal(env.schedules.length, 1);
+        assert.equal(env.schedules[0].status, 1); // READY lại
         assert.deepEqual(JSON.parse(env.settings.get(SETTING_IDS.defer)), { date: '2026-09-07', count: 2 });
     });
     it('hoãn quá 6 lần/ngày → không lên lịch nữa; force → vẫn kéo; full với data cũ → chạy kèm cảnh báo', async () => {
@@ -208,33 +224,50 @@ describe('C3 · lỗi giữa chừng / 429 / cấu hình', () => {
 });
 
 describe('C3 · task file + rt.vnpost.stock.sync (model) + seed lịch', () => {
-    it('tasks/vnpost-stock-sync.js: args "full" → mode full; khác → incremental; thiếu provider → log error, không ném', async () => {
+    it('tasks/vnpost-stock-sync.js: args "full" → mode full; khác → incremental; --by=… → triggered_by; thiếu provider → log error, không ném', async () => {
         const calls = []; const logs = [];
-        const db = { app: { logger }, getModel: (n) => (n === 'rt.vnpost.stock' ? { sync: async (a) => { calls.push(a); return { ok: true, status: 'success', message: 'ok' }; } } : { write: async (a) => { logs.push(a); return a; } }) };
-        await task.execute({ db, args: 'full' });
+        const db = { app: { logger }, getModel: (n) => (n === 'rt.vnpost.stock' ? { run_sync: async (a) => { calls.push(a); return { ok: true, status: 'success', message: 'ok' }; } } : { write: async (a) => { logs.push(a); return a; } }) };
+        await task.execute({ db, args: 'full --by=manual:admin' });
         await task.execute({ db, args: '' });
         assert.deepEqual(calls.map((c) => c.mode), ['full', 'incremental']);
-        assert.equal(calls[0].triggered_by, 'schedule');
-        const db2 = { app: { logger }, getModel: (n) => (n === 'rt.vnpost.stock' ? { sync: async () => { throw new Error('Chưa tạo provider btcom26'); } } : { write: async (a) => { logs.push(a); return a; } }) };
+        assert.equal(calls[0].triggered_by, 'manual:admin');
+        assert.equal(calls[1].triggered_by, 'schedule');
+        const db2 = { app: { logger }, getModel: (n) => (n === 'rt.vnpost.stock' ? { run_sync: async () => { throw new Error('Chưa tạo provider btcom26'); } } : { write: async (a) => { logs.push(a); return a; } }) };
         const r = await task.execute({ db: db2, args: 'incremental' });
         assert.equal(r.status, 'error');
         assert.match(logs[0].message, /provider/);
     });
-    it('rt.vnpost.stock.sync: provider từ sys.service.provider; chưa tạo/chưa cấu hình → lỗi rõ; triggered_by manual:<user>', async () => {
+    it('rt.vnpost.stock.run_sync: provider từ sys.service.provider; chưa tạo/chưa cấu hình → lỗi rõ; triggered_by manual:<user>; KHÔNG có method tên "sync" tự định nghĩa (giữ Model.sync của core)', async () => {
         const provider = makeMockBtcom26({ stockPages: [P2] }).provider();
         const env = makeEnv();
         const models = { 'sys.service.provider': { get_provider: async () => provider } };
         const db = Object.assign({}, env.db, { getModel: (n) => models[n] || env.db.getModel(n) });
         const m = new RtVnpostStock(db);
         m.context = { user: { id: 3, username: 'admin' } };
-        m.scope_codes = env.model.scope_codes; m.upsert_rows = env.model.upsert_rows; m.purge_missing = env.model.purge_missing;
-        const r = await m.sync({ mode: 'full', _now: () => NOW });
+        m.scope_codes = env.model.scope_codes; m.upsert_rows = env.model.upsert_rows; m.purge_missing = env.model.purge_missing; m.purge_stale = env.model.purge_stale;
+        const r = await m.run_sync({ mode: 'full', _now: () => NOW });
         assert.equal(r.status, 'success');
         assert.equal(env.logs[0].triggered_by, 'manual:admin');
+        assert.ok(!Object.prototype.hasOwnProperty.call(RtVnpostStock.prototype, 'sync'), 'không được override Model.sync()');
+        assert.ok(!('sync' in m.permissions()));
         models['sys.service.provider'] = { get_provider: async () => null };
-        await assert.rejects(() => m.sync({ mode: 'full' }), /Chưa tạo provider btcom26/);
+        await assert.rejects(() => m.run_sync({ mode: 'full' }), /Chưa tạo provider btcom26/);
         models['sys.service.provider'] = { get_provider: async () => ({ isConfigured: () => false }) };
-        await assert.rejects(() => m.sync({ mode: 'full' }), /chưa có baseUrl\/apiKey/);
+        await assert.rejects(() => m.run_sync({ mode: 'full' }), /chưa có baseUrl\/apiKey/);
+    });
+    it('queue_sync (nút web): không chạy trong HTTP — tạo dòng sys.schedule chạy ngay; đang có lượt running → từ chối', async () => {
+        const env = makeEnv();
+        const models = { 'sys.service.provider': { get_provider: async () => ({ isConfigured: () => true }) } };
+        const db = Object.assign({}, env.db, { getModel: (n) => models[n] || env.db.getModel(n) });
+        const m = new RtVnpostStock(db);
+        m.context = { user: { id: 3, username: 'admin' } };
+        const r = await m.queue_sync({ mode: 'full' });
+        assert.equal(r.queued, true);
+        assert.equal(env.schedules.length, 1);
+        assert.match(env.schedules[0].task, /^route\/tasks\/vnpost-stock-sync\.js full --by=manual:admin$/);
+        assert.equal(env.schedules[0].repeat, false);
+        env.logs.push({ id: 5, status: 'running', started_at: new Date() });
+        await assert.rejects(() => m.queue_sync({ mode: 'incremental' }), /Đang có lượt đồng bộ chạy/);
     });
     it('route.install seed 2 job sys.schedule (06:30 hằng ngày, CN 05:00) idempotent theo tên', async () => {
         const root = require('../');

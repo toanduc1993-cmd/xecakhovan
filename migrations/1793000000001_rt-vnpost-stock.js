@@ -4,6 +4,7 @@
  *     qty NUMERIC(13,3) cho phép ÂM; has_shortage cấp điểm; synced_at (giờ DMS ghi) + as_of (giờ btcom26).
  *     Unique (external_code, sku) — khoá ON CONFLICT cho upsert idempotent. Index external_code, synced_at.
  *  2) rt_vnpost_stock_sync_log: 1 dòng / lần chạy (mode, status, số điểm/dòng/trang, as_of, lỗi…).
+ *  3) rt_tombstone.ref_key (varchar): mã điểm VNPOST của dòng tồn bị xoá — lọc tombstone theo phạm vi sale.
  * Khớp models/rt.vnpost.stock.js + rt.vnpost.stock.sync.log.js. ifNotExists: lab tạo bằng model sync().
  */
 exports.shorthands = undefined;
@@ -59,9 +60,14 @@ exports.up = (pgm) => {
         updated_at: { type: 'timestamptz', notNull: true, default: now },
     }, { ifNotExists: true });
     pgm.createIndex('rt_vnpost_stock_sync_log', ['started_at'], { name: 'rt_vnpost_stock_sync_log_started_at_idx', ifNotExists: true });
+    // 3) rt_tombstone.ref_key — mã điểm VNPOST của dòng tồn bị xoá (sync_delta lọc theo phạm vi sale).
+    pgm.addColumns('rt_tombstone', { ref_key: { type: 'varchar(50)' } }, { ifNotExists: true });
+    pgm.createIndex('rt_tombstone', ['model', 'ref_key'], { name: 'rt_tombstone_model_ref_key_idx', ifNotExists: true });
 };
 
 exports.down = (pgm) => {
+    pgm.dropIndex('rt_tombstone', ['model', 'ref_key'], { name: 'rt_tombstone_model_ref_key_idx', ifExists: true });
+    pgm.dropColumns('rt_tombstone', ['ref_key'], { ifExists: true });
     pgm.dropTable('rt_vnpost_stock_sync_log', { ifExists: true });
     pgm.dropTable('rt_vnpost_stock', { ifExists: true });
 };

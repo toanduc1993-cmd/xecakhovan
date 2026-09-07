@@ -48,7 +48,8 @@ class RtVnpostStock extends Model {
             by_customer: auth.VIEW,
             status: auth.VIEW,
             logs: auth.VIEW,
-            sync: auth.MANAGE,
+            run_sync: auth.MANAGE,   // ⚠ KHÔNG đặt tên 'sync' — trùng Model.sync() (schema) của core + RPC chặn method 'sync'
+            queue_sync: auth.MANAGE,
         };
     }
 
@@ -95,8 +96,13 @@ class RtVnpostStock extends Model {
                 return `(${ph.join(', ')})`;
             });
             const updates = UPSERT_COLS.filter((c) => !['external_code', 'sku'].includes(c)).map((c) => `${c} = EXCLUDED.${c}`);
+            // updated_at chỉ nhảy khi CỘT NGHIỆP VỤ đổi (synced_at/as_of luôn cập nhật) → full hằng tuần không
+            // làm App tải lại toàn bộ; delta lọc theo updated_at.
+            const biz = UPSERT_COLS.filter((c) => !['external_code', 'sku', 'synced_at', 'as_of'].includes(c));
+            const distinct = `(${biz.map((c) => `${this.tableName}.${c}`).join(', ')}) IS DISTINCT FROM (${biz.map((c) => `EXCLUDED.${c}`).join(', ')})`;
             const text = `INSERT INTO ${this.tableName} (${UPSERT_COLS.join(', ')}) VALUES ${tuples.join(', ')}
-                ON CONFLICT (external_code, sku) DO UPDATE SET ${updates.join(', ')}, updated_at = NOW()`;
+                ON CONFLICT (external_code, sku) DO UPDATE SET ${updates.join(', ')},
+                updated_at = CASE WHEN ${distinct} THEN NOW() ELSE ${this.tableName}.updated_at END`;
             const rs = await client.query({ text, values });
             total += rs.rowCount || chunk.length;
         }
@@ -112,17 +118,42 @@ class RtVnpostStock extends Model {
         const seen = new Set(seenCodes || []);
         const gone = (scopeCodes || []).filter((c) => !seen.has(c));
         if (!gone.length) return 0;
-        const rows = await this.search([['external_code', 'IN', gone]], { fields: ['id', 'external_code'], limit: 1000000 });
-        if (!rows.length) return 0;
-        await this.remove([['id', 'IN', rows.map((r) => r.id)]]);
-        try {
-            const Tomb = this.db.getModel('rt.tombstone');
-            const at = opts.at || new Date();
-            for (const r of rows) await Tomb.write({ model: 'rt.vnpost.stock', ref_id: r.id, at });
-        } catch (e) {
-            this.log.warn({ err: e.message }, 'rt.vnpost.stock purge_missing tombstone soft-fail');
+        return this._delete_with_tombstone({ codes: gone }, opts);
+    }
+
+    /**
+     * Sau FULL: SKU không còn ở điểm (btcom26 gỡ khỏi danh mục, full không trả) → dòng có synced_at
+     * cũ hơn mốc lượt (không được upsert trong lượt này) là dòng "ma" → xoá + tombstone.
+     */
+    async purge_stale(seenCodes, startedAt, opts = {}) {
+        if (!seenCodes || !seenCodes.length || !startedAt) return 0;
+        return this._delete_with_tombstone({ codes: [...new Set(seenCodes)], before: startedAt }, opts);
+    }
+
+    /**
+     * Xoá theo lô mã điểm (≤1000/lô, tránh vượt 65535 bind params) + tombstone 1 câu INSERT…SELECT / lô
+     * (model 'rt.vnpost.stock', ref_id = id dòng, ref_key = external_code để sync_delta lọc theo phạm vi sale).
+     */
+    async _delete_with_tombstone({ codes, before }, opts = {}) {
+        const at = opts.at || new Date();
+        let total = 0;
+        for (let i = 0; i < codes.length; i += 1000) {
+            const chunk = codes.slice(i, i + 1000);
+            const where = `external_code = ANY($1)${before ? ' AND synced_at < $3' : ''}`;
+            const values = before ? [chunk, at, before] : [chunk, at];
+            try {
+                await this.pool.query({
+                    text: `INSERT INTO rt_tombstone (model, ref_id, ref_key, at, created_at, updated_at)
+                           SELECT 'rt.vnpost.stock', id, external_code, $2, NOW(), NOW() FROM ${this.tableName} WHERE ${where}`,
+                    values,
+                });
+            } catch (e) {
+                this.log.warn({ err: e.message }, 'rt.vnpost.stock tombstone soft-fail (App gỡ ở full sync kế tiếp)');
+            }
+            const rs = await this.pool.query({ text: `DELETE FROM ${this.tableName} WHERE ${where}`, values });
+            total += rs.rowCount || 0;
         }
-        return rows.length;
+        return total;
     }
 
     /** Mã điểm VNPOST trong phạm vi đồng bộ: ext pos_type='vnpost', ĐANG hoạt động, có external_code. */
@@ -163,7 +194,9 @@ class RtVnpostStock extends Model {
         const codes = Object.keys(custByCode);
         if (!codes.length) return [];
         const dom = [['external_code', 'IN', codes]];
-        if (sinceToken) dom.push(['synced_at', '>', sinceToken]);
+        // Delta theo updated_at (nhất quán các nhóm sync khác + sync_token): synced_at = mốc LƯỢT (cố định
+        // cả lượt) nên lọc theo nó sẽ mất trang ghi sau khi App đã lấy token giữa chừng.
+        if (sinceToken) dom.push(['updated_at', '>', sinceToken]);
         const rows = await this.search(dom, { orderBy: 'external_code ASC, sku ASC', limit: 200000 });
         const out = [];
         for (const r of rows) for (const customer of custByCode[r.external_code] || []) out.push(Object.assign({}, r, { customer }));
@@ -195,17 +228,34 @@ class RtVnpostStock extends Model {
     }
 
     /**
-     * Chạy đồng bộ: arg { mode: 'incremental'|'full', force?: bool } — logic ở lib/vnpost_stock_sync
-     * (thuần, nhận provider + model). Trả kết quả { ok, status, ... } — KHÔNG ném khi lỗi dữ liệu
-     * (log ghi lại), ném chỉ khi thiếu cấu hình để UI báo rõ.
+     * Chạy đồng bộ TRỰC TIẾP (task runner / test): arg { mode: 'incremental'|'full', force?: bool } — logic ở
+     * lib/vnpost_stock_sync. Trả { ok, status, ... }; KHÔNG ném khi lỗi dữ liệu (đã ghi log), ném khi thiếu cấu hình.
+     * (Tên run_sync — KHÔNG dùng 'sync': trùng Model.sync() tạo bảng của core và RPC chặn method 'sync'.)
      */
-    async sync(arg) {
+    async run_sync(arg) {
         arg = arg || {};
         const mode = arg.mode === 'full' ? 'full' : 'incremental';
         const { syncVnpostStock } = require('../lib/vnpost_stock_sync');
         const provider = arg._provider || await this._provider();
         const triggered_by = arg.triggered_by || (this.user ? `manual:${this.user.username || this.user.id}` : 'schedule');
         return syncVnpostStock(this.db, { mode, provider, model: this, force: !!arg.force, now: arg._now, triggered_by });
+    }
+
+    /**
+     * Nút "Đồng bộ ngay/toàn bộ" trên web: KHÔNG chạy trong request HTTP (full ~13' vì throttle → timeout,
+     * log kẹt). Kiểm cấu hình + không có lượt đang chạy, rồi tạo dòng sys.schedule chạy 1 lần NGAY
+     * (runner tick ≤60s, Bull queue). Trả { queued, schedule_id, mode }.
+     */
+    async queue_sync(arg) {
+        arg = arg || {};
+        const mode = arg.mode === 'full' ? 'full' : 'incremental';
+        await this._provider(); // lỗi cấu hình → ném rõ ngay tại nút bấm
+        const { isRunning, queueManualRun } = require('../lib/vnpost_stock_sync');
+        const running = await isRunning(this.db);
+        if (running) throw new Error(`Đang có lượt đồng bộ chạy (log #${running.id}, bắt đầu ${running.started_at instanceof Date ? running.started_at.toISOString() : running.started_at}) — chờ xong rồi bấm lại`);
+        const who = this.user ? `manual:${this.user.username || this.user.id}` : 'manual';
+        const row = await queueManualRun(this.db, mode, who);
+        return { queued: true, schedule_id: row && row.id, mode, message: `Đã xếp lịch đồng bộ ${mode === 'full' ? 'TOÀN BỘ' : 'incremental'} — chạy trong ≤1 phút, xem nhật ký bên dưới` };
     }
 
     async _provider() {

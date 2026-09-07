@@ -98,13 +98,14 @@ block script
         },
         run: function(mode){
           var vm = this; if (vm.running) return; vm.running = true;
-          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.vnpost.stock', method: 'sync', args: [{ mode: mode }] }).then(function(res){
+          // Không chạy trong request HTTP (full ~13'): xếp lịch chạy ngay qua sys.schedule, runner thực thi ≤1'.
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.vnpost.stock', method: 'queue_sync', args: [{ mode: mode }] }).then(function(res){
             vm.running = false;
-            if (!res.body || !res.body.ok) return toastr.error((res.body && res.body.message) || 'Đồng bộ thất bại');
-            var r = res.body.result || {};
-            if (r.status === 'success') toastr.success(r.message); else if (r.status === 'deferred') toastr.warning(r.message); else toastr.error(r.message || 'Đồng bộ lỗi');
-            vm.load();
-          }, function(res){ vm.running = false; toastr.error((res.body && res.body.message) || 'Đồng bộ thất bại'); });
+            if (!res.body || !res.body.ok) return toastr.error((res.body && res.body.message) || 'Không xếp lịch được');
+            toastr.success((res.body.result && res.body.result.message) || 'Đã xếp lịch');
+            setTimeout(function(){ vm.load(); }, 5000);
+            setTimeout(function(){ vm.load(); }, 70000);
+          }, function(res){ vm.running = false; toastr.error((res.body && res.body.message) || 'Không xếp lịch được'); });
         },
         runFull: function(){
           if (!confirm('Đồng bộ TOÀN BỘ tồn kho của mọi điểm VNPOST trong phạm vi (~750 request cho toàn hệ thống, tính vào hạn mức ngày)? Dòng của điểm không còn trên btcom26 sẽ bị xoá.')) return;

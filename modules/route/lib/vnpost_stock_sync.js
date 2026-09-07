@@ -33,6 +33,8 @@ const DEFER_RETRY_MINUTES = 30;
 const DEFER_MAX_PER_DAY = 6;
 const RETRY_TASK_NAME = 'Tồn kho VNPOST — thử lại sau hoãn';
 const RETRY_TASK_SCRIPT = 'route/tasks/vnpost-stock-sync.js incremental';
+const MANUAL_TASK_NAME = 'Tồn kho VNPOST — chạy tay';
+const RUNNING_STALE_HOURS = 3; // log 'running' quá 3h coi như kẹt (process chết) → không chặn lượt mới
 const TZ_OFFSET = 7; // +07:00
 
 async function readSetting(db, id) {
@@ -81,12 +83,31 @@ async function scheduleRetry(db, now) {
     defer.count += 1;
     await writeSetting(db, SETTING_IDS.defer, JSON.stringify(defer));
     const at = moment(now).add(DEFER_RETRY_MINUTES, 'minutes').toDate();
-    const Schedule = db.getModel('sys.schedule');
-    const existing = await Schedule.first([['name', '=', RETRY_TASK_NAME], ['status', '=', Schedule.status.READY.id]]);
-    const data = { name: RETRY_TASK_NAME, task: RETRY_TASK_SCRIPT, repeat: false, cron_string: '* * * * *', start_date: at, status: Schedule.status.READY.id };
-    if (existing) data.id = existing.id;
-    await Schedule.write(data);
+    await upsertOneOffSchedule(db, RETRY_TASK_NAME, RETRY_TASK_SCRIPT, at);
     return { scheduled: true, at, count: defer.count };
+}
+
+/** Dòng sys.schedule chạy 1 lần: tái dùng theo TÊN (kể cả đã COMPLETED lần trước) → không tích tụ dòng. */
+async function upsertOneOffSchedule(db, name, task, at) {
+    const Schedule = db.getModel('sys.schedule');
+    const existing = await Schedule.first([['name', '=', name]]);
+    const data = { name, task, repeat: false, cron_string: '* * * * *', start_date: at, status: Schedule.status.READY.id };
+    if (existing) data.id = existing.id;
+    return Schedule.write(data);
+}
+
+/** Lượt đang chạy (log status='running' trong RUNNING_STALE_HOURS) → dòng log, không → null. */
+async function isRunning(db, now) {
+    const Log = db.getModel('rt.vnpost.stock.sync.log');
+    const since = moment(now || new Date()).subtract(RUNNING_STALE_HOURS, 'hours').toDate();
+    const [row] = await Log.search([['status', '=', 'running'], ['started_at', '>=', since]], { orderBy: 'id DESC', limit: 1 });
+    return row || null;
+}
+
+/** Nút web: xếp lịch chạy NGAY (1 lần) qua sys.schedule — runner thực thi ngoài request HTTP. */
+async function queueManualRun(db, mode, who) {
+    const task = `route/tasks/vnpost-stock-sync.js ${mode === 'full' ? 'full' : 'incremental'} --by=${String(who || 'manual').replace(/\s+/g, '_')}`;
+    return upsertOneOffSchedule(db, `${MANUAL_TASK_NAME} (${mode === 'full' ? 'full' : 'incremental'})`, task, new Date());
 }
 
 /**
@@ -101,6 +122,11 @@ async function syncVnpostStock(db, opts) {
     const startedAt = now();
     const Log = db.getModel('rt.vnpost.stock.sync.log');
     let mode = opts.mode === 'full' ? 'full' : 'incremental';
+    // Khoá chống chạy song song (job lịch + chạy tay / thử lại): có lượt running còn tươi → bỏ qua lượt này.
+    const running = await isRunning(db, startedAt);
+    if (running && !opts.ignoreRunning) {
+        return { ok: false, status: 'skipped', mode, message: `Bỏ qua — lượt #${running.id} đang chạy` };
+    }
     const log = await Log.write({ mode, status: 'running', started_at: startedAt, triggered_by: opts.triggered_by || 'schedule' });
     const logId = log && log.id;
     const finish = async (patch) => {
@@ -180,7 +206,10 @@ async function syncVnpostStock(db, opts) {
         }
         stat.outlets_returned = seen.size;
         if (mode === 'full') {
+            // (a) điểm trong phạm vi không xuất hiện → xoá hết dòng; (b) điểm có dữ liệu nhưng SKU không còn
+            // được trả (full không trả SKU đã gỡ khỏi danh mục) → dòng có synced_at < mốc lượt là dòng "ma".
             stat.deleted = await model.purge_missing(codes, [...seen], { at: now() });
+            stat.deleted += await model.purge_stale([...seen], syncedAt, { at: now() });
         }
         // Hoàn tất mọi trang → mới ghi mốc.
         if (firstAsOf) await writeSetting(db, SETTING_IDS.last_sync, firstAsOf);
@@ -198,4 +227,4 @@ async function syncVnpostStock(db, opts) {
     }
 }
 
-module.exports = { syncVnpostStock, scheduleRetry, isDataStale, readSetting, writeSetting, SETTING_IDS, RETRY_TASK_NAME, RETRY_TASK_SCRIPT, DEFER_MAX_PER_DAY, DEFER_RETRY_MINUTES, BATCH_CODES };
+module.exports = { syncVnpostStock, scheduleRetry, isDataStale, isRunning, queueManualRun, upsertOneOffSchedule, readSetting, writeSetting, SETTING_IDS, RETRY_TASK_NAME, RETRY_TASK_SCRIPT, MANUAL_TASK_NAME, DEFER_MAX_PER_DAY, DEFER_RETRY_MINUTES, BATCH_CODES };

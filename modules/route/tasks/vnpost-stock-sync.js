@@ -8,10 +8,11 @@
  */
 exports.execute = async function ({ db, args }) {
     const mode = /\bfull\b/i.test(String(args || '')) ? 'full' : 'incremental';
+    const by = (String(args || '').match(/--by=(\S+)/) || [])[1];
     const M = db.getModel('rt.vnpost.stock');
     let r;
     try {
-        r = await M.sync({ mode, triggered_by: 'schedule' });
+        r = await M.run_sync({ mode, triggered_by: by || 'schedule' });
     } catch (e) {
         // Thiếu provider/cấu hình → ghi log để màn admin thấy, không làm vỡ queue.
         const Log = db.getModel('rt.vnpost.stock.sync.log');
