@@ -167,10 +167,16 @@ class Btcom26Provider extends BaseProvider {
         };
     }
 
-    /** Nút Test ở Providers: gọi /health. */
+    /** Nút Test ở Providers: gọi /health. Màn Providers hiện `result.message` → phải có message (không thì toast rỗng). */
     async test() {
         const h = await this.health();
-        return { ok: !!h.ok, client: h.client || null, server_time: h.server_time || null, data_as_of: h.data_as_of || null, unmapped_sku_count: h.unmapped_sku_count };
+        const ok = !!h.ok;
+        return {
+            ok, client: h.client || null, server_time: h.server_time || null, data_as_of: h.data_as_of || null, unmapped_sku_count: h.unmapped_sku_count,
+            message: ok
+                ? `Kết nối btcom26 OK — client ${h.client || '?'} · data_as_of ${h.data_as_of || '?'} · server_time ${h.server_time || '?'}`
+                : `btcom26 trả ok=false: ${JSON.stringify(h)}`,
+        };
     }
 }
 
