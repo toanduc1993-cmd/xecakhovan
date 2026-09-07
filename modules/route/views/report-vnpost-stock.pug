@@ -1,0 +1,76 @@
+extends /layout
+block vars
+  - var title = "Báo cáo kiểm tồn VNPOST"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      input.form-control.mr-2(type="date", v-model="filter.from")
+      input.form-control.mr-2(type="date", v-model="filter.to")
+      model-search.mr-2(model="user", method="suggest", v-model="filter.saleman", label="name", placeholder="Sale", style="min-width:160px;")
+      model-search.mr-2(model="wh.customer", v-model="filter.customer", label="name", placeholder="Điểm bán", style="min-width:180px;")
+      label.kt-checkbox.mr-2(style="margin-bottom:0;white-space:nowrap;")
+        input(type="checkbox", v-model="filter.only_diff")
+        |  Chỉ dòng lệch
+        span
+      label.kt-checkbox.mr-2(style="margin-bottom:0;white-space:nowrap;")
+        input(type="checkbox", v-model="filter.only_uncounted")
+        |  Chưa đếm
+        span
+      button.btn.btn-brand.mr-2(@click="load") Xem
+      a.btn.btn-label-success(:href="exportUrl") Xuất Excel
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Kiểm tồn VNPOST ({{rows.length}} dòng)
+          .kt-portlet__head-toolbar(v-if="totals", style="font-size:13px;")
+            span.mr-3 Điểm kiểm: #[b {{totals.outlets}}]
+            span.mr-3 Dòng: #[b {{totals.lines}}]
+            span.mr-3 Lệch: #[b {{totals.diff_lines}}]
+            span.mr-3 Chưa đếm: #[b {{totals.uncounted}}]
+            span.mr-3 Tổng lệch: #[b.kt-font-success +{{totals.diff_plus}}] / #[b.kt-font-danger {{totals.diff_minus}}]
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section__content.table-responsive
+            table.table.table-striped.table-hover(style="font-size:13px;white-space:nowrap;")
+              thead
+                tr
+                  th(v-for="c in cols") {{c}}
+              tbody
+                tr(v-for="(row, i) in rows", :key="i")
+                  td(v-for="c in cols", :class="c === 'Chênh lệch' ? (row._diff > 0 ? 'kt-font-success kt-font-bold' : (row._diff < 0 ? 'kt-font-danger kt-font-bold' : '')) : ''", :style="c === 'Ghi chú' ? 'max-width:280px;white-space:normal;' : ''") {{row[c]}}
+                tr(v-if="!rows.length")
+                  td(:colspan="cols.length") Không có dữ liệu kiểm tồn VNPOST trong kỳ (chỉ tính bước Kiểm tồn của điểm VNPOST).
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        filter: { from: '', to: '', saleman: null, customer: null, only_diff: false, only_uncounted: false },
+        rows: [], totals: null,
+        cols: ['Ngày','Nhân viên','Mã điểm VNPOST','Tên điểm','SKU','Tên SP','ĐVT','Tồn hệ thống (lúc kiểm)','Đếm thực tế','Chênh lệch','Ghi chú','Giờ kiểm']
+      },
+      computed: {
+        exportUrl: function(){
+          var f = this.filter;
+          return '#{url("rt-report-vnpost-stock-export")}?from=' + (f.from||'') + '&to=' + (f.to||'') + '&saleman=' + (f.saleman||'') + '&customer=' + (f.customer||'') + '&only_diff=' + (f.only_diff ? '1' : '0') + '&only_uncounted=' + (f.only_uncounted ? '1' : '0');
+        }
+      },
+      methods: {
+        load: function(){
+          var vm = this;
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.report', method: 'vnpost_stock_check', args: [this.filter] }).then(function(res){
+            if (!res.body || !res.body.ok) return toastr.error((res.body && res.body.message) || 'Lỗi tải báo cáo');
+            vm.rows = res.body.result.rows || []; vm.totals = res.body.result.totals || null;
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải báo cáo kiểm tồn'); });
+        }
+      },
+      created: function(){ this.load(); }
+    });
