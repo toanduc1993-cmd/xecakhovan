@@ -121,4 +121,36 @@ async function routesOfCustomer(db, customerId) {
     return out.sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : (a.day_of_week || 0) - (b.day_of_week || 0)));
 }
 
-module.exports = { isCustomerInSalemanRoute, customersOfSaleman, routeCustomersByDay, routesOfCustomer };
+/** routeIds hiệu lực hôm nay của sale (public — dùng cho by_saleman/validate tuyến). */
+async function routeIdsOfSaleman(db, salemanId, date) {
+    return _routeIdsOfSaleman(db, salemanId, date);
+}
+
+/**
+ * C1 — KH GÁN TRỰC TIẾP cho sale = rt_customer_saleman(saleman) ∪ wh.customer.created_by_saleman.
+ * 2 truy vấn gộp (không N+1). Không kèm tuyến (xem unionCustomerIdsOfSaleman).
+ */
+async function directCustomerIdsOfSaleman(db, salemanId) {
+    const [rows, created] = await Promise.all([
+        db.getModel('rt.customer.saleman').search([['saleman', '=', salemanId]], { fields: ['customer'], limit: 100000 }),
+        db.getModel('wh.customer').search([['created_by_saleman', '=', salemanId]], { fields: ['id'], limit: 100000 }),
+    ]);
+    return [...new Set([...rows.map((r) => r.customer), ...created.map((c) => c.id)].filter((x) => x != null))];
+}
+
+/**
+ * C1 — PHẠM VI KH CỦA SALE TRÊN APP (chốt user) = HỢP của: điểm trong tuyến được phân
+ * ∪ gán trực tiếp ∪ sale tự tạo. Dùng cho sync_bootstrap/sync_delta/guard phạm vi.
+ */
+async function unionCustomerIdsOfSaleman(db, salemanId, date) {
+    const [inRoute, direct] = await Promise.all([
+        customersOfSaleman(db, salemanId, date),
+        directCustomerIdsOfSaleman(db, salemanId),
+    ]);
+    return [...new Set([...inRoute, ...direct])];
+}
+
+module.exports = {
+    isCustomerInSalemanRoute, customersOfSaleman, routeCustomersByDay, routesOfCustomer,
+    routeIdsOfSaleman, directCustomerIdsOfSaleman, unionCustomerIdsOfSaleman,
+};

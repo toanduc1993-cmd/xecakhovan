@@ -1,0 +1,229 @@
+extends /layout
+block vars
+  - var title = "Quản lý điểm bán theo Sale"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      //- Bắt buộc chọn sale trước — không hiện id thô (model-search user theo tên)
+      model-search.mr-2(model="user", method="suggest", v-model="saleman", label="name", placeholder="Chọn sale…", style="min-width:240px;", @input="load")
+      select.form-control.mr-2(v-model="filter.source", @change="applyFilter", style="max-width:170px;")
+        option(value="all") Mọi nguồn
+        option(value="route") Trong tuyến
+        option(value="manual") Gán tay
+        option(value="created") Tự tạo
+      input.form-control.mr-2(type="text", v-model="filter.q", placeholder="Lọc mã / tên", @input="applyFilter", style="max-width:200px;")
+      if is_manager
+        button.btn.btn-label-success.btn-bold.mr-2(@click="openAssign", :disabled="!saleman") Gán thêm
+        button.btn.btn-label-danger.btn-bold.mr-2(@click="unassign", :disabled="!selectedDirect.length") Gỡ ({{selectedDirect.length}})
+        button.btn.btn-label-warning.btn-bold.mr-2(@click="$refs.importFile.click()", :disabled="importing") {{importing ? 'Đang import…' : 'Import gán'}}
+        input(ref="importFile", type="file", accept=".xlsx,.xls", style="display:none", @change="doImport")
+        a.btn.btn-secondary.btn-bold(href=url("rt-points-by-sale-template")) Tải mẫu
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Điểm bán của sale ({{shown.length}}/{{rows.length}})
+        .kt-portlet__body.kt-portlet__body--fit
+          .alert.alert-light.m-3(v-if="!saleman") Chọn một sale để xem điểm bán (tuyến được phân · gán tay · tự tạo).
+          .kt-section__content.table-responsive(v-else)
+            table.table.table-striped.table-hover
+              thead
+                tr
+                  th(style="width:36px;")
+                    input(type="checkbox", :checked="allDirectChecked", @change="toggleAll($event)", title="Chọn tất cả dòng gỡ được")
+                  th Mã KH
+                  th Điểm bán
+                  th Địa chỉ
+                  th SĐT
+                  th Nguồn
+                  th Tuyến
+                  th Gán lúc
+              tbody
+                tr(v-for="r in shown", :key="r.customer")
+                  td
+                    //- Chỉ gỡ được dòng gán trực tiếp; dòng chỉ "trong tuyến" gỡ ở màn Điểm bán trong tuyến
+                    input(type="checkbox", :value="r.customer", v-model="selected", :disabled="!r.direct", :title="r.direct ? '' : 'Điểm trong tuyến — gỡ ở màn Điểm bán trong tuyến'")
+                  td {{r.code}}
+                  td {{r.name}}
+                  td {{r.address}}
+                  td {{r.contact_number}}
+                  td
+                    span.kt-badge.kt-badge--inline.kt-badge--success.mr-1(v-if="r.sources.indexOf('created') >= 0") Tự tạo
+                    span.kt-badge.kt-badge--inline.kt-badge--brand.mr-1(v-if="r.sources.indexOf('manual') >= 0") Gán tay
+                    span.kt-badge.kt-badge--inline.kt-badge--info(v-if="r.sources.indexOf('route') >= 0", :title="r.routes") Trong tuyến
+                  td {{r.routes}}
+                  td {{fmtVN(r.assigned_at)}}
+                tr(v-if="saleman && !shown.length")
+                  td(colspan="8") Sale này chưa có điểm bán nào (theo bộ lọc).
+    #assign_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog
+        .modal-content
+          .modal-header
+            h5.modal-title Gán thêm điểm bán cho sale
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .form-group
+              label Tìm và thêm điểm bán (chọn nhiều)
+              model-search(model="wh.customer", v-model="pick", label="name", placeholder="Gõ tên / mã điểm bán", @input="addPick")
+            .form-group
+              label Đã chọn ({{picks.length}})
+              div(v-if="!picks.length").text-muted Chưa chọn điểm bán nào.
+              div(v-for="p in picks", :key="p.id", style="padding:4px 0;border-bottom:1px solid #f0f0f0;")
+                span {{p.code}} — {{p.name}}
+                button.btn.btn-xs.btn-link.text-danger.ml-2(type="button", @click="removePick(p)") bỏ
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="confirmAssign", :disabled="assigning || !picks.length") {{assigning ? 'Đang gán…' : 'Gán ' + picks.length + ' điểm bán'}}
+    #import_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title Xem trước import gán (Mã KH · Username sale)
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            p.mb-3(v-if="imp.summary")
+              | Tổng #[b {{imp.summary.total}}] dòng ·
+              |  #[span.kt-font-success {{imp.summary.create}} sẽ gán] ·
+              |  #[span.kt-font-muted {{imp.summary.skip}} đã gán] ·
+              |  #[span.kt-font-danger {{(imp.summary.invalid || 0) + (imp.summary.error || 0)}} lỗi]
+            .table-responsive(style="max-height:50vh;overflow:auto;")
+              table.table.table-sm.table-bordered
+                thead
+                  tr
+                    th Dòng
+                    th Mã KH
+                    th Username
+                    th Kết quả
+                tbody
+                  tr(v-for="r in imp.rows", :key="r.row")
+                    td {{r.row}}
+                    td {{r.code}}
+                    td {{r.username}}
+                    td
+                      span.kt-font-success(v-if="r.status === 'create'") Sẽ gán — {{r.message}}
+                      span.kt-font-muted(v-else-if="r.status === 'skip'") {{r.message}}
+                      span.kt-font-danger(v-else) {{r.message}}
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="confirmImport", :disabled="imp.busy || !imp.summary || !imp.summary.create") Gán {{imp.summary ? imp.summary.create : 0}} cặp
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    function pad(n){ return (n < 10 ? '0' : '') + n; }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        saleman: null, rows: [], selected: [], filter: { source: 'all', q: '' }, loading: false,
+        pick: null, picks: [], assigning: false,
+        importing: false, imp: { rows: [], summary: null, file: null, busy: false }
+      },
+      computed: {
+        shown: function(){
+          var f = this.filter, q = (f.q || '').toLowerCase();
+          return this.rows.filter(function(r){
+            if (f.source !== 'all' && r.sources.indexOf(f.source) < 0) return false;
+            if (q && (r.code + ' ' + r.name).toLowerCase().indexOf(q) < 0) return false;
+            return true;
+          });
+        },
+        selectedDirect: function(){
+          var byId = {}; this.rows.forEach(function(r){ byId[r.customer] = r; });
+          return this.selected.filter(function(id){ return byId[id] && byId[id].direct; });
+        },
+        allDirectChecked: function(){
+          var d = this.shown.filter(function(r){ return r.direct; });
+          var s = this.selected;
+          return d.length > 0 && d.every(function(r){ return s.indexOf(r.customer) >= 0; });
+        }
+      },
+      methods: {
+        fmtVN: function(s){
+          if (!s) return ''; var d = new Date(s); if (isNaN(d.getTime())) return '';
+          var t = new Date(d.getTime() + 7 * 3600 * 1000);
+          return pad(t.getUTCDate()) + '/' + pad(t.getUTCMonth() + 1) + '/' + t.getUTCFullYear() + ' ' + pad(t.getUTCHours()) + ':' + pad(t.getUTCMinutes());
+        },
+        applyFilter: function(){ this.selected = []; },
+        toggleAll: function(e){
+          var on = e.target.checked;
+          this.selected = on ? this.shown.filter(function(r){ return r.direct; }).map(function(r){ return r.customer; }) : [];
+        },
+        load: function(){
+          var vm = this; vm.selected = [];
+          if (!vm.saleman) { vm.rows = []; return; }
+          vm.loading = true;
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.saleman', method: 'by_saleman', args: [{ saleman: vm.saleman }] }).then(function(res){
+            vm.loading = false;
+            if (!res.body || !res.body.ok) return toastr.error((res.body && res.body.message) || 'Không tải được danh sách');
+            vm.rows = (res.body.result && res.body.result.rows) || [];
+          }, function(res){ vm.loading = false; toastr.error((res.body && res.body.message) || 'Không tải được danh sách'); });
+        },
+        openAssign: function(){ this.picks = []; this.pick = null; $('#assign_modal').modal('show'); },
+        addPick: function(val){
+          // model-search trả id; lấy nhãn từ option đã chọn qua request nhỏ
+          if (!val) return;
+          var vm = this;
+          if (vm.picks.some(function(p){ return p.id === val; })) { vm.pick = null; return; }
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'wh.customer', method: 'read', args: [[['id', '=', val]], { fields: ['id', 'code', 'name'] }] }).then(function(res){
+            var r = (res.body && res.body.result && res.body.result[0]) || { id: val, code: '#' + val, name: '' };
+            vm.picks.push({ id: r.id, code: r.code, name: r.name }); vm.pick = null;
+          }, function(){ vm.picks.push({ id: val, code: '#' + val, name: '' }); vm.pick = null; });
+        },
+        removePick: function(p){ this.picks = this.picks.filter(function(x){ return x.id !== p.id; }); },
+        confirmAssign: function(){
+          var vm = this; if (vm.assigning || !vm.picks.length) return;
+          vm.assigning = true;
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.saleman', method: 'assign', args: [{ saleman: vm.saleman, customers: vm.picks.map(function(p){ return p.id; }) }] }).then(function(res){
+            vm.assigning = false;
+            if (!res.body || !res.body.ok) return toastr.error((res.body && res.body.message) || 'Gán thất bại');
+            var r = res.body.result || {};
+            toastr.success('Đã gán ' + (r.added || 0) + ' điểm bán' + (r.skipped ? ' · ' + r.skipped + ' đã có' : ''));
+            $('#assign_modal').modal('hide'); vm.load();
+          }, function(res){ vm.assigning = false; toastr.error((res.body && res.body.message) || 'Gán thất bại'); });
+        },
+        unassign: function(){
+          var vm = this; var ids = vm.selectedDirect; if (!ids.length) return;
+          if (!confirm('Gỡ ' + ids.length + ' điểm bán khỏi sale này? (Chỉ gỡ dòng gán trực tiếp; điểm trong tuyến vẫn giữ.)')) return;
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.saleman', method: 'unassign', args: [{ saleman: vm.saleman, customers: ids }] }).then(function(res){
+            if (!res.body || !res.body.ok) return toastr.error((res.body && res.body.message) || 'Gỡ thất bại');
+            var r = res.body.result || {};
+            toastr.success('Đã gỡ ' + (r.removed || 0) + (r.tombstoned && r.tombstoned.length ? ' · ' + r.tombstoned.length + ' điểm sẽ biến mất khỏi App của sale' : ''));
+            vm.load();
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Gỡ thất bại'); });
+        },
+        doImport: function(e){
+          var file = e.target.files[0]; if (!file) return;
+          var vm = this; vm.imp = { rows: [], summary: null, file: file, busy: true };
+          var fd = new FormData(); fd.append('file', file); fd.append('dry_run', '1');
+          vm.importing = true;
+          this.$http.post('#{url("rt-points-by-sale-import")}', fd).then(function(res){
+            vm.importing = false; vm.imp.busy = false;
+            if (!res.body.ok) return toastr.error(res.body.message || 'Không đọc được file');
+            vm.imp.rows = (res.body.result && res.body.result.preview) || [];
+            vm.imp.summary = (res.body.result && res.body.result.summary) || null;
+            if (vm.imp.summary) vm.imp.summary.total = res.body.result.total;
+            $('#import_modal').modal('show');
+          }, function(res){ vm.importing = false; vm.imp.busy = false; toastr.error((res.body && res.body.message) || 'Không đọc được file'); });
+          e.target.value = '';
+        },
+        confirmImport: function(){
+          if (this.imp.busy || !this.imp.file) return;
+          var vm = this; vm.imp.busy = true; vm.importing = true;
+          var fd = new FormData(); fd.append('file', vm.imp.file);
+          this.$http.post('#{url("rt-points-by-sale-import")}', fd).then(function(res){
+            vm.importing = false; vm.imp.busy = false;
+            if (!res.body.ok) return toastr.error(res.body.message || 'Import thất bại');
+            toastr.success(res.body.message);
+            $('#import_modal').modal('hide');
+            vm.imp = { rows: [], summary: null, file: null, busy: false };
+            vm.load();
+          }, function(res){ vm.importing = false; vm.imp.busy = false; toastr.error((res.body && res.body.message) || 'Import thất bại'); });
+        }
+      }
+    });

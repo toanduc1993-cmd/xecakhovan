@@ -521,6 +521,14 @@ class BtnetSaleman extends Model {
             }
             await Ext.upsert_by_customer(full.id, data);
         }
+        // C1 — "điểm bán theo sale": sale tự tạo → TỰ THÊM dòng gán trực tiếp source='created'
+        // (phạm vi App còn đọc created_by_saleman nên lỗi ở đây không làm mất KH khỏi App → soft-fail).
+        try {
+            const Assign = this.db.getModel('rt.customer.saleman');
+            await Assign.assign({ saleman: this.user.id, customers: [full.id], source: 'created', assigned_by: this.user.id });
+        } catch (e) {
+            this.log.warn({ err: e.message, customer: full.id }, 'C1 ghi rt_customer_saleman (created) thất bại — KH đã tạo');
+        }
         return { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng, segment: arg.segment || null };
     }
 

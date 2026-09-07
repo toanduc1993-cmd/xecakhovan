@@ -11,6 +11,7 @@ const { visitDetailColumns } = require('./lib/reports');
 const importPoints = require('./lib/import_points');
 const routeImport = require('./lib/route_import');
 const routeTemplate = require('./lib/route_template');
+const customerSalemanTemplate = require('./lib/customer_saleman_template');
 const { buildRules, normalizeVisitSteps, requiredFromVisitSteps, LOCKED_STEPS, parseJson } = require('./lib/settings');
 
 const ctrl = {};
@@ -495,6 +496,77 @@ ctrl.points = async function (req, res, next) {
         res.render('route:points', { goong_maptiles_key, is_manager: req.allowTo(auth.MANAGE) });
     } catch (error) {
         next(error);
+    }
+};
+
+/** C1 — Màn "Quản lý điểm bán theo Sale" (hợp 3 nguồn: tuyến · gán tay · tự tạo). */
+ctrl.points_by_sale = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        res.render('route:points-by-sale', { is_manager: req.allowTo(auth.MANAGE) });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** C1 — Tải file mẫu import gán (Mã KH · Username sale). */
+ctrl.customer_saleman_template = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const buffer = customerSalemanTemplate.build_buffer([]);
+        if (!buffer) {
+            return res.status(501).json({ ok: false, message: 'Xuất Excel cần thư viện aspose.cells.node (chỉ chạy trên server Linux).' });
+        }
+        res.setHeader('Content-Type', 'application/vnd.ms-excel');
+        res.setHeader('Content-disposition', 'attachment;filename=mau-gan-diem-ban-theo-sale.xlsx');
+        res.end(buffer);
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * C1 — Import gán điểm bán theo sale từ .xlsx (bám khuôn import_points: header-mapped + dry-run
+ * xem trước → xác nhận; lỗi từng dòng; cặp đã gán → bỏ qua).
+ */
+ctrl.import_customer_saleman = async function (req, res) {
+    try {
+        req.required(auth.MANAGE);
+        if (!req.file) throw new Error('Chưa chọn file Excel');
+        const Cell = require('aspose.cells.node');
+        const wb = new Cell.Workbook(req.file.path);
+        const cells = wb.getWorksheets().get(0).getCells();
+        const maxRow = cells.getMaxRow();
+        const maxCol = cells.getMaxColumn();
+        const headerIdx = {};
+        for (let c = 0; c <= maxCol; c++) {
+            const cell = cells.checkCell(0, c);
+            const h = cell.isNull() ? '' : String(cell.getValue()).trim();
+            if (h) headerIdx[h] = c;
+        }
+        const known = Object.keys(customerSalemanTemplate.ASSIGN_HEADER_ALIASES);
+        if (!known.some((h) => h in headerIdx)) throw new Error('File không đúng mẫu — cần cột "Mã KH" và "Username sale" (bấm Tải mẫu)');
+        const rows = [];
+        for (let i = 1; i <= maxRow; i++) {
+            const rowObj = {};
+            for (const [h, c] of Object.entries(headerIdx)) {
+                const cell = cells.checkCell(i, c);
+                rowObj[h] = cell.isNull() ? '' : cell.getValue();
+            }
+            const rec = customerSalemanTemplate.mapAssignRow(rowObj);
+            if (rec) rows.push(rec);
+        }
+        if (!rows.length) throw new Error('Không có dòng gán hợp lệ trong file');
+        const dryRun = String(req.body.dry_run || '') === '1' || req.body.dry_run === true;
+        const M = req.db.getModel('rt.customer.saleman', { user: req.user });
+        const result = await M.import_assign({ rows, dryRun });
+        if (dryRun) {
+            const s = result.summary;
+            return res.json({ ok: true, message: `Xem trước: ${s.create} sẽ gán · ${s.skip} đã gán (bỏ qua)` + (s.invalid + s.error ? ` · ${s.invalid + s.error} lỗi` : ''), result });
+        }
+        res.json({ ok: true, message: `Đã gán ${result.created} · bỏ qua ${result.skipped} (đã gán)` + (result.errors.length ? ` · ${result.errors.length} lỗi` : ''), result });
+    } catch (error) {
+        res.json({ ok: false, message: error.message });
     }
 };
 

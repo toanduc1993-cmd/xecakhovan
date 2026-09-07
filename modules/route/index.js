@@ -35,6 +35,7 @@ const root = {
         'rt.offroute',
         'rt.customer.draft',
         'rt.customer.ext',
+        'rt.customer.saleman',
         'rt.survey',
         'rt.survey.answer',
         'rt.alert',
@@ -161,6 +162,10 @@ rt.get('rt-route-history-export', '/routes/history/export', controller.export_ro
 rt.post('rt-line-import', '/lines/import', [xlsxUpload.single('file'), controller.import_lines]);
 // Import backup DMS (điểm bán) từ .xlsx — tạo điểm bán mới, trùng Mã KH thì bỏ qua.
 rt.post('rt-points-import', '/points/import', [xlsxUpload.single('file'), controller.import_points]);
+// C1 — Quản lý điểm bán theo Sale (hợp 3 nguồn) + import gán + tải mẫu
+rt.get('rt-points-by-sale', '/points/by-sale', controller.points_by_sale);
+rt.get('rt-points-by-sale-template', '/points/by-sale/template', controller.customer_saleman_template);
+rt.post('rt-points-by-sale-import', '/points/by-sale/import', [xlsxUpload.single('file'), controller.import_customer_saleman]);
 rt.get('rt-point-photos-export', '/points/photos/export', controller.export_point_photos);
 // Import TUYẾN từ .xlsx (dry-run xem trước → xác nhận) + tải mẫu — màn Quản lý tuyến.
 rt.post('rt-route-import', '/routes/import', [xlsxUpload.single('file'), controller.import_routes]);
@@ -192,6 +197,7 @@ nav.register([
     { parent: 'root', id: 'rt-settings-group', url: '#', text: 'Cài đặt', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-route', url: 'rt-route', text: 'Tuyến viếng thăm', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-points', url: 'rt-points', text: 'Quản lý điểm bán', p: p.VIEW },
+    { parent: 'rt-settings-group', id: 'rt-points-by-sale', url: 'rt-points-by-sale', text: 'Quản lý điểm bán theo Sale', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-line', url: 'rt-line', text: 'Điểm bán trong tuyến', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-assignment', url: 'rt-assignment', text: 'Phân công nhân sự', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-display-photos', url: 'rt-display-photos', text: 'Loại ảnh viếng thăm', p: p.MANAGE },
