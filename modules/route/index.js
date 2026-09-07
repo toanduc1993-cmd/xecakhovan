@@ -50,6 +50,12 @@ const root = {
     ],
 };
 
+const VNPOST_STOCK_JOBS = [
+    { name: 'Đồng bộ tồn kho VNPOST (incremental)', task: 'route/tasks/vnpost-stock-sync.js incremental', cron: '30 6 * * *' },
+    { name: 'Đồng bộ tồn kho VNPOST (full)', task: 'route/tasks/vnpost-stock-sync.js full', cron: '0 5 * * 0' },
+];
+root.VNPOST_STOCK_JOBS = VNPOST_STOCK_JOBS;
+
 /**
  * Quy tắc đi tuyến (T-BE-2.6) — đăng ký vào res.setting (category 'route').
  * Default định nghĩa ở lib/settings.js; đọc qua read_to_object('route') / readInt / readBool.
@@ -61,6 +67,19 @@ root.install = async function (db) {
             { id: s.id, name: s.name, description: '', category: 'route', module: 'route', datatype: s.datatype, _value: s._value },
             { write_only: true }
         );
+    }
+    // C3 — 2 job đồng bộ tồn kho VNPOST (btcom26) vào sys.schedule (runner modules/system/schedule.js).
+    // Idempotent theo tên; cron theo giờ máy chủ (Asia/Ho_Chi_Minh): incremental 06:30 hằng ngày, full CN 05:00.
+    try {
+        const Schedule = db.getModel('sys.schedule');
+        for (const j of VNPOST_STOCK_JOBS) {
+            const existing = await Schedule.first([['name', '=', j.name]]);
+            if (!existing) {
+                await Schedule.write({ name: j.name, task: j.task, repeat: true, cron_string: j.cron, start_date: new Date(), status: Schedule.status.READY.id });
+            }
+        }
+    } catch (e) {
+        db.app.logger.warn({ err: e.message, module: 'route' }, 'seed sys.schedule tồn kho VNPOST thất bại');
     }
 };
 
