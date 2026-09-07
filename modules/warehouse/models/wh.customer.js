@@ -12,7 +12,8 @@ class WhCustomer extends Model {
             contact_number: {datatype: DATATYPES.SHORT_STRING, label: 'Số ĐT liên lạc'},
             address: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.address'}, label: 'Địa chỉ'},
             address_raw: {datatype: DATATYPES.STRING_LONG, label: 'Địa chỉ thô'},
-            tax_code: {datatype: DATATYPES.SHORT_STRING, label: 'Mã số thuế'},
+            // A1 (đợt 2): nhận cả CCCD + MST chi nhánh (0123456789-001) → nới varchar(64) (migration 1791000000001).
+            tax_code: {datatype: 'VARCHAR(64)', label: 'MST/CCCD'},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
             meta: {datatype: DATATYPES.JSONB, label: "Meta"},
             birthday: {datatype: DATATYPES.DATE, label: 'Ngày sinh'},
@@ -165,7 +166,7 @@ class WhCustomer extends Model {
         if (args.tax_code){
             const exist = await this.first([['tax_code', '=', args.tax_code], ['id', '<>', args.id]]);
             if (exist){
-                throw new Error(`Trùng mã số thuế với khách hàng: ${exist.code} ${exist.name}`);
+                throw new Error(`Trùng MST/CCCD với khách hàng: ${exist.code} ${exist.name}`);
             }
         }
         if (!args.id && !args.code){

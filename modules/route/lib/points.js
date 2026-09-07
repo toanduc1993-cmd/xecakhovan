@@ -133,12 +133,15 @@ const EXT_FIELDS = ['customer_type', 'status', 'delivery_address', 'area', 'cont
 /** Nhãn hiển thị cho tab Lịch sử (gộp trường chung + ext). */
 const FIELD_LABELS = {
     name: 'Tên', billing_name: 'Tên hóa đơn', email: 'Email', contact_number: 'SĐT',
-    address_raw: 'Địa chỉ', notes: 'Ghi chú', tax_code: 'Mã số thuế', birthday: 'Ngày sinh',
+    address_raw: 'Địa chỉ', notes: 'Ghi chú', tax_code: 'MST/CCCD', birthday: 'Ngày sinh',
     customer_type: 'Loại KH', status: 'Trạng thái', delivery_address: 'Địa chỉ giao hàng',
     area: 'Khu vực', contact_name: 'Người liên hệ', contact_title: 'Chức vụ',
     zalo_phone: 'SĐT Zalo', zalo_account: 'Tên TK Zalo', facebook_url: 'Link Facebook',
     segment: 'Phân khúc', // chỉ để hiển thị diff duyệt/lịch sử — không phải cột bảng
 };
+
+/** Rule MST/CCCD (A1): chỉ chữ số và dấu "-" (vd 0101234567, 012345678901, 0123456789-001). */
+const TAX_CODE_RE = /^[0-9-]+$/;
 
 /**
  * Validate NHẸ các trường KH mới — CHỈ khi có nhập (để trống → bỏ qua, không lỗi).
@@ -153,9 +156,15 @@ function normalizeCustomerFields(arg) {
         if (!/^\S+@\S+\.\S+$/.test(v)) throw new Error('Email không đúng định dạng');
         out.email = v;
     }
+    // A1 (đợt 2): "MST/CCCD" — nhận cả MST (10/13 số) lẫn CCCD (12 số) và MST chi nhánh
+    // dạng 0123456789-001 → CHỈ chữ số + dấu "-", KHÔNG giới hạn độ dài ở BE (cột DB varchar(64)).
+    // Bỏ khoảng trắng/chấm; giữ dấu "-". Gửi rỗng (có key) → null để xoá được giá trị cũ.
+    if (Object.prototype.hasOwnProperty.call(out, 'tax_code') && !has('tax_code')) {
+        out.tax_code = null;
+    }
     if (has('tax_code')) {
-        const v = String(out.tax_code).replace(/[\s.-]/g, '');
-        if (!/^\d{10}(\d{3})?$/.test(v)) throw new Error('Mã số thuế phải gồm 10 hoặc 13 chữ số');
+        const v = String(out.tax_code).replace(/[\s.]/g, '');
+        if (!TAX_CODE_RE.test(v)) throw new Error('MST/CCCD chỉ gồm chữ số và dấu "-"');
         out.tax_code = v;
     }
     if (has('facebook_url')) {
@@ -304,4 +313,5 @@ module.exports = {
     POINT_COLUMNS, buildPointRows, statusLabel, formatVN, formatLatLng, customerCoords,
     GENERAL_FIELDS, EXT_FIELDS, FIELD_LABELS, splitCustomerFields, buildHistoryRows, buildEditDiff,
     normalizeCustomerFields,
+    TAX_CODE_RE,
 };

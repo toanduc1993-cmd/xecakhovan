@@ -140,7 +140,7 @@ block main
                           th Email
                           td {{detail.customer.email}}
                         tr
-                          th Mã số thuế
+                          th MST/CCCD
                           td {{detail.customer.tax_code}}
                         tr
                           th Ghi chú
@@ -203,7 +203,7 @@ block main
                         label Khu vực
                         input.form-control(type="text", v-model="form.area")
                       .form-group.col-md-6
-                        label Mã số thuế
+                        label MST/CCCD
                         input.form-control(type="text", v-model="form.tax_code")
                     .form-row
                       .form-group.col-md-6
@@ -366,8 +366,8 @@ block main
                   option(value="N3") N3
                   option(value="N4") N4
               .form-group.col-md-6
-                label Mã số thuế
-                input.form-control(type="text", v-model="createForm.tax_code", placeholder="10 hoặc 13 chữ số")
+                label MST/CCCD
+                input.form-control(type="text", v-model="createForm.tax_code", placeholder="Chỉ chữ số và dấu -")
             .form-row
               .form-group.col-md-6
                 label Chủ cửa hàng
