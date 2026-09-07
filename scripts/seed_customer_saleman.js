@@ -10,7 +10,9 @@ const Auth = require('../core/auth');
  *   node scripts/seed_customer_saleman.js            → DRY-RUN: chỉ in số lượng
  *   node scripts/seed_customer_saleman.js --apply    → ghi thật
  */
-const app = { config: config };
+// Script chạy NGOÀI server: model layer cần (1) đăng ký model các module (như setup.js db) và
+// (2) app.getContext cho sys_log afterWrite (base.js đọc db.app.getContext()) — thiếu là "Model … not exists"/crash.
+const app = { config: config, getContext: () => ({ user: { username: 'script', admin: true } }) };
 
 async function init() {
     app.auth = new Auth(app, app.config.security);
@@ -20,6 +22,11 @@ async function init() {
     const db = new DB(app);
     await db.connect(app.config.database);
     app.db = db;
+    const path = require('path');
+    for (const module of app.config.modules || []) {
+        const _module = require(path.join('../modules', module));
+        for (const file of _module.models || []) db.register(file, require(path.join('../modules', module, 'models', file)));
+    }
 
     const apply = process.argv.includes('--apply');
     const M = db.getModel('rt.customer.saleman');
