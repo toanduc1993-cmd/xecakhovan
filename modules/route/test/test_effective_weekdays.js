@@ -75,3 +75,67 @@ describe('isScheduledOn / scheduledLines với thứ hiệu lực', () => {
         assert.deepEqual(src[1].weekdays, [5]);
     });
 });
+
+/* ===================== rt.mobile: today_route + union kỳ dùng thứ hiệu lực (kịch bản bug 07/09) ===================== */
+const RtMobile = require('../models/rt.mobile');
+const logger = { info() {}, debug() {}, warn() {}, error() {} };
+function makeMobile(fx) {
+    const models = {
+        'res.setting': { search: async () => [], readStr: async () => null },
+        'rt.route.assignment': { search: async () => fx.assignments || [] },
+        'rt.route.line': { search: async () => fx.lines || [] },
+        'rt.route': { search: async (d, o) => { fx._routeOpts = o; fx._routeDom = d; return fx.routes || []; } },
+        'wh.customer': { search: async (d) => { const ids = (d.find((x) => Array.isArray(x) && x[0] === 'id') || [])[2]; return (fx.customers || []).filter((c) => !ids || ids.includes(c.id)); } },
+        'rt.visit': { STATUS: { IN_PROGRESS: 1 }, search: async () => [] },
+        'bt.target': { search: async () => [] },
+    };
+    const db = { pool: {}, app: { logger, getContext: () => ({}) }, getModel: (n) => { if (!models[n]) throw new Error('no ' + n); return models[n]; } };
+    const m = new RtMobile(db);
+    m.context = { user: { id: 7 } };
+    return m;
+}
+describe('🔺 rt.mobile.today_route / _scheduled_union_customers theo thứ hiệu lực', () => {
+    // Sale: tuyến 10 "Cao Thị Việt-T2" visit_weekdays [2] (2 điểm) + tuyến 20 T4 [4] (3 điểm) + tuyến 30 chưa cấu hình (1 điểm)
+    const fx = () => ({
+        assignments: [{ route: 10 }, { route: 20 }, { route: 30 }],
+        routes: [{ id: 10, unlimited: false, visit_weekdays: [2], active: true }, { id: 20, unlimited: false, visit_weekdays: [4], active: true }, { id: 30, unlimited: false, visit_weekdays: [], active: true }],
+        lines: [
+            { id: 1, route: 10, customer: 1, weekdays: [], sequence: 1, active: true },
+            { id: 2, route: 10, customer: 2, weekdays: [], sequence: 2, active: true },
+            { id: 3, route: 20, customer: 3, weekdays: [], sequence: 1, active: true },
+            { id: 4, route: 20, customer: 4, weekdays: [], sequence: 2, active: true },
+            { id: 5, route: 20, customer: 5, weekdays: [], sequence: 3, active: true },
+            { id: 6, route: 30, customer: 6, weekdays: [], sequence: 1, active: true },
+        ],
+        customers: [1, 2, 3, 4, 5, 6].map((id) => ({ id, name: 'KH' + id })),
+    });
+    it('thứ Hai → chỉ 2 điểm tuyến T2 (+1 tuyến chưa cấu hình), KHÔNG cộng dồn 6; thứ Ba → chỉ tuyến chưa cấu hình', async () => {
+        const f = fx(); const m = makeMobile(f);
+        const mon = await m.today_route({ date: MON });
+        assert.deepEqual(mon.points.map((p) => p.customer).sort(), [1, 2, 6]);
+        assert.deepEqual(f._routeOpts.fields, ['id', 'unlimited', 'visit_weekdays', 'active']); // 1 truy vấn kèm cờ + thứ tuyến
+        const tue = await m.today_route({ date: TUE });
+        assert.deepEqual(tue.points.map((p) => p.customer), [6]);
+        const wed = await m.today_route({ date: '2026-09-09' });
+        assert.deepEqual(wed.points.map((p) => p.customer).sort(), [3, 4, 5, 6]);
+    });
+    it('mục tiêu ngày (_kpi_target.visits) = số điểm tuyến hôm nay theo thứ hiệu lực', async () => {
+        const m = makeMobile(fx());
+        assert.equal((await m._kpi_target(MON)).visits, 3);
+        assert.equal((await m._kpi_target(TUE)).visits, 1);
+    });
+    it('union kỳ T2–T3: KH tuyến T2 + tuyến chưa cấu hình; KH tuyến T4 KHÔNG vào', async () => {
+        const moment = require('moment');
+        const m = makeMobile(fx());
+        const u = await m._scheduled_union_customers(moment(MON), moment(TUE));
+        assert.deepEqual([...u].sort(), [1, 2, 6]);
+    });
+    it('dòng có weekdays riêng thắng tuyến; tuyến unlimited → mọi ngày', async () => {
+        const f = fx();
+        f.lines[0].weekdays = [2]; // KH1: T3 (dòng thắng tuyến T2)
+        f.routes[1].unlimited = true; // tuyến 20 mọi ngày
+        const m = makeMobile(f);
+        const tue = await m.today_route({ date: TUE });
+        assert.deepEqual(tue.points.map((p) => p.customer).sort(), [1, 3, 4, 5, 6]);
+    });
+});
