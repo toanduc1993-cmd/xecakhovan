@@ -139,3 +139,59 @@ describe('🔺 rt.mobile.today_route / _scheduled_union_customers theo thứ hi�
         assert.deepEqual(tue.points.map((p) => p.customer).sort(), [1, 3, 4, 5, 6]);
     });
 });
+
+/* ===================== Việc 3 · sync_bootstrap / sync_delta gửi route_lines.weekdays = THỨ HIỆU LỰC ===================== */
+describe('sync: route_lines.weekdays về App = thứ hiệu lực (1..7); delta bắt thay đổi cấp tuyến', () => {
+    function makeSync(fx) {
+        const models = {
+            'res.setting': { search: async () => [], readStr: async () => null },
+            'rt.route.assignment': { search: async () => fx.assignments || [] },
+            'rt.route': { search: async (d) => { const since = (d.find((x) => Array.isArray(x) && x[0] === 'updated_at') || [])[2]; const ids = (d.find((x) => Array.isArray(x) && x[0] === 'id') || [])[2]; return (fx.routes || []).filter((r) => (!ids || ids.includes(r.id)) && (!since || (r.updated_at && r.updated_at > since))); } },
+            'rt.route.line': { search: async (d) => { fx._lineDoms = (fx._lineDoms || []).concat([d]); const since = (d.find((x) => Array.isArray(x) && x[0] === 'updated_at') || [])[2]; const ids = (d.find((x) => Array.isArray(x) && x[0] === 'route') || [])[2]; return (fx.lines || []).filter((l) => ids.includes(l.route) && (!since || (l.updated_at && l.updated_at > since))); } },
+            'wh.customer': { search: async () => [] },
+            product: { search: async () => [] }, 'product.units': { search: async () => [] }, 'rt.survey': { search: async () => [] },
+            'rt.tombstone': { search: async () => [] }, 'rt.offroute': { search: async () => [] }, 'rt.customer.draft': { search: async () => [] },
+            'rt.visit': { STATUS: { IN_PROGRESS: 1 }, search: async () => [] },
+        };
+        const db = { pool: {}, app: { logger, getContext: () => ({}) }, getModel: (n) => { if (!models[n]) throw new Error('no ' + n); return models[n]; } };
+        const m = new RtMobile(db);
+        m.context = { user: { id: 7 } };
+        m._salable_products = async () => ({ products: [], price_source: 'fallback', price_error: null });
+        return m;
+    }
+    const T_OLD = '2026-09-01T00:00:00.000Z', T_NEW = '2026-09-06T00:00:00.000Z', TOKEN = '2026-09-05T00:00:00.000Z';
+    const fx = () => ({
+        assignments: [{ route: 10 }, { route: 20 }],
+        routes: [
+            { id: 10, code: 'T2', name: 'Tuyến T2', active: true, unlimited: false, visit_weekdays: [2], updated_at: T_NEW }, // admin vừa đổi thứ tuyến
+            { id: 20, code: 'X', name: 'Tuyến X', active: true, unlimited: false, visit_weekdays: [4, 8], updated_at: T_OLD },
+        ],
+        lines: [
+            { id: 1, route: 10, customer: 1, weekdays: [], sequence: 1, active: true, updated_at: T_OLD },   // dòng KHÔNG đổi nhưng tuyến đổi
+            { id: 2, route: 10, customer: 2, weekdays: [3], sequence: 2, active: true, updated_at: T_OLD },  // dòng ghi đè
+            { id: 3, route: 20, customer: 3, weekdays: [], sequence: 1, active: true, updated_at: T_OLD },   // tuyến không đổi, dòng không đổi
+            { id: 4, route: 20, customer: 4, weekdays: [], sequence: 2, active: true, updated_at: T_NEW },   // dòng vừa đổi
+        ],
+    });
+    it('bootstrap: weekdays = thứ hiệu lực — dòng rỗng + tuyến [2] → [1]; dòng [3] → [3]; tuyến [4,8] → [3,7]', async () => {
+        const m = makeSync(fx());
+        const r = await m.sync_bootstrap({});
+        const by = Object.fromEntries(r.route_lines.map((l) => [l.id, l.weekdays]));
+        assert.deepEqual(by, { 1: [1], 2: [3], 3: [3, 7], 4: [3, 7] });
+        assert.equal(r.routes.length, 2);
+    });
+    it('delta: tuyến 10 đổi (updated_at > token) → gửi lại CẢ dòng 1 (không đổi) với thứ mới; tuyến 20 không đổi → chỉ dòng 4 vừa đổi', async () => {
+        const f = fx(); const m = makeSync(f);
+        const r = await m.sync_delta({ sync_token: TOKEN });
+        assert.deepEqual(r.changed.routes.map((x) => x.id), [10]);
+        const by = Object.fromEntries(r.changed.route_lines.map((l) => [l.id, l.weekdays]));
+        assert.deepEqual(by, { 1: [1], 2: [3], 4: [3, 7] }); // dòng 3 KHÔNG (tuyến 20 + dòng đều không đổi)
+        assert.equal(r.changed.route_lines.filter((l) => l.id === 1).length, 1); // khử trùng
+    });
+    it('delta không có tuyến đổi → không truy vấn thêm dòng theo tuyến', async () => {
+        const f = fx(); f.routes[0].updated_at = T_OLD; const m = makeSync(f);
+        const r = await m.sync_delta({ sync_token: TOKEN });
+        assert.deepEqual(r.changed.route_lines.map((l) => l.id), [4]);
+        assert.equal(f._lineDoms.length, 1);
+    });
+});
