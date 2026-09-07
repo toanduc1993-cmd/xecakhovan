@@ -46,7 +46,7 @@ describe('E-BE-3 · lib/sync — shaping thuần', () => {
         assert.equal(out.routes[0].code, 'T');
         assert.equal(out.customers[0].lat, 21);
         assert.equal(out.products[0].units.length, 1);
-        assert.deepEqual(Object.keys(out).sort(), ['customers', 'price_error', 'price_source', 'products', 'route_lines', 'routes', 'rules', 'server_time', 'surveys', 'sync_token', 'vnpost_stock'].sort()); // C3 4B thêm vnpost_stock
+        assert.deepEqual(Object.keys(out).sort(), ['customers', 'price_error', 'price_source', 'products', 'route_lines', 'routes', 'rules', 'server_time', 'surveys', 'sync_token'].sort());
         // Cờ trạng thái bảng giá (BE-2, regression 455157e8): mặc định fallback khi không truyền.
         assert.equal(out.price_source, 'fallback');
         assert.equal(out.price_error, null);

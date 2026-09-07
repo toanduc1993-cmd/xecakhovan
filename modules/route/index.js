@@ -36,8 +36,6 @@ const root = {
         'rt.customer.draft',
         'rt.customer.ext',
         'rt.customer.saleman',
-        'rt.vnpost.stock',
-        'rt.vnpost.stock.sync.log',
         'rt.survey',
         'rt.survey.answer',
         'rt.alert',
@@ -50,12 +48,6 @@ const root = {
     ],
 };
 
-const VNPOST_STOCK_JOBS = [
-    { name: 'Đồng bộ tồn kho VNPOST (incremental)', task: 'route/tasks/vnpost-stock-sync.js incremental', cron: '30 6 * * *' },
-    { name: 'Đồng bộ tồn kho VNPOST (full)', task: 'route/tasks/vnpost-stock-sync.js full', cron: '0 5 * * 0' },
-];
-root.VNPOST_STOCK_JOBS = VNPOST_STOCK_JOBS;
-
 /**
  * Quy tắc đi tuyến (T-BE-2.6) — đăng ký vào res.setting (category 'route').
  * Default định nghĩa ở lib/settings.js; đọc qua read_to_object('route') / readInt / readBool.
@@ -67,19 +59,6 @@ root.install = async function (db) {
             { id: s.id, name: s.name, description: '', category: 'route', module: 'route', datatype: s.datatype, _value: s._value },
             { write_only: true }
         );
-    }
-    // C3 — 2 job đồng bộ tồn kho VNPOST (btcom26) vào sys.schedule (runner modules/system/schedule.js).
-    // Idempotent theo tên; cron theo giờ máy chủ (Asia/Ho_Chi_Minh): incremental 06:30 hằng ngày, full CN 05:00.
-    try {
-        const Schedule = db.getModel('sys.schedule');
-        for (const j of VNPOST_STOCK_JOBS) {
-            const existing = await Schedule.first([['name', '=', j.name]]);
-            if (!existing) {
-                await Schedule.write({ name: j.name, task: j.task, repeat: true, cron_string: j.cron, start_date: new Date(), status: Schedule.status.READY.id });
-            }
-        }
-    } catch (e) {
-        db.app.logger.warn({ err: e.message, module: 'route' }, 'seed sys.schedule tồn kho VNPOST thất bại');
     }
 };
 
@@ -202,7 +181,6 @@ rt.post('rt-display-photos-save', '/settings/display-photos', controller.display
 rt.get('rt-visit-time', '/settings/visit-time', controller.visit_time);
 rt.post('rt-visit-time-save', '/settings/visit-time', controller.visit_time_save);
 // 65A — cấu hình bước viếng thăm chung (hiện/ẩn · bắt buộc · thứ tự)
-rt.get('rt-vnpost-stock', '/settings/vnpost-stock', controller.vnpost_stock_page); // C3 4A
 rt.get('rt-visit-steps', '/settings/visit-steps', controller.visit_steps);
 rt.post('rt-visit-steps-save', '/settings/visit-steps', controller.visit_steps_save);
 // Màn admin "Bán kính check-in" — 1 giá trị chung; để trống/0 = không giới hạn (route.checkin_radius_m).
@@ -225,7 +203,6 @@ nav.register([
     { parent: 'rt-settings-group', id: 'rt-points', url: 'rt-points', text: 'Quản lý điểm bán', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-points-vnpost', url: 'rt-points-vnpost', text: 'Quản lý điểm bán VNPOST', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-points-by-sale', url: 'rt-points-by-sale', text: 'Quản lý điểm bán theo Sale', p: p.VIEW },
-    { parent: 'rt-settings-group', id: 'rt-vnpost-stock', url: 'rt-vnpost-stock', text: 'Đồng bộ tồn kho VNPOST', p: p.MANAGE },
     { parent: 'rt-settings-group', id: 'rt-line', url: 'rt-line', text: 'Điểm bán trong tuyến', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-assignment', url: 'rt-assignment', text: 'Phân công nhân sự', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-display-photos', url: 'rt-display-photos', text: 'Loại ảnh viếng thăm', p: p.MANAGE },

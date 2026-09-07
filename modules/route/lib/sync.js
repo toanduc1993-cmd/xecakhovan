@@ -84,41 +84,19 @@ function shapeSurvey(s) {
  * Gom tombstone rows → { route_lines: [id...], customers: [id...] }.
  */
 function shapeDeleted(tombstones) {
-    const deleted = { route_lines: [], customers: [], vnpost_stock: [] };
+    const deleted = { route_lines: [], customers: [] };
     for (const t of tombstones || []) {
         if (t.model === 'rt.route.line') deleted.route_lines.push(t.ref_id);
         else if (t.model === 'wh.customer') deleted.customers.push(t.ref_id);
-        else if (t.model === 'rt.vnpost.stock') deleted.vnpost_stock.push(t.ref_id); // C3 4B — id dòng tồn bị xoá sau full
     }
     return deleted;
 }
 
-/**
- * C3 4B — dòng tồn VNPOST (rt.vnpost.stock + customer đã map). `id` để App khớp tombstone deleted.vnpost_stock.
- * qty số (có thể âm); synced_at/last_changed_at ISO. App cũ bỏ qua mục này (additive).
- */
-function shapeVnpostStock(r) {
-    const iso = (v) => (v ? (v instanceof Date ? v.toISOString() : String(v)) : null);
-    return {
-        id: r.id,
-        customer: r.customer,
-        external_code: r.external_code,
-        sku: r.sku,
-        name: r.name || '',
-        unit: r.unit || null,
-        unit_box: r.unit_box || null,
-        items_per_box: r.items_per_box != null ? Number(r.items_per_box) : null,
-        qty: r.qty != null ? Number(r.qty) : 0,
-        has_shortage: !!r.has_shortage,
-        last_changed_at: iso(r.last_changed_at),
-        synced_at: iso(r.synced_at),
-    };
-}
 
-function buildBootstrap({ serverTime, rules, routes, route_lines, customers, products, surveys, price_source, price_error, vnpost_stock }) {
+function buildBootstrap({ serverTime, rules, routes, route_lines, customers, products, surveys, price_source, price_error }) {
     return {
         server_time: serverTime,
-        sync_token: maxUpdatedAt([routes, route_lines, customers, products, surveys, vnpost_stock], serverTime),
+        sync_token: maxUpdatedAt([routes, route_lines, customers, products, surveys], serverTime),
         rules,
         routes: (routes || []).map(shapeRoute),
         route_lines: (route_lines || []).map(shapeRouteLine),
@@ -130,13 +108,11 @@ function buildBootstrap({ serverTime, rules, routes, route_lines, customers, pro
         // đừng để sale báo giá 0đ cho khách). CHỈ THÊM khoá — không đổi contract cũ.
         price_source: price_source || 'fallback',
         price_error: price_error != null ? price_error : null,
-        // C3 4B — tồn kho VNPOST (chỉ điểm vnpost trong phạm vi sale). Additive: App cũ bỏ qua.
-        vnpost_stock: (vnpost_stock || []).map(shapeVnpostStock),
     };
 }
 
 function buildDelta({ serverTime, sinceToken, changed = {}, tombstones = [], approvals = [] }) {
-    const groups = [changed.routes, changed.route_lines, changed.customers, changed.products, changed.surveys, changed.vnpost_stock];
+    const groups = [changed.routes, changed.route_lines, changed.customers, changed.products, changed.surveys];
     let token = maxUpdatedAt(groups, serverTime);
     // token không bao giờ lùi trước con trỏ cũ
     if (sinceToken && moment(sinceToken).isValid() && moment(sinceToken).isAfter(moment(token))) {
@@ -151,7 +127,6 @@ function buildDelta({ serverTime, sinceToken, changed = {}, tombstones = [], app
             customers: (changed.customers || []).map(shapeCustomer),
             products: (changed.products || []).map(shapeProduct),
             surveys: (changed.surveys || []).map(shapeSurvey),
-            vnpost_stock: (changed.vnpost_stock || []).map(shapeVnpostStock), // C3 4B — delta theo synced_at > since
         },
         deleted: shapeDeleted(tombstones),
         approvals: approvals || [],
@@ -170,5 +145,4 @@ module.exports = {
     shapeDeleted,
     buildBootstrap,
     buildDelta,
-    shapeVnpostStock,
 };

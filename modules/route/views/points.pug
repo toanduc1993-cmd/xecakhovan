@@ -35,20 +35,10 @@ block subheader
 block main
   +lightbox-overlay
   if isVnpost
-    //- C2 — khu vực "Tồn kho đã đồng bộ" (C3 điền sau khi có API btcom26)
+    //- C3 (thiết kế lại) — tồn kho VNPOST GỌI THEO NHU CẦU từ btcom26 (BE không lưu): xem ở tab "Tồn kho" trong panel từng điểm.
     .row
       .col-md-12
-        .kt-portlet.kt-portlet--bordered
-          .kt-portlet__head
-            .kt-portlet__head-label
-              h3.kt-portlet__head-title Tồn kho VNPOST đã đồng bộ (btcom26)
-          .kt-portlet__body(style="font-size:13px;")
-            div(v-if="stockStatus")
-              | Mốc dữ liệu btcom26: #[b {{stockStatus.last_sync || 'chưa đồng bộ'}}] · Thành công gần nhất: #[b {{fmtVN(stockStatus.last_success_at) || '—'}}] · Điểm trong phạm vi: #[b {{stockStatus.scope_outlets}}] · Dòng tồn: #[b {{stockStatus.rows_total}}]
-              span.ml-2(v-if="stockStatus.last_run")
-                span.kt-badge.kt-badge--inline(:class="stockStatus.last_run.status === 'success' ? 'kt-badge--success' : (stockStatus.last_run.status === 'deferred' ? 'kt-badge--warning' : 'kt-badge--danger')") {{stockStatus.last_run.status}}
-              a.ml-2(href=url("rt-vnpost-stock")) Quản lý đồng bộ ›
-            div.text-muted(v-else) Chưa có dữ liệu — vào "Đồng bộ tồn kho VNPOST" để cấu hình/chạy. Chỉ đọc, phục vụ bước Kiểm tồn trên App (ghép theo "Mã điểm VNPOST").
+        .alert.alert-light(style="font-size:13px;") Tồn kho VNPOST lấy trực tiếp từ btcom26 khi mở tab "Tồn kho" của từng điểm (ghép theo "Mã điểm VNPOST"). Hệ thống không lưu tồn; App đệm trên máy cho offline. Kết nối cấu hình ở System → Settings → Providers → btcom26.
   .row
     .col-md-12
       .kt-portlet
@@ -313,29 +303,31 @@ block main
                       tr(v-if="!detail.routes.length")
                         td(colspan="4") Điểm bán chưa được gán tuyến.
                 //- ===== Viếng thăm =====
-                //- ===== C3 4A — Tồn kho VNPOST đã đồng bộ (chỉ điểm vnpost) =====
+                //- ===== C3 — Tồn kho VNPOST gọi theo nhu cầu (btcom26, đệm 5' ở BE) =====
                 div(v-show="tab==='stock'")
-                  .text-muted(v-if="stockLoading") Đang tải tồn kho…
-                  template(v-else)
-                    .text-muted.mb-2(v-if="stock && stock.synced_at") Đồng bộ lúc {{fmtVN(stock.synced_at)}} · Mã điểm VNPOST {{stock.external_code}}
-                    .alert.alert-light(v-if="!stock || !stock.rows.length") Chưa đồng bộ — chưa có dòng tồn cho điểm này (kiểm tra Mã điểm VNPOST và màn Đồng bộ tồn kho VNPOST).
-                    table.table.table-sm.table-striped(v-else, style="font-size:13px;")
-                      thead
-                        tr
-                          th Tên sản phẩm
-                          th SKU
-                          th ĐVT
-                          th.text-right Tồn
-                          th Đổi gần nhất
-                      tbody
-                        tr(v-for="r in stock.rows", :key="r.id")
-                          td {{r.name}}
-                          td {{r.sku}}
-                          td {{r.unit}}{{r.unit_box ? ' (' + r.items_per_box + '/' + r.unit_box + ')' : ''}}
-                          td.text-right(:class="Number(r.qty) < 0 ? 'kt-font-danger kt-font-bold' : ''")
-                            | {{r.qty}}
-                            span.kt-badge.kt-badge--inline.kt-badge--danger.ml-1(v-if="Number(r.qty) < 0") Bán vượt tồn
-                          td {{fmtVN(r.last_changed_at)}}
+                  .d-flex.align-items-center.mb-2
+                    span.text-muted(v-if="stock && stock.ok") Tính đến {{fmtVN(stock.as_of)}}{{stock.cached ? ' (đệm ≤5 phút)' : ''}} · Mã điểm VNPOST {{stock.external_code}}
+                    button.btn.btn-sm.btn-label-brand.ml-auto(type="button", @click="loadStock(true)", :disabled="stockLoading") {{stockLoading ? 'Đang lấy…' : 'Làm tươi'}}
+                  .text-muted(v-if="stockLoading && !stock") Đang lấy tồn kho từ btcom26…
+                  .alert.alert-warning(v-else-if="stock && !stock.ok") {{stockErrorText(stock)}}
+                  .alert.alert-light(v-else-if="stock && stock.ok && !stock.items.length") btcom26 không có dòng tồn cho điểm này.
+                  table.table.table-sm.table-striped(v-else-if="stock && stock.ok", style="font-size:13px;")
+                    thead
+                      tr
+                        th Tên sản phẩm
+                        th SKU
+                        th ĐVT
+                        th.text-right Tồn
+                        th Đổi gần nhất
+                    tbody
+                      tr(v-for="r in stock.items", :key="r.sku")
+                        td {{r.name}}
+                        td {{r.sku}}
+                        td {{r.unit}}{{r.unit_box ? ' (' + r.items_per_box + '/' + r.unit_box + ')' : ''}}
+                        td.text-right(:class="Number(r.qty) < 0 ? 'kt-font-danger kt-font-bold' : ''")
+                          | {{r.qty}}
+                          span.kt-badge.kt-badge--inline.kt-badge--danger.ml-1(v-if="Number(r.qty) < 0") Bán vượt tồn
+                        td {{fmtVN(r.last_changed_at)}}
                 div(v-show="tab==='visits'")
                   //- 64A.2B — tải zip toàn bộ ảnh (check-in + trưng bày) của điểm bán
                   .text-right(style="margin-bottom:6px;")
@@ -528,7 +520,7 @@ block script
         columns: (POS_TYPE === 'vnpost' ? ['Mã KH','Mã điểm VNPOST'] : ['Mã KH','Loại điểm bán']).concat(['Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật']),
         templateUrl: '#{url("rt-points-template")}' + '?pos_type=' + POS_TYPE,
         detail: null, tab: 'general', editing: false, form: {}, noteOpen: null,
-        stock: null, stockLoading: false, stockStatus: null,
+        stock: null, stockLoading: false,
         exportPhotosUrl: '#{url("rt-point-photos-export")}',
         coordsEdit: false, coordsSaving: false, coordsForm: { lat: '', lng: '' },
         history: [], historyLoaded: false, historyLoading: false,
@@ -679,23 +671,25 @@ block script
         closeDetail: function(){ this.destroyMap(); $('#detail_modal').modal('hide'); this.detail = null; this.editing = false; },
         go: function(t){
           this.tab = t;
-          if (t === 'stock' && !this.stock) this.loadStock();
+          if (t === 'stock' && !this.stock && !this.stockLoading) this.loadStock(false);
           if (t === 'history' && !this.historyLoaded) this.loadHistory();
           if (t === 'general') { var vm = this; this.$nextTick(function(){ vm.drawMap(); }); }
         },
-        loadStock: function(){
+        // C3 — gọi btcom26 theo nhu cầu qua BE (đệm 5'); force = Làm tươi. Lỗi → thông báo trong tab, panel không vỡ.
+        loadStock: function(force){
           var vm = this; vm.stockLoading = true;
-          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.vnpost.stock', method: 'by_customer', args: [{ customer: this.detail.customer.id }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'vnpost_stock_live', args: [{ customer: this.detail.customer.id, force: !!force }] }).then(function(res){
             vm.stockLoading = false;
-            if (!res.body || !res.body.ok) return toastr.error((res.body && res.body.message) || 'Lỗi tải tồn kho');
-            vm.stock = res.body.result || { rows: [] };
-          }, function(res){ vm.stockLoading = false; toastr.error((res.body && res.body.message) || 'Lỗi tải tồn kho'); });
+            if (!res.body || !res.body.ok) { vm.stock = { ok: false, reason: 'call_failed', message: (res.body && res.body.message) || 'Không gọi được máy chủ' }; return; }
+            vm.stock = res.body.result || { ok: false, reason: 'upstream_unavailable' };
+          }, function(res){ vm.stockLoading = false; vm.stock = { ok: false, reason: 'call_failed', message: (res.body && res.body.message) || 'Không gọi được máy chủ' }; });
         },
-        loadStockStatus: function(){
-          var vm = this;
-          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.vnpost.stock', method: 'status', args: [] }).then(function(res){
-            if (res.body && res.body.ok) vm.stockStatus = res.body.result;
-          }, function(){ /* placeholder: không có quyền/đã tắt → giữ trạng thái trống */ });
+        stockErrorText: function(s){
+          var m = { no_external_code: 'Điểm bán chưa có Mã điểm VNPOST (6 số) — sửa ở tab Thông tin chung.',
+                    upstream_auth: 'btcom26 từ chối (key sai/thu hồi hoặc chưa cấu hình provider) — kiểm tra System → Settings → Providers → btcom26.',
+                    rate_limited: 'Vượt hạn mức gọi btcom26 (60 lần/phút) — thử lại sau ít phút.',
+                    upstream_unavailable: 'Không kết nối được btcom26 — thử lại sau.' };
+          return (m[s.reason] || 'Lỗi lấy tồn kho.') + (s.message ? ' (' + s.message + ')' : '');
         },
         loadHistory: function(){
           var vm = this; this.historyLoading = true;
@@ -769,5 +763,5 @@ block script
         },
         destroyMap: function(){ if (this.map){ try { this.map.remove(); } catch (e) {} this.map = null; } }
       },
-      created: function(){ this.load(); if (POS_TYPE === 'vnpost') this.loadStockStatus(); }
+      created: function(){ this.load(); }
     });

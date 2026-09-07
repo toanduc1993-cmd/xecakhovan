@@ -48,7 +48,39 @@ class RtMobile extends Model {
             customer_request_edit: auth.MOBILE,
             products_stock: auth.MOBILE,
             update_customer_coords: auth.MOBILE,
+            vnpost_stock: auth.MOBILE, // C3 — tồn VNPOST gọi theo nhu cầu (proxy btcom26, đệm 5')
         };
+    }
+
+    /**
+     * C3 (thiết kế lại) — Tồn kho VNPOST GỌI THEO NHU CẦU cho App: { customers: [id…] (≤200), force? }
+     * → { server_time, results: [{ customer, ok, as_of, cached, items[] } | { customer, ok:false, reason }] }.
+     * Chỉ KH TRONG PHẠM VI sale (hợp 3 nguồn C1); ngoài phạm vi → reason 'out_of_scope'. Không lưu tồn,
+     * không đụng sync_bootstrap/sync_delta (App tự đệm trên máy: đầu ngày kéo điểm VNPOST của tuyến hôm nay,
+     * mở bước Kiểm tồn có mạng thì làm tươi với force). Lỗi btcom26 trả cấu trúc, không ném.
+     */
+    async vnpost_stock(arg) {
+        arg = arg || {};
+        const { fetchStockFor, getBtcom26Provider, summarize } = require('../lib/vnpost_stock_live');
+        const ids = [...new Set((Array.isArray(arg.customers) ? arg.customers : [arg.customers]).map((x) => parseInt(x, 10)).filter((x) => x > 0))];
+        if (!ids.length) throw new Error('Thiếu danh sách điểm bán (customers)');
+        if (ids.length > 200) throw new Error('Tối đa 200 điểm bán mỗi lần — gọi nhiều lần nếu hơn');
+        const scope = new Set(await this._safe(() => unionCustomerIdsOfSaleman(this.db, this.user.id), []));
+        const inScope = ids.filter((id) => scope.has(id));
+        const out = ids.filter((id) => !scope.has(id)).map((customer) => ({ customer, ok: false, reason: 'out_of_scope', message: 'Điểm bán không thuộc phạm vi của bạn' }));
+        let r = { server_time: new Date().toISOString(), results: [], stats: { requested: 0, cached: 0, fetched: 0 } };
+        if (inScope.length) {
+            let provider;
+            try {
+                provider = await getBtcom26Provider(this.db);
+            } catch (e) {
+                // Chưa cấu hình provider → mọi KH trong phạm vi trả upstream_auth kèm message (App hiện rõ, không vỡ).
+                return { server_time: r.server_time, results: out.concat(inScope.map((customer) => ({ customer, ok: false, reason: 'upstream_auth', message: e.message }))) };
+            }
+            r = await fetchStockFor(this.db, provider, inScope, { force: !!arg.force });
+        }
+        if (this.log) this.log.info(Object.assign({ saleman: this.user && this.user.id, out_of_scope: out.length, force: !!arg.force }, summarize(r)), 'rt.mobile.vnpost_stock');
+        return { server_time: r.server_time, results: out.concat(r.results) };
     }
 
     /**
@@ -805,21 +837,12 @@ class RtMobile extends Model {
         const customers = await this._customers_by_ids(customerIds);
         const sp = await this._salable_products();
         const surveys = await this._active_surveys();
-        const vnpost_stock = await this._vnpost_stock_rows(customerIds, null); // C3 4B
         return Object.assign(buildBootstrap({
             serverTime, rules, routes, route_lines, customers, products: sp.products, surveys,
-            price_source: sp.price_source, price_error: sp.price_error, vnpost_stock,
+            price_source: sp.price_source, price_error: sp.price_error,
         }), { open_visit });
     }
 
-    /**
-     * C3 4B — Tồn kho VNPOST cho App (offline-first): dòng rt.vnpost.stock của các KH vnpost TRONG PHẠM VI
-     * sale (hợp 3 nguồn C1). since → chỉ dòng synced_at > since. Soft-fail (thiếu model/bảng) → [].
-     */
-    async _vnpost_stock_rows(customerIds, since) {
-        if (!customerIds || !customerIds.length) return [];
-        return this._safe(() => this.db.getModel('rt.vnpost.stock').for_customers(customerIds, since), []);
-    }
 
     /**
      * 64B-BE.2 — Lượt viếng thăm ĐANG MỞ của chính sale đăng nhập (null nếu không có).
@@ -1124,30 +1147,6 @@ class RtMobile extends Model {
         // KH bị gỡ nhưng SAU ĐÓ được gán lại (có trong changed.customers) → không gửi deleted (App giữ KH).
         const keep = new Set(changed.customers.map((c) => c.id));
         tombstones = tombstones.concat(custTombs.filter((t) => !keep.has(t.ref_id)));
-        // C3 4B — tồn VNPOST đổi từ token cho TOÀN BỘ KH trong phạm vi (không chỉ KH vừa đổi) + tombstone
-        // dòng tồn bị xoá sau full (model 'rt.vnpost.stock', không lọc theo sale — App bỏ qua id không có).
-        const scopeIds = await this._safe(() => unionCustomerIdsOfSaleman(this.db, this.user.id), []);
-        // KH VỪA vào phạm vi (có trong changed.customers) → gửi TOÀN BỘ tồn của KH đó (không lọc token),
-        // KH còn lại → chỉ dòng đổi (updated_at > token).
-        const newIds = changed.customers.map((c) => c.id);
-        const newSet = new Set(newIds);
-        const restIds = scopeIds.filter((id) => !newSet.has(id));
-        const fullRows = await this._vnpost_stock_rows(newIds, null);
-        const deltaRows = await this._vnpost_stock_rows(restIds, sinceToken);
-        changed.vnpost_stock = fullRows.concat(deltaRows);
-        // Tombstone dòng tồn (sau full purge) — lọc theo MÃ ĐIỂM trong phạm vi sale (ref_key), không đẩy
-        // hàng chục nghìn id của điểm khác xuống mọi App.
-        const stockTombs = await this._safe(async () => {
-            if (!scopeIds.length) return [];
-            const exts = await this.db.getModel('rt.customer.ext').search([['customer', 'IN', scopeIds], ['pos_type', '=', 'vnpost'], ['external_code', '<>', null]], { fields: ['external_code'], limit: 100000 });
-            const codes = [...new Set(exts.map((e) => e.external_code && String(e.external_code).trim()).filter(Boolean))];
-            if (!codes.length) return [];
-            const dom = [['model', '=', 'rt.vnpost.stock'], ['ref_key', 'IN', codes]];
-            if (sinceToken) dom.push(['at', '>', sinceToken]);
-            const rows = await this.db.getModel('rt.tombstone').search(dom);
-            return rows.filter((t) => t.model === 'rt.vnpost.stock');
-        }, []);
-        tombstones = tombstones.concat(stockTombs);
         changed.surveys = await this._active_surveys(sinceToken);
         const approvals = await this._approvals(sinceToken);
 

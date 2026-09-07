@@ -3,6 +3,8 @@ const axios = require('axios');
 
 /**
  * btcom26 — API tồn kho điểm bán VNPOST (docs/dms-plan/btcom26/HUONG-DAN-TICH-HOP-DMS.md v1.0).
+ * Thiết kế C3 (2026-09-07): BE là PROXY KHÔNG TRẠNG THÁI — App/web hỏi → gọi btcom26 → trả về, KHÔNG lưu tồn,
+ * không job đồng bộ (xem lib/vnpost_stock_live.js, đệm bộ nhớ 5').
  * Cấu hình ở System → Settings → Providers (provider_class = 'btcom26'), lưu MÃ HOÁ trong DB
  * (bám khuôn MinIO/ADR-0003). KHÔNG hardcode URL/key.
  * config: { baseUrl, apiKey, timeoutMs }.

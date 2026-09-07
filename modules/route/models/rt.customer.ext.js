@@ -105,7 +105,26 @@ class RtCustomerExt extends Model {
             coords_cleanup: auth.MANAGE,
             coords_todo: auth.VIEW,
             import_points: auth.MANAGE,
+            vnpost_stock_live: auth.VIEW, // C3 — tab Tồn kho panel điểm bán VNPOST (gọi btcom26 theo nhu cầu)
         };
+    }
+
+    /**
+     * C3 — Tab "Tồn kho" panel điểm bán VNPOST: { customer, force? } → kết quả 1 điểm của lib/vnpost_stock_live
+     * (ok/items/as_of/cached hoặc ok:false + reason/message). Không lưu tồn. Lỗi cấu hình provider → ok:false.
+     */
+    async vnpost_stock_live(arg) {
+        const customer = parseInt(arg && arg.customer, 10);
+        if (!customer) throw new Error('Thiếu điểm bán');
+        const { fetchStockFor, getBtcom26Provider } = require('../lib/vnpost_stock_live');
+        let provider;
+        try {
+            provider = await getBtcom26Provider(this.db);
+        } catch (e) {
+            return { customer, ok: false, reason: 'upstream_auth', message: e.message };
+        }
+        const r = await fetchStockFor(this.db, provider, [customer], { force: !!(arg && arg.force) });
+        return Object.assign({ server_time: r.server_time }, r.results[0] || { customer, ok: false, reason: 'no_external_code' });
     }
 
     /**
