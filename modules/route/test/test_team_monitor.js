@@ -56,6 +56,13 @@ describe('C4 · rt.dashboard._owner_saleman_ids', () => {
         assert.deepEqual((await m._owner_saleman_ids(73)).sort(), [7, 9]);
         assert.deepEqual(await m._owner_saleman_ids('81'), [8]);
         assert.deepEqual(await m._owner_saleman_ids(999), []);
+        assert.deepEqual(await m._owner_saleman_ids('abc'), []); // owner rác → rỗng, không lộ
+        assert.deepEqual(await m._owner_saleman_ids(0), []);
+    });
+    it('owner rác ("abc") → monitor_board/team_overview rỗng, KHÔNG rơi về "không lọc"', async () => {
+        const m = makeDash(FX());
+        assert.equal((await m.monitor_board({ owner: 'abc' })).staff.length, 0);
+        assert.equal((await m.team_overview({ date: TODAY, owner: 'abc' })).sales_total, 0);
     });
 });
 

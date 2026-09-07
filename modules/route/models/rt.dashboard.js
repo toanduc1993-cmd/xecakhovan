@@ -39,9 +39,17 @@ class RtDashboard extends Model {
      * Không truyền owner → null (KHÔNG lọc). owner không hợp lệ / không ai gán → [] (rỗng, không lộ).
      * 2 truy vấn gộp (storer_user → user), không N+1.
      */
+    /** owner từ arg: không truyền/rỗng → null (không lọc); truyền mà không phải số dương → NaN (rác → rỗng). */
+    static _parseOwner(v) {
+        if (v == null || v === '') return null;
+        const o = Number(v);
+        return Number.isFinite(o) && o > 0 ? o : NaN;
+    }
+
     async _owner_saleman_ids(owner) {
-        const o = owner != null && owner !== '' ? Number(owner) : null;
-        if (!o || !Number.isFinite(o)) return null;
+        const o = RtDashboard._parseOwner(owner);
+        if (o === null) return null;
+        if (Number.isNaN(o)) return []; // owner rác → KHÔNG lộ dữ liệu của ai
         const StorerUser = this.db.getModel('wh.storer.user');
         const links = await StorerUser.search([['storer', '=', o]], { fields: ['party'], limit: 100000 });
         const parties = [...new Set(links.map((l) => l.party).filter((x) => x != null))];
@@ -72,8 +80,9 @@ class RtDashboard extends Model {
         const start = r.today.from;
         const end = r.today.to;
         const dow = date.isoWeekday() + 1; // 2..8 (T2..CN)
-        const owner = arg.owner != null && arg.owner !== '' ? Number(arg.owner) : null;
-        const scopeIds = await this._owner_saleman_ids(owner);
+        const ownerRaw = RtDashboard._parseOwner(arg.owner);
+        const owner = ownerRaw === null || Number.isNaN(ownerRaw) ? null : ownerRaw; // NaN → scope [] bên dưới
+        const scopeIds = await this._owner_saleman_ids(arg.owner);
 
         const Setting = this.db.getModel('res.setting');
         const thrMin = await this._safe(() => Setting.readInt('route.staff_online_threshold_min', 15), 15);
@@ -369,7 +378,8 @@ class RtDashboard extends Model {
                 ['created_at', '>=', start], ['created_at', '<=', end],
                 ['status', '<>', Order.STATUS.CANCELED],
             ];
-            if (arg.owner != null && arg.owner !== '') dom.push(['owner', '=', Number(arg.owner)]); // C4
+            const o = RtDashboard._parseOwner(arg.owner); // C4 — owner rác đã làm tracks rỗng (usernames rỗng → return sớm)
+            if (o !== null && !Number.isNaN(o)) dom.push(['owner', '=', o]);
             const rows = await Order.search(dom, { fields: [{ col: 'created_by', as: 'created_by' }, { col: 'id', func: 'COUNT', as: 'orders' }, { col: 'total_cost', func: 'SUM', as: 'revenue' }], groupby: 'created_by', orderBy: [] });
             for (const o of rows) orderByUser[o.created_by] = { orders: parseInt(o.orders) || 0, revenue: Number(o.revenue) || 0 };
         });

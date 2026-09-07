@@ -77,6 +77,8 @@ describe('C2 · rt.customer.ext._validate_pos_fields (save_full/create_full)', (
         const m = make({});
         await assert.rejects(() => m._validate_pos_fields({ pos_type: 'btnet', external_code: '123456' }, 9, null), /chỉ dùng cho điểm bán loại VNPOST/);
         assert.deepEqual(await m._validate_pos_fields({ pos_type: 'btnet', external_code: '' }, 9, null), { pos_type: 'btnet', external_code: null });
+        // đổi vnpost→btnet KHÔNG gửi external_code (form ẩn ô mã) → vẫn null hoá mã cũ
+        assert.deepEqual(await m._validate_pos_fields({ pos_type: 'btnet' }, 9, 'vnpost'), { pos_type: 'btnet', external_code: null });
         assert.deepEqual(await m._validate_pos_fields({ external_code: '654321' }, 9, 'vnpost'), { external_code: '654321' });
         await assert.rejects(() => m._validate_pos_fields({ external_code: '654321' }, 9, null), /chỉ dùng cho/);
         assert.deepEqual(await m._validate_pos_fields({ area: 'x' }, 9, null), { area: 'x' }); // không đụng
@@ -118,9 +120,10 @@ describe('C2 · points(pos_type) lọc 2 lối vào + overlay_coords gắn pos_t
     it('overlay_coords: KH có ext vnpost → pos_type/external_code; KH không có ext → btnet/null', async () => {
         const m = new RtCustomerExt(baseDb({}));
         m.context = { user: { id: 7 } };
-        m.search = async () => [{ customer: 1, pos_type: 'vnpost', external_code: '123456', lat: 21, lng: 105 }];
-        const rows = [{ id: 1 }, { id: 2 }];
+        m.search = async () => [{ customer: 1, pos_type: 'vnpost', external_code: '123456', lat: 21, lng: 105 }, { customer: 3, pos_type: 'btnet', external_code: '999999' }];
+        const rows = [{ id: 1 }, { id: 2 }, { id: 3 }];
         await m.overlay_coords(rows);
+        assert.equal(rows[2].external_code, null); // btnet còn mã cũ trong DB → KHÔNG đẩy xuống App
         assert.equal(rows[0].pos_type, 'vnpost');
         assert.equal(rows[0].external_code, '123456');
         assert.equal(rows[0].address_lat, 21);

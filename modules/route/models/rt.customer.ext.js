@@ -68,7 +68,9 @@ class RtCustomerExt extends Model {
         }
         if (eff !== 'vnpost') {
             if (data.external_code) throw new Error('Mã điểm VNPOST chỉ dùng cho điểm bán loại VNPOST');
-            if ('external_code' in data) data.external_code = null;
+            // LUÔN null hoá (kể cả payload không gửi external_code): đổi vnpost→btnet mà mã cũ nằm lại DB
+            // thì đổi lại vnpost mã "sống lại" và index partial ném lỗi SQL thô nếu đã cấp cho điểm khác.
+            data.external_code = null;
             return data;
         }
         if (data.external_code) {
@@ -361,7 +363,7 @@ class RtCustomerExt extends Model {
                 const e = by[c.id];
                 // C2 — overlay loại điểm bán + mã VNPOST (KH không có ext ⇒ btnet) cho App/sync.
                 c.pos_type = normalizePosType(e && e.pos_type);
-                c.external_code = (e && e.external_code) || null;
+                c.external_code = c.pos_type === 'vnpost' ? ((e && e.external_code) || null) : null;
                 if (!e) continue;
                 if (e.lat != null && e.lng != null) {
                     c.address_lat = e.lat;

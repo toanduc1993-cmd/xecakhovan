@@ -1,7 +1,7 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
-const { customersOfSaleman, routeIdsOfSaleman } = require('../lib/route_membership');
+const { customersOfSalemanCurrentOrFuture, routeIdsOfSaleman } = require('../lib/route_membership');
 const required = true;
 
 const SOURCES = ['manual', 'created'];
@@ -75,17 +75,24 @@ class RtCustomerSaleman extends Model {
         let added = 0;
         for (const customer of ids) {
             if (existedSet.has(customer)) continue;
-            await this.write({ customer, saleman, source, assigned_by: arg.assigned_by != null ? arg.assigned_by : this._actor(), assigned_at: now });
-            added += 1;
+            try {
+                await this.write({ customer, saleman, source, assigned_by: arg.assigned_by != null ? arg.assigned_by : this._actor(), assigned_at: now });
+                added += 1;
+            } catch (e) {
+                // 2 request đồng thời cùng cặp → UNIQUE(customer, saleman) nổ → tính là đã có (idempotent).
+                if (!/unique|duplicate|đã tồn tại/i.test(String(e.message))) throw e;
+            }
         }
         return { saleman, added, skipped: ids.length - added, customers: ids };
     }
 
     /**
-     * unassign({ saleman, customers }) — gỡ dòng gán trực tiếp (manual/created). Dòng "trong tuyến"
-     * KHÔNG gỡ ở đây. Sau khi gỡ, KH KHÔNG còn nguồn nào khác với sale (không trong tuyến, không
-     * do sale tạo) → ghi tombstone wh.customer (kèm saleman) để App gỡ khỏi máy qua sync_delta.
-     * Trả { removed, tombstoned: [customer…] }.
+     * unassign({ saleman, customers }) — gỡ dòng GÁN TAY (source='manual'). Dòng 'created' (sale tự
+     * tạo) KHÔNG gỡ được: KH vẫn thuộc phạm vi qua created_by_saleman và seed chạy lại sẽ thêm lại →
+     * gỡ chỉ là no-op đánh lừa người quản trị; báo về skipped_created. Dòng "trong tuyến" gỡ ở màn tuyến.
+     * Sau khi gỡ, KH KHÔNG còn nguồn nào khác với sale (không trong tuyến hiện tại/sắp tới, không do
+     * sale tạo) → ghi tombstone wh.customer (kèm saleman) để App gỡ khỏi máy qua sync_delta.
+     * Trả { removed, skipped_created: [customer…], tombstoned: [customer…] }.
      */
     async unassign(arg) {
         arg = arg || {};
@@ -93,12 +100,14 @@ class RtCustomerSaleman extends Model {
         if (!saleman) throw new Error('Thiếu nhân viên (saleman)');
         const ids = RtCustomerSaleman._ids(arg.customers);
         if (!ids.length) throw new Error('Chưa chọn điểm bán');
-        const rows = await this.search([['saleman', '=', saleman], ['customer', 'IN', ids]], { fields: ['id', 'customer'], limit: 100000 });
-        if (!rows.length) return { saleman, removed: 0, tombstoned: [] };
+        const all = await this.search([['saleman', '=', saleman], ['customer', 'IN', ids]], { fields: ['id', 'customer', 'source'], limit: 100000 });
+        const skipped_created = all.filter((r) => r.source === 'created').map((r) => r.customer);
+        const rows = all.filter((r) => r.source !== 'created');
+        if (!rows.length) return { saleman, removed: 0, skipped_created, tombstoned: [] };
         await this.remove([['id', 'IN', rows.map((r) => r.id)]]);
         const removedIds = rows.map((r) => r.customer);
-        // Nguồn còn lại: trong tuyến hiệu lực + KH do chính sale tạo.
-        const inRoute = new Set(await customersOfSaleman(this.db, saleman));
+        // Nguồn còn lại: trong tuyến (phân công hiện tại HOẶC sắp tới) + KH do chính sale tạo.
+        const inRoute = new Set(await customersOfSalemanCurrentOrFuture(this.db, saleman));
         const created = await this.db.getModel('wh.customer').search(
             [['id', 'IN', removedIds], ['created_by_saleman', '=', saleman]], { fields: ['id'], limit: 100000 });
         const createdSet = new Set(created.map((c) => c.id));
@@ -110,14 +119,14 @@ class RtCustomerSaleman extends Model {
                 await Tomb.write({ model: 'wh.customer', ref_id: customer, saleman, at });
             }
         }
-        return { saleman, removed: rows.length, tombstoned };
+        return { saleman, removed: rows.length, skipped_created, tombstoned };
     }
 
     /**
      * by_saleman({ saleman }) — danh sách điểm bán theo sale (HỢP 3 nguồn), mỗi KH 1 dòng:
      * { customer, code, name, address, contact_number, sources: ['route'|'manual'|'created'…],
-     *   source_text, routes: 'T2-PT, …', direct: bool (có dòng gán trực tiếp → gỡ được ở màn này),
-     *   assigned_at }. Gom 4 truy vấn (tuyến, dòng tuyến, gán trực tiếp, KH) — không N+1.
+     *   source_text, routes: 'T2-PT, …', direct: bool (có dòng GÁN TAY → gỡ được ở màn này; chỉ
+     *   'created'/'route' → không gỡ ở đây), assigned_at }. Gom 4 truy vấn (tuyến, dòng tuyến, gán trực tiếp, KH) — không N+1.
      */
     async by_saleman(arg) {
         arg = arg || {};
@@ -145,8 +154,9 @@ class RtCustomerSaleman extends Model {
         }
         for (const d of direct) {
             const x = ensure(d.customer);
-            x.sources.add(SOURCES.includes(d.source) ? d.source : 'manual');
-            x.direct = true;
+            const src = SOURCES.includes(d.source) ? d.source : 'manual';
+            x.sources.add(src);
+            if (src === 'manual') x.direct = true;
             x.assigned_at = d.assigned_at || d.created_at || null;
         }
         for (const c of created) {

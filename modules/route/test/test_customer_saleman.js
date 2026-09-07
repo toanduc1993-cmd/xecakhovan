@@ -84,7 +84,7 @@ describe('C1 · rt.customer.saleman.assign / unassign', () => {
         assert.equal(m._fx.rows.find((x) => x.customer === 102).source, 'created');
         assert.equal(m._fx.rows.find((x) => x.customer === 101).source, 'manual');
     });
-    it('unassign: gỡ dòng; KH KHÔNG còn nguồn khác → tombstone wh.customer kèm saleman; còn trong tuyến / tự tạo → không tombstone', async () => {
+    it('unassign: gỡ dòng MANUAL; KH KHÔNG còn nguồn khác → tombstone wh.customer kèm saleman; còn trong tuyến → không tombstone; dòng created KHÔNG gỡ (skipped_created)', async () => {
         const m = makeModel({
             customers: CUSTS,
             rows: [{ id: 1, customer: 101, saleman: 7, source: 'manual' }, { id: 2, customer: 102, saleman: 7, source: 'created' }, { id: 3, customer: 103, saleman: 7, source: 'manual' }],
@@ -92,16 +92,38 @@ describe('C1 · rt.customer.saleman.assign / unassign', () => {
             lines: [{ route: 10, customer: 103, active: true }], // 103 vẫn trong tuyến
         });
         const r = await m.unassign({ saleman: 7, customers: [101, 102, 103] });
-        assert.equal(r.removed, 3);
-        assert.deepEqual(r.tombstoned, [101]); // 102 do sale tạo, 103 trong tuyến → giữ
+        assert.equal(r.removed, 2);
+        assert.deepEqual(r.skipped_created, [102]); // sale tự tạo → không gỡ (no-op đánh lừa)
+        assert.deepEqual(r.tombstoned, [101]);      // 103 trong tuyến → giữ
         assert.deepEqual(m._fx.tombs.map((t) => ({ model: t.model, ref_id: t.ref_id, saleman: t.saleman })), [{ model: 'wh.customer', ref_id: 101, saleman: 7 }]);
         assert.ok(m._fx.tombs[0].at instanceof Date);
-        assert.equal(m._fx.rows.length, 0);
+        assert.deepEqual(m._fx.rows.map((x) => x.customer), [102]);
+    });
+    it('unassign: KH thuộc phân công SẮP TỚI (from_date ngày mai) → vẫn coi là có nguồn, KHÔNG tombstone', async () => {
+        const tomorrow = new Date(Date.now() + 86400 * 1000).toISOString().slice(0, 10);
+        const m = makeModel({
+            customers: CUSTS,
+            rows: [{ id: 1, customer: 101, saleman: 7, source: 'manual' }],
+            assigns: [{ route: 10, from_date: tomorrow, to_date: null }],
+            lines: [{ route: 10, customer: 101, active: true }],
+        });
+        const r = await m.unassign({ saleman: 7, customers: [101] });
+        assert.equal(r.removed, 1);
+        assert.deepEqual(r.tombstoned, []);
+        // phân công ĐÃ HẾT HẠN → không còn nguồn → tombstone
+        const m2 = makeModel({ customers: CUSTS, rows: [{ id: 1, customer: 101, saleman: 7, source: 'manual' }], assigns: [{ route: 10, from_date: null, to_date: '2020-01-01' }], lines: [{ route: 10, customer: 101, active: true }] });
+        assert.deepEqual((await m2.unassign({ saleman: 7, customers: [101] })).tombstoned, [101]);
     });
     it('unassign KH không có dòng gán → removed 0, không tombstone', async () => {
         const m = makeModel({ customers: CUSTS });
         const r = await m.unassign({ saleman: 7, customers: [101] });
-        assert.deepEqual(r, { saleman: 7, removed: 0, tombstoned: [] });
+        assert.deepEqual(r, { saleman: 7, removed: 0, skipped_created: [], tombstoned: [] });
+    });
+    it('assign: 2 request đồng thời cùng cặp → lỗi unique được tính là skipped, không ném', async () => {
+        const m = makeModel({ customers: CUSTS });
+        m.write = async () => { throw new Error('duplicate key value violates unique constraint'); };
+        const r = await m.assign({ saleman: 7, customers: [101] });
+        assert.deepEqual([r.added, r.skipped], [0, 1]);
     });
 });
 
@@ -122,7 +144,7 @@ describe('C1 · by_saleman — hợp 3 nguồn, mỗi KH 1 dòng, cột Nguồn 
         assert.equal(by[101].routes, 'T2-PT');
         assert.equal(by[101].source_text, 'Gán tay · Trong tuyến');
         assert.deepEqual(by[102].sources, ['created']);
-        assert.equal(by[102].direct, true);
+        assert.equal(by[102].direct, false); // chỉ 'created' → không gỡ ở màn này (KH vẫn thuộc sale qua created_by_saleman)
         assert.deepEqual(by[103].sources, ['route']);
         assert.equal(by[103].direct, false); // chỉ trong tuyến → gỡ ở màn tuyến
         assert.equal(by[103].routes, 'T2-PT'); // tuyến 11 chưa hiệu lực → không tính
@@ -209,6 +231,29 @@ describe('C1 · route_membership: directCustomerIdsOfSaleman / unionCustomerIdsO
     });
 });
 
+describe('C1 · isCustomerInSalemanScope — guard theo HỢP 3 nguồn (sửa toạ độ / yêu cầu sửa KH / xem đơn)', () => {
+    const { isCustomerInSalemanScope } = require('../lib/route_membership');
+    function db(fx) {
+        return baseDb({
+            'rt.route.assignment': { search: async () => fx.assigns || [] },
+            'rt.route.line': { first: async (d) => ((fx.lines || []).find((l) => l.customer === dom(d, 'customer', '=')) || null) },
+            'rt.customer.saleman': { first: async (d) => ((fx.direct || []).includes(dom(d, 'customer', '=')) ? { id: 1 } : null) },
+            'wh.customer': { first: async (d) => ((fx.created || []).includes(dom(d, 'id', '=')) ? { id: 1 } : null) },
+        });
+    }
+    it('trong tuyến / gán tay / tự tạo → true; không nguồn nào → false', async () => {
+        const fx = { assigns: [{ route: 10, from_date: null, to_date: null }], lines: [{ route: 10, customer: 1 }], direct: [2], created: [3] };
+        assert.equal(await isCustomerInSalemanScope(db(fx), 7, 1), true);
+        assert.equal(await isCustomerInSalemanScope(db(fx), 7, 2), true);
+        assert.equal(await isCustomerInSalemanScope(db(fx), 7, '3'), true);
+        assert.equal(await isCustomerInSalemanScope(db(fx), 7, 4), false);
+    });
+    it('thiếu model gán / wh.customer không có first → fail-closed (chỉ còn tuyến)', async () => {
+        const d = baseDb({ 'rt.route.assignment': { search: async () => [] }, 'rt.route.line': { first: async () => null }, 'wh.customer': { search: async () => [] } });
+        assert.equal(await isCustomerInSalemanScope(d, 7, 9), false);
+    });
+});
+
 describe('C1 · rt.mobile sync theo phạm vi HỢP + tombstone KH theo sale', () => {
     function makeMobile(fx) {
         const db = baseDb({
@@ -264,6 +309,23 @@ describe('C1 · rt.mobile sync theo phạm vi HỢP + tombstone KH theo sale', (
         assert.deepEqual(r.deleted.customers, [103]);
         assert.deepEqual(r.deleted.route_lines, []); // không có tuyến → không đọc tombstone dòng tuyến
         assert.ok(JSON.stringify(m.db.getModel('rt.customer.saleman') && r).length); // sanity
+    });
+    it('delta: KH gán TAY đổi hồ sơ sau token (dòng gán không đổi) → vẫn xuống changed.customers', async () => {
+        const fx = { assigns: [], customers: CUST, direct: [{ customer: 101 }, { customer: 102 }] };
+        const m = makeMobile(fx);
+        // rt.customer.saleman: có token → lần 1 (lọc updated_at) trả rỗng, lần 2 (không lọc) trả cả 2;
+        // wh.customer: id IN + updated_at > token → chỉ 102 đổi hồ sơ.
+        const RS = m.db.getModel('rt.customer.saleman');
+        RS.search = async (d) => (dom(d, 'updated_at', '>') ? [] : fx.direct);
+        const C = m.db.getModel('wh.customer');
+        const orig = C.search;
+        C.search = async (d) => {
+            const ids = dom(d, 'id', 'IN');
+            if (ids && dom(d, 'updated_at', '>')) return [{ id: 102 }];
+            return orig(d);
+        };
+        const r = await m.sync_delta({ sync_token: '2026-09-01T00:00:00.000Z' });
+        assert.deepEqual(r.changed.customers.map((c) => c.id), [102]);
     });
     it('delta: KH bị gỡ rồi gán lại (có trong changed) → KHÔNG gửi deleted cho KH đó', async () => {
         const m = makeMobile({ assigns: [], customers: CUST, direct: [{ customer: 103 }], tombstones: [{ model: 'wh.customer', ref_id: 103, saleman: 7 }] });

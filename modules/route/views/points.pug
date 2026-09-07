@@ -382,7 +382,8 @@ block main
             .form-row
               .form-group.col-md-6
                 label Loại điểm bán
-                select.form-control(v-model="createForm.pos_type")
+                //- Khoá theo lối vào (BTNET / VNPOST) — tạo ở màn nào là loại đó, tránh điểm vừa tạo biến mất khỏi danh sách
+                select.form-control(v-model="createForm.pos_type", disabled)
                   option(value="btnet") BTNET
                   option(value="vnpost") VNPOST
               .form-group.col-md-6(v-if="createForm.pos_type === 'vnpost'")

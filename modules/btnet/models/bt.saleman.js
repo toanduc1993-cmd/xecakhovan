@@ -10,7 +10,7 @@ const { salePriceForOwner } = require('../lib/sale_price');
 const { explodeToBaseItems } = require('../../sale/lib/combo_stock');
 const { BUCKET_KEYS, OTHER_KEY, parseSegments, splitRefs, allBucketRefs, bucketCatalog, resolveSegmentGroup, applySegmentGroup } = require('../lib/segments');
 const { splitCustomerFields, normalizeCustomerFields } = require('../../route/lib/points');
-const { isCustomerInSalemanRoute } = require('../../route/lib/route_membership');
+const { isCustomerInSalemanScope } = require('../../route/lib/route_membership');
 const { normalizeLineMoney } = require('../../sale/lib/order_totals');
 const kpiResults = require('../../kpi/lib/results');
 
@@ -1101,7 +1101,7 @@ class BtnetSaleman extends Model {
         // Kiểm soát dữ liệu: đơn người khác tạo chỉ xem được khi KH thuộc tuyến của sale.
         if (order.created_by !== this.user.username) {
             const inRoute = order.customer != null
-                && await isCustomerInSalemanRoute(this.db, this.user.id, order.customer);
+                && await isCustomerInSalemanScope(this.db, this.user.id, order.customer); // C1: hợp 3 nguồn
             if (!inRoute) throw new Error('Không tìm thấy đơn hàng'); // không lộ đơn ngoài phạm vi
         }
         if (order.shipping_address){

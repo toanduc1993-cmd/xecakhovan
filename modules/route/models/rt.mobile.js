@@ -8,7 +8,7 @@ const { scheduledLines, shapeTodayPoint } = require('../lib/schedule');
 const { pathDistanceMeters, haversineMeters } = require('../lib/geo');
 const { customerCoords } = require('../lib/points');
 const { parseSegments, segmentOfCustomer } = require('../../btnet/lib/segments');
-const { isCustomerInSalemanRoute } = require('../lib/route_membership');
+const { isCustomerInSalemanScope } = require('../lib/route_membership');
 const { comboAvailable, explodeToBaseItems } = require('../../sale/lib/combo_stock');
 const { directCustomerIdsOfSaleman } = require('../lib/route_membership');
 const { isAllowedMime, normalizeContext, buildFileId, MAX_EDGE } = require('../lib/upload');
@@ -84,7 +84,7 @@ class RtMobile extends Model {
 
         // (1) KH thuộc tuyến của sale — đọc NGUỒN SỰ THẬT rt.* (bt_saleman_route là bảng cũ,
         // cầu nối best-effort hay lệch → chặn oan dù App thấy KH trong tuyến).
-        const inRoute = await isCustomerInSalemanRoute(this.db, this.user.id, customer);
+        const inRoute = await isCustomerInSalemanScope(this.db, this.user.id, customer);
         if (!inRoute) throw new Error('Khách hàng không thuộc tuyến của bạn');
 
         // (2) Chứng minh CÓ MẶT: đã check-in tại chính KH này trong CỬA SỔ N GIỜ gần nhất
@@ -216,7 +216,7 @@ class RtMobile extends Model {
         // BE-1 — phạm vi: chỉ được yêu cầu sửa KH thuộc tuyến của chính sale.
         // Đọc rt.* (nguồn sự thật): trước đây đọc bt_saleman_route (cũ, lệch) → BE ném lỗi dù App
         // thấy KH trong tuyến → draft không được tạo → HÀNG ĐỢI DUYỆT RỖNG (bug 36A).
-        const inRoute = await isCustomerInSalemanRoute(this.db, this.user.id, arg.customer);
+        const inRoute = await isCustomerInSalemanScope(this.db, this.user.id, arg.customer);
         if (!inRoute) throw new Error('Khách hàng không thuộc tuyến của bạn');
         // BẮT BUỘC (gói gộp C) — chặn NGAY lúc sale gửi (không chờ approve — quá muộn, khó hiểu).
         // Kiểm GIÁ TRỊ HIỆU LỰC SAU KHI ÁP changes: KH đã đủ 2 trường mà changes không đụng → hợp lệ.
@@ -481,11 +481,23 @@ class RtMobile extends Model {
     async _direct_customer_ids_changed(sinceToken) {
         return this._safe(async () => {
             const since = sinceToken ? [['updated_at', '>', sinceToken]] : [];
+            const Cust = this.db.getModel('wh.customer');
             const [rows, created] = await Promise.all([
                 this.db.getModel('rt.customer.saleman').search([['saleman', '=', this.user.id], ...since], { fields: ['customer'], limit: 100000 }),
-                this.db.getModel('wh.customer').search([['created_by_saleman', '=', this.user.id], ...since], { fields: ['id'], limit: 100000 }),
+                Cust.search([['created_by_saleman', '=', this.user.id], ...since], { fields: ['id'], limit: 100000 }),
             ]);
-            return [...new Set([...rows.map((r) => r.customer), ...created.map((c) => c.id)].filter((x) => x != null))];
+            const out = new Set([...rows.map((r) => r.customer), ...created.map((c) => c.id)].filter((x) => x != null));
+            // KH gán TAY đổi hồ sơ (tên/SĐT/toạ độ) sau token: dòng gán không đổi updated_at → phải
+            // dò theo chính wh.customer của các KH đang gán (không lọc token ở dòng gán).
+            if (sinceToken) {
+                const all = await this.db.getModel('rt.customer.saleman').search([['saleman', '=', this.user.id]], { fields: ['customer'], limit: 100000 });
+                const ids = [...new Set(all.map((r) => r.customer).filter((x) => x != null && !out.has(x)))];
+                if (ids.length) {
+                    const changed = await Cust.search([['id', 'IN', ids], ['updated_at', '>', sinceToken]], { fields: ['id'], limit: 100000 });
+                    for (const c of changed) out.add(c.id);
+                }
+            }
+            return [...out];
         }, []);
     }
 
