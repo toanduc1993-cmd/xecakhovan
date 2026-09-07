@@ -26,8 +26,184 @@ class RtDashboard extends Model {
             staff_locations: auth.MONITOR,
             monitor_board: auth.MONITOR,
             checkin_points: auth.MONITOR,
+            // C4 — tổng hợp đội cho tab Giám sát trên App (lọc theo chủ hàng)
+            team_overview: auth.MONITOR,
+            team_sales: auth.MONITOR,
         };
     }
+
+    /* ===================== C4 — lọc theo CHỦ HÀNG (owner) ===================== */
+
+    /**
+     * Tập user id "thuộc chủ hàng" = user có party gán vào wh_storer_user(storer=owner).
+     * Không truyền owner → null (KHÔNG lọc). owner không hợp lệ / không ai gán → [] (rỗng, không lộ).
+     * 2 truy vấn gộp (storer_user → user), không N+1.
+     */
+    async _owner_saleman_ids(owner) {
+        const o = owner != null && owner !== '' ? Number(owner) : null;
+        if (!o || !Number.isFinite(o)) return null;
+        const StorerUser = this.db.getModel('wh.storer.user');
+        const links = await StorerUser.search([['storer', '=', o]], { fields: ['party'], limit: 100000 });
+        const parties = [...new Set(links.map((l) => l.party).filter((x) => x != null))];
+        if (!parties.length) return [];
+        const User = this.db.getModel('user');
+        const users = await User.search([['party_id', 'IN', parties]], { fields: ['id'], limit: 100000 });
+        return [...new Set(users.map((u) => u.id))];
+    }
+
+    /** Lọc danh sách theo tập id sale (null = không lọc). */
+    static _inScope(scopeIds, id) {
+        return scopeIds == null || scopeIds.includes(id);
+    }
+
+    /**
+     * C4 — Phạm vi + số liệu từng sale trong ngày (dùng chung team_overview / team_sales).
+     * Nguồn Y HỆT monitor_board (số khớp Dashboard web cùng kỳ): kế hoạch = routeCustomersByDay
+     * (rt.*), đã thăm = check-in DISTINCT KH (bt_saleman_checkin), đơn/doanh số = sale.order theo
+     * created_by (username) trong ngày, không tính đơn huỷ; vị trí/online = rt.track mới nhất.
+     * Sale trong phạm vi = có phân công tuyến hiệu lực ∪ có check-in ∪ có track trong ngày, lọc owner.
+     * Đơn còn lọc thêm sale_order.owner = owner (đơn bán cho chủ hàng đó).
+     */
+    async _team_scope(arg) {
+        arg = arg || {};
+        const date = arg.date ? moment(arg.date) : moment();
+        if (!date.isValid()) throw new Error('Ngày không hợp lệ');
+        const r = ranges(date);
+        const start = r.today.from;
+        const end = r.today.to;
+        const dow = date.isoWeekday() + 1; // 2..8 (T2..CN)
+        const owner = arg.owner != null && arg.owner !== '' ? Number(arg.owner) : null;
+        const scopeIds = await this._owner_saleman_ids(owner);
+
+        const Setting = this.db.getModel('res.setting');
+        const thrMin = await this._safe(() => Setting.readInt('route.staff_online_threshold_min', 15), 15);
+
+        // Phân công tuyến hiệu lực trong ngày → tập sale "có kế hoạch".
+        const assigns = await this._safe(() => this.db.getModel('rt.route.assignment').search([], { fields: ['saleman', 'from_date', 'to_date'], limit: 100000 }), []);
+        const d0 = date.clone().startOf('day');
+        const assignedIds = new Set(assigns
+            .filter((a) => a.saleman != null
+                && (a.from_date == null || !moment(a.from_date).startOf('day').isAfter(d0))
+                && (a.to_date == null || !moment(a.to_date).startOf('day').isBefore(d0)))
+            .map((a) => a.saleman));
+
+        const Track = this.db.getModel('rt.track');
+        const tracks = await this._safe(() => Track.search([], {
+            distinct_on: 'saleman', orderBy: ['saleman', 'at', 'DESC'],
+            includes: ['saleman'], fields: ['*', 'saleman.name'],
+        }), []);
+        const trackBy = {};
+        for (const t of tracks) trackBy[t.saleman] = t;
+
+        const Checkin = this.db.getModel('bt.saleman.checkin');
+        const checkins = await this._safe(() => Checkin.search(
+            [['checkin_at', '>=', start], ['checkin_at', '<=', end]], { fields: ['saleman_id', 'customer_id', 'checkin_at'], limit: 100000 }), []);
+        const visitDone = {};
+        const lastCheckin = {};
+        const checkinCount = {};
+        for (const c of checkins) {
+            (visitDone[c.saleman_id] = visitDone[c.saleman_id] || new Set()).add(c.customer_id);
+            checkinCount[c.saleman_id] = (checkinCount[c.saleman_id] || 0) + 1;
+            if (!lastCheckin[c.saleman_id] || moment(c.checkin_at).isAfter(lastCheckin[c.saleman_id])) lastCheckin[c.saleman_id] = c.checkin_at;
+        }
+
+        const { routeCustomersByDay } = require('../lib/route_membership');
+        const visitPlan = await this._safe(() => routeCustomersByDay(this.db, dow, date.toDate()), {});
+
+        // Tập sale trong phạm vi (đã lọc owner).
+        const all = new Set([...assignedIds, ...Object.keys(trackBy).map(Number), ...Object.keys(visitDone).map(Number)]);
+        const ids = [...all].filter((id) => RtDashboard._inScope(scopeIds, id));
+
+        const User = this.db.getModel('user');
+        const users = ids.length ? await this._safe(() => User.search([['id', 'IN', ids]], { fields: ['id', 'username', 'name'], limit: 100000 }), []) : [];
+        const userById = {};
+        for (const u of users) userById[u.id] = u;
+
+        const orderByUser = {};
+        await this._safe(async () => {
+            const Order = this.db.getModel('sale.order');
+            const usernames = users.map((u) => u.username).filter(Boolean);
+            if (!usernames.length) return;
+            const dom = [
+                ['created_by', 'IN', usernames],
+                ['created_at', '>=', start], ['created_at', '<=', end],
+                ['status', '<>', Order.STATUS.CANCELED],
+            ];
+            if (owner) dom.push(['owner', '=', owner]);
+            const rows = await Order.search(dom, { fields: [{ col: 'created_by', as: 'created_by' }, { col: 'id', func: 'COUNT', as: 'orders' }, { col: 'total_cost', func: 'SUM', as: 'revenue' }], groupby: 'created_by', orderBy: [] });
+            for (const o of rows) orderByUser[o.created_by] = { orders: parseInt(o.orders) || 0, revenue: Number(o.revenue) || 0 };
+        });
+
+        const now = new Date();
+        const sales = ids.map((id) => {
+            const u = userById[id] || {};
+            const t = trackBy[id];
+            const ord = orderByUser[u.username] || { orders: 0, revenue: 0 };
+            const done = visitDone[id] ? visitDone[id].size : 0;
+            return {
+                saleman: id,
+                name: u.name || (t && t.saleman_name) || ('NV ' + id),
+                username: u.username || null,
+                online: t ? isOnline(t.at, thrMin * 60, now) : false,
+                last_at: t ? t.at : null,
+                lat: t ? t.lat : null, lng: t ? t.lng : null,
+                visit_plan: visitPlan[id] || 0,
+                visit_done: done,
+                checkins: checkinCount[id] || 0,
+                last_checkin_at: lastCheckin[id] || null,
+                orders: ord.orders,
+                revenue: ord.revenue,
+                active: done > 0 || !!(t && moment(t.at).isBetween(start, end, null, '[]')),
+            };
+        });
+        return { date: date.format('YYYY-MM-DD'), owner, threshold_min: thrMin, sales };
+    }
+
+    /**
+     * C4 — Tổng quan đội trong ngày (App tab Giám sát, quyền rt_monitor): { date, owner, sales_total,
+     * sales_active, sales_online, visit_plan, visit_done, checkins, orders, revenue }.
+     * arg { date?, owner? } — owner = id chủ hàng (wh.storer) để lọc.
+     */
+    async team_overview(arg) {
+        const s = await this._team_scope(arg);
+        const sum = (k) => s.sales.reduce((a, x) => a + (Number(x[k]) || 0), 0);
+        return {
+            date: s.date, owner: s.owner,
+            sales_total: s.sales.length,
+            sales_active: s.sales.filter((x) => x.active).length,
+            sales_online: s.sales.filter((x) => x.online).length,
+            visit_plan: sum('visit_plan'),
+            visit_done: sum('visit_done'),
+            checkins: sum('checkins'),
+            orders: sum('orders'),
+            revenue: sum('revenue'),
+        };
+    }
+
+    /**
+     * C4 — Danh sách sale kèm số liệu từng người + KPI % (tháng của `date`, từ module KPI —
+     * kpi/lib/results.by_saleman, soft-fail → null). Sắp: online trước, rồi tên.
+     */
+    async team_sales(arg) {
+        const s = await this._team_scope(arg);
+        const kpiBy = await this._safe(async () => {
+            const kpiResults = require('../../kpi/lib/results');
+            const r = await kpiResults.by_saleman(this.db, { period: moment(s.date).format('YYYY-MM'), owner: s.owner || undefined, cache: false });
+            const acc = {};
+            for (const row of (r && r.rows) || []) {
+                if (row.saleman == null || row.pct == null) continue;
+                (acc[row.saleman] = acc[row.saleman] || []).push(Number(row.pct));
+            }
+            const out = {};
+            for (const [id, arr] of Object.entries(acc)) out[id] = Math.round(arr.reduce((a, b) => a + b, 0) / arr.length * 10) / 10;
+            return out;
+        }, {});
+        const rows = s.sales
+            .map((x) => Object.assign({}, x, { kpi_pct: kpiBy[x.saleman] != null ? kpiBy[x.saleman] : null }))
+            .sort((a, b) => (b.online - a.online) || String(a.name).localeCompare(String(b.name), 'vi'));
+        return { date: s.date, owner: s.owner, threshold_min: s.threshold_min, total: rows.length, rows };
+    }
+
 
     async _safe(fn, fallback) {
         try { return await fn(); } catch (e) {
@@ -118,13 +294,17 @@ class RtDashboard extends Model {
 
     /** §T-8A.3 — Vị trí NV real-time (rt.track mới nhất) + online/offline. */
     async staff_locations(arg) {
+        arg = arg || {};
         const Setting = this.db.getModel('res.setting');
         const thrMin = await Setting.readInt('route.staff_online_threshold_min', 15);
         const Track = this.db.getModel('rt.track');
-        const rows = await Track.search([], {
+        let rows = await Track.search([], {
             distinct_on: 'saleman', orderBy: ['saleman', 'at', 'DESC'],
             includes: ['saleman'], fields: ['*', 'saleman.name'],
         });
+        // C4 — lọc theo chủ hàng (owner) cho App giám sát.
+        const scopeIds = await this._owner_saleman_ids(arg.owner);
+        if (scopeIds != null) rows = rows.filter((t) => scopeIds.includes(t.saleman));
         const now = new Date();
         let online = 0;
         const staff = rows.map((t) => {
@@ -141,20 +321,25 @@ class RtDashboard extends Model {
      * TH (thực hiện) = check-in DISTINCT KH hôm nay (bt_saleman_checkin). Đơn/Doanh số = sale.order hôm nay.
      * Phase 1: chỉ liệt kê CVKD ĐÃ có vị trí (rt_track). Danh sách đầy đủ + pin = Phase 2.
      */
-    async monitor_board() {
-        const r = ranges();
+    async monitor_board(arg) {
+        arg = arg || {};
+        // C4 — arg { date?, owner? }: App giám sát lọc theo chủ hàng (và xem ngày khác).
+        const day = arg.date ? moment(arg.date) : moment();
+        const r = ranges(day);
         const start = r.today.from;
         const end = r.today.to;
-        const dow = moment().isoWeekday() + 1; // 2..8 (T2..CN), khớp bt_saleman_route
+        const dow = day.isoWeekday() + 1; // 2..8 (T2..CN), khớp bt_saleman_route
 
         const Setting = this.db.getModel('res.setting');
         const thrMin = await this._safe(() => Setting.readInt('route.staff_online_threshold_min', 15), 15);
 
         const Track = this.db.getModel('rt.track');
-        const tracks = await this._safe(() => Track.search([], {
+        let tracks = await this._safe(() => Track.search([], {
             distinct_on: 'saleman', orderBy: ['saleman', 'at', 'DESC'],
             includes: ['saleman'], fields: ['*', 'saleman.name'],
         }), []);
+        const scopeIds = await this._owner_saleman_ids(arg.owner);
+        if (scopeIds != null) tracks = tracks.filter((t) => scopeIds.includes(t.saleman));
         const ids = [...new Set(tracks.map((t) => t.saleman))];
 
         // TH viếng thăm: check-in distinct KH hôm nay / CVKD
@@ -167,7 +352,7 @@ class RtDashboard extends Model {
         // KH viếng thăm: số điểm bán trong tuyến hôm nay / CVKD — đọc rt.* (nguồn sự thật),
         // chiếu ngày y như today_route (bảng cũ bt_saleman_route hay lệch → số sai).
         const { routeCustomersByDay } = require('../lib/route_membership');
-        const visitPlan = await this._safe(() => routeCustomersByDay(this.db, dow), {});
+        const visitPlan = await this._safe(() => routeCustomersByDay(this.db, dow, day.toDate()), {});
 
         // Đơn + doanh số hôm nay: sale.order theo created_by (username) → map id↔username
         const User = this.db.getModel('user');
@@ -179,11 +364,13 @@ class RtDashboard extends Model {
             const Order = this.db.getModel('sale.order');
             const usernames = Object.values(id2user);
             if (!usernames.length) return;
-            const rows = await Order.search([
+            const dom = [
                 ['created_by', 'IN', usernames],
                 ['created_at', '>=', start], ['created_at', '<=', end],
                 ['status', '<>', Order.STATUS.CANCELED],
-            ], { fields: [{ col: 'created_by', as: 'created_by' }, { col: 'id', func: 'COUNT', as: 'orders' }, { col: 'total_cost', func: 'SUM', as: 'revenue' }], groupby: 'created_by', orderBy: [] });
+            ];
+            if (arg.owner != null && arg.owner !== '') dom.push(['owner', '=', Number(arg.owner)]); // C4
+            const rows = await Order.search(dom, { fields: [{ col: 'created_by', as: 'created_by' }, { col: 'id', func: 'COUNT', as: 'orders' }, { col: 'total_cost', func: 'SUM', as: 'revenue' }], groupby: 'created_by', orderBy: [] });
             for (const o of rows) orderByUser[o.created_by] = { orders: parseInt(o.orders) || 0, revenue: Number(o.revenue) || 0 };
         });
 
@@ -210,12 +397,19 @@ class RtDashboard extends Model {
      * §Phase 1 — Điểm check-in điểm bán hôm nay (cho marker/cluster bản đồ giám sát).
      * Trả [{ lat, lng, saleman, name, customer, checkin_type, at }].
      */
-    async checkin_points() {
-        const r = ranges();
+    async checkin_points(arg) {
+        arg = arg || {};
+        const r = ranges(arg.date ? moment(arg.date) : undefined);
         return this._safe(async () => {
             const Checkin = this.db.getModel('bt.saleman.checkin');
-            const rows = await Checkin.search(
-                [['checkin_at', '>=', r.today.from], ['checkin_at', '<=', r.today.to]],
+            const dom = [['checkin_at', '>=', r.today.from], ['checkin_at', '<=', r.today.to]];
+            // C4 — lọc theo chủ hàng: saleman_id IN tập sale của owner (rỗng → không có điểm nào).
+            const scopeIds = await this._owner_saleman_ids(arg.owner);
+            if (scopeIds != null) {
+                if (!scopeIds.length) return [];
+                dom.push(['saleman_id', 'IN', scopeIds]);
+            }
+            const rows = await Checkin.search(dom,
                 { includes: ['saleman_id', 'customer_id'], fields: ['*', 'saleman_id.name', 'customer_id.name'], limit: 5000 });
             return rows
                 .filter((x) => x.lat != null && x.lng != null)

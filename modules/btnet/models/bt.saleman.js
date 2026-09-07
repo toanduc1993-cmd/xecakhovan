@@ -93,6 +93,9 @@ class BtnetSaleman extends Model {
             monitor_board: rtauth.MONITOR,
             staff_locations: rtauth.MONITOR,
             checkin_points: rtauth.MONITOR,
+            // C4 — tab Giám sát trên App: tổng quan đội + danh sách sale (lọc theo chủ hàng)
+            team_overview: rtauth.MONITOR,
+            team_sales: rtauth.MONITOR,
         }
     }
 
@@ -103,9 +106,12 @@ class BtnetSaleman extends Model {
         return this.db.getModel('rt.dashboard', this.context || { user: this.user });
     }
 
+    // Tất cả nhận arg { date?, owner? } — owner = id chủ hàng để lọc (C4).
     async monitor_board(arg) { return this._dashboard().monitor_board(arg); }
     async staff_locations(arg) { return this._dashboard().staff_locations(arg); }
     async checkin_points(arg) { return this._dashboard().checkin_points(arg); }
+    async team_overview(arg) { return this._dashboard().team_overview(arg); }
+    async team_sales(arg) { return this._dashboard().team_sales(arg); }
 
     // ---- R-BE-7: Chấm công ca (D7) — TÁI DÙNG rt.attendance, không viết lại ----
 
@@ -140,6 +146,13 @@ class BtnetSaleman extends Model {
         } else if (!isManager) {
             // CVKD thường chỉ xem của mình; ASM/admin không truyền → xem toàn bộ trong kỳ
             domains.push(['saleman', '=', this.user.id]);
+        } else if (arg.owner != null && arg.owner !== '') {
+            // C4 — quản lý lọc theo chủ hàng: saleman IN tập sale của owner (rỗng → không dòng nào).
+            const scopeIds = await this._dashboard()._owner_saleman_ids(arg.owner);
+            if (scopeIds != null) {
+                if (!scopeIds.length) return [];
+                domains.push(['saleman', 'IN', scopeIds]);
+            }
         }
 
         const Att = this.db.getModel('rt.attendance');
