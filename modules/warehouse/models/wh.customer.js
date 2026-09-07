@@ -161,6 +161,12 @@ class WhCustomer extends Model {
         if (args.address == 0){
             args.address = null;
         }
+        // ORM KHÔNG tự áp `default: true` của model khi INSERT → KH tạo từ màn Quản lý điểm bán / App / import
+        // có active = NULL và BIẾN MẤT khỏi mọi dropdown (search dropdown lọc active = true) — vd không thêm
+        // được vào tuyến. Bù mặc định tại cổng ghi: insert thiếu active → true. Update giữ nguyên giá trị gửi.
+        if (!args.id && (args.active === undefined || args.active === null)){
+            args.active = true;
+        }
         //Vì chưa thể đặt index nên phải check như này.
         //Khi dữ liệu đã sạch rồi thì có thể đặt index và bỏ đoạn này đi.
         if (args.tax_code){
