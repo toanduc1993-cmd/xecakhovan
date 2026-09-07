@@ -32,7 +32,7 @@ block main
                         th Tuyến
                         th Điểm bán
                         th Tần suất
-                        th Thứ trong tuần
+                        th Thứ hiệu lực (nguồn)
                         th.text-right Thứ tự
                         th.text-right
                     tbody
@@ -43,7 +43,10 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.route_code}} {{item.route_name ? '— ' + item.route_name : ''}}
                         td(@click="edit(item)").cursor-pointer {{item.customer_code}} {{item.customer_name ? '— ' + item.customer_name : ''}}
                         td(@click="edit(item)").cursor-pointer {{item.freq}}
-                        td(@click="edit(item)").cursor-pointer {{Array.isArray(item.weekdays) ? item.weekdays.join(', ') : ''}}
+                        //- Bug 07/09: thứ HIỆU LỰC = dòng (1..7) → tuyến visit_weekdays (2..8, quy đổi) → mọi ngày; kèm nguồn để admin hiểu vì sao điểm hiện hôm nay
+                        td.cursor-pointer(@click="edit(item)", :title="'Dòng: ' + (Array.isArray(item.weekdays) ? item.weekdays.join(',') : '') + ' · Tuyến: ' + (item.route_unlimited ? 'không giới hạn' : (Array.isArray(item.route_visit_weekdays) ? item.route_visit_weekdays.join(',') : ''))")
+                          | {{effectiveLabel(item).text}}
+                          span.kt-font-muted.ml-1(style="font-size:11px;") ({{effectiveLabel(item).source}})
                         td(@click="edit(item)").cursor-pointer.text-right {{item.sequence}}
                         td.text-right
                           button.btn.btn-sm.btn-label-danger(type="button", @click.stop="removeLine(item)", title="Gỡ điểm bán này khỏi tuyến (điểm bán vẫn còn, tuyến vẫn còn)") Bỏ khỏi tuyến
@@ -115,7 +118,7 @@ block script
     var app = new Vue({
       el: '#vueapp',
       data: {
-        busy: false, options: { includes: ['customer', 'route'], fields: ['*', 'customer.name', 'customer.code', 'route.name', 'route.code'] }, domains: [], routeFilter: '',
+        busy: false, options: { includes: ['customer', 'route'], fields: ['*', 'customer.name', 'customer.code', 'route.name', 'route.code', 'route.unlimited', 'route.visit_weekdays'] }, domains: [], routeFilter: '',
         selected: [],
         modelId: '#{modelId}',
         modal: { title: "", form: Object.assign({}, templateModel), weekdaysText: '' },
@@ -125,6 +128,17 @@ block script
         exportUrl: function(){ return '#{url("rt-line-export")}' + (this.routeFilter ? ('?route=' + this.routeFilter) : ''); }
       },
       methods: {
+        // Thứ hiệu lực (cùng quy tắc lib/schedule.effectiveWeekdays): dòng 1..7 → tuyến 2..8 quy đổi → mọi ngày.
+        effectiveLabel: function(item){
+          var ISO = { 1: 'T2', 2: 'T3', 3: 'T4', 4: 'T5', 5: 'T6', 6: 'T7', 7: 'CN' };
+          var fmt = function(arr){ return arr.map(function(d){ return ISO[d] || d; }).join(', '); };
+          if (item.route_unlimited) return { text: 'Mọi ngày', source: 'tuyến không giới hạn' };
+          var line = (Array.isArray(item.weekdays) ? item.weekdays : []).map(Number).filter(function(d){ return d >= 1 && d <= 7; });
+          if (Array.isArray(item.weekdays) && item.weekdays.length && item.weekdays.indexOf(0) < 0 && line.length) return { text: fmt(line), source: 'dòng' };
+          var rw = Array.isArray(item.route_visit_weekdays) ? item.route_visit_weekdays.map(Number) : [];
+          if (rw.length && rw.indexOf(0) < 0) return { text: fmt(rw.filter(function(d){ return d >= 2 && d <= 8; }).map(function(d){ return d - 1; })), source: 'tuyến' };
+          return { text: 'Mọi ngày', source: 'chưa cấu hình' };
+        },
         parseWeekdays: function(text){
           if (!text) return [];
           return String(text).split(/[ ,;]+/).filter(Boolean).map(function(s){ return parseInt(s, 10); }).filter(function(n){ return !isNaN(n); });

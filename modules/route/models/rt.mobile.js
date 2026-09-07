@@ -4,7 +4,7 @@ const moment = require('moment');
 const auth = require('../auth');
 const { buildRules } = require('../lib/settings');
 const { buildBootstrap, buildDelta } = require('../lib/sync');
-const { scheduledLines, shapeTodayPoint } = require('../lib/schedule');
+const { scheduledLines, shapeTodayPoint, applyEffectiveWeekdays } = require('../lib/schedule');
 const { pathDistanceMeters, haversineMeters } = require('../lib/geo');
 const { customerCoords } = require('../lib/points');
 const { parseSegments, segmentOfCustomer } = require('../../btnet/lib/segments');
@@ -501,6 +501,29 @@ class RtMobile extends Model {
         }, []);
     }
 
+    /** Map {id → route} từ mảng tuyến đã tải (bootstrap). */
+    _index_routes(routes) {
+        const out = {};
+        for (const r of routes || []) out[r.id] = r;
+        return out;
+    }
+
+    /**
+     * Map tuyến {id → {id, unlimited, visit_weekdays, active}} cho THỨ HIỆU LỰC (lib/schedule.effectiveWeekdays).
+     * Soft-fail (thiếu model/cột) → {} = mọi dòng theo weekdays cấp dòng → mọi ngày (hành vi cũ).
+     */
+    async _routes_map(routeIds) {
+        if (!routeIds || !routeIds.length) return {};
+        try {
+            const rows = await this.db.getModel('rt.route').search([['id', 'IN', routeIds]], { fields: ['id', 'unlimited', 'visit_weekdays', 'active'] });
+            const out = {};
+            for (const r of rows) out[r.id] = r;
+            return out;
+        } catch (e) {
+            return {};
+        }
+    }
+
     async _customers_by_ids(ids) {
         if (!ids.length) return [];
         const Cust = this.db.getModel('wh.customer');
@@ -773,7 +796,10 @@ class RtMobile extends Model {
             const Route = this.db.getModel('rt.route');
             const Line = this.db.getModel('rt.route.line');
             routes = await Route.search([['id', 'IN', routeIds], ['active', '=', true]]);
-            route_lines = await Line.search([['route', 'IN', routeIds], ['active', '=', true]], { orderBy: 'sequence ASC' });
+            const rawLines = await Line.search([['route', 'IN', routeIds], ['active', '=', true]], { orderBy: 'sequence ASC' });
+            // Bug 07/09: App đọc route_lines.weekdays (1..7) → gửi THỨ HIỆU LỰC (dòng → tuyến 2..8→1..7 → mọi ngày)
+            // thay giá trị thô để App tự đúng lịch, không sửa App.
+            route_lines = applyEffectiveWeekdays(rawLines, this._index_routes(routes));
         }
         const customerIds = [...new Set([...route_lines.map((l) => l.customer), ...directIds])];
         const customers = await this._customers_by_ids(customerIds);
@@ -836,14 +862,9 @@ class RtMobile extends Model {
 
         const Line = this.db.getModel('rt.route.line');
         const lines = await Line.search([['route', 'IN', routeIds], ['active', '=', true]], { orderBy: 'sequence ASC' });
-        // Tuyến "Không giới hạn" → KH hiện mọi ngày (bỏ lọc theo thứ). Soft-fail nếu thiếu model.
-        let unlimitedRouteIds = new Set();
-        try {
-            const Route = this.db.getModel('rt.route');
-            const routes = await Route.search([['id', 'IN', routeIds], ['unlimited', '=', true]], { fields: ['id'] });
-            unlimitedRouteIds = new Set(routes.map((r) => r.id));
-        } catch (e) { /* không có cờ → coi như không giới hạn rỗng */ }
-        const scheduled = scheduledLines(lines, date, unlimitedRouteIds);
+        // THỨ HIỆU LỰC (bug 07/09): tải tuyến kèm unlimited + visit_weekdays (1 truy vấn) → dòng → tuyến → mọi ngày.
+        const routesById = await this._routes_map(routeIds);
+        const scheduled = scheduledLines(lines, date, routesById);
         const customerIds = [...new Set(scheduled.map((l) => l.customer))];
 
         const custRows = await this._customers_by_ids(customerIds);
@@ -954,19 +975,14 @@ class RtMobile extends Model {
         if (!routeIds.length) return new Set();
         const Line = this.db.getModel('rt.route.line');
         const lines = await Line.search([['route', 'IN', routeIds], ['active', '=', true]]);
-        let unlimitedRouteIds = new Set();
-        try {
-            const Route = this.db.getModel('rt.route');
-            const routes = await Route.search([['id', 'IN', routeIds], ['unlimited', '=', true]], { fields: ['id'] });
-            unlimitedRouteIds = new Set(routes.map((r) => r.id));
-        } catch (e) { /* không có cờ → coi như không giới hạn rỗng (như today_route) */ }
+        const routesById = await this._routes_map(routeIds); // thứ hiệu lực — cùng cách today_route
         const union = new Set();
         const seenDow = new Set();
         for (let d = mFrom.clone(); d.isSameOrBefore(mTo, 'day') && seenDow.size < 7; d.add(1, 'day')) {
             const dow = d.isoWeekday();
             if (seenDow.has(dow)) continue;
             seenDow.add(dow);
-            for (const l of scheduledLines(lines, d.format('YYYY-MM-DD'), unlimitedRouteIds)) {
+            for (const l of scheduledLines(lines, d.format('YYYY-MM-DD'), routesById)) {
                 if (l.customer != null) union.add(l.customer);
             }
         }
@@ -1078,7 +1094,18 @@ class RtMobile extends Model {
             const Tomb = this.db.getModel('rt.tombstone');
             const sinceLine = sinceToken ? [['updated_at', '>', sinceToken]] : [];
             changed.routes = await Route.search([['id', 'IN', routeIds], ...routeBound(sinceToken)]);
-            changed.route_lines = await Line.search([['route', 'IN', routeIds], ...sinceLine]);
+            const rawLines = await Line.search([['route', 'IN', routeIds], ...sinceLine]);
+            // Đổi thứ/unlimited CẤP TUYẾN (rt.route.updated_at > token, core bump khi write) → thứ hiệu lực của
+            // MỌI dòng tuyến đó đổi dù dòng không đổi → gửi lại toàn bộ dòng của các tuyến vừa đổi (khử trùng).
+            const changedRouteIds = changed.routes.map((r) => r.id);
+            if (sinceToken && changedRouteIds.length) {
+                const seen = new Set(rawLines.map((l) => l.id));
+                const extra = await Line.search([['route', 'IN', changedRouteIds]]);
+                for (const l of extra) if (!seen.has(l.id)) { rawLines.push(l); seen.add(l.id); }
+            }
+            // weekdays = THỨ HIỆU LỰC: cần cờ/thứ của tuyến chứa dòng (kể cả tuyến không đổi) → tải map tuyến.
+            const routesById = await this._routes_map([...new Set(rawLines.map((l) => l.route))]);
+            changed.route_lines = applyEffectiveWeekdays(rawLines, routesById);
             const tombDomains = [['model', '=', 'rt.route.line'], ['route', 'IN', routeIds]];
             if (sinceToken) tombDomains.push(['at', '>', sinceToken]);
             tombstones = await Tomb.search(tombDomains);
