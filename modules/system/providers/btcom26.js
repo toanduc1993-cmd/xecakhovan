@@ -3,6 +3,8 @@ const axios = require('axios');
 
 /**
  * btcom26 — API tồn kho điểm bán VNPOST (docs/dms-plan/btcom26/HUONG-DAN-TICH-HOP-DMS.md v1.0).
+ * Thiết kế C3 (2026-09-07): BE là PROXY KHÔNG TRẠNG THÁI — App/web hỏi → gọi btcom26 → trả về, KHÔNG lưu tồn,
+ * không job đồng bộ (xem lib/vnpost_stock_live.js, đệm bộ nhớ 5').
  * Cấu hình ở System → Settings → Providers (provider_class = 'btcom26'), lưu MÃ HOÁ trong DB
  * (bám khuôn MinIO/ADR-0003). KHÔNG hardcode URL/key.
  * config: { baseUrl, apiKey, timeoutMs }.
@@ -59,7 +61,9 @@ class Btcom26Provider extends BaseProvider {
 
     /** Chờ cho tới khi còn "vé" trong cửa sổ 60s (≤ 60 request/phút). */
     async _throttle() {
-        for (;;) {
+        // Contract cho test: _sleep(ms) phải làm _now() tiến ≥ ms — nếu không, guard vòng lặp bên dưới ném lỗi.
+        for (let guard = 0; ; guard += 1) {
+            if (guard > 1000) throw new Error('btcom26 throttle: không thể lấy vé sau 1000 vòng chờ (đồng hồ không tiến?)');
             const now = this._now();
             this._sent = this._sent.filter((t) => now - t < 60000);
             if (this._sent.length < this._maxPerMinute) {
@@ -165,10 +169,16 @@ class Btcom26Provider extends BaseProvider {
         };
     }
 
-    /** Nút Test ở Providers: gọi /health. */
+    /** Nút Test ở Providers: gọi /health. Màn Providers hiện `result.message` → phải có message (không thì toast rỗng). */
     async test() {
         const h = await this.health();
-        return { ok: !!h.ok, client: h.client || null, server_time: h.server_time || null, data_as_of: h.data_as_of || null, unmapped_sku_count: h.unmapped_sku_count };
+        const ok = !!h.ok;
+        return {
+            ok, client: h.client || null, server_time: h.server_time || null, data_as_of: h.data_as_of || null, unmapped_sku_count: h.unmapped_sku_count,
+            message: ok
+                ? `Kết nối btcom26 OK — client ${h.client || '?'} · data_as_of ${h.data_as_of || '?'} · server_time ${h.server_time || '?'}`
+                : `btcom26 trả ok=false: ${JSON.stringify(h)}`,
+        };
     }
 }
 

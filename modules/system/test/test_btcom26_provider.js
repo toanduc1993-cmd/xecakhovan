@@ -20,6 +20,7 @@ describe('btcom26 provider · cấu hình + test()', () => {
         const r = await mock.provider().test();
         assert.equal(r.ok, true);
         assert.equal(r.data_as_of, '2026-09-07T09:16:34+07:00');
+        assert.match(r.message, /Kết nối btcom26 OK.*data_as_of 2026-09-07T09:16:34\+07:00/);
         assert.equal(mock.calls[0].path, '/api/ext/v1/health');
         assert.equal(mock.calls[0].headers['X-API-Key'], 'btc_test');
     });

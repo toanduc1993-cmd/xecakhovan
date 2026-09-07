@@ -1,7 +1,8 @@
 /**
  * lib/vnpost_stock_report.js — C3 5B: Báo cáo "Kiểm tồn VNPOST" (logic thuần, không DB).
  * Nguồn: rt_visit_step step=stock_check payload.kind='vnpost' × rt_visit (sale, KH, ngày) × rt_customer_ext
- * (Mã điểm VNPOST). 1 dòng / 1 SKU đã kiểm. Số hệ thống = SNAPSHOT lúc kiểm (payload), KHÔNG đọc bảng tồn.
+ * (Mã điểm VNPOST). 1 dòng / 1 SKU đã kiểm. Số hệ thống = SNAPSHOT lúc kiểm (payload) — BE không lưu tồn
+ * (C3 thiết kế lại: tồn gọi theo nhu cầu qua lib/vnpost_stock_live), snapshot này là dữ liệu tồn duy nhất BE giữ.
  */
 const { local } = require('./reports');
 
