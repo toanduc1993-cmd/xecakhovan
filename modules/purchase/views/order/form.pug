@@ -254,7 +254,8 @@ block main
               label File
               input.form-control(type="file", name="file")
             .alert.alert-secondary(role="alert")
-              .alert-text Upload file excel với các cột: product, price, vat, discount, quantity, discount_rate
+              .alert-text Upload file excel với các cột: product_code (hoặc product), price, vat, discount, quantity, discount_rate
+                p product/product_code là mã sản phẩm
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
@@ -628,15 +629,31 @@ block script
           this.$http.post('#{url("common-read-file")}', formData, {headers: {
               'Content-Type': 'multipart/form-data'
           }}).then(res => {
-            let rows = res.body.rows;
-            let codes = res.body.rows.map(r => r.product);
+            //Nhận diện sản phẩm qua cột product_code, fallback về cột product (giữ tương thích file cũ).
+            let rows = res.body.rows.map(r => {
+              let code = (r.product_code !== undefined && r.product_code !== null && r.product_code !== '') ? r.product_code : r.product;
+              r._code = (code === undefined || code === null) ? '' : code.toString().trim();
+              return r;
+            }).filter(r => r._code);
+            if (!rows.length){
+              toastr.error('File không có cột product_code (hoặc product)');
+              return;
+            }
+            let codes = [];
+            for(let row of rows){
+              if (codes.indexOf(row._code) < 0) codes.push(row._code);
+            }
             vm.execute('product', 'search', [[['code', 'IN', codes]], {
               includes: ['default_uom'], 
               fields: ['product.*', 'default_uom.display_name']}]).then(res => {
               if (res.body.ok){
+                let missing = [];
                 for(let row of rows){
-                  let product = res.body.result.find(p => p.code == row.product);
-                  if (!product) continue;
+                  let product = res.body.result.find(p => p.code.toString().trim() == row._code);
+                  if (!product) {
+                    if (missing.indexOf(row._code) < 0) missing.push(row._code);
+                    continue;
+                  }
                   vm.model.lines.push({
                     product_purchasable: product.purchasable,
                     product_code: product.code,
@@ -653,6 +670,9 @@ block script
                     selected: false, 
                     edit: false
                   });
+                }
+                if (missing.length){
+                  toastr.warning(`Không tìm thấy sản phẩm: ${missing.join(', ')}`);
                 }
               }
             })
