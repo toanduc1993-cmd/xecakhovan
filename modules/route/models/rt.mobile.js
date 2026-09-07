@@ -536,8 +536,12 @@ class RtMobile extends Model {
         } catch (e) {
             if (this.log) this.log.warn({ err: e.message }, 'rt.mobile _stock_available soft-fail → available=null');
         }
-        // Giữ NGUYÊN contract phần tử {id, code, name, list_price, units, available, stock_at};
-        // list_price = giá bảng giá (sale.price.products trả cột `price`), fallback list_price gốc.
+        // A3 (đợt 2): thành phần combo + GIÁ KHAI THEO COMBO — App bung combo hiện đơn giá từng
+        // SP lẻ. Soft-fail → {} (SP nào cũng is_combo=false, items=[]), không vỡ catalog.
+        const comboItems = await this._combo_items(ids);
+        // Giữ NGUYÊN contract phần tử {id, code, name, list_price, units, available, stock_at}
+        // (+ is_combo, items từ A3 — additive); list_price = giá bảng giá (sale.price.products trả
+        // cột `price`), fallback list_price gốc.
         // Bao ngoài {products, price_source, price_error} để App biết bảng giá có áp được không.
         const products = rows.map((r) => ({
             id: r.id,
@@ -547,8 +551,49 @@ class RtMobile extends Model {
             units: byProduct[r.id] || [],
             available: stock ? (stock.byId[r.id] != null ? stock.byId[r.id] : 0) : null,
             stock_at: stock ? stock.stock_at : null,
+            is_combo: !!comboItems[r.id],
+            items: comboItems[r.id] || [],
         }));
         return { products, price_source: priceSource, price_error: priceError };
+    }
+
+    /**
+     * A3 — Thành phần combo theo product id: { [comboId]: [{ item, code, name, quantity, qty_unit,
+     * unit, price }] }. `price` = product_combo.price ("Giá 1 đơn vị" KHAI THEO COMBO) — TUYỆT ĐỐI
+     * không phải giá bán lẻ / bảng giá của SP lẻ; App phải ghi nhãn "giá trong combo".
+     * `quantity` = SL theo ĐVCB (định mức), `qty_unit` + `unit` = SL theo ĐVT khai → App hiện
+     * "N × ĐVT × giá". Chỉ để HIỂN THỊ — cách tính tiền đơn không đổi.
+     * Soft-fail (thiếu model/lỗi truy vấn) → {}.
+     */
+    async _combo_items(ids) {
+        if (!ids || !ids.length) return {};
+        return this._safe(async () => {
+            const Combo = this.db.getModel('product.combo');
+            const rows = await Combo.search([['product', 'IN', ids]], { limit: 100000 });
+            if (!rows || !rows.length) return {};
+            const itemIds = [...new Set(rows.map((r) => r.item).filter((x) => x != null))];
+            const Product = this.db.getModel('product');
+            const prods = itemIds.length
+                ? await Product.search([['id', 'IN', itemIds]], { fields: ['id', 'code', 'name'], limit: 100000 })
+                : [];
+            const prodById = {};
+            for (const p of prods) prodById[p.id] = p;
+            const num = (v) => (v == null || v === '' ? null : Number(v));
+            const out = {};
+            for (const r of rows) {
+                const p = prodById[r.item] || {};
+                (out[r.product] = out[r.product] || []).push({
+                    item: r.item,
+                    code: p.code || null,
+                    name: p.name || null,
+                    quantity: num(r.quantity),
+                    qty_unit: num(r.qty_unit),
+                    unit: r.unit != null ? r.unit : null,
+                    price: num(r.price),
+                });
+            }
+            return out;
+        }, {});
     }
 
     /**
