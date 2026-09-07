@@ -25,8 +25,9 @@ describe('DMS điểm bán · lib/points', () => {
         assert.equal(statusLabel(''), '');
         assert.equal(statusLabel('vip'), 'vip');
     });
-    it('POINT_COLUMNS 21 cột (16 gốc + #9/#11), không có cột công nợ/thanh toán', () => {
-        assert.equal(POINT_COLUMNS.length, 21);
+    it('POINT_COLUMNS 23 cột (16 gốc + #9/#11 + C2 loại điểm bán/mã VNPOST), không có cột công nợ/thanh toán', () => {
+        assert.equal(POINT_COLUMNS.length, 23);
+        assert.ok(POINT_COLUMNS.includes('Loại điểm bán') && POINT_COLUMNS.includes('Mã điểm VNPOST'));
         assert.ok(!POINT_COLUMNS.includes('Hạn mức công nợ'));
         assert.ok(!POINT_COLUMNS.includes('Loại thanh toán'));
         for (const c of ['Lần thăm gần nhất', 'Định vị', 'Ngày tạo', 'Cập nhật', 'Người cập nhật']) {

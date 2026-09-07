@@ -121,9 +121,74 @@ async function routesOfCustomer(db, customerId) {
     return out.sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : (a.day_of_week || 0) - (b.day_of_week || 0)));
 }
 
-/** B1 — routeIds hiệu lực hôm nay của sale (public, dùng validate "tuyến đề xuất" khi tạo KH). */
+/** routeIds hiệu lực hôm nay của sale (public — B1 validate tuyến đề xuất khi tạo KH, C1 by_saleman). */
 async function routeIdsOfSaleman(db, salemanId, date) {
     return _routeIdsOfSaleman(db, salemanId, date);
 }
 
-module.exports = { isCustomerInSalemanRoute, customersOfSaleman, routeCustomersByDay, routesOfCustomer, routeIdsOfSaleman };
+/**
+ * C1 — KH GÁN TRỰC TIẾP cho sale = rt_customer_saleman(saleman) ∪ wh.customer.created_by_saleman.
+ * 2 truy vấn gộp (không N+1). Không kèm tuyến (xem unionCustomerIdsOfSaleman).
+ */
+async function directCustomerIdsOfSaleman(db, salemanId) {
+    const [rows, created] = await Promise.all([
+        db.getModel('rt.customer.saleman').search([['saleman', '=', salemanId]], { fields: ['customer'], limit: 100000 }),
+        db.getModel('wh.customer').search([['created_by_saleman', '=', salemanId]], { fields: ['id'], limit: 100000 }),
+    ]);
+    return [...new Set([...rows.map((r) => r.customer), ...created.map((c) => c.id)].filter((x) => x != null))];
+}
+
+/**
+ * C1 — PHẠM VI KH CỦA SALE TRÊN APP (chốt user) = HỢP của: điểm trong tuyến được phân
+ * ∪ gán trực tiếp ∪ sale tự tạo. Dùng cho sync_bootstrap/sync_delta/guard phạm vi.
+ */
+async function unionCustomerIdsOfSaleman(db, salemanId, date) {
+    const [inRoute, direct] = await Promise.all([
+        customersOfSaleman(db, salemanId, date),
+        directCustomerIdsOfSaleman(db, salemanId),
+    ]);
+    return [...new Set([...inRoute, ...direct])];
+}
+
+/**
+ * C1 — Guard PHẠM VI (hợp 3 nguồn): KH thuộc tuyến hiệu lực ∪ gán trực tiếp ∪ do sale tự tạo.
+ * Dùng cho thao tác App trên KH đã sync (sửa toạ độ, yêu cầu sửa KH, xem đơn) — KH gán tay/tự tạo
+ * mà guard chỉ xét tuyến là App nhận KH nhưng thao tác bị từ chối. Thiếu model gán (module tắt/test)
+ * → chỉ xét tuyến + tự tạo.
+ */
+async function isCustomerInSalemanScope(db, salemanId, customerId) {
+    if (await isCustomerInSalemanRoute(db, salemanId, customerId)) return true;
+    const cid = Number(customerId);
+    try {
+        const row = await db.getModel('rt.customer.saleman').first([['saleman', '=', salemanId], ['customer', '=', cid]], { fields: ['id'] });
+        if (row) return true;
+    } catch (e) { /* thiếu model → bỏ qua nguồn này */ }
+    try {
+        const own = await db.getModel('wh.customer').first([['id', '=', cid], ['created_by_saleman', '=', salemanId]], { fields: ['id'] });
+        return !!own;
+    } catch (e) {
+        return false; // không tra được nguồn "tự tạo" → coi như không thuộc (fail-closed)
+    }
+}
+
+/**
+ * C1 — KH trong tuyến của sale theo phân công CÒN HIỆU LỰC HOẶC SẮP tới (to_date null / ≥ hôm nay),
+ * không cắt from_date: dùng khi quyết định "KH còn nguồn nào không" trước khi tombstone — phân công
+ * bắt đầu ngày mai mà đã tombstone thì App xoá KH rồi không nhận lại (line không đổi updated_at).
+ */
+async function customersOfSalemanCurrentOrFuture(db, salemanId) {
+    const Assign = db.getModel('rt.route.assignment');
+    const assigns = await Assign.search([['saleman', '=', salemanId]], { fields: ['route', 'from_date', 'to_date'] });
+    const today = moment().startOf('day');
+    const routeIds = [...new Set(assigns
+        .filter((a) => a.to_date == null || !moment(a.to_date).startOf('day').isBefore(today))
+        .map((a) => a.route).filter((x) => x != null))];
+    if (!routeIds.length) return [];
+    const lines = await db.getModel('rt.route.line').search([['route', 'IN', routeIds], ['active', '=', true]], { fields: ['customer'], limit: 100000 });
+    return [...new Set(lines.map((l) => l.customer).filter((x) => x != null))];
+}
+
+module.exports = {
+    isCustomerInSalemanRoute, isCustomerInSalemanScope, customersOfSaleman, customersOfSalemanCurrentOrFuture,
+    routeCustomersByDay, routesOfCustomer, routeIdsOfSaleman, directCustomerIdsOfSaleman, unionCustomerIdsOfSaleman,
+};

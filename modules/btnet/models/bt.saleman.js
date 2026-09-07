@@ -10,7 +10,7 @@ const { salePriceForOwner } = require('../lib/sale_price');
 const { explodeToBaseItems } = require('../../sale/lib/combo_stock');
 const { BUCKET_KEYS, OTHER_KEY, parseSegments, splitRefs, allBucketRefs, bucketCatalog, resolveSegmentGroup, applySegmentGroup } = require('../lib/segments');
 const { splitCustomerFields, normalizeCustomerFields } = require('../../route/lib/points');
-const { isCustomerInSalemanRoute, routeIdsOfSaleman } = require('../../route/lib/route_membership');
+const { isCustomerInSalemanScope, routeIdsOfSaleman } = require('../../route/lib/route_membership');
 const { normalizeLineMoney } = require('../../sale/lib/order_totals');
 const kpiResults = require('../../kpi/lib/results');
 
@@ -95,6 +95,9 @@ class BtnetSaleman extends Model {
             monitor_board: rtauth.MONITOR,
             staff_locations: rtauth.MONITOR,
             checkin_points: rtauth.MONITOR,
+            // C4 — tab Giám sát trên App: tổng quan đội + danh sách sale (lọc theo chủ hàng)
+            team_overview: rtauth.MONITOR,
+            team_sales: rtauth.MONITOR,
         }
     }
 
@@ -105,9 +108,12 @@ class BtnetSaleman extends Model {
         return this.db.getModel('rt.dashboard', this.context || { user: this.user });
     }
 
+    // Tất cả nhận arg { date?, owner? } — owner = id chủ hàng để lọc (C4).
     async monitor_board(arg) { return this._dashboard().monitor_board(arg); }
     async staff_locations(arg) { return this._dashboard().staff_locations(arg); }
     async checkin_points(arg) { return this._dashboard().checkin_points(arg); }
+    async team_overview(arg) { return this._dashboard().team_overview(arg); }
+    async team_sales(arg) { return this._dashboard().team_sales(arg); }
 
     // ---- R-BE-7: Chấm công ca (D7) — TÁI DÙNG rt.attendance, không viết lại ----
 
@@ -142,6 +148,13 @@ class BtnetSaleman extends Model {
         } else if (!isManager) {
             // CVKD thường chỉ xem của mình; ASM/admin không truyền → xem toàn bộ trong kỳ
             domains.push(['saleman', '=', this.user.id]);
+        } else if (arg.owner != null && arg.owner !== '') {
+            // C4 — quản lý lọc theo chủ hàng: saleman IN tập sale của owner (rỗng → không dòng nào).
+            const scopeIds = await this._dashboard()._owner_saleman_ids(arg.owner);
+            if (scopeIds != null) {
+                if (!scopeIds.length) return [];
+                domains.push(['saleman', 'IN', scopeIds]);
+            }
         }
 
         const Att = this.db.getModel('rt.attendance');
@@ -525,6 +538,14 @@ class BtnetSaleman extends Model {
                 });
             }
             await Ext.upsert_by_customer(full.id, data);
+        }
+        // C1 — "điểm bán theo sale": sale tự tạo → TỰ THÊM dòng gán trực tiếp source='created'
+        // (phạm vi App còn đọc created_by_saleman nên lỗi ở đây không làm mất KH khỏi App → soft-fail).
+        try {
+            const Assign = this.db.getModel('rt.customer.saleman');
+            await Assign.assign({ saleman: this.user.id, customers: [full.id], source: 'created', assigned_by: this.user.id });
+        } catch (e) {
+            this.log.warn({ err: e.message, customer: full.id }, 'C1 ghi rt_customer_saleman (created) thất bại — KH đã tạo');
         }
         const out = { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng, segment: arg.segment || null };
         // B1 — sau khi KH đã tạo xong: yêu cầu gia nhập tuyến (không bao giờ làm hỏng việc tạo KH).
@@ -1120,7 +1141,7 @@ class BtnetSaleman extends Model {
         // Kiểm soát dữ liệu: đơn người khác tạo chỉ xem được khi KH thuộc tuyến của sale.
         if (order.created_by !== this.user.username) {
             const inRoute = order.customer != null
-                && await isCustomerInSalemanRoute(this.db, this.user.id, order.customer);
+                && await isCustomerInSalemanScope(this.db, this.user.id, order.customer); // C1: hợp 3 nguồn
             if (!inRoute) throw new Error('Không tìm thấy đơn hàng'); // không lộ đơn ngoài phạm vi
         }
         if (order.shipping_address){

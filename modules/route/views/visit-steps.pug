@@ -17,13 +17,15 @@ block main
       .kt-portlet
         .kt-portlet__head
           .kt-portlet__head-label
-            h3.kt-portlet__head-title Cấu hình bước viếng thăm (áp dụng chung cho mọi điểm bán)
+            h3.kt-portlet__head-title Cấu hình bước viếng thăm
         form(method="post" action=`${prefix}/settings/visit-steps` onsubmit="return collectVisitSteps()")
           .kt-portlet__body
             p.text-muted
               | Thứ tự dòng = thứ tự bước trên App. Bước <b>ẩn</b> không hiện trên App; bước <b>bắt buộc</b> phải hoàn thành mới được check-out (bắt buộc ⇒ luôn hiện).
               br
               | <b>Check-in</b> và <b>Check-out</b> là bước bắt buộc của hệ thống, không thể tắt.
+              br
+              | Cột <b>Áp dụng</b>: bước chỉ áp cho điểm bán <b>BTNET</b>, <b>VNPOST</b> hay <b>Cả 2</b> (App chọn bước theo loại điểm; check-out chỉ đòi bước áp cho loại đó).
             .table-responsive
               table.table.table-bordered.table-hover#vs-tbl
                 thead
@@ -32,6 +34,7 @@ block main
                     th Bước
                     th.text-center(style="width:100px;") Hiện
                     th.text-center(style="width:110px;") Bắt buộc
+                    th.text-center(style="width:130px;") Áp dụng
                     th.text-center(style="width:120px;") Thứ tự
                 tbody
                   each s, i in steps
@@ -48,6 +51,14 @@ block main
                           input(type="hidden" name="present_locked" value="1")
                       td.text-center
                         input(type="checkbox" name="required" checked=(s.required || s.locked) disabled=s.locked onchange="onRequiredChange(this)")
+                      td.text-center
+                        if s.locked
+                          span.text-muted Cả 2
+                        else
+                          select.form-control.form-control-sm(name="applies_to")
+                            option(value="both" selected=(!s.applies_to || s.applies_to === 'both')) Cả 2
+                            option(value="btnet" selected=(s.applies_to === 'btnet')) BTNET
+                            option(value="vnpost" selected=(s.applies_to === 'vnpost')) VNPOST
                       td.text-center
                         if s.locked
                           span.text-muted —
@@ -82,10 +93,12 @@ block main
     function collectVisitSteps() {
       var rows = [].map.call(document.querySelectorAll('#vs-tbl tbody tr'), function (tr) {
         var locked = tr.getAttribute('data-locked') === '1';
+        var sel = tr.querySelector('[name=applies_to]');
         return {
           step: tr.getAttribute('data-step'),
           present: locked || tr.querySelector('[name=present]').checked,
-          required: locked || tr.querySelector('[name=required]').checked
+          required: locked || tr.querySelector('[name=required]').checked,
+          applies_to: locked || !sel ? 'both' : sel.value
         };
       });
       document.getElementById('vs-steps-json').value = JSON.stringify(rows);

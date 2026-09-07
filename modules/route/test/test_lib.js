@@ -173,7 +173,8 @@ describe('E-BE-2 · lib/settings', () => {
     it('B1 · display_photo_types override từ raw setting (chuỗi JSON)', () => {
         const raw = { 'route.display_photo_types': JSON.stringify([{ key: 'x', label: 'X', required: false }]) };
         const r = buildRules(raw);
-        assert.deepEqual(r.display_photo_types, [{ key: 'x', label: 'X', required: false }]);
+        // 2D: applies_to mặc định 'both' khi cấu hình cũ chưa có
+        assert.deepEqual(r.display_photo_types, [{ key: 'x', label: 'X', required: false, applies_to: 'both' }]);
     });
     it('parseBool & parseJson chịu lỗi', () => {
         assert.equal(parseBool('true'), true);

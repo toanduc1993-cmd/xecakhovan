@@ -11,7 +11,9 @@ const { visitDetailColumns } = require('./lib/reports');
 const importPoints = require('./lib/import_points');
 const routeImport = require('./lib/route_import');
 const routeTemplate = require('./lib/route_template');
-const { buildRules, normalizeVisitSteps, requiredFromVisitSteps, LOCKED_STEPS, parseJson } = require('./lib/settings');
+const customerSalemanTemplate = require('./lib/customer_saleman_template');
+const pointsTemplate = require('./lib/points_template');
+const { buildRules, normalizeVisitSteps, requiredFromVisitSteps, LOCKED_STEPS, parseJson, APPLIES_TO, normalizeAppliesTo, normalizeDisplayPhotoTypes } = require('./lib/settings');
 
 const ctrl = {};
 
@@ -172,8 +174,11 @@ ctrl.import_points = async function (req, res) {
         if (!points.length) throw new Error('Không có dòng điểm bán hợp lệ trong file');
 
         const dryRun = String(req.body.dry_run || '') === '1' || req.body.dry_run === true;
+        // C2 — lối vào VNPOST gửi pos_type='vnpost' → mọi điểm import tự gán loại vnpost (+ bắt buộc Mã điểm VNPOST).
+        const pos_type = req.body.pos_type === 'vnpost' ? 'vnpost' : 'btnet';
+        if (pos_type === 'vnpost' && !('Mã điểm VNPOST' in headerIdx)) throw new Error('File import VNPOST thiếu cột "Mã điểm VNPOST" — bấm Tải mẫu');
         const Ext = req.db.getModel('rt.customer.ext', { user: req.user });
-        const result = await Ext.import_points({ rows: points, dryRun });
+        const result = await Ext.import_points({ rows: points, dryRun, pos_type });
         if (dryRun) {
             const s = result.summary;
             const msg = `Xem trước: ${s.create} sẽ tạo · ${s.skip} trùng mã (bỏ qua)`
@@ -317,6 +322,22 @@ ctrl.export_visit_detail = async function (req, res, next) {
             rows,
             { format: 'xlsx', filename: `bao-cao-vieng-tham-chi-tiet-${moment().unix()}` }
         );
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** C3 5B — Xuất Excel báo cáo Kiểm tồn VNPOST (bám khuôn export_visit_detail). */
+ctrl.export_vnpost_stock_check = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Report = req.db.getModel('rt.report', { user: req.user });
+        const r = await Report.vnpost_stock_check({
+            from: req.query.from, to: req.query.to, saleman: req.query.saleman, customer: req.query.customer,
+            only_diff: req.query.only_diff === '1', only_uncounted: req.query.only_uncounted === '1',
+        });
+        const Print = req.db.getModel('res.printable', { user: req.user });
+        Print.print_table_to_res(res, { columns: r.columns }, r.rows, { format: 'xlsx', filename: `bao-cao-kiem-ton-vnpost-${moment().unix()}` });
     } catch (error) {
         next(error);
     }
@@ -492,9 +513,115 @@ ctrl.points = async function (req, res, next) {
         req.required(auth.VIEW);
         const Setting = req.db.getModel('res.setting', { user: req.user });
         const goong_maptiles_key = (await Setting.readStr('goong.maptiles_key')) || '';
-        res.render('route:points', { goong_maptiles_key, is_manager: req.allowTo(auth.MANAGE) });
+        // C2 — 2 lối vào cùng view: 'btnet' (mặc định) | 'vnpost' (route /points/vnpost hoặc ?pos_type=vnpost).
+        const pos_type = (req.params && req.params.pos_type === 'vnpost') || req.query.pos_type === 'vnpost' ? 'vnpost' : 'btnet';
+        res.render('route:points', { goong_maptiles_key, is_manager: req.allowTo(auth.MANAGE), pos_type });
     } catch (error) {
         next(error);
+    }
+};
+
+/** C2 — Lối vào "Quản lý điểm bán VNPOST" (cùng view/model points, mặc định lọc vnpost). */
+ctrl.points_vnpost = async function (req, res, next) {
+    req.params = Object.assign({}, req.params, { pos_type: 'vnpost' });
+    return ctrl.points(req, res, next);
+};
+
+/** C2 — Tải file mẫu import điểm bán theo loại (VNPOST bắt buộc cột "Mã điểm VNPOST"). */
+ctrl.points_template = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const posType = req.query.pos_type === 'vnpost' ? 'vnpost' : 'btnet';
+        const buffer = pointsTemplate.build_buffer(posType);
+        if (!buffer) {
+            return res.status(501).json({ ok: false, message: 'Xuất Excel cần thư viện aspose.cells.node (chỉ chạy trên server Linux).' });
+        }
+        res.setHeader('Content-Type', 'application/vnd.ms-excel');
+        res.setHeader('Content-disposition', `attachment;filename=mau-import-diem-ban-${posType}.xlsx`);
+        res.end(buffer);
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** C3 4A — Màn admin "Đồng bộ tồn kho VNPOST" (trạng thái, log, nút Đồng bộ ngay / toàn bộ). */
+ctrl.vnpost_stock_page = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        res.render('route:vnpost-stock', { prefix: req.baseUrl });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** C1 — Màn "Quản lý điểm bán theo Sale" (hợp 3 nguồn: tuyến · gán tay · tự tạo). */
+ctrl.points_by_sale = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        res.render('route:points-by-sale', { is_manager: req.allowTo(auth.MANAGE) });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** C1 — Tải file mẫu import gán (Mã KH · Username sale). */
+ctrl.customer_saleman_template = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const buffer = customerSalemanTemplate.build_buffer([]);
+        if (!buffer) {
+            return res.status(501).json({ ok: false, message: 'Xuất Excel cần thư viện aspose.cells.node (chỉ chạy trên server Linux).' });
+        }
+        res.setHeader('Content-Type', 'application/vnd.ms-excel');
+        res.setHeader('Content-disposition', 'attachment;filename=mau-gan-diem-ban-theo-sale.xlsx');
+        res.end(buffer);
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * C1 — Import gán điểm bán theo sale từ .xlsx (bám khuôn import_points: header-mapped + dry-run
+ * xem trước → xác nhận; lỗi từng dòng; cặp đã gán → bỏ qua).
+ */
+ctrl.import_customer_saleman = async function (req, res) {
+    try {
+        req.required(auth.MANAGE);
+        if (!req.file) throw new Error('Chưa chọn file Excel');
+        const Cell = require('aspose.cells.node');
+        const wb = new Cell.Workbook(req.file.path);
+        const cells = wb.getWorksheets().get(0).getCells();
+        const maxRow = cells.getMaxRow();
+        const maxCol = cells.getMaxColumn();
+        const headerIdx = {};
+        for (let c = 0; c <= maxCol; c++) {
+            const cell = cells.checkCell(0, c);
+            const h = cell.isNull() ? '' : String(cell.getValue()).trim();
+            if (h) headerIdx[h] = c;
+        }
+        const known = Object.keys(customerSalemanTemplate.ASSIGN_HEADER_ALIASES);
+        if (!known.some((h) => h in headerIdx)) throw new Error('File không đúng mẫu — cần cột "Mã KH" và "Username sale" (bấm Tải mẫu)');
+        const rows = [];
+        for (let i = 1; i <= maxRow; i++) {
+            const rowObj = {};
+            for (const [h, c] of Object.entries(headerIdx)) {
+                const cell = cells.checkCell(i, c);
+                rowObj[h] = cell.isNull() ? '' : cell.getValue();
+            }
+            const rec = customerSalemanTemplate.mapAssignRow(rowObj);
+            if (rec) rows.push(rec);
+        }
+        if (!rows.length) throw new Error('Không có dòng gán hợp lệ trong file');
+        const dryRun = String(req.body.dry_run || '') === '1' || req.body.dry_run === true;
+        const M = req.db.getModel('rt.customer.saleman', { user: req.user });
+        const result = await M.import_assign({ rows, dryRun });
+        if (dryRun) {
+            const s = result.summary;
+            return res.json({ ok: true, message: `Xem trước: ${s.create} sẽ gán · ${s.skip} đã gán (bỏ qua)` + (s.invalid + s.error ? ` · ${s.invalid + s.error} lỗi` : ''), result });
+        }
+        res.json({ ok: true, message: `Đã gán ${result.created} · bỏ qua ${result.skipped} (đã gán)` + (result.errors.length ? ` · ${result.errors.length} lỗi` : ''), result });
+    } catch (error) {
+        res.json({ ok: false, message: error.message });
     }
 };
 
@@ -634,8 +761,8 @@ ctrl.display_photos = async function (req, res, next) {
         const Setting = req.db.getModel('res.setting', { user: req.user });
         let types = [];
         try { types = JSON.parse((await Setting.readStr('route.display_photo_types')) || '[]'); } catch (e) { types = []; }
-        if (!Array.isArray(types)) types = [];
-        res.render('route:display-photos', { types, saved: req.query.saved === '1', prefix: req.baseUrl });
+        types = normalizeDisplayPhotoTypes(types); // 2D — applies_to mặc định 'both'
+        res.render('route:display-photos', { types, applies_to_options: APPLIES_TO, saved: req.query.saved === '1', prefix: req.baseUrl });
     } catch (error) {
         next(error);
     }
@@ -658,7 +785,8 @@ ctrl.display_photos_save = async function (req, res, next) {
             if (!/^[a-z0-9_]+$/.test(key)) throw new Error(`Key không hợp lệ (chỉ a-z, 0-9, _): ${key}`);
             if (seen.has(key)) throw new Error(`Key trùng: ${key}`);
             seen.add(key);
-            out.push({ key, label, required: !!(r && r.required) });
+            // 2D — áp dụng theo loại điểm bán (both|btnet|vnpost); lạ → both.
+            out.push({ key, label, required: !!(r && r.required), applies_to: normalizeAppliesTo(r && r.applies_to) });
         }
         const Setting = req.db.getModel('res.setting', { user: req.user });
         // Ghi đè giá trị sống (KHÔNG write_only) → base Model tự ghi sys_log (audit).
@@ -785,7 +913,7 @@ ctrl.visit_steps = async function (req, res, next) {
             ...x, label: VISIT_STEP_LABELS[x.step] || x.step, locked: LOCKED_STEPS.includes(x.step),
         }));
         res.render('route:visit-steps', {
-            steps, saved: req.query.saved === '1', err: req.query.err ? String(req.query.err) : '', prefix: req.baseUrl,
+            steps, applies_to_options: APPLIES_TO, saved: req.query.saved === '1', err: req.query.err ? String(req.query.err) : '', prefix: req.baseUrl,
         });
     } catch (error) {
         next(error);

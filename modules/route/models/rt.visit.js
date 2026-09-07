@@ -3,9 +3,10 @@ const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
 const moment = require('moment');
 const { haversineMeters, isWithinRadius } = require('../lib/geo');
-const { isValidStep, missingRequiredSteps, toJsonObject, toJsonArray } = require('../lib/visit');
+const { isValidStep, missingRequiredSteps, toJsonObject, toJsonArray, normalizeVnpostStockCheck } = require('../lib/visit');
 const { computeDurationMinutes } = require('../lib/time');
-const { buildRules } = require('../lib/settings');
+const { buildRules, requiredStepsFor } = require('../lib/settings');
+const { normalizePosType } = require('../lib/points');
 const { assertCheckinPhoto } = require('../lib/checkin_photo');
 const required = true;
 
@@ -53,6 +54,16 @@ class RtVisit extends Model {
             close: auth.MOBILE,
             list: auth.MOBILE, // App (sale) tự xem lịch sử của mình; list() đã lọc theo this.user.id
         };
+    }
+
+    /** 2D — loại điểm bán của KH (rt_customer_ext.pos_type); thiếu ext/model/lỗi → 'btnet'. */
+    async _customer_pos_type(customerId) {
+        try {
+            const ext = await this.db.getModel('rt.customer.ext').first([['customer', '=', customerId]], { fields: ['pos_type'] });
+            return normalizePosType(ext && ext.pos_type);
+        } catch (e) {
+            return 'btnet';
+        }
     }
 
     async _rules() {
@@ -309,10 +320,12 @@ class RtVisit extends Model {
         }
         // Core _write KHÔNG serialize JSONB → mảng JS bị node-pg gửi dạng Postgres array '{...}'
         // gây "invalid input syntax for type json". Stringify trước khi ghi (giống rt.route.line.weekdays).
+        // C3 5A — kiểm tồn VNPOST (payload.kind='vnpost'): chuẩn hoá số + diff, giữ snapshot system_qty App gửi.
+        const payload = arg.step === 'stock_check' ? normalizeVnpostStockCheck(arg.payload) : toJsonObject(arg.payload);
         const data = {
             visit: arg.visit,
             step: arg.step,
-            payload: JSON.stringify(toJsonObject(arg.payload)),
+            payload: JSON.stringify(payload),
             photos: JSON.stringify(toJsonArray(arg.photo_ids)),
         };
         if (existing) data.id = existing.id;
@@ -365,7 +378,11 @@ class RtVisit extends Model {
             const Step = this.db.getModel('rt.visit.step');
             const steps = await Step.search([['visit', '=', arg.visit]]);
             const savedSteps = [...new Set(steps.map((s) => s.step))];
-            const missing = missingRequiredSteps(rules.required_steps, savedSteps);
+            // 2D — bước bắt buộc THEO LOẠI điểm bán (pos_type của KH): bước chỉ áp BTNET không
+            // được chặn check-out của điểm VNPOST và ngược lại. Rules cũ (không visit_steps) → như cũ.
+            const posType = await this._customer_pos_type(visit.customer);
+            const requiredSteps = requiredStepsFor(rules.visit_steps, posType, rules.required_steps);
+            const missing = missingRequiredSteps(requiredSteps, savedSteps);
             if (missing.length) {
                 throw new Error(`Thiếu bước bắt buộc: ${missing.join(', ')}`);
             }

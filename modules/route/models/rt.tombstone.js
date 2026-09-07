@@ -14,6 +14,10 @@ class RtTombstone extends Model {
             model: { datatype: DATATYPES.SHORT_STRING, required, label: 'Model' },
             ref_id: { datatype: DATATYPES.INTEGER, required, label: 'ID bản ghi' },
             route: { datatype: DATATYPES.INTEGER, label: 'Tuyến (để lọc theo sale)' },
+            // C1 — tombstone KH gỡ khỏi phạm vi 1 sale (model 'wh.customer'): lọc theo sale, không theo tuyến.
+            saleman: { datatype: DATATYPES.INTEGER, label: 'Nhân viên (tombstone theo sale)' },
+            // C3 — khoá phụ dạng chuỗi (external_code của dòng tồn VNPOST) để sync_delta lọc theo phạm vi sale.
+            ref_key: { datatype: DATATYPES.SHORT_STRING, label: 'Khoá phụ (mã điểm VNPOST…)' },
             at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Thời điểm xoá' },
         }, db);
     }

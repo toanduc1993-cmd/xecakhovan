@@ -8,8 +8,9 @@ const { scheduledLines, shapeTodayPoint } = require('../lib/schedule');
 const { pathDistanceMeters, haversineMeters } = require('../lib/geo');
 const { customerCoords } = require('../lib/points');
 const { parseSegments, segmentOfCustomer } = require('../../btnet/lib/segments');
-const { isCustomerInSalemanRoute } = require('../lib/route_membership');
+const { isCustomerInSalemanScope } = require('../lib/route_membership');
 const { comboAvailable, explodeToBaseItems } = require('../../sale/lib/combo_stock');
+const { directCustomerIdsOfSaleman, unionCustomerIdsOfSaleman } = require('../lib/route_membership');
 const { isAllowedMime, normalizeContext, buildFileId, MAX_EDGE } = require('../lib/upload');
 const { getProvider } = require('../../product/lib/image_storage');
 const Jimp = require('jimp');
@@ -83,7 +84,7 @@ class RtMobile extends Model {
 
         // (1) KH thuộc tuyến của sale — đọc NGUỒN SỰ THẬT rt.* (bt_saleman_route là bảng cũ,
         // cầu nối best-effort hay lệch → chặn oan dù App thấy KH trong tuyến).
-        const inRoute = await isCustomerInSalemanRoute(this.db, this.user.id, customer);
+        const inRoute = await isCustomerInSalemanScope(this.db, this.user.id, customer);
         if (!inRoute) throw new Error('Khách hàng không thuộc tuyến của bạn');
 
         // (2) Chứng minh CÓ MẶT: đã check-in tại chính KH này trong CỬA SỔ N GIỜ gần nhất
@@ -215,7 +216,7 @@ class RtMobile extends Model {
         // BE-1 — phạm vi: chỉ được yêu cầu sửa KH thuộc tuyến của chính sale.
         // Đọc rt.* (nguồn sự thật): trước đây đọc bt_saleman_route (cũ, lệch) → BE ném lỗi dù App
         // thấy KH trong tuyến → draft không được tạo → HÀNG ĐỢI DUYỆT RỖNG (bug 36A).
-        const inRoute = await isCustomerInSalemanRoute(this.db, this.user.id, arg.customer);
+        const inRoute = await isCustomerInSalemanScope(this.db, this.user.id, arg.customer);
         if (!inRoute) throw new Error('Khách hàng không thuộc tuyến của bạn');
         // BẮT BUỘC (gói gộp C) — chặn NGAY lúc sale gửi (không chờ approve — quá muộn, khó hiểu).
         // Kiểm GIÁ TRỊ HIỆU LỰC SAU KHI ÁP changes: KH đã đủ 2 trường mà changes không đụng → hợp lệ.
@@ -465,6 +466,39 @@ class RtMobile extends Model {
         const Assign = this.db.getModel('rt.route.assignment');
         const rows = await Assign.search([['saleman', '=', this.user.id]]);
         return [...new Set(rows.map((r) => r.route))];
+    }
+
+    /** C1 — KH gán trực tiếp + tự tạo của sale (mọi thời điểm). Soft-fail (thiếu model) → []. */
+    async _direct_customer_ids() {
+        return this._safe(() => directCustomerIdsOfSaleman(this.db, this.user.id), []);
+    }
+
+    /**
+     * C1 — KH gán trực tiếp/tự tạo THAY ĐỔI kể từ sync_token (delta): dòng gán mới
+     * (rt_customer_saleman.updated_at > token) + KH sale tạo có hồ sơ đổi (wh.customer.updated_at > token).
+     * Không token (lần đầu) → toàn bộ. Soft-fail → [].
+     */
+    async _direct_customer_ids_changed(sinceToken) {
+        return this._safe(async () => {
+            const since = sinceToken ? [['updated_at', '>', sinceToken]] : [];
+            const Cust = this.db.getModel('wh.customer');
+            const [rows, created] = await Promise.all([
+                this.db.getModel('rt.customer.saleman').search([['saleman', '=', this.user.id], ...since], { fields: ['customer'], limit: 100000 }),
+                Cust.search([['created_by_saleman', '=', this.user.id], ...since], { fields: ['id'], limit: 100000 }),
+            ]);
+            const out = new Set([...rows.map((r) => r.customer), ...created.map((c) => c.id)].filter((x) => x != null));
+            // KH gán TAY đổi hồ sơ (tên/SĐT/toạ độ) sau token: dòng gán không đổi updated_at → phải
+            // dò theo chính wh.customer của các KH đang gán (không lọc token ở dòng gán).
+            if (sinceToken) {
+                const all = await this.db.getModel('rt.customer.saleman').search([['saleman', '=', this.user.id]], { fields: ['customer'], limit: 100000 });
+                const ids = [...new Set(all.map((r) => r.customer).filter((x) => x != null && !out.has(x)))];
+                if (ids.length) {
+                    const changed = await Cust.search([['id', 'IN', ids], ['updated_at', '>', sinceToken]], { fields: ['id'], limit: 100000 });
+                    for (const c of changed) out.add(c.id);
+                }
+            }
+            return [...out];
+        }, []);
     }
 
     async _customers_by_ids(ids) {
@@ -723,7 +757,9 @@ class RtMobile extends Model {
         // vẫn thấy lượt treo ngay sau đăng nhập → mirror local, resume/check-out được.
         const open_visit = await this._open_visit();
         const routeIds = await this._my_route_ids();
-        if (!routeIds.length) {
+        // C1 — phạm vi KH = HỢP (tuyến ∪ gán trực tiếp ∪ tự tạo). Soft-fail → chỉ tuyến (như cũ).
+        const directIds = await this._direct_customer_ids();
+        if (!routeIds.length && !directIds.length) {
             // Vẫn tính trạng thái giá — App cần biết bảng giá có áp được không kể cả khi chưa có tuyến.
             const sp0 = await this._salable_products();
             return Object.assign(buildBootstrap({
@@ -731,18 +767,32 @@ class RtMobile extends Model {
                 price_source: sp0.price_source, price_error: sp0.price_error,
             }), { open_visit });
         }
-        const Route = this.db.getModel('rt.route');
-        const Line = this.db.getModel('rt.route.line');
-        const routes = await Route.search([['id', 'IN', routeIds], ['active', '=', true]]);
-        const route_lines = await Line.search([['route', 'IN', routeIds], ['active', '=', true]], { orderBy: 'sequence ASC' });
-        const customerIds = [...new Set(route_lines.map((l) => l.customer))];
+        let routes = [];
+        let route_lines = [];
+        if (routeIds.length) {
+            const Route = this.db.getModel('rt.route');
+            const Line = this.db.getModel('rt.route.line');
+            routes = await Route.search([['id', 'IN', routeIds], ['active', '=', true]]);
+            route_lines = await Line.search([['route', 'IN', routeIds], ['active', '=', true]], { orderBy: 'sequence ASC' });
+        }
+        const customerIds = [...new Set([...route_lines.map((l) => l.customer), ...directIds])];
         const customers = await this._customers_by_ids(customerIds);
         const sp = await this._salable_products();
         const surveys = await this._active_surveys();
+        const vnpost_stock = await this._vnpost_stock_rows(customerIds, null); // C3 4B
         return Object.assign(buildBootstrap({
             serverTime, rules, routes, route_lines, customers, products: sp.products, surveys,
-            price_source: sp.price_source, price_error: sp.price_error,
+            price_source: sp.price_source, price_error: sp.price_error, vnpost_stock,
         }), { open_visit });
+    }
+
+    /**
+     * C3 4B — Tồn kho VNPOST cho App (offline-first): dòng rt.vnpost.stock của các KH vnpost TRONG PHẠM VI
+     * sale (hợp 3 nguồn C1). since → chỉ dòng synced_at > since. Soft-fail (thiếu model/bảng) → [].
+     */
+    async _vnpost_stock_rows(customerIds, since) {
+        if (!customerIds || !customerIds.length) return [];
+        return this._safe(() => this.db.getModel('rt.vnpost.stock').for_customers(customerIds, since), []);
     }
 
     /**
@@ -1029,12 +1079,48 @@ class RtMobile extends Model {
             const sinceLine = sinceToken ? [['updated_at', '>', sinceToken]] : [];
             changed.routes = await Route.search([['id', 'IN', routeIds], ...routeBound(sinceToken)]);
             changed.route_lines = await Line.search([['route', 'IN', routeIds], ...sinceLine]);
-            const customerIds = [...new Set(changed.route_lines.map((l) => l.customer))];
-            changed.customers = await this._customers_by_ids(customerIds);
             const tombDomains = [['model', '=', 'rt.route.line'], ['route', 'IN', routeIds]];
             if (sinceToken) tombDomains.push(['at', '>', sinceToken]);
             tombstones = await Tomb.search(tombDomains);
         }
+        // C1 — KH gán trực tiếp/tự tạo thay đổi từ token + tombstone KH bị gỡ khỏi phạm vi sale
+        // (model 'wh.customer', lọc theo saleman — KHÔNG theo tuyến). Chạy cả khi sale chưa có tuyến.
+        const directChanged = await this._direct_customer_ids_changed(sinceToken);
+        const customerIds = [...new Set([...changed.route_lines.map((l) => l.customer), ...directChanged])];
+        changed.customers = await this._customers_by_ids(customerIds);
+        const custTombs = await this._safe(async () => {
+            const dom = [['model', '=', 'wh.customer'], ['saleman', '=', this.user.id]];
+            if (sinceToken) dom.push(['at', '>', sinceToken]);
+            const rows = await this.db.getModel('rt.tombstone').search(dom);
+            return rows.filter((t) => t.model === 'wh.customer');
+        }, []);
+        // KH bị gỡ nhưng SAU ĐÓ được gán lại (có trong changed.customers) → không gửi deleted (App giữ KH).
+        const keep = new Set(changed.customers.map((c) => c.id));
+        tombstones = tombstones.concat(custTombs.filter((t) => !keep.has(t.ref_id)));
+        // C3 4B — tồn VNPOST đổi từ token cho TOÀN BỘ KH trong phạm vi (không chỉ KH vừa đổi) + tombstone
+        // dòng tồn bị xoá sau full (model 'rt.vnpost.stock', không lọc theo sale — App bỏ qua id không có).
+        const scopeIds = await this._safe(() => unionCustomerIdsOfSaleman(this.db, this.user.id), []);
+        // KH VỪA vào phạm vi (có trong changed.customers) → gửi TOÀN BỘ tồn của KH đó (không lọc token),
+        // KH còn lại → chỉ dòng đổi (updated_at > token).
+        const newIds = changed.customers.map((c) => c.id);
+        const newSet = new Set(newIds);
+        const restIds = scopeIds.filter((id) => !newSet.has(id));
+        const fullRows = await this._vnpost_stock_rows(newIds, null);
+        const deltaRows = await this._vnpost_stock_rows(restIds, sinceToken);
+        changed.vnpost_stock = fullRows.concat(deltaRows);
+        // Tombstone dòng tồn (sau full purge) — lọc theo MÃ ĐIỂM trong phạm vi sale (ref_key), không đẩy
+        // hàng chục nghìn id của điểm khác xuống mọi App.
+        const stockTombs = await this._safe(async () => {
+            if (!scopeIds.length) return [];
+            const exts = await this.db.getModel('rt.customer.ext').search([['customer', 'IN', scopeIds], ['pos_type', '=', 'vnpost'], ['external_code', '<>', null]], { fields: ['external_code'], limit: 100000 });
+            const codes = [...new Set(exts.map((e) => e.external_code && String(e.external_code).trim()).filter(Boolean))];
+            if (!codes.length) return [];
+            const dom = [['model', '=', 'rt.vnpost.stock'], ['ref_key', 'IN', codes]];
+            if (sinceToken) dom.push(['at', '>', sinceToken]);
+            const rows = await this.db.getModel('rt.tombstone').search(dom);
+            return rows.filter((t) => t.model === 'rt.vnpost.stock');
+        }, []);
+        tombstones = tombstones.concat(stockTombs);
         changed.surveys = await this._active_surveys(sinceToken);
         const approvals = await this._approvals(sinceToken);
 
