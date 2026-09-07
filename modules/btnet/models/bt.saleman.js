@@ -1107,6 +1107,25 @@ class BtnetSaleman extends Model {
     }
 
     /**
+     * A4 — Địa chỉ giao hàng ghi vào đơn: text App gửi (đã trim, rỗng → bỏ qua) > rt_customer_ext.
+     * delivery_address của KH > null. KH không có / thiếu model ext (kênh khác, test) → null,
+     * KHÔNG chặn tạo đơn (địa chỉ giao là thông tin phụ, không phải điều kiện lên đơn).
+     */
+    async _delivery_address_snapshot(order) {
+        const sent = order.delivery_address != null ? String(order.delivery_address).trim() : '';
+        if (sent) return sent;
+        try {
+            const Ext = this.db.getModel('rt.customer.ext');
+            const ext = await Ext.first([['customer', '=', order.customer]], { fields: ['delivery_address'] });
+            const v = ext && ext.delivery_address != null ? String(ext.delivery_address).trim() : '';
+            return v || null;
+        } catch (e) {
+            this.log.warn({ err: e.message, customer: order.customer }, 'A4 đọc rt.customer.ext.delivery_address thất bại → đơn không có địa chỉ giao hàng');
+            return null;
+        }
+    }
+
+    /**
      * hàm này sẽ tạo đơn bán.
      */
     async create_order(order) {
@@ -1164,6 +1183,9 @@ class BtnetSaleman extends Model {
         const carrier = await Setting.readInt('bt.saleman.shipping_carrier', 0);
         //TODO: ctkm tinh sao?
         const customer = await Customer.findById(order.customer);
+        // A4 — SNAPSHOT địa chỉ giao hàng từ hồ sơ đi tuyến vào đơn (KH đổi sau không sai đơn cũ).
+        // App gửi delivery_address (sale sửa tại chỗ) → ưu tiên; không gửi → chép từ rt_customer_ext.
+        const delivery_address = await this._delivery_address_snapshot(order);
         const order_ = await Order.write({
             //_skip_promotion: true,
             customer: order.customer,
@@ -1184,6 +1206,7 @@ class BtnetSaleman extends Model {
             shipping_notes: '',
             shipping_mobile: order.mobile || customer.contact_number,
             shipping_carrier: carrier,
+            delivery_address,
 
             sale_price: order.sale_price,
             created_by: this.user ? this.user.username : 'bt_saleman',

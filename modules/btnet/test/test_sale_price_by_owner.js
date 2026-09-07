@@ -128,7 +128,8 @@ describe('bt.saleman.create_order — LUÔN quyết bảng giá theo order.owner
         const m = makeSaleman({ settings: PROD_SETTINGS, warns });
         await m.create_order({ customer: 5, owner: 73, sale_price: 84, lines: LINES, notes: '' });
         assert.equal(m._captured.order.sale_price, 65); // trước khi sửa: đơn ghi 84 (bảng giá Đà Nẵng)
-        assert.equal(warns.length, 1); // fallback vẫn kêu to cả khi tạo đơn
+        // Chỉ đếm cảnh báo BẢNG GIÁ (mock không có rt.customer.ext → A4 cũng warn 1 lần, ngoài phạm vi test này)
+        assert.equal(warns.filter((w) => /BẢNG GIÁ MẶC ĐỊNH/.test(w[1])).length, 1); // fallback vẫn kêu to cả khi tạo đơn
     });
     it('App KHÔNG gửi sale_price (bản mới 59B) → vẫn tạo được đơn, BE tự quyết', async () => {
         const m = makeSaleman({ settings: PROD_SETTINGS });
