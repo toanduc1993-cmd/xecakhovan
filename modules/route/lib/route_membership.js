@@ -121,4 +121,9 @@ async function routesOfCustomer(db, customerId) {
     return out.sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : (a.day_of_week || 0) - (b.day_of_week || 0)));
 }
 
-module.exports = { isCustomerInSalemanRoute, customersOfSaleman, routeCustomersByDay, routesOfCustomer };
+/** B1 — routeIds hiệu lực hôm nay của sale (public, dùng validate "tuyến đề xuất" khi tạo KH). */
+async function routeIdsOfSaleman(db, salemanId, date) {
+    return _routeIdsOfSaleman(db, salemanId, date);
+}
+
+module.exports = { isCustomerInSalemanRoute, customersOfSaleman, routeCustomersByDay, routesOfCustomer, routeIdsOfSaleman };

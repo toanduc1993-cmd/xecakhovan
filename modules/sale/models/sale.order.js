@@ -105,6 +105,10 @@ class SaleOrder extends Model {
             shipping_notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú giao hàng'},
             shipping_mobile: {datatype: DATATYPES.STRING, label: 'SĐT người nhận', required, default: '0'},
             shipping_carrier: {datatype: DATATYPES.INTEGER, label:'Đơn vị vận chuyển', relationship: {model: 'tp.carrier'}},
+            // A4 (đợt 2 DMS): SNAPSHOT "Địa chỉ giao hàng" (text tự do) từ hồ sơ đi tuyến
+            // rt_customer_ext.delivery_address lúc TẠO đơn — KH đổi địa chỉ sau không làm sai đơn cũ.
+            // Khác shipping_address (FK res.address = địa chỉ hành chính KH). Migration 1791000000002.
+            delivery_address: {datatype: DATATYPES.STRING_LONG, label: 'Địa chỉ giao hàng (ghi chú)'},
 
             code: {datatype: DATATYPES.SHORT_STRING, required, label: 'Mã đơn hàng', unique: true},
             sale_price: {datatype: DATATYPES.INTEGER, relationship: {model: 'sale.price'}, required, label: "Bảng giá"},

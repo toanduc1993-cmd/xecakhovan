@@ -41,13 +41,14 @@ block main
       .kt-portlet
         .kt-portlet__head
           .kt-portlet__head-label
-            h3.kt-portlet__head-title KH mới / sửa thông tin (chờ duyệt) ({{drafts.length}})
+            h3.kt-portlet__head-title KH mới / sửa thông tin / gia nhập tuyến (chờ duyệt) ({{drafts.length}})
         .kt-portlet__body
           .alert.alert-light(v-if="!drafts.length") Không có yêu cầu nào chờ duyệt.
           .kt-widget-card(v-for="item in drafts", :key="item.id", style="border:1px solid #ebedf2;border-radius:4px;padding:12px;margin-bottom:10px;")
             .d-flex.justify-content-between.align-items-start
               div
                 span.kt-badge.kt-badge--inline.kt-badge--success(v-if="item.type==='new'") KH mới
+                span.kt-badge.kt-badge--inline.kt-badge--brand(v-else-if="item.type==='route_join'") Gia nhập tuyến
                 span.kt-badge.kt-badge--inline.kt-badge--warning(v-else) Sửa KH
                 span.ml-2.kt-font-bold(v-if="item.type==='new'") {{item.name}}
                 span.ml-2.kt-font-bold(v-else) {{item.customer_code}} — {{item.customer_name || ('KH #' + item.customer)}}
@@ -59,6 +60,11 @@ block main
             .mt-2(v-if="item.type==='new'", style="font-size:13px;")
               div SĐT: {{item.contact_number || '—'}}
               div Địa chỉ: {{item.address_text || '—'}}
+            //- B1 Gia nhập tuyến: KH (đã tồn tại) + tuyến đề xuất — duyệt → thêm vào tuyến, từ chối → KH vẫn còn, không vào tuyến
+            .mt-2(v-else-if="item.type==='route_join'", style="font-size:13px;")
+              div Tuyến đề xuất: 
+                span.kt-font-bold {{item.route_code || ('#' + item.route)}} {{item.route_name ? '— ' + item.route_name : ''}}
+              .kt-font-muted KH đã tồn tại và lên đơn được; duyệt sẽ thêm điểm bán vào tuyến trên.
             //- Sửa KH: bảng thay đổi cũ → mới
             .mt-2(v-else)
               .kt-font-muted(v-if="!item.diff.length", style="font-size:13px;") (Không có trường nào thay đổi)
@@ -110,6 +116,7 @@ block main
                   td
                     span.kt-badge.kt-badge--inline.kt-badge--success(v-if="r.type==='new'") KH mới
                     span.kt-badge.kt-badge--inline.kt-badge--warning(v-else-if="r.type==='edit'") Sửa KH
+                    span.kt-badge.kt-badge--inline.kt-badge--brand(v-else-if="r.type==='route_join'") Gia nhập tuyến
                     span.kt-badge.kt-badge--inline.kt-badge--info(v-else) Đi ngoại tuyến
                   td {{r.saleman_name || r.saleman}}
                   td
@@ -118,6 +125,9 @@ block main
                       .kt-font-bold {{r.name}}
                       div(v-if="r.contact_number") SĐT: {{r.contact_number}}
                       div(v-if="r.address_text") Địa chỉ: {{r.address_text}}
+                    template(v-else-if="r.type==='route_join'")
+                      .kt-font-bold {{r.customer_code}} {{r.customer_name ? '— ' + r.customer_name : ''}}
+                      div Tuyến đề xuất: {{r.route_code || ('#' + r.route)}} {{r.route_name ? '— ' + r.route_name : ''}}
                     template(v-else-if="r.type==='edit'")
                       .kt-font-bold {{r.customer_code}} {{r.customer_name ? '— ' + r.customer_name : ''}}
                       table.table.table-sm.mb-0(v-if="r.changes && r.changes.length", style="font-size:12px;")
