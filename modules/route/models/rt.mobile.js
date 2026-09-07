@@ -1056,6 +1056,14 @@ class RtMobile extends Model {
         for (const d of await Draft.search(draftDomains)) {
             const item = { kind: 'customer_draft', ref_id: d.id, status: d.status };
             if (d.reject_reason) item.reason = d.reject_reason;
+            // B1: yêu cầu gia nhập tuyến — additive (type/customer/route) trên kind cũ để App cũ không vỡ;
+            // duyệt xong dòng tuyến về qua changed.route_lines như mọi dòng khác.
+            const rj = d.license_data && d.license_data.route_join;
+            if (rj && rj.customer != null && rj.route != null) {
+                item.type = 'route_join';
+                item.customer = rj.customer;
+                item.route = rj.route;
+            }
             out.push(item);
         }
         return out;

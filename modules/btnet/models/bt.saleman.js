@@ -10,7 +10,7 @@ const { salePriceForOwner } = require('../lib/sale_price');
 const { explodeToBaseItems } = require('../../sale/lib/combo_stock');
 const { BUCKET_KEYS, OTHER_KEY, parseSegments, splitRefs, allBucketRefs, bucketCatalog, resolveSegmentGroup, applySegmentGroup } = require('../lib/segments');
 const { splitCustomerFields, normalizeCustomerFields } = require('../../route/lib/points');
-const { isCustomerInSalemanRoute } = require('../../route/lib/route_membership');
+const { isCustomerInSalemanRoute, routeIdsOfSaleman } = require('../../route/lib/route_membership');
 const { normalizeLineMoney } = require('../../sale/lib/order_totals');
 const kpiResults = require('../../kpi/lib/results');
 
@@ -451,9 +451,12 @@ class BtnetSaleman extends Model {
      * 34A — nhận thêm trường (đều KHÔNG bắt buộc): `segment` (N1–N4, resolve → nhóm thực),
      * `email`/`tax_code` → wh.customer; `contact_name` (CHỦ CỬA HÀNG)/`zalo_phone`/`zalo_account`/
      * `facebook_url` → rt_customer_ext. Validate nhẹ chỉ khi có nhập (normalizeCustomerFields).
+     * B1 (đợt 2): `route?` (id tuyến sale chọn, thuộc tuyến sale được phân) → KH vẫn TẠO THẬT + lên
+     * đơn ngay như cũ; chỉ gửi thêm YÊU CẦU GIA NHẬP TUYẾN vào hàng đợi Phê duyệt (duyệt → mới có
+     * rt_route_line). route không hợp lệ → KH vẫn tạo, bỏ qua yêu cầu + trả cảnh báo.
      * body { name, contact_number, ward_id, address_raw|line1, lat?, lng?, notes, segment?,
-     *        email?, tax_code?, contact_name?, zalo_phone?, zalo_account?, facebook_url? }
-     * → { id, code, name, lat, lng, segment }
+     *        email?, tax_code?, contact_name?, zalo_phone?, zalo_account?, facebook_url?, route? }
+     * → { id, code, name, lat, lng, segment, route_join? }
      */
     async create_customer(arg) {
         arg = arg || {};
@@ -521,7 +524,42 @@ class BtnetSaleman extends Model {
             }
             await Ext.upsert_by_customer(full.id, data);
         }
-        return { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng, segment: arg.segment || null };
+        const out = { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng, segment: arg.segment || null };
+        // B1 — sau khi KH đã tạo xong: yêu cầu gia nhập tuyến (không bao giờ làm hỏng việc tạo KH).
+        if (arg.route != null && arg.route !== '') {
+            out.route_join = await this._request_route_join(full.id, arg.route);
+        }
+        return out;
+    }
+
+    /**
+     * B1 — Gửi yêu cầu gia nhập tuyến cho KH vừa tạo. Validate: tuyến phải nằm trong tuyến sale được
+     * phân (rt_route_assignment hiệu lực) và KH chưa ở trong tuyến đó. Vi phạm / lỗi → KHÔNG ném
+     * (KH đã tạo xong), trả { status: 'skipped', warning } để App hiện cảnh báo mềm.
+     * Hợp lệ → { status: 'pending', request_id, route } (idempotent theo (customer, route)).
+     */
+    async _request_route_join(customerId, routeArg) {
+        const route = Number(routeArg);
+        if (!Number.isFinite(route) || route <= 0) {
+            return { status: 'skipped', route: routeArg, warning: 'Tuyến không hợp lệ — KH đã tạo, chưa gửi yêu cầu gia nhập tuyến' };
+        }
+        try {
+            const myRoutes = await routeIdsOfSaleman(this.db, this.user.id);
+            if (!myRoutes.includes(route)) {
+                return { status: 'skipped', route, warning: 'Tuyến không thuộc phân công của bạn — KH đã tạo, chưa gửi yêu cầu gia nhập tuyến' };
+            }
+            const Line = this.db.getModel('rt.route.line');
+            const inRoute = await Line.first([['route', '=', route], ['customer', '=', customerId], ['active', '=', true]]);
+            if (inRoute) {
+                return { status: 'skipped', route, warning: 'KH đã có trong tuyến này — không cần gửi yêu cầu' };
+            }
+            const Draft = this.db.getModel('rt.customer.draft');
+            const r = await Draft.request_route_join({ customer: customerId, route, saleman: this.user.id });
+            return { status: 'pending', route, request_id: r.id, existed: !!r.existed };
+        } catch (e) {
+            this.log.warn({ err: e.message, customer: customerId, route }, 'B1 gửi yêu cầu gia nhập tuyến thất bại — KH đã tạo');
+            return { status: 'skipped', route, warning: 'Không gửi được yêu cầu gia nhập tuyến: ' + e.message };
+        }
     }
 
     /**
