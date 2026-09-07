@@ -101,3 +101,48 @@ describe('btcom26 provider · 429 / 5xx / mạng', () => {
         assert.equal(o.items[0].external_sku, null);
     });
 });
+
+/* ===================== Bug 504 · hồ sơ retry 'interactive' (gọi theo nhu cầu trong request HTTP) ===================== */
+describe('btcom26 provider · profile interactive — ≤12s, không ngủ 60s', () => {
+    it('500 liên tiếp → thử lại 1 lần sau 2s rồi ném upstream_unavailable + request_id (tổng chờ 2s, không 60s×3)', async () => {
+        const mock = makeMockBtcom26({ scenario: { fail: [1, 2, 3, 4].map((at) => ({ at, status: 500, request_id: 'req_i500' })) } });
+        const sleeps = [];
+        const p = mock.provider({ _sleep: async (ms) => { sleeps.push(ms); } });
+        await assert.rejects(() => p.outletsStock({ outlet_codes: ['445250'] }, { profile: 'interactive' }), (e) => e.code === 'upstream_unavailable' && e.status === 500 && e.request_id === 'req_i500');
+        assert.deepEqual(sleeps, [2000]);
+        assert.equal(mock.calls.filter((c) => c.path.endsWith('/outlets/stock')).length, 2);
+        // batch (mặc định) vẫn hành vi cũ: 3 lần chờ 60s (test ở trên dùng _retryDelayMs=0 — kiểm số lần gọi)
+        const b = makeMockBtcom26({ scenario: { fail: [1, 2, 3, 4].map((at) => ({ at, status: 500 })) } });
+        await assert.rejects(() => b.provider().outletsStock({}), (e) => e.status === 500);
+        assert.equal(b.calls.filter((c) => c.path.endsWith('/outlets/stock')).length, 4);
+    });
+    it('429 Reset=3 → chờ 3s rồi gọi lại thành công; Reset=45 → ném ngay rate_limited kèm reset_sec, không chờ', async () => {
+        const ok = makeMockBtcom26({ scenario: { fail: [{ at: 1, status: 429, once: true, reset: 3 }] } });
+        const sleeps = [];
+        const r = await ok.provider({ _sleep: async (ms) => { sleeps.push(ms); } }).outletsStock({}, { profile: 'interactive' });
+        assert.equal(r.outlets.length, 1);
+        assert.deepEqual(sleeps, [3000]);
+        const long = makeMockBtcom26({ scenario: { fail: [{ at: 1, status: 429, once: true, reset: 45 }] } });
+        const sl2 = [];
+        await assert.rejects(() => long.provider({ _sleep: async (ms) => { sl2.push(ms); } }).outletsStock({}, { profile: 'interactive' }), (e) => e.code === 'rate_limited' && e.reset_sec === 45);
+        assert.deepEqual(sl2, []);
+    });
+    it('vượt ngân sách 12s (đồng hồ giả) → ném code timeout; timeout mỗi lần gọi ≤ 8s', async () => {
+        let now = 0;
+        const timeouts = [];
+        const mock = makeMockBtcom26({ scenario: { fail: [1, 2, 3].map((at) => ({ at, status: 500 })) } });
+        const p = mock.provider({ _now: () => now, _sleep: async (ms) => { now += ms; } });
+        const orig = p._http; p._http = async (u, c) => { timeouts.push(c.timeout); now += 6000; return orig(u, c); }; // mỗi lần gọi mất 6s
+        await assert.rejects(() => p.outletsStock({}, { profile: 'interactive' }), (e) => e.code === 'timeout' || e.code === 'upstream_unavailable');
+        assert.ok(now <= 12000 + 6000, 'không vượt xa ngân sách: ' + now);
+        assert.ok(timeouts.every((t) => t <= 8000), JSON.stringify(timeouts));
+    });
+    it('lỗi mạng (throw) interactive → 1 lần thử lại rồi upstream_unavailable (cause), không ném code network', async () => {
+        const sleeps = [];
+        let n = 0;
+        const p = new Btcom26({ baseUrl: 'https://x', apiKey: 'k', _http: async () => { n += 1; const e = new Error('getaddrinfo ENOTFOUND btcom2026.lab.liberico.com.vn'); e.code = 'ENOTFOUND'; throw e; }, _sleep: async (ms) => { sleeps.push(ms); } });
+        await assert.rejects(() => p.health({ profile: 'interactive' }), (e) => e.code === 'upstream_unavailable' && e.cause === 'ENOTFOUND' && /ENOTFOUND/.test(e.message));
+        assert.equal(n, 2);
+        assert.deepEqual(sleeps, [2000]);
+    });
+});

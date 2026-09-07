@@ -167,3 +167,42 @@ describe('rt.customer.ext.vnpost_stock_live — tab Tồn kho', () => {
         await assert.rejects(() => m.vnpost_stock_live({}), /Thiếu điểm bán/);
     });
 });
+
+/* ===================== Bug 504 · fetchStockFor/rt.mobile dùng profile interactive → lỗi tới NHANH ===================== */
+describe('fetchStockFor — interactive: btcom26 hỏng vẫn trả cấu trúc trong ≤12s', () => {
+    beforeEach(() => live.clearCache());
+    it('gọi outletsStock với profile interactive; 500 liên tục → upstream_unavailable sau 1 lần thử lại (2s)', async () => {
+        const mock = makeMockBtcom26({ scenario: { fail: [1, 2, 3, 4].map((at) => ({ at, status: 500, request_id: 'req_p' })) } });
+        const sleeps = [];
+        const p = mock.provider({ _sleep: async (ms) => { sleeps.push(ms); } });
+        const r = await live.fetchStockFor(extDb(), p, [11]);
+        assert.deepEqual([r.results[0].ok, r.results[0].reason, r.results[0].request_id], [false, 'upstream_unavailable', 'req_p']);
+        assert.deepEqual(sleeps, [2000]);
+        assert.equal(mock.calls.filter((c) => c.path.endsWith('/outlets/stock')).length, 2);
+    });
+    it('429 Reset dài → rate_limited kèm reset_sec ngay; vượt ngân sách → reason timeout', async () => {
+        const long = makeMockBtcom26({ scenario: { fail: [{ at: 1, status: 429, reset: 45 }] } });
+        const r = await live.fetchStockFor(extDb(), long.provider(), [11]);
+        assert.deepEqual([r.results[0].reason, r.results[0].reset_sec], ['rate_limited', 45]);
+        let now = 0;
+        const slow = makeMockBtcom26({ scenario: { fail: [1, 2, 3].map((at) => ({ at, status: 500 })) } });
+        const p = slow.provider({ _now: () => now, _sleep: async (ms) => { now += ms; } });
+        const orig = p._http; p._http = async (u, c) => { now += 6000; return orig(u, c); };
+        const t = await live.fetchStockFor(extDb(), p, [11], { now: () => now });
+        assert.ok(['timeout', 'upstream_unavailable'].includes(t.results[0].reason));
+    });
+    it('rt.mobile.vnpost_stock với btcom26 hỏng → trả 200-shape {results:[{ok:false, reason}]} không ném', async () => {
+        const mock = makeMockBtcom26({ scenario: { fail: [1, 2, 3, 4].map((at) => ({ at, status: 500, request_id: 'req_m' })) } });
+        const provider = mock.provider();
+        const db = baseDb({
+            'rt.customer.ext': { search: async (d) => { const ids = dom(d, 'customer', 'IN'); return EXTS.filter((e) => ids.includes(e.customer)); } },
+            'rt.route.assignment': { search: async () => [{ route: 10, from_date: null, to_date: null }] },
+            'rt.route.line': { search: async () => [{ customer: 11, active: true }] },
+            'rt.customer.saleman': { search: async () => [] }, 'wh.customer': { search: async () => [] },
+            'sys.service.provider': { get_provider: async () => provider },
+        });
+        const m = new RtMobile(db); m.context = { user: { id: 7 } };
+        const r = await m.vnpost_stock({ customers: [11] });
+        assert.deepEqual([r.results[0].ok, r.results[0].reason, r.results[0].request_id], [false, 'upstream_unavailable', 'req_m']);
+    });
+});

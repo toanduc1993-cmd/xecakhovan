@@ -15,6 +15,15 @@ const axios = require('axios');
  * báo lỗi cấu hình; log request_id khi lỗi. Dấu '+' trong updated_since do URLSearchParams tự mã hoá %2B.
  */
 const MAX_PER_MINUTE = 60;
+/* 2 hồ sơ retry:
+ *  - 'batch' (mặc định, job nền): 5xx/mạng chờ 60s × 3; 429 chờ hết RateLimit-Reset × 3.
+ *  - 'interactive' (gọi theo nhu cầu trong request HTTP — App/web): timeout mỗi lần ≤ 8s, 5xx/mạng thử lại
+ *    1 lần sau 2s, 429 chỉ chờ nếu Reset ≤ 5s (1 lần), NGÂN SÁCH TỔNG ≤ 12s → vượt ném code 'timeout'.
+ *    Bug 07/09: profile batch trong request → BE ngủ 60s → nginx 504, App không bao giờ thấy lý do thật. */
+const PROFILES = {
+    batch: { timeoutMs: null, retry5xx: 3, retryDelayMs: null, retry429: 3, max429WaitSec: Infinity, budgetMs: Infinity },
+    interactive: { timeoutMs: 8000, retry5xx: 1, retryDelayMs: 2000, retry429: 1, max429WaitSec: 5, budgetMs: 12000 },
+};
 const ERR_CODES = { 400: 'invalid_param', 401: 'unauthorized', 403: 'forbidden', 404: 'not_found', 429: 'rate_limited', 500: 'internal' };
 
 class Btcom26Provider extends BaseProvider {
@@ -75,8 +84,8 @@ class Btcom26Provider extends BaseProvider {
         }
     }
 
-    async _raw(url) {
-        const cfg = { headers: { 'X-API-Key': this.opts.apiKey, Accept: 'application/json' }, timeout: Number(this.opts.timeoutMs) || 15000 };
+    async _raw(url, timeoutMs) {
+        const cfg = { headers: { 'X-API-Key': this.opts.apiKey, Accept: 'application/json' }, timeout: timeoutMs || Number(this.opts.timeoutMs) || 15000 };
         if (this._http) return this._http(url, cfg);
         return axios.get(url, Object.assign({ validateStatus: () => true }, cfg));
     }
@@ -90,24 +99,45 @@ class Btcom26Provider extends BaseProvider {
     }
 
     /**
-     * GET JSON có throttle + retry. Trả body. Ném Error có .code (mã btcom26) + .status + .request_id.
+     * GET JSON có throttle + retry theo hồ sơ. opts { profile: 'batch'|'interactive', tag? (để log, vd outlet_codes rút gọn) }.
+     * Trả body. Ném Error có .code (mã btcom26 | 'network' | 'timeout') + .status + .request_id (+ .reset_sec khi 429).
      */
-    async _get(path, params) {
+    async _get(path, params, opts = {}) {
         if (!this.isConfigured()) throw new Error('btcom26 chưa cấu hình — vào System → Settings → Providers → btcom26 (baseUrl + apiKey)');
+        const profileName = opts.profile === 'interactive' ? 'interactive' : 'batch';
+        const P = PROFILES[profileName];
+        const interactive = profileName === 'interactive';
         const url = this._url(path, params);
+        const startedAt = this._now();
+        const tag = opts.tag || null;
+        const budgetLeft = () => P.budgetMs - (this._now() - startedAt);
+        const overBudget = (what) => {
+            const err = new Error(`btcom26 quá ngân sách ${Math.round(P.budgetMs / 1000)}s (${what})`);
+            Object.assign(err, { code: 'timeout', status: null, request_id: null });
+            this._log('warn', { url, path, tag, profile: profileName, elapsed_ms: this._now() - startedAt }, 'btcom26 interactive: quá ngân sách');
+            return err;
+        };
+        // interactive: chờ (retry/429) chỉ khi còn đủ ngân sách cho cả lần gọi kế tiếp.
+        const canWait = (ms) => !interactive || budgetLeft() - ms >= 1000;
         let attempt429 = 0;
         let attempt5xx = 0;
         for (;;) {
+            if (interactive && budgetLeft() <= 0) throw overBudget('trước khi gọi');
             await this._throttle();
             let res;
             try {
-                res = await this._raw(url);
+                const perCall = interactive ? Math.min(P.timeoutMs, Math.max(1000, budgetLeft())) : null;
+                res = await this._raw(url, perCall);
             } catch (e) {
                 // lỗi mạng/timeout → coi như 5xx tạm thời
                 attempt5xx += 1;
-                this._log('warn', { err: e.message, url, attempt: attempt5xx }, 'btcom26 lỗi mạng');
-                if (attempt5xx > 3) { const err = new Error(`btcom26 không phản hồi (${e.message})`); err.code = 'network'; throw err; }
-                await this._sleep(this._retryDelayMs);
+                this._log('warn', { err: e.message, code: e.code, url, path, tag, profile: profileName, attempt: attempt5xx }, 'btcom26 lỗi mạng/timeout');
+                if (attempt5xx > P.retry5xx || !canWait(P.retryDelayMs != null ? P.retryDelayMs : this._retryDelayMs)) {
+                    const err = new Error(`btcom26 không phản hồi (${e.message})`);
+                    Object.assign(err, { code: interactive ? 'upstream_unavailable' : 'network', status: null, request_id: null, cause: e.code || null });
+                    throw err;
+                }
+                await this._sleep(P.retryDelayMs != null ? P.retryDelayMs : this._retryDelayMs);
                 continue;
             }
             const rl = this._readRateLimit(res.headers);
@@ -118,37 +148,48 @@ class Btcom26Provider extends BaseProvider {
             const requestId = body.request_id || null;
             if (status === 429) {
                 attempt429 += 1;
-                if (attempt429 > 3) { const err = new Error('btcom26 vượt hạn mức (429) sau 3 lần chờ'); Object.assign(err, { code, status, request_id: requestId }); throw err; }
                 const waitSec = Number.isFinite(rl.reset) && rl.reset > 0 ? rl.reset : 60;
-                this._log('warn', { url, reset_sec: waitSec, request_id: requestId }, 'btcom26 429 rate_limited — chờ RateLimit-Reset');
+                const tooLong = waitSec > P.max429WaitSec || !canWait(waitSec * 1000);
+                this._log('warn', { url, path, tag, profile: profileName, reset_sec: waitSec, request_id: requestId, attempt: attempt429 }, 'btcom26 429 rate_limited');
+                if (attempt429 > P.retry429 || tooLong) {
+                    const err = new Error(`btcom26 vượt hạn mức (429)${tooLong ? ` — thử lại sau ${waitSec}s` : ' sau nhiều lần chờ'}`);
+                    Object.assign(err, { code, status, request_id: requestId, reset_sec: waitSec });
+                    throw err;
+                }
                 await this._sleep(waitSec * 1000);
                 continue;
             }
             if (status >= 500) {
                 attempt5xx += 1;
-                this._log('error', { url, status, code, request_id: requestId, attempt: attempt5xx }, 'btcom26 lỗi máy chủ');
-                if (attempt5xx > 3) { const err = new Error(`btcom26 lỗi máy chủ (${status}${requestId ? ', request_id=' + requestId : ''})`); Object.assign(err, { code, status, request_id: requestId }); throw err; }
-                await this._sleep(this._retryDelayMs);
+                this._log(interactive ? 'warn' : 'error', { url, path, tag, profile: profileName, status, code, request_id: requestId, attempt: attempt5xx }, 'btcom26 lỗi máy chủ');
+                const delay = P.retryDelayMs != null ? P.retryDelayMs : this._retryDelayMs;
+                if (attempt5xx > P.retry5xx || !canWait(delay)) {
+                    const err = new Error(`btcom26 lỗi máy chủ (${status}${requestId ? ', request_id=' + requestId : ''})`);
+                    Object.assign(err, { code: interactive ? 'upstream_unavailable' : code, status, request_id: requestId });
+                    throw err;
+                }
+                await this._sleep(delay);
                 continue;
             }
             const msgs = { 401: 'API key sai/thu hồi/hết hạn — kiểm tra cấu hình Providers → btcom26', 403: 'btcom26 từ chối (IP/quyền) — liên hệ btcom26' };
             const err = new Error(`btcom26 ${status} ${code}: ${msgs[status] || body.message || 'lỗi'}${requestId ? ` (request_id=${requestId})` : ''}`);
             Object.assign(err, { code, status, request_id: requestId, fatal: status === 401 || status === 403 });
-            this._log('error', { url, status, code, request_id: requestId }, 'btcom26 lỗi');
+            this._log(interactive ? 'warn' : 'error', { url, path, tag, profile: profileName, status, code, request_id: requestId }, 'btcom26 lỗi');
             throw err;
         }
     }
 
-    /** GET /health → { ok, client, server_time, data_as_of, unmapped_sku_count }. */
-    async health() {
-        return this._get('/health');
+    /** GET /health → { ok, client, server_time, data_as_of, unmapped_sku_count }. opts { profile }. */
+    async health(opts = {}) {
+        return this._get('/health', null, opts);
     }
 
     /**
      * GET /outlets/stock. params { outlet_codes (mảng hoặc CSV ≤200), updated_since (ISO +07:00),
      * include_zero, include_locked, page_size (≤200), cursor } → { as_of, outlets[], page }.
+     * opts { profile: 'batch'|'interactive' } — gọi trong request HTTP PHẢI dùng 'interactive' (≤12s).
      */
-    async outletsStock(params = {}) {
+    async outletsStock(params = {}, opts = {}) {
         const p = {};
         if (params.outlet_codes) {
             const codes = Array.isArray(params.outlet_codes) ? params.outlet_codes : String(params.outlet_codes).split(',');
@@ -161,7 +202,8 @@ class Btcom26Provider extends BaseProvider {
         if (params.include_locked != null) p.include_locked = params.include_locked ? 'true' : 'false';
         p.page_size = Math.min(Math.max(parseInt(params.page_size, 10) || 200, 1), 200);
         if (params.cursor) p.cursor = params.cursor;
-        const body = await this._get('/outlets/stock', p);
+        const tag = p.outlet_codes ? { outlet_codes: p.outlet_codes.length > 60 ? p.outlet_codes.slice(0, 60) + '…' : p.outlet_codes, cursor: !!p.cursor } : null;
+        const body = await this._get('/outlets/stock', p, { profile: opts.profile, tag });
         return {
             as_of: body.as_of || null,
             outlets: Array.isArray(body.outlets) ? body.outlets : [],

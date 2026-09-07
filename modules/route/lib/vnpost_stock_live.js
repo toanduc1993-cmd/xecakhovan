@@ -36,6 +36,7 @@ function reasonOf(err) {
     const st = Number(err && err.status);
     if (st === 401 || st === 403) return 'upstream_auth';
     if (st === 429 || (err && err.code === 'rate_limited')) return 'rate_limited';
+    if (err && err.code === 'timeout') return 'timeout'; // vượt ngân sách 12s của hồ sơ interactive
     return 'upstream_unavailable';
 }
 
@@ -43,7 +44,8 @@ function reasonOf(err) {
  * Kéo tồn cho danh sách mã điểm (không đệm) — lô ≤200, cursor tới has_more=false (returned:0 vẫn tiếp).
  * @returns { as_of, byCode: {code → outlet} } ; ném lỗi provider (caller bọc).
  */
-async function pullOutlets(provider, codes) {
+async function pullOutlets(provider, codes, opts = {}) {
+    const profile = opts.profile || 'interactive'; // gọi theo nhu cầu trong request HTTP → ≤12s, không ngủ 60s (bug 504)
     const byCode = {};
     let asOf = null;
     for (let i = 0; i < codes.length; i += BATCH) {
@@ -51,7 +53,7 @@ async function pullOutlets(provider, codes) {
         let cursor = null;
         for (let page = 1; ; page += 1) {
             if (page > MAX_PAGES) throw Object.assign(new Error('btcom26 phân trang quá dài — cursor có thể lặp'), { status: 502 });
-            const resp = await provider.outletsStock({ outlet_codes: batch, include_zero: true, page_size: PAGE_SIZE, cursor });
+            const resp = await provider.outletsStock({ outlet_codes: batch, include_zero: true, page_size: PAGE_SIZE, cursor }, { profile });
             if (!asOf && resp.as_of) asOf = resp.as_of;
             for (const o of resp.outlets || []) {
                 if (!o || o.outlet_code == null) continue;
@@ -103,14 +105,14 @@ async function fetchStockFor(db, provider, customerIds, opts = {}) {
         let pulled = null;
         let error = null;
         try {
-            pulled = await pullOutlets(provider, codes);
+            pulled = await pullOutlets(provider, codes, { profile: opts.profile || 'interactive' });
             stats.fetched = codes.length;
         } catch (e) {
             error = e;
         }
         for (const n of need) {
             if (error) {
-                results.push({ customer: n.customer, external_code: n.code, ok: false, reason: reasonOf(error), message: error.message, request_id: error.request_id || null, status: error.status || null });
+                results.push({ customer: n.customer, external_code: n.code, ok: false, reason: reasonOf(error), message: error.message, request_id: error.request_id || null, status: error.status || null, reset_sec: error.reset_sec || null });
                 continue;
             }
             // Điểm không có trong response = không có dòng tồn → ok, items rỗng (vẫn đệm để không hỏi lại trong TTL).
