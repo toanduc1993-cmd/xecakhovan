@@ -1,7 +1,9 @@
 extends /layout
 include lib/lightbox
 block vars
-  - var title = "Quản lý điểm bán"
+  //- C2 — 2 lối vào cùng view: pos_type 'btnet' (mặc định) | 'vnpost' (controller truyền)
+  - var isVnpost = (typeof pos_type !== 'undefined' && pos_type === 'vnpost')
+  - var title = isVnpost ? "Quản lý điểm bán VNPOST" : "Quản lý điểm bán"
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
@@ -20,19 +22,34 @@ block subheader
         input(type="checkbox", v-model="filter.coords_missing", @change="search")
         |  Chưa có toạ độ
         span
+      select.form-control.mr-2(v-model="filter.pos_type", @change="search", style="max-width:150px;", title="Loại điểm bán")
+        option(value="btnet") BTNET
+        option(value="vnpost") VNPOST
+        option(value="all") Mọi loại
       button.btn.btn-brand.mr-2(@click="search") Tìm
       if is_manager
         button.btn.btn-label-success.btn-bold.mr-2(@click="openCreate") Thêm điểm bán
-        button.btn.btn-label-warning.btn-bold(@click="$refs.importFile.click()", :disabled="importing") {{importing ? 'Đang import…' : 'Import'}}
+        button.btn.btn-label-warning.btn-bold.mr-2(@click="$refs.importFile.click()", :disabled="importing") {{importing ? 'Đang import…' : 'Import'}}
         input(ref="importFile", type="file", accept=".xlsx,.xls", style="display:none", @change="doImport")
+        a.btn.btn-secondary.btn-bold(:href="templateUrl") Tải mẫu
 block main
   +lightbox-overlay
+  if isVnpost
+    //- C2 — khu vực "Tồn kho đã đồng bộ" (C3 điền sau khi có API btcom26)
+    .row
+      .col-md-12
+        .kt-portlet.kt-portlet--bordered
+          .kt-portlet__head
+            .kt-portlet__head-label
+              h3.kt-portlet__head-title Tồn kho VNPOST đã đồng bộ (btcom26)
+          .kt-portlet__body
+            .alert.alert-light.mb-0 Chưa có dữ liệu — tồn kho VNPOST sẽ đồng bộ định kỳ từ btcom26 khi có API (ghép theo "Mã điểm VNPOST" của từng điểm). Chỉ đọc, phục vụ bước Kiểm tồn trên App.
   .row
     .col-md-12
       .kt-portlet
         .kt-portlet__head
           .kt-portlet__head-label
-            h3.kt-portlet__head-title Điểm bán ({{total}})
+            h3.kt-portlet__head-title #{isVnpost ? 'Điểm bán VNPOST' : 'Điểm bán'} ({{total}})
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section__content.table-responsive
             table.table.table-striped.table-hover
@@ -103,6 +120,11 @@ block main
                         tr
                           th Loại KH
                           td {{detail.ext.customer_type}}
+                        tr
+                          th Loại điểm bán
+                          td
+                            span.kt-badge.kt-badge--inline(:class="detail.ext.pos_type === 'vnpost' ? 'kt-badge--warning' : 'kt-badge--brand'") {{detail.ext.pos_type === 'vnpost' ? 'VNPOST' : 'BTNET'}}
+                            span.ml-2(v-if="detail.ext.pos_type === 'vnpost'") Mã điểm VNPOST: #[b {{detail.ext.external_code || '—'}}]
                         tr
                           th Nhóm KH
                           td
@@ -178,6 +200,14 @@ block main
                       .form-group.col-md-6
                         label Loại KH
                         input.form-control(type="text", v-model="form.customer_type", placeholder="vd Phân phối")
+                      .form-group.col-md-3
+                        label Loại điểm bán
+                        select.form-control(v-model="form.pos_type")
+                          option(value="btnet") BTNET
+                          option(value="vnpost") VNPOST
+                      .form-group.col-md-3(v-if="form.pos_type === 'vnpost'")
+                        label Mã điểm VNPOST
+                        input.form-control(type="text", v-model="form.external_code", placeholder="6 chữ số", maxlength="6")
                     .form-row
                       .form-group.col-md-6
                         label Nhóm KH (phân khúc)
@@ -351,6 +381,15 @@ block main
                 input.form-control(type="text", v-model="createForm.customer_type", placeholder="vd Phân phối")
             .form-row
               .form-group.col-md-6
+                label Loại điểm bán
+                select.form-control(v-model="createForm.pos_type")
+                  option(value="btnet") BTNET
+                  option(value="vnpost") VNPOST
+              .form-group.col-md-6(v-if="createForm.pos_type === 'vnpost'")
+                label Mã điểm VNPOST #[span.text-danger *]
+                input.form-control(type="text", v-model="createForm.external_code", placeholder="6 chữ số (khoá ghép tồn btcom26)", maxlength="6")
+            .form-row
+              .form-group.col-md-6
                 label Khu vực
                 input.form-control(type="text", v-model="createForm.area")
               .form-group.col-md-6
@@ -399,7 +438,7 @@ block main
       .modal-dialog.modal-lg
         .modal-content
           .modal-header
-            h5.modal-title Xem trước nhập điểm bán (backup DMS)
+            h5.modal-title Xem trước nhập điểm bán {{POS_TYPE === 'vnpost' ? 'VNPOST' : ''}}
             button.close(type='button', data-dismiss='modal', aria-hidden='true')
           .modal-body
             p.mb-3(v-if="imp.summary")
@@ -439,9 +478,10 @@ block script
   +lightbox-js
   script.
     var MAPTILES_KEY = '#{goong_maptiles_key}';
+    var POS_TYPE = '#{isVnpost ? "vnpost" : "btnet"}'; // C2 — lối vào hiện tại
     var STATUS_LABELS = { active: 'Đang hoạt động', inactive: 'Ngừng hoạt động' };
     var GENERAL_FIELDS = ['name','billing_name','email','contact_number','address_raw','notes','tax_code'];
-    var EXT_FIELDS = ['customer_type','status','delivery_address','area','contact_name','contact_title','zalo_phone','zalo_account','facebook_url'];
+    var EXT_FIELDS = ['customer_type','status','delivery_address','area','contact_name','contact_title','zalo_phone','zalo_account','facebook_url','pos_type','external_code'];
     function pad(n){ return (n < 10 ? '0' : '') + n; }
     function fmtVN(s){
       if (!s) return '';
@@ -453,8 +493,9 @@ block script
       el: '#vueapp',
       mixins: [window.RtLightbox],
       data: {
-        filter: { q: '', route_status: 'all', status: 'active', coords_missing: false }, rows: [], total: 0, limit: 50, offset: 0,
-        columns: ['Mã KH','Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật'],
+        filter: { q: '', route_status: 'all', status: 'active', coords_missing: false, pos_type: POS_TYPE }, rows: [], total: 0, limit: 50, offset: 0,
+        columns: (POS_TYPE === 'vnpost' ? ['Mã KH','Mã điểm VNPOST'] : ['Mã KH','Loại điểm bán']).concat(['Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật']),
+        templateUrl: '#{url("rt-points-template")}' + '?pos_type=' + POS_TYPE,
         detail: null, tab: 'general', editing: false, form: {}, noteOpen: null,
         exportPhotosUrl: '#{url("rt-point-photos-export")}',
         coordsEdit: false, coordsSaving: false, coordsForm: { lat: '', lng: '' },
@@ -462,7 +503,7 @@ block script
         map: null, importing: false,
         imp: { rows: [], summary: null, file: null, busy: false },
         creating: false,
-        createForm: { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], segment: '', customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '', email: '', tax_code: '', zalo_phone: '', zalo_account: '', facebook_url: '' },
+        createForm: { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], segment: '', customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '', email: '', tax_code: '', zalo_phone: '', zalo_account: '', facebook_url: '', pos_type: POS_TYPE, external_code: '' },
         provinceDomains: [['parent', '=', null]],
       },
       computed: {
@@ -526,14 +567,14 @@ block script
         },
         load: function(){
           var vm = this;
-          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'points', args: [{ q: this.filter.q, route_status: this.filter.route_status, status: this.filter.status, coords: this.filter.coords_missing ? 'missing' : undefined, limit: this.limit, offset: this.offset }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'points', args: [{ q: this.filter.q, route_status: this.filter.route_status, status: this.filter.status, pos_type: this.filter.pos_type, coords: this.filter.coords_missing ? 'missing' : undefined, limit: this.limit, offset: this.offset }] }).then(function(res){
             var r = (res.body && res.body.result) || {};
             vm.rows = r.rows || []; vm.total = r.total || 0;
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách điểm bán'); });
         },
         search: function(){ this.offset = 0; this.load(); },
         openCreate: function(){
-          this.createForm = { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], segment: '', customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '', email: '', tax_code: '', zalo_phone: '', zalo_account: '', facebook_url: '' };
+          this.createForm = { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], segment: '', customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '', email: '', tax_code: '', zalo_phone: '', zalo_account: '', facebook_url: '', pos_type: POS_TYPE, external_code: '' };
           $('#create_modal').modal('show');
         },
         saveCreate: function(){
@@ -542,6 +583,7 @@ block script
           if (!f.name || !String(f.name).trim()) return toastr.warning('Nhập tên điểm bán');
           if (!f.contact_number || !String(f.contact_number).trim()) return toastr.warning('Nhập số điện thoại');
           if (!f.ward_id) return toastr.warning('Chọn phường/xã');
+          if (f.pos_type === 'vnpost' && !/^\d{6}$/.test(String(f.external_code || '').trim())) return toastr.warning('Điểm VNPOST cần Mã điểm VNPOST đúng 6 chữ số');
           var vm = this; this.creating = true;
           var payload = {
             name: f.name, contact_number: f.contact_number, ward_id: f.ward_id,
@@ -550,6 +592,7 @@ block script
             contact_name: f.contact_name, contact_title: f.contact_title, notes: f.notes,
             segment: f.segment || '', email: f.email, tax_code: f.tax_code,
             zalo_phone: f.zalo_phone, zalo_account: f.zalo_account, facebook_url: f.facebook_url,
+            pos_type: f.pos_type || 'btnet', external_code: f.pos_type === 'vnpost' ? f.external_code : '',
           };
           callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'create_full', args: [payload] }).then(function(res){
             vm.creating = false;
@@ -564,7 +607,7 @@ block script
           var file = e.target.files[0]; if (!file) return;
           var vm = this;
           vm.imp = { rows: [], summary: null, file: file, busy: true };
-          var fd = new FormData(); fd.append('file', file); fd.append('dry_run', '1');
+          var fd = new FormData(); fd.append('file', file); fd.append('dry_run', '1'); fd.append('pos_type', POS_TYPE);
           this.importing = true;
           this.$http.post('#{url("rt-points-import")}', fd).then(function(res){
             vm.importing = false; vm.imp.busy = false;
@@ -578,7 +621,7 @@ block script
         confirmImport: function(){
           if (this.imp.busy || !this.imp.file) return;
           var vm = this; vm.imp.busy = true; this.importing = true;
-          var fd = new FormData(); fd.append('file', vm.imp.file);
+          var fd = new FormData(); fd.append('file', vm.imp.file); fd.append('pos_type', POS_TYPE);
           this.$http.post('#{url("rt-points-import")}', fd).then(function(res){
             vm.importing = false; vm.imp.busy = false;
             if (!res.body.ok) return toastr.error(res.body.message || 'Import thất bại');
@@ -622,6 +665,7 @@ block script
             customer_type: e.customer_type, status: e.status, delivery_address: e.delivery_address,
             area: e.area, contact_name: e.contact_name, contact_title: e.contact_title,
             zalo_phone: e.zalo_phone, zalo_account: e.zalo_account, facebook_url: e.facebook_url,
+            pos_type: e.pos_type || 'btnet', external_code: e.external_code || '',
             segment: this.detail.segment || ''
           };
           this.editing = true;

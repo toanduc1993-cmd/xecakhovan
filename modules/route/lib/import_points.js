@@ -32,6 +32,8 @@ const HEADER_MAP = {
     'Lng': 'lng',
     'Vĩ độ': 'lat',
     'Kinh độ': 'lng',
+    // C2 — import ở màn VNPOST: mã đơn vị VNPOST 6 số (khoá ghép tồn btcom26) → rt_customer_ext.external_code
+    'Mã điểm VNPOST': 'external_code',
 };
 
 /** Trạng thái DMS → mã rt_customer_ext.status. Mặc định 'active'. */
@@ -123,11 +125,19 @@ function mapRecord(rowObj) {
         contact_title: r.contact_title,
         lat: r.lat,
         lng: r.lng,
+        external_code: r.external_code,
         meta: Object.keys(meta).length ? { dms_import: meta } : null,
     };
+}
+
+/** C2 — Cột file mẫu import điểm bán (theo pos_type). VNPOST bắt buộc thêm "Mã điểm VNPOST". */
+function templateHeaders(posType) {
+    const base = ['Mã khách hàng', 'Khách hàng', 'SĐT', 'Loại khách hàng', 'Trạng thái', 'Tỉnh/Thành phố', 'Quận/Huyện', 'Phường/Xã',
+        'Địa chỉ', 'Địa chỉ giao hàng', 'Khu vực', 'Người liên hệ', 'Chức vụ', 'Email', 'Lat', 'Lng'];
+    return posType === 'vnpost' ? ['Mã khách hàng', 'Mã điểm VNPOST'].concat(base.slice(1)) : base;
 }
 
 /** Header bắt buộc tối thiểu để coi file là backup DMS hợp lệ. */
 const REQUIRED_HEADERS = ['Mã khách hàng', 'Khách hàng'];
 
-module.exports = { HEADER_MAP, STATUS_MAP, REQUIRED_HEADERS, parseStatus, stripDiacritics, normalizeAdmin, mapRecord };
+module.exports = { HEADER_MAP, STATUS_MAP, REQUIRED_HEADERS, parseStatus, stripDiacritics, normalizeAdmin, mapRecord, templateHeaders };

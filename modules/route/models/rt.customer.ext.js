@@ -1,7 +1,7 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
-const { buildPointRows, splitCustomerFields, buildHistoryRows, customerCoords, normalizeCustomerFields } = require('../lib/points');
+const { buildPointRows, splitCustomerFields, buildHistoryRows, customerCoords, normalizeCustomerFields, normalizePosType, normalizeExternalCode } = require('../lib/points');
 // Phân khúc N1–N4 → nhóm thực: dùng CHUNG helper với App (btnet là chủ sở hữu cấu hình segments).
 const { parseSegments, segmentOfCustomer, resolveSegmentGroup, applySegmentGroup } = require('../../btnet/lib/segments');
 const { normalizeAdmin } = require('../lib/import_points');
@@ -42,7 +42,48 @@ class RtCustomerExt extends Model {
             coords_client_uuid: { datatype: DATATYPES.STRING, label: 'UUID lần cập nhật toạ độ (idempotent)' },
             // true = toạ độ address dùng chung (sai) — helper KHÔNG fallback, chờ sale đi lấy lại.
             coords_untrusted: { datatype: DATATYPES.BOOLEAN, required, default: 'false', label: 'Toạ độ không đáng tin' },
+            // C2 — Loại điểm bán: 'btnet' (mặc định, rỗng ⇒ btnet) | 'vnpost' (≈ bưu điện xã cũ). KHÔNG seed.
+            pos_type: { datatype: DATATYPES.SHORT_STRING, label: 'Loại điểm bán' },
+            // C2 — Mã đơn vị VNPOST 6 số — KHOÁ GHÉP tồn kho btcom26 (C3). Chỉ dùng khi pos_type='vnpost';
+            // unique trong phạm vi vnpost (index partial, migration 1792000000002). KHÔNG ép vào wh.customer.code.
+            external_code: { datatype: DATATYPES.SHORT_STRING, label: 'Mã điểm VNPOST' },
         }, db);
+    }
+
+    /**
+     * C2 — Chuẩn hoá + kiểm 2 trường loại điểm bán TRƯỚC khi ghi ext (mutate `data`):
+     * - pos_type (nếu có gửi) → 'btnet'|'vnpost'.
+     * - external_code: rỗng → null; phải 6 chữ số; chỉ giữ khi loại HIỆU LỰC là vnpost (btnet → null);
+     *   không trùng với điểm vnpost khác (index partial ở DB là lưới cuối, đây là lỗi tiếng Việt rõ).
+     * @param {object} data ext fields sắp ghi
+     * @param {number|null} customerId KH đang sửa (loại trừ khỏi kiểm trùng)
+     * @param {string|null} currentPosType loại hiện có (khi payload không gửi pos_type)
+     */
+    async _validate_pos_fields(data, customerId, currentPosType) {
+        if (!data || (!('pos_type' in data) && !('external_code' in data))) return data;
+        if ('pos_type' in data) data.pos_type = normalizePosType(data.pos_type);
+        const eff = 'pos_type' in data ? data.pos_type : normalizePosType(currentPosType);
+        if ('external_code' in data) {
+            data.external_code = normalizeExternalCode(data.external_code);
+        }
+        if (eff !== 'vnpost') {
+            if (data.external_code) throw new Error('Mã điểm VNPOST chỉ dùng cho điểm bán loại VNPOST');
+            if ('external_code' in data) data.external_code = null;
+            return data;
+        }
+        if (data.external_code) {
+            const dom = [['external_code', '=', data.external_code], ['pos_type', '=', 'vnpost']];
+            if (customerId) dom.push(['customer', '<>', customerId]);
+            const dup = await this.first(dom, { fields: ['customer'] });
+            if (dup) throw new Error(`Mã điểm VNPOST ${data.external_code} đã dùng cho điểm bán #${dup.customer}`);
+        }
+        return data;
+    }
+
+    /** C2 — tập customer id có ext pos_type='vnpost' (lọc 2 lối vào; BTNET = phần bù). */
+    async _vnpost_customer_ids() {
+        const rows = await this.search([['pos_type', '=', 'vnpost']], { fields: ['customer'], limit: 100000 });
+        return [...new Set(rows.map((r) => r.customer).filter((x) => x != null))];
     }
 
     permissions() {
@@ -136,6 +177,14 @@ class RtCustomerExt extends Model {
         // dryRun = XEM TRƯỚC: chỉ kiểm tra từng dòng (trùng mã → bỏ qua, thiếu địa chỉ hành chính…)
         // và trả preview + summary, KHÔNG tạo điểm bán, KHÔNG tạo nhóm DMS. Dùng cho bước "xem trước".
         const dryRun = !!(arg && arg.dryRun);
+        // C2 — lối vào import: 'btnet' (mặc định) | 'vnpost' → mọi điểm import qua đây TỰ GÁN pos_type.
+        // VNPOST: bắt buộc "Mã điểm VNPOST" 6 số, không trùng (trong DB lẫn trong file) → thiếu/sai = dòng lỗi.
+        const posType = normalizePosType(arg && arg.pos_type);
+        const usedExternal = new Set();
+        if (posType === 'vnpost') {
+            const ex = await this.search([['pos_type', '=', 'vnpost'], ['external_code', '<>', null]], { fields: ['external_code'], limit: 100000 });
+            for (const e of ex) if (e.external_code) usedExternal.add(String(e.external_code));
+        }
         const Cust = this.db.getModel('wh.customer', this.user ? { user: this.user } : undefined);
         const Address = this.db.getModel('res.address');
 
@@ -171,6 +220,30 @@ class RtCustomerExt extends Model {
                 if (!p || !p.code) {
                     if (dryRun) preview.push({ row: i + 2, code: (p && p.code) || '', name: (p && p.name) || '', status: 'invalid', message: 'Thiếu mã khách hàng' });
                     continue;
+                }
+                let externalCode = null;
+                if (posType === 'vnpost') {
+                    try {
+                        externalCode = normalizeExternalCode(p.external_code);
+                    } catch (e) {
+                        externalCode = null;
+                        if (dryRun) preview.push({ row: i + 2, code: p.code, name: p.name || '', status: 'invalid', message: e.message });
+                        else errors.push({ row: i + 2, code: p.code, message: e.message });
+                        continue;
+                    }
+                    if (!externalCode) {
+                        const msg = 'Thiếu Mã điểm VNPOST (6 chữ số)';
+                        if (dryRun) preview.push({ row: i + 2, code: p.code, name: p.name || '', status: 'invalid', message: msg });
+                        else errors.push({ row: i + 2, code: p.code, message: msg });
+                        continue;
+                    }
+                    if (usedExternal.has(externalCode)) {
+                        const msg = `Mã điểm VNPOST ${externalCode} đã tồn tại (trong hệ thống hoặc trùng trong file)`;
+                        if (dryRun) preview.push({ row: i + 2, code: p.code, name: p.name || '', status: 'invalid', message: msg });
+                        else errors.push({ row: i + 2, code: p.code, message: msg });
+                        continue;
+                    }
+                    usedExternal.add(externalCode);
                 }
                 const exist = await Cust.first([['code', '=', p.code]]);
                 if (exist) {
@@ -251,6 +324,8 @@ class RtCustomerExt extends Model {
                     area: p.area || null,
                     contact_name: p.contact_name || null,
                     contact_title: p.contact_title || null,
+                    pos_type: posType,
+                    external_code: posType === 'vnpost' ? externalCode : null,
                 }, extCoords ? {
                     lat: extCoords.lat, lng: extCoords.lng,
                     coords_source: extCoords.source, coords_updated_at: now,
@@ -279,11 +354,14 @@ class RtCustomerExt extends Model {
         const ids = list.map((c) => c && c.id).filter((x) => x != null);
         if (!ids.length) return list;
         try {
-            const exts = await this.search([['customer', 'IN', ids]], { fields: ['customer', 'lat', 'lng', 'coords_source', 'coords_untrusted'], limit: 100000 });
+            const exts = await this.search([['customer', 'IN', ids]], { fields: ['customer', 'lat', 'lng', 'coords_source', 'coords_untrusted', 'pos_type', 'external_code'], limit: 100000 });
             const by = {};
             for (const e of exts) by[e.customer] = e;
             for (const c of list) {
                 const e = by[c.id];
+                // C2 — overlay loại điểm bán + mã VNPOST (KH không có ext ⇒ btnet) cho App/sync.
+                c.pos_type = normalizePosType(e && e.pos_type);
+                c.external_code = (e && e.external_code) || null;
                 if (!e) continue;
                 if (e.lat != null && e.lng != null) {
                     c.address_lat = e.lat;
@@ -600,6 +678,8 @@ class RtCustomerExt extends Model {
                 zalo_phone: (ext && ext.zalo_phone) || '',
                 zalo_account: (ext && ext.zalo_account) || '',
                 facebook_url: (ext && ext.facebook_url) || '',
+                pos_type: normalizePosType(ext && ext.pos_type),
+                external_code: (ext && ext.external_code) || '',
             },
             // 34A — phân khúc HIỆN TẠI (N1..N4 | null) suy từ nhóm thực: màn Sửa không "mù".
             segment,
@@ -689,6 +769,7 @@ class RtCustomerExt extends Model {
         const addr = await Address.find_or_create({ ward_id: arg.ward_id, line1: arg.line1 || arg.address_raw || '' });
 
         const { general, ext } = splitCustomerFields(arg);
+        await this._validate_pos_fields(ext, null, null); // C2 — trước khi tạo KH (fail sớm)
         const custArgs = Object.assign({}, general, { contact_number: phone, address: addr.id });
         if (Array.isArray(arg.groups) && arg.groups.length) {
             custArgs.groups = arg.groups.map((g) => (g && typeof g === 'object' ? { id: g.id } : { id: g }));
@@ -735,6 +816,7 @@ class RtCustomerExt extends Model {
         if (!effSegment) throw new Error('Vui lòng chọn Nhóm KH (N1–N4)');
 
         const { general, ext } = splitCustomerFields(arg);
+        await this._validate_pos_fields(ext, customer, existingExt && existingExt.pos_type); // C2
 
         // Chặn trùng SĐT (trừ chính nó).
         if (general.contact_number) {
@@ -976,6 +1058,17 @@ class RtCustomerExt extends Model {
                 domains.push(['id', 'IN', inactiveIds]);
             } else if (inactiveIds.length) {
                 domains.push('!', ['id', 'IN', inactiveIds]);
+            }
+        }
+        // C2 — 2 lối vào: pos_type 'btnet' (mặc định = KHÔNG phải vnpost) | 'vnpost' | 'all'.
+        const posType = arg.pos_type === 'all' ? 'all' : normalizePosType(arg.pos_type);
+        if (posType !== 'all') {
+            const vnIds = await this._vnpost_customer_ids();
+            if (posType === 'vnpost') {
+                if (!vnIds.length) return { rows: [], total: 0, limit, offset };
+                domains.push(['id', 'IN', vnIds]);
+            } else if (vnIds.length) {
+                domains.push('!', ['id', 'IN', vnIds]);
             }
         }
         // #6 — lọc theo tình trạng gán tuyến (all|assigned|unassigned) ở mức truy vấn (trước phân trang).

@@ -143,6 +143,8 @@ const xlsxUpload = multer({ dest: '/tmp/route-xlsx' });
 rt.get('rt-dashboard', '/dashboard', controller.dashboard);
 rt.get('rt-route', '/', controller.route_list);
 rt.get('rt-points', '/points', controller.points);
+rt.get('rt-points-vnpost', '/points/vnpost', controller.points_vnpost);     // C2 — lối vào VNPOST (cùng view)
+rt.get('rt-points-template', '/points/template', controller.points_template); // C2 — tải mẫu import theo loại
 rt.get('rt-line', '/lines', get({ folder: '.', file: 'route-line', auth: [p.VIEW] }));
 rt.get('rt-assignment', '/assignments', get({ folder: '.', file: 'assignment', auth: [p.VIEW] }));
 rt.get('rt-attendance', '/attendance', get({ folder: '.', file: 'attendance', auth: [p.VIEW] }));
@@ -197,6 +199,7 @@ nav.register([
     { parent: 'root', id: 'rt-settings-group', url: '#', text: 'Cài đặt', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-route', url: 'rt-route', text: 'Tuyến viếng thăm', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-points', url: 'rt-points', text: 'Quản lý điểm bán', p: p.VIEW },
+    { parent: 'rt-settings-group', id: 'rt-points-vnpost', url: 'rt-points-vnpost', text: 'Quản lý điểm bán VNPOST', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-points-by-sale', url: 'rt-points-by-sale', text: 'Quản lý điểm bán theo Sale', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-line', url: 'rt-line', text: 'Điểm bán trong tuyến', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-assignment', url: 'rt-assignment', text: 'Phân công nhân sự', p: p.VIEW },

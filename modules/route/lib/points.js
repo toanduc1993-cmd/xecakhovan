@@ -34,6 +34,7 @@ const POINT_COLUMNS = [
     'Phường/Xã', 'Quận/Huyện', 'Tỉnh/Thành phố', 'Địa chỉ', 'Địa chỉ giao hàng',
     'Khu vực', 'Người liên hệ', 'Chức vụ', 'SĐT', 'Email', 'Mã tuyến',
     'Lần thăm gần nhất', 'Định vị', 'Ngày tạo', 'Cập nhật', 'Người cập nhật',
+    'Loại điểm bán', 'Mã điểm VNPOST', // C2
 ];
 
 /**
@@ -105,6 +106,8 @@ function buildPointRows(customers, ctx = {}) {
             'Ngày tạo': formatVN(c.created_at),
             'Cập nhật': formatVN(c.updated_at),
             'Người cập nhật': '—',
+            'Loại điểm bán': posTypeLabel(ext.pos_type),
+            'Mã điểm VNPOST': ext.external_code || '',
             _ext: {
                 customer_type: ext.customer_type || '',
                 status: ext.status || 'active',
@@ -112,6 +115,8 @@ function buildPointRows(customers, ctx = {}) {
                 area: ext.area || '',
                 contact_name: ext.contact_name || '',
                 contact_title: ext.contact_title || '',
+                pos_type: normalizePosType(ext.pos_type),
+                external_code: ext.external_code || '',
             },
         };
     });
@@ -127,7 +132,26 @@ function buildPointRows(customers, ctx = {}) {
 const GENERAL_FIELDS = ['name', 'billing_name', 'email', 'contact_number', 'address_raw',
     'notes', 'tax_code', 'birthday'];
 const EXT_FIELDS = ['customer_type', 'status', 'delivery_address', 'area', 'contact_name', 'contact_title',
-    'zalo_phone', 'zalo_account', 'facebook_url'];
+    'zalo_phone', 'zalo_account', 'facebook_url', 'pos_type', 'external_code'];
+
+/* ===================== C2 — Loại điểm bán BTNET / VNPOST ===================== */
+const POS_TYPES = ['btnet', 'vnpost'];
+const POS_TYPE_LABELS = { btnet: 'BTNET', vnpost: 'VNPOST' };
+/** Chuẩn hoá đọc: rỗng/lạ → 'btnet' (mặc định, không seed). */
+function normalizePosType(v) {
+    const t = String(v == null ? '' : v).trim().toLowerCase();
+    return t === 'vnpost' ? 'vnpost' : 'btnet';
+}
+function posTypeLabel(v) {
+    return POS_TYPE_LABELS[normalizePosType(v)];
+}
+/** Mã điểm VNPOST (khoá ghép tồn btcom26): đúng 6 chữ số. Rỗng → null; sai → ném lỗi. */
+function normalizeExternalCode(v) {
+    const t = String(v == null ? '' : v).trim();
+    if (!t) return null;
+    if (!/^\d{6}$/.test(t)) throw new Error('Mã điểm VNPOST phải gồm đúng 6 chữ số');
+    return t;
+}
 // ⚠ 'segment' KHÔNG đưa vào EXT_FIELDS — nó được resolve thành nhóm thực (groups) TRƯỚC khi ghi.
 
 /** Nhãn hiển thị cho tab Lịch sử (gộp trường chung + ext). */
@@ -137,6 +161,7 @@ const FIELD_LABELS = {
     customer_type: 'Loại KH', status: 'Trạng thái', delivery_address: 'Địa chỉ giao hàng',
     area: 'Khu vực', contact_name: 'Người liên hệ', contact_title: 'Chức vụ',
     zalo_phone: 'SĐT Zalo', zalo_account: 'Tên TK Zalo', facebook_url: 'Link Facebook',
+    pos_type: 'Loại điểm bán', external_code: 'Mã điểm VNPOST',
     segment: 'Phân khúc', // chỉ để hiển thị diff duyệt/lịch sử — không phải cột bảng
 };
 
@@ -302,6 +327,7 @@ function buildEditDiff(changes, current = {}) {
 
 module.exports = {
     POINT_COLUMNS, buildPointRows, statusLabel, formatVN, formatLatLng, customerCoords,
+    POS_TYPES, POS_TYPE_LABELS, normalizePosType, posTypeLabel, normalizeExternalCode,
     GENERAL_FIELDS, EXT_FIELDS, FIELD_LABELS, splitCustomerFields, buildHistoryRows, buildEditDiff,
     normalizeCustomerFields,
 };

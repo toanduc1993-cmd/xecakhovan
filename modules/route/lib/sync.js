@@ -53,6 +53,9 @@ function shapeCustomer(c) {
         lat: pickLatLng(c, 'lat'),
         lng: pickLatLng(c, 'lng'),
         groups,
+        // C2 — loại điểm bán (btnet mặc định | vnpost) + mã ghép tồn btcom26; overlay từ rt_customer_ext.
+        pos_type: c.pos_type === 'vnpost' ? 'vnpost' : 'btnet',
+        external_code: c.external_code || null,
     };
 }
 

@@ -12,6 +12,7 @@ const importPoints = require('./lib/import_points');
 const routeImport = require('./lib/route_import');
 const routeTemplate = require('./lib/route_template');
 const customerSalemanTemplate = require('./lib/customer_saleman_template');
+const pointsTemplate = require('./lib/points_template');
 const { buildRules, normalizeVisitSteps, requiredFromVisitSteps, LOCKED_STEPS, parseJson } = require('./lib/settings');
 
 const ctrl = {};
@@ -173,8 +174,11 @@ ctrl.import_points = async function (req, res) {
         if (!points.length) throw new Error('Không có dòng điểm bán hợp lệ trong file');
 
         const dryRun = String(req.body.dry_run || '') === '1' || req.body.dry_run === true;
+        // C2 — lối vào VNPOST gửi pos_type='vnpost' → mọi điểm import tự gán loại vnpost (+ bắt buộc Mã điểm VNPOST).
+        const pos_type = req.body.pos_type === 'vnpost' ? 'vnpost' : 'btnet';
+        if (pos_type === 'vnpost' && !('Mã điểm VNPOST' in headerIdx)) throw new Error('File import VNPOST thiếu cột "Mã điểm VNPOST" — bấm Tải mẫu');
         const Ext = req.db.getModel('rt.customer.ext', { user: req.user });
-        const result = await Ext.import_points({ rows: points, dryRun });
+        const result = await Ext.import_points({ rows: points, dryRun, pos_type });
         if (dryRun) {
             const s = result.summary;
             const msg = `Xem trước: ${s.create} sẽ tạo · ${s.skip} trùng mã (bỏ qua)`
@@ -493,7 +497,32 @@ ctrl.points = async function (req, res, next) {
         req.required(auth.VIEW);
         const Setting = req.db.getModel('res.setting', { user: req.user });
         const goong_maptiles_key = (await Setting.readStr('goong.maptiles_key')) || '';
-        res.render('route:points', { goong_maptiles_key, is_manager: req.allowTo(auth.MANAGE) });
+        // C2 — 2 lối vào cùng view: 'btnet' (mặc định) | 'vnpost' (route /points/vnpost hoặc ?pos_type=vnpost).
+        const pos_type = (req.params && req.params.pos_type === 'vnpost') || req.query.pos_type === 'vnpost' ? 'vnpost' : 'btnet';
+        res.render('route:points', { goong_maptiles_key, is_manager: req.allowTo(auth.MANAGE), pos_type });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** C2 — Lối vào "Quản lý điểm bán VNPOST" (cùng view/model points, mặc định lọc vnpost). */
+ctrl.points_vnpost = async function (req, res, next) {
+    req.params = Object.assign({}, req.params, { pos_type: 'vnpost' });
+    return ctrl.points(req, res, next);
+};
+
+/** C2 — Tải file mẫu import điểm bán theo loại (VNPOST bắt buộc cột "Mã điểm VNPOST"). */
+ctrl.points_template = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const posType = req.query.pos_type === 'vnpost' ? 'vnpost' : 'btnet';
+        const buffer = pointsTemplate.build_buffer(posType);
+        if (!buffer) {
+            return res.status(501).json({ ok: false, message: 'Xuất Excel cần thư viện aspose.cells.node (chỉ chạy trên server Linux).' });
+        }
+        res.setHeader('Content-Type', 'application/vnd.ms-excel');
+        res.setHeader('Content-disposition', `attachment;filename=mau-import-diem-ban-${posType}.xlsx`);
+        res.end(buffer);
     } catch (error) {
         next(error);
     }
