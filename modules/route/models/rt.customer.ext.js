@@ -1,6 +1,7 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
+const { isAdminUser } = require('../lib/admin_user');
 const { buildPointRows, splitCustomerFields, buildHistoryRows, customerCoords, normalizeCustomerFields, normalizePosType, normalizeExternalCode } = require('../lib/points');
 // Phân khúc N1–N4 → nhóm thực: dùng CHUNG helper với App (btnet là chủ sở hữu cấu hình segments).
 const { parseSegments, segmentOfCustomer, resolveSegmentGroup, applySegmentGroup } = require('../../btnet/lib/segments');
@@ -160,8 +161,8 @@ class RtCustomerExt extends Model {
      *      ghi:  { converted, updated, skipped, errors:[{row, code, message}] }.
      */
     async convert_to_vnpost(arg) {
-        // Chỉ Admin (core user.admin === true) — kiểm ngay trong method để gọi RPC thẳng cũng không qua được.
-        if (!this.user || this.user.admin !== true) throw new Error('Chức năng chuyển loại điểm bán chỉ dành cho Admin');
+        // Chỉ Admin (cờ core admin HOẶC nhóm quyền Administrator) — kiểm ngay trong method để gọi RPC thẳng cũng không qua.
+        if (!(await isAdminUser(this.db, this.user))) throw new Error('Chức năng chuyển loại điểm bán chỉ dành cho Admin');
         arg = arg || {};
         const rows = Array.isArray(arg.rows) ? arg.rows : [];
         const dryRun = !!arg.dryRun;
