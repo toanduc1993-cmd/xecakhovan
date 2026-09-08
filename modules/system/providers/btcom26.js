@@ -211,6 +211,24 @@ class Btcom26Provider extends BaseProvider {
         };
     }
 
+    /**
+     * GET /products — danh mục SKU ACTIVE (OpenAPI §/products). params { updated_since, page_size (≤200), cursor }
+     * → { as_of, products[]: {sku, external_sku, name, unit, unit_box, items_per_box, barcode, barcode_box,
+     *     category_l1/l2/l3, brand, supplier, updated_at}, page }. opts { profile } — tra danh mục từ App dùng 'interactive'.
+     */
+    async products(params = {}, opts = {}) {
+        const p = {};
+        if (params.updated_since) p.updated_since = params.updated_since;
+        p.page_size = Math.min(Math.max(parseInt(params.page_size, 10) || 200, 1), 200);
+        if (params.cursor) p.cursor = params.cursor;
+        const body = await this._get('/products', p, { profile: opts.profile, tag: { cursor: !!p.cursor } });
+        return {
+            as_of: body.as_of || null,
+            products: Array.isArray(body.products) ? body.products : [],
+            page: Object.assign({ page_size: p.page_size, returned: 0, next_cursor: null, has_more: false }, body.page || {}),
+        };
+    }
+
     /** Nút Test ở Providers: gọi /health. Màn Providers hiện `result.message` → phải có message (không thì toast rỗng). */
     async test() {
         // Nút Test chạy TRONG request HTTP → hồ sơ interactive (≤12s): lab không gọi ra được btcom26 mà dùng

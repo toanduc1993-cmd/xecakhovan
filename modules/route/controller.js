@@ -334,7 +334,7 @@ ctrl.export_vnpost_stock_check = async function (req, res, next) {
         const Report = req.db.getModel('rt.report', { user: req.user });
         const r = await Report.vnpost_stock_check({
             from: req.query.from, to: req.query.to, saleman: req.query.saleman, customer: req.query.customer,
-            only_diff: req.query.only_diff === '1', only_uncounted: req.query.only_uncounted === '1',
+            only_diff: req.query.only_diff === '1', only_uncounted: req.query.only_uncounted === '1', only_manual: req.query.only_manual === '1',
         });
         const Print = req.db.getModel('res.printable', { user: req.user });
         Print.print_table_to_res(res, { columns: r.columns }, r.rows, { format: 'xlsx', filename: `bao-cao-kiem-ton-vnpost-${moment().unix()}` });

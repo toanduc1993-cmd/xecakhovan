@@ -25,8 +25,8 @@ describe('5A · normalizeVnpostStockCheck — snapshot, diff BE tính lại, val
     it('diff = counted − system; chưa đếm → counted null + diff null; số dạng chuỗi ép số; SKU lạ KHÔNG từ chối', () => {
         const p = normalizeVnpostStockCheck(PAYLOAD);
         assert.equal(p.kind, 'vnpost');
-        assert.deepEqual(p.items[0], { sku: '0512B', name: 'SP 1', unit: 'Chai', system_qty: 7, counted_qty: 5, diff: -2, note: '' });
-        assert.deepEqual(p.items[1], { sku: '0311B', name: 'SP 2', unit: 'Chai', system_qty: 3, counted_qty: null, diff: null, note: '' });
+        assert.deepEqual(p.items[0], { source: 'system', sku: '0512B', name: 'SP 1', unit: 'Chai', system_qty: 7, counted_qty: 5, diff: -2, note: '' });
+        assert.deepEqual(p.items[1], { source: 'system', sku: '0311B', name: 'SP 2', unit: 'Chai', system_qty: 3, counted_qty: null, diff: null, note: '' });
         assert.equal(p.items[2].diff, 2);
         assert.equal(p.counted_at, '2026-09-07T09:30:00+07:00');
     });
@@ -82,7 +82,7 @@ describe('5B · buildVnpostStockCheckRows + summarize — cột, lọc chênh l�
     });
     it('only_diff → chỉ dòng lệch ≠ 0; only_uncounted → chỉ dòng chưa đếm; tổng đúng', () => {
         const all = buildVnpostStockCheckRows(visits, ctx, {});
-        assert.deepEqual(summarizeVnpostStockCheck(all), { outlets: 2, lines: 4, diff_lines: 2, uncounted: 1, diff_plus: 2, diff_minus: -2 });
+        assert.deepEqual(summarizeVnpostStockCheck(all), { outlets: 2, lines: 4, diff_lines: 2, uncounted: 1, manual_lines: 0, diff_plus: 2, diff_minus: -2 });
         const diff = buildVnpostStockCheckRows(visits, ctx, { only_diff: true });
         assert.deepEqual(diff.map((r) => r.SKU), ['0512B', 'NEW']);
         const un = buildVnpostStockCheckRows(visits, ctx, { only_uncounted: true });

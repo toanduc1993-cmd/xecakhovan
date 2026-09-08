@@ -36,7 +36,7 @@ class RtReport extends Model {
 
     /**
      * C3 5B — Báo cáo "Kiểm tồn VNPOST": 1 dòng / SKU đã kiểm; tồn hệ thống = SNAPSHOT lúc kiểm (payload).
-     * filter { from, to, customer?, saleman?, only_diff?, only_uncounted? } → { rows, totals, columns }.
+     * filter { from, to, customer?, saleman?, only_diff?, only_uncounted?, only_manual? } → { rows, totals, columns }.
      * 3 truy vấn gộp (visit, step, ext) — không N+1.
      */
     async vnpost_stock_check(filter) {
@@ -67,7 +67,7 @@ class RtReport extends Model {
             const exts = await this.db.getModel('rt.customer.ext').search([['customer', 'IN', custIds]], { fields: ['customer', 'external_code', 'pos_type'], limit: 100000 });
             for (const e of exts) extByCustomer[e.customer] = e;
         }
-        const rows = buildVnpostStockCheckRows(visits, { stepsByVisit, extByCustomer }, { only_diff: !!filter.only_diff, only_uncounted: !!filter.only_uncounted });
+        const rows = buildVnpostStockCheckRows(visits, { stepsByVisit, extByCustomer }, { only_diff: !!filter.only_diff, only_uncounted: !!filter.only_uncounted, only_manual: !!filter.only_manual });
         return { rows, totals: summarizeVnpostStockCheck(rows), columns: VNPOST_STOCK_CHECK_COLUMNS };
     }
 

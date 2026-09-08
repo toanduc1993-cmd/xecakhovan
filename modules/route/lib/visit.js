@@ -70,18 +70,50 @@ function normalizeVnpostStockCheck(payload) {
         return n;
     };
     const str = (v) => (v == null ? '' : String(v).trim());
-    const items = (p.items || []).map((it, i) => {
+    // 73A — dòng NGOÀI danh sách btcom26: source 'manual' (thiếu ⇒ 'system', payload cũ không đổi).
+    // manual: sku có thể null (gõ tay) hoặc mã btcom26 (catalog_pick=true); system_qty LUÔN null; diff null
+    // (báo cáo coi toàn bộ counted_qty là THỪA). Bắt buộc name + counted_qty ≥ 0 → thiếu: LOẠI dòng + warnings[],
+    // không từ chối cả payload. manual trùng sku với dòng system cùng payload → GỘP về dòng system.
+    const warnings = [];
+    const items = [];
+    for (const [i, it] of (p.items || []).entries()) {
         const o = it && typeof it === 'object' ? it : {};
-        const system_qty = num(o.system_qty, 'system_qty', i);
+        const source = o.source === 'manual' ? 'manual' : 'system';
         const counted_qty = num(o.counted_qty, 'counted_qty', i);
+        if (source === 'manual') {
+            const name = str(o.name);
+            if (!name) { warnings.push(`Dòng ${i + 1} (ngoài danh sách): thiếu tên sản phẩm — đã bỏ`); continue; }
+            if (counted_qty == null || counted_qty < 0) { warnings.push(`Dòng ${i + 1} (ngoài danh sách) "${name}": số đếm phải là số ≥ 0 — đã bỏ`); continue; }
+            items.push({ source: 'manual', sku: str(o.sku) || null, name, unit: str(o.unit), system_qty: null, counted_qty, diff: null, note: str(o.note), catalog_pick: !!o.catalog_pick && !!str(o.sku) });
+            continue;
+        }
+        const system_qty = num(o.system_qty, 'system_qty', i);
         const diff = system_qty != null && counted_qty != null ? Math.round((counted_qty - system_qty) * 1000) / 1000 : null;
-        return { sku: str(o.sku), name: str(o.name), unit: str(o.unit), system_qty, counted_qty, diff, note: str(o.note) };
-    });
+        items.push({ source: 'system', sku: str(o.sku), name: str(o.name), unit: str(o.unit), system_qty, counted_qty, diff, note: str(o.note) });
+    }
+    // Gộp manual trùng SKU với dòng system (App chọn từ danh mục đúng SKU đã có trong tồn điểm).
+    const systemBySku = new Map();
+    for (const x of items) if (x.source === 'system' && x.sku) systemBySku.set(x.sku.toLowerCase(), x);
+    const merged = [];
+    for (const x of items) {
+        if (x.source === 'manual' && x.sku && systemBySku.has(x.sku.toLowerCase())) {
+            const sys = systemBySku.get(x.sku.toLowerCase());
+            if (sys.counted_qty == null) {
+                sys.counted_qty = x.counted_qty;
+                sys.diff = sys.system_qty != null ? Math.round((sys.counted_qty - sys.system_qty) * 1000) / 1000 : null;
+                if (x.note && !sys.note) sys.note = x.note;
+            }
+            warnings.push(`Gộp trùng SKU ${x.sku} vào dòng hệ thống${sys.counted_qty === x.counted_qty ? '' : ' (dòng hệ thống đã đếm, giữ số hệ thống)'}`);
+            continue;
+        }
+        merged.push(x);
+    }
     return Object.assign({}, p, {
         kind: 'vnpost',
         counted_at: p.counted_at ? String(p.counted_at) : null,
         system_as_of: p.system_as_of ? String(p.system_as_of) : null,
-        items,
+        items: merged,
+        warnings,
     });
 }
 
