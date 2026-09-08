@@ -42,11 +42,6 @@ block subheader
 block main
   +lightbox-overlay
   +points-modes(isVnpost ? 'vnpost' : 'btnet')
-  if isVnpost
-    //- C3 (thiết kế lại) — tồn kho VNPOST GỌI THEO NHU CẦU từ btcom26 (BE không lưu): xem ở tab "Tồn kho" trong panel từng điểm.
-    .row
-      .col-md-12
-        .alert.alert-light(style="font-size:13px;") Tồn kho VNPOST lấy trực tiếp từ btcom26 khi mở tab "Tồn kho" của từng điểm (ghép theo "Mã điểm VNPOST"). Hệ thống không lưu tồn; App đệm trên máy cho offline. Kết nối cấu hình ở System → Settings → Providers → btcom26.
   .row
     .col-md-12
       .kt-portlet
