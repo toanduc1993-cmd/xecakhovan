@@ -200,9 +200,9 @@ nav.register([
     // "Cài đặt" = nhóm dropdown gom Tuyến/Điểm bán/Phân công (cha đăng ký TRƯỚC con).
     { parent: 'root', id: 'rt-settings-group', url: '#', text: 'Cài đặt', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-route', url: 'rt-route', text: 'Tuyến viếng thăm', p: p.VIEW },
+    // 08/09 — gộp 3 menu (điểm bán · VNPOST · theo Sale) thành 1; 3 chế độ ở thanh tab trong màn (views/points-modes.pug),
+    // route /points/vnpost + /points/by-sale giữ nguyên (link cũ/HDSD không gãy).
     { parent: 'rt-settings-group', id: 'rt-points', url: 'rt-points', text: 'Quản lý điểm bán', p: p.VIEW },
-    { parent: 'rt-settings-group', id: 'rt-points-vnpost', url: 'rt-points-vnpost', text: 'Quản lý điểm bán VNPOST', p: p.VIEW },
-    { parent: 'rt-settings-group', id: 'rt-points-by-sale', url: 'rt-points-by-sale', text: 'Quản lý điểm bán theo Sale', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-line', url: 'rt-line', text: 'Điểm bán trong tuyến', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-assignment', url: 'rt-assignment', text: 'Phân công nhân sự', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-display-photos', url: 'rt-display-photos', text: 'Loại ảnh viếng thăm', p: p.MANAGE },
