@@ -1,9 +1,11 @@
 extends /layout
 include lib/lightbox
+include points-modes
 block vars
-  //- C2 — 2 lối vào cùng view: pos_type 'btnet' (mặc định) | 'vnpost' (controller truyền)
+  //- C2 — 2 lối vào cùng view: pos_type 'btnet' (mặc định) | 'vnpost' (controller truyền).
+  //- 08/09: 3 menu gộp thành 1 "Quản lý điểm bán" — chế độ hiện ở thanh tab (points-modes), tiêu đề chung.
   - var isVnpost = (typeof pos_type !== 'undefined' && pos_type === 'vnpost')
-  - var title = isVnpost ? "Quản lý điểm bán VNPOST" : "Quản lý điểm bán"
+  - var title = "Quản lý điểm bán"
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
@@ -34,6 +36,7 @@ block subheader
         a.btn.btn-secondary.btn-bold(:href="templateUrl") Tải mẫu
 block main
   +lightbox-overlay
+  +points-modes(isVnpost ? 'vnpost' : 'btnet')
   if isVnpost
     //- C3 (thiết kế lại) — tồn kho VNPOST GỌI THEO NHU CẦU từ btcom26 (BE không lưu): xem ở tab "Tồn kho" trong panel từng điểm.
     .row

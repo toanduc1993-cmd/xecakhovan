@@ -1,0 +1,10 @@
+//- Thanh 3 CHẾ ĐỘ của menu "Quản lý điểm bán" (gộp 3 menu cũ 08/09): Điểm bán BTNET | Điểm bán VNPOST | Theo Sale.
+//- Mỗi chế độ là 1 trang riêng (URL cũ giữ nguyên để link/HDSD không gãy); mixin dùng chung 2 view.
+mixin points-modes(mode)
+  ul.nav.nav-tabs.nav-tabs-line.nav-tabs-bold.nav-tabs-line-brand.mb-3(style="background:#fff;padding:0 12px;border-radius:4px;")
+    li.nav-item
+      a.nav-link(href=url("rt-points"), class=(mode === 'btnet' ? 'active' : '')) Điểm bán BTNET
+    li.nav-item
+      a.nav-link(href=url("rt-points-vnpost"), class=(mode === 'vnpost' ? 'active' : '')) Điểm bán VNPOST
+    li.nav-item
+      a.nav-link(href=url("rt-points-by-sale"), class=(mode === 'sale' ? 'active' : '')) Theo Sale

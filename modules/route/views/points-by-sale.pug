@@ -1,6 +1,7 @@
 extends /layout
+include points-modes
 block vars
-  - var title = "Quản lý điểm bán theo Sale"
+  - var title = "Quản lý điểm bán"
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
@@ -21,6 +22,7 @@ block subheader
         input(ref="importFile", type="file", accept=".xlsx,.xls", style="display:none", @change="doImport")
         a.btn.btn-secondary.btn-bold(href=url("rt-points-by-sale-template")) Tải mẫu
 block main
+  +points-modes('sale')
   .row
     .col-md-12
       .kt-portlet
