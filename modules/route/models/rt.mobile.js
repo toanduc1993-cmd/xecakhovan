@@ -49,7 +49,29 @@ class RtMobile extends Model {
             products_stock: auth.MOBILE,
             update_customer_coords: auth.MOBILE,
             vnpost_stock: auth.MOBILE, // C3 — tồn VNPOST gọi theo nhu cầu (proxy btcom26, đệm 5')
+            vnpost_products: auth.MOBILE, // 73A — tra danh mục SKU btcom26 (đệm 6h) để thêm dòng kiểm tồn ngoài danh sách
         };
+    }
+
+    /**
+     * 73A — Tra danh mục SKU btcom26: { q (≥2 ký tự), limit (mặc định 20, ≤50) }
+     * → { ok:true, warming?, as_of, items:[{sku, name, unit, unit_box, items_per_box, barcode, category_l3}] }
+     *   | { ok:false, reason, message }. Danh mục đệm bộ nhớ 6h (lib/vnpost_catalog); lần đầu nạp nền → warming.
+     */
+    async vnpost_products(arg) {
+        arg = arg || {};
+        const { searchProducts } = require('../lib/vnpost_catalog');
+        const { getBtcom26Provider } = require('../lib/vnpost_stock_live');
+        const q = String(arg.q == null ? '' : arg.q);
+        let provider;
+        try {
+            provider = await getBtcom26Provider(this.db);
+        } catch (e) {
+            return { ok: false, reason: 'upstream_auth', message: e.message, items: [] };
+        }
+        const r = await searchProducts(provider, { q, limit: arg.limit }, { log: this.log });
+        if (this.log) this.log.info({ saleman: this.user && this.user.id, q: q.slice(0, 40), n: r.items.length, warming: !!r.warming, ok: r.ok }, 'rt.mobile.vnpost_products');
+        return r;
     }
 
     /**
