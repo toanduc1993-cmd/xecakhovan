@@ -105,6 +105,7 @@ class RtCustomerExt extends Model {
             coords_cleanup: auth.MANAGE,
             coords_todo: auth.VIEW,
             import_points: auth.MANAGE,
+            convert_to_vnpost: auth.MANAGE, // 08/09 — import chuyển loại BTNET → VNPOST
             vnpost_stock_live: auth.VIEW, // C3 — tab Tồn kho panel điểm bán VNPOST (gọi btcom26 theo nhu cầu)
         };
     }
@@ -147,6 +148,77 @@ class RtCustomerExt extends Model {
             if (data.coords_untrusted == null) data.coords_untrusted = false;
         }
         return this.write(data, options);
+    }
+
+    /**
+     * 08/09 — Import CHUYỂN LOẠI sang VNPOST: rows [{ code, external_code }], dryRun.
+     * KH tạo trước khi tách loại (đang BTNET) → pos_type='vnpost' + external_code (6 số, để trống được).
+     * - Không tìm thấy Mã KH → 'invalid' (dòng khác vẫn xử lý). Mã VNPOST sai/trùng (hệ thống hoặc trong file) → 'invalid'.
+     * - Đã VNPOST cùng mã (hoặc file không cho mã) → 'skip'; đã VNPOST mã khác → 'update' (đổi mã).
+     * - Ghi qua CỔNG DUY NHẤT upsert_by_customer sau _validate_pos_fields (không tạo KH mới, không đụng trường khác).
+     * Trả dryRun: { preview:[{row, code, name, status, message}], summary:{total, convert, update, skip, invalid} }
+     *      ghi:  { converted, updated, skipped, errors:[{row, code, message}] }.
+     */
+    async convert_to_vnpost(arg) {
+        arg = arg || {};
+        const rows = Array.isArray(arg.rows) ? arg.rows : [];
+        const dryRun = !!arg.dryRun;
+        const Cust = this.db.getModel('wh.customer');
+        const preview = [];
+        const errors = [];
+        const summary = { total: rows.length, convert: 0, update: 0, skip: 0, invalid: 0 };
+        let converted = 0, updated = 0, skipped = 0;
+        const usedExternal = new Map(); // external_code → customer id (đang dùng trong hệ thống)
+        const ex = await this.search([['pos_type', '=', 'vnpost'], ['external_code', '<>', null]], { fields: ['customer', 'external_code'], limit: 100000 });
+        for (const e of ex) if (e.external_code) usedExternal.set(String(e.external_code), e.customer);
+        const inFile = new Set();
+        const seenCodes = new Set();
+        const bad = (i, r, message) => { summary.invalid += 1; if (dryRun) preview.push({ row: i + 2, code: r.code || '', name: '', status: 'invalid', message }); else errors.push({ row: i + 2, code: r.code || '', message }); };
+        for (let i = 0; i < rows.length; i++) {
+            const r = rows[i] || {};
+            const code = String(r.code || '').trim();
+            if (!code) { bad(i, r, 'Thiếu Mã KH'); continue; }
+            if (seenCodes.has(code.toLowerCase())) { bad(i, r, 'Mã KH lặp lại trong file'); continue; }
+            seenCodes.add(code.toLowerCase());
+            let externalCode = null;
+            try { externalCode = normalizeExternalCode(r.external_code); } catch (e) { bad(i, r, e.message); continue; }
+            const cust = await Cust.first([['code', '=', code]], { fields: ['id', 'code', 'name'] });
+            if (!cust) { bad(i, r, 'Không tìm thấy Mã KH trong hệ thống'); continue; }
+            const ext = await this.first([['customer', '=', cust.id]], { fields: ['id', 'pos_type', 'external_code'] });
+            const curType = normalizePosType(ext && ext.pos_type);
+            const curCode = ext && ext.external_code ? String(ext.external_code) : null;
+            if (externalCode) {
+                const owner = usedExternal.get(externalCode);
+                if (owner != null && owner !== cust.id) { bad(i, r, `Mã điểm VNPOST ${externalCode} đã dùng cho điểm bán khác`); continue; }
+                if (inFile.has(externalCode)) { bad(i, r, `Mã điểm VNPOST ${externalCode} trùng trong file`); continue; }
+                inFile.add(externalCode);
+            }
+            let status, message;
+            if (curType === 'vnpost' && (!externalCode || externalCode === curCode)) {
+                status = 'skip'; message = 'Đã là VNPOST' + (curCode ? ` (mã ${curCode})` : '') + ' — bỏ qua';
+            } else if (curType === 'vnpost') {
+                status = 'update'; message = `Đã là VNPOST — đổi mã ${curCode || '—'} → ${externalCode}`;
+            } else {
+                status = 'convert'; message = 'BTNET → VNPOST' + (externalCode ? ` · mã ${externalCode}` : ' · chưa có mã');
+            }
+            summary[status] += 1;
+            if (dryRun) { preview.push({ row: i + 2, code: cust.code, name: cust.name || '', status, message }); continue; }
+            if (status === 'skip') { skipped += 1; continue; }
+            try {
+                const data = { pos_type: 'vnpost', external_code: externalCode || curCode || null };
+                await this._validate_pos_fields(data, cust.id, curType);
+                await this.upsert_by_customer(cust.id, data);
+                if (status === 'update') updated += 1; else converted += 1;
+                if (this.db.log) {
+                    await this.db.log(this.user ? this.user.username : 'system', 'Chuyển loại điểm bán sang VNPOST', 'customer.ext',
+                        { customer: cust.id, code: cust.code, from: curType, external_code: data.external_code }, cust.id);
+                }
+            } catch (e) {
+                errors.push({ row: i + 2, code: cust.code, message: e.message });
+            }
+        }
+        if (dryRun) return { preview, summary };
+        return { converted, updated, skipped, errors };
     }
 
     /* ===================== Import backup DMS (điểm bán) ===================== */
