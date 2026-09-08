@@ -34,6 +34,11 @@ block subheader
         button.btn.btn-label-warning.btn-bold.mr-2(@click="$refs.importFile.click()", :disabled="importing") {{importing ? 'Đang import…' : 'Import'}}
         input(ref="importFile", type="file", accept=".xlsx,.xls", style="display:none", @change="doImport")
         a.btn.btn-secondary.btn-bold(:href="templateUrl") Tải mẫu
+        if isVnpost && is_admin
+          //- 08/09 — chuyển KH tạo trước khi tách loại (đang BTNET) sang VNPOST hàng loạt kèm mã điểm. CHỈ Admin.
+          button.btn.btn-label-info.btn-bold.ml-2(@click="$refs.convertFile.click()", :disabled="converting", title="Chuyển điểm bán BTNET đã có sang VNPOST + gán Mã điểm VNPOST (file: Mã KH · Mã điểm VNPOST)") {{converting ? 'Đang xử lý…' : 'Import chuyển loại'}}
+          input(ref="convertFile", type="file", accept=".xlsx,.xls", style="display:none", @change="doConvert")
+          a.btn.btn-secondary.btn-bold.ml-1(href=url("rt-points-convert-template"), title="File mẫu chuyển loại") Mẫu chuyển loại
 block main
   +lightbox-overlay
   +points-modes(isVnpost ? 'vnpost' : 'btnet')
@@ -494,6 +499,41 @@ block main
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="confirmImport", :disabled="imp.busy || !imp.summary || !imp.summary.create") Nhập {{imp.summary ? imp.summary.create : 0}} điểm bán mới
+    if isVnpost && is_admin
+      #convert_modal.modal(data-backdrop='static', aria-hidden='false')
+        .modal-dialog.modal-lg
+          .modal-content
+            .modal-header
+              h5.modal-title Xem trước chuyển loại sang VNPOST
+              button.close(type='button', data-dismiss='modal', aria-hidden='true')
+            .modal-body
+              p.mb-3(v-if="conv.summary")
+                | Tổng #[b {{conv.summary.total}}] dòng ·
+                |  #[span.kt-font-success {{conv.summary.convert}} sẽ chuyển BTNET → VNPOST] ·
+                |  #[span.kt-font-info {{conv.summary.update}} đổi mã] ·
+                |  #[span.kt-font-muted {{conv.summary.skip}} đã là VNPOST] ·
+                |  #[span.kt-font-danger {{conv.summary.invalid || 0}} lỗi]
+              .table-responsive(style="max-height:50vh;overflow:auto;")
+                table.table.table-sm.table-bordered
+                  thead.my-datatable__head
+                    tr
+                      th Dòng
+                      th Mã KH
+                      th Tên
+                      th Kết quả
+                  tbody
+                    tr(v-for="r in conv.rows", :key="r.row")
+                      td {{r.row}}
+                      td {{r.code}}
+                      td {{r.name}}
+                      td
+                        span.kt-font-success(v-if="r.status === 'convert'") {{r.message}}
+                        span.kt-font-info(v-else-if="r.status === 'update'") {{r.message}}
+                        span.kt-font-muted(v-else-if="r.status === 'skip'") {{r.message}}
+                        span.kt-font-danger(v-else) {{r.message}}
+            .modal-footer
+              button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+              button.btn.btn-primary(type='button', @click="confirmConvert", :disabled="conv.busy || !conv.summary || !(conv.summary.convert + conv.summary.update)") Chuyển {{conv.summary ? conv.summary.convert + conv.summary.update : 0}} điểm bán
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
@@ -528,6 +568,7 @@ block script
         coordsEdit: false, coordsSaving: false, coordsForm: { lat: '', lng: '' },
         history: [], historyLoaded: false, historyLoading: false,
         map: null, importing: false,
+        converting: false, conv: { rows: [], summary: null, file: null, busy: false }, // 08/09 — import chuyển loại
         imp: { rows: [], summary: null, file: null, busy: false },
         creating: false,
         createForm: { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], segment: '', customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '', email: '', tax_code: '', zalo_phone: '', zalo_account: '', facebook_url: '', pos_type: POS_TYPE, external_code: '' },
@@ -657,6 +698,36 @@ block script
             vm.imp = { rows: [], summary: null, file: null, busy: false };
             vm.offset = 0; vm.load();
           }, function(res){ vm.importing = false; vm.imp.busy = false; toastr.error((res.body && res.body.message) || 'Import thất bại'); });
+        },
+        // 08/09 — Import CHUYỂN LOẠI sang VNPOST: chọn file → XEM TRƯỚC (dry_run) → xác nhận (chỉ ở chế độ VNPOST).
+        doConvert: function(e){
+          var file = e.target.files[0]; if (!file) return;
+          var vm = this;
+          vm.conv = { rows: [], summary: null, file: file, busy: true };
+          var fd = new FormData(); fd.append('file', file); fd.append('dry_run', '1');
+          this.converting = true;
+          this.$http.post('#{url("rt-points-convert-vnpost")}', fd).then(function(res){
+            vm.converting = false; vm.conv.busy = false;
+            if (!res.body.ok) return toastr.error(res.body.message || 'Không đọc được file');
+            vm.conv.rows = (res.body.result && res.body.result.preview) || [];
+            vm.conv.summary = (res.body.result && res.body.result.summary) || null;
+            $('#convert_modal').modal('show');
+          }, function(res){ vm.converting = false; vm.conv.busy = false; toastr.error((res.body && res.body.message) || 'Không đọc được file'); });
+          e.target.value = '';
+        },
+        confirmConvert: function(){
+          if (this.conv.busy || !this.conv.file) return;
+          var vm = this; vm.conv.busy = true; this.converting = true;
+          var fd = new FormData(); fd.append('file', vm.conv.file);
+          this.$http.post('#{url("rt-points-convert-vnpost")}', fd).then(function(res){
+            vm.converting = false; vm.conv.busy = false;
+            if (!res.body.ok) return toastr.error(res.body.message || 'Chuyển loại thất bại');
+            if (res.body.result && res.body.result.errors && res.body.result.errors.length) toastr.warning(res.body.result.errors.map(function(x){ return 'Dòng ' + x.row + ' (' + x.code + '): ' + x.message; }).join('<br>'), 'Một số dòng lỗi', { timeOut: 15000, escapeHtml: false });
+            toastr.success(res.body.message);
+            $('#convert_modal').modal('hide');
+            vm.conv = { rows: [], summary: null, file: null, busy: false };
+            vm.offset = 0; vm.load();
+          }, function(res){ vm.converting = false; vm.conv.busy = false; toastr.error((res.body && res.body.message) || 'Chuyển loại thất bại'); });
         },
         prev: function(){ if (this.offset > 0){ this.offset -= this.limit; this.load(); } },
         next: function(){ if (this.offset + this.limit < this.total){ this.offset += this.limit; this.load(); } },

@@ -145,6 +145,7 @@ rt.get('rt-route', '/', controller.route_list);
 rt.get('rt-points', '/points', controller.points);
 rt.get('rt-points-vnpost', '/points/vnpost', controller.points_vnpost);     // C2 — lối vào VNPOST (cùng view)
 rt.get('rt-points-template', '/points/template', controller.points_template); // C2 — tải mẫu import theo loại
+rt.get('rt-points-convert-template', '/points/convert-vnpost/template', controller.points_convert_template); // 08/09 — mẫu chuyển loại
 rt.get('rt-line', '/lines', get({ folder: '.', file: 'route-line', auth: [p.VIEW] }));
 rt.get('rt-assignment', '/assignments', get({ folder: '.', file: 'assignment', auth: [p.VIEW] }));
 rt.get('rt-attendance', '/attendance', get({ folder: '.', file: 'attendance', auth: [p.VIEW] }));
@@ -166,6 +167,7 @@ rt.get('rt-route-history-export', '/routes/history/export', controller.export_ro
 rt.post('rt-line-import', '/lines/import', [xlsxUpload.single('file'), controller.import_lines]);
 // Import backup DMS (điểm bán) từ .xlsx — tạo điểm bán mới, trùng Mã KH thì bỏ qua.
 rt.post('rt-points-import', '/points/import', [xlsxUpload.single('file'), controller.import_points]);
+rt.post('rt-points-convert-vnpost', '/points/convert-vnpost', [xlsxUpload.single('file'), controller.convert_points_vnpost]); // 08/09 — chuyển loại → VNPOST
 // C1 — Quản lý điểm bán theo Sale (hợp 3 nguồn) + import gán + tải mẫu
 rt.get('rt-points-by-sale', '/points/by-sale', controller.points_by_sale);
 rt.get('rt-points-by-sale-template', '/points/by-sale/template', controller.customer_saleman_template);

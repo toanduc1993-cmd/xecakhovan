@@ -13,6 +13,7 @@ const routeImport = require('./lib/route_import');
 const routeTemplate = require('./lib/route_template');
 const customerSalemanTemplate = require('./lib/customer_saleman_template');
 const pointsTemplate = require('./lib/points_template');
+const pointsConvertTemplate = require('./lib/points_convert_template');
 const { buildRules, normalizeVisitSteps, requiredFromVisitSteps, LOCKED_STEPS, parseJson, APPLIES_TO, normalizeAppliesTo, normalizeDisplayPhotoTypes } = require('./lib/settings');
 
 const ctrl = {};
@@ -515,7 +516,9 @@ ctrl.points = async function (req, res, next) {
         const goong_maptiles_key = (await Setting.readStr('goong.maptiles_key')) || '';
         // C2 — 2 lối vào cùng view: 'btnet' (mặc định) | 'vnpost' (route /points/vnpost hoặc ?pos_type=vnpost).
         const pos_type = (req.params && req.params.pos_type === 'vnpost') || req.query.pos_type === 'vnpost' ? 'vnpost' : 'btnet';
-        res.render('route:points', { goong_maptiles_key, is_manager: req.allowTo(auth.MANAGE), pos_type });
+        // 08/09 — "Import chuyển loại" CHỈ Admin (user.admin), người có quyền quản lý cũng không thấy.
+        const is_admin = !!(req.user && req.user.admin === true);
+        res.render('route:points', { goong_maptiles_key, is_manager: req.allowTo(auth.MANAGE), is_admin, pos_type });
     } catch (error) {
         next(error);
     }
@@ -541,6 +544,77 @@ ctrl.points_template = async function (req, res, next) {
         res.end(buffer);
     } catch (error) {
         next(error);
+    }
+};
+
+/** 08/09 — Tải file mẫu "Import chuyển loại" sang VNPOST (Mã KH · Mã điểm VNPOST). */
+/** Chỉ Admin (core user.admin) — không dùng quyền module: quản lý cũng không được chuyển loại. */
+function requireAdmin(req) {
+    if (!req.user || req.user.admin !== true) throw new Error('Chức năng chuyển loại điểm bán chỉ dành cho Admin');
+}
+
+ctrl.points_convert_template = async function (req, res, next) {
+    try {
+        requireAdmin(req);
+        const buffer = pointsConvertTemplate.build_buffer([]);
+        if (!buffer) {
+            return res.status(501).json({ ok: false, message: 'Xuất Excel cần thư viện aspose.cells.node (chỉ chạy trên server Linux).' });
+        }
+        res.setHeader('Content-Type', 'application/vnd.ms-excel');
+        res.setHeader('Content-disposition', 'attachment;filename=mau-chuyen-loai-vnpost.xlsx');
+        res.end(buffer);
+    } catch (error) {
+        if (/chỉ dành cho Admin/.test(error.message)) return res.status(403).send(error.message);
+        next(error);
+    }
+};
+
+/**
+ * 08/09 — Import CHUYỂN LOẠI điểm bán đã có sang VNPOST từ .xlsx (bám khuôn import gán C1:
+ * header-mapped + dry-run xem trước → xác nhận; lỗi từng dòng; không tạo KH mới).
+ */
+ctrl.convert_points_vnpost = async function (req, res) {
+    try {
+        requireAdmin(req);
+        if (!req.file) throw new Error('Chưa chọn file Excel');
+        const Cell = require('aspose.cells.node');
+        const wb = new Cell.Workbook(req.file.path);
+        const cells = wb.getWorksheets().get(0).getCells();
+        const maxRow = cells.getMaxRow();
+        const maxCol = cells.getMaxColumn();
+        const headerIdx = {};
+        for (let c = 0; c <= maxCol; c++) {
+            const cell = cells.checkCell(0, c);
+            const h = cell.isNull() ? '' : String(cell.getValue()).trim();
+            if (h) headerIdx[h] = c;
+        }
+        const known = Object.keys(pointsConvertTemplate.CONVERT_HEADER_ALIASES);
+        if (!known.some((h) => h in headerIdx)) throw new Error('File không đúng mẫu — cần cột "Mã KH" và "Mã điểm VNPOST" (bấm Mẫu chuyển loại)');
+        const rows = [];
+        for (let i = 1; i <= maxRow; i++) {
+            const rowObj = {};
+            for (const [h, c] of Object.entries(headerIdx)) {
+                const cell = cells.checkCell(i, c);
+                rowObj[h] = cell.isNull() ? '' : cell.getValue();
+            }
+            const rec = pointsConvertTemplate.mapConvertRow(rowObj);
+            if (rec) rows.push(rec);
+        }
+        if (!rows.length) throw new Error('Không có dòng hợp lệ trong file');
+        const dryRun = String(req.body.dry_run || '') === '1' || req.body.dry_run === true;
+        const Ext = req.db.getModel('rt.customer.ext', { user: req.user });
+        const result = await Ext.convert_to_vnpost({ rows, dryRun });
+        if (dryRun) {
+            const s = result.summary;
+            const msg = `Xem trước: ${s.convert} sẽ chuyển sang VNPOST · ${s.update} đổi mã · ${s.skip} đã là VNPOST (bỏ qua)`
+                + (s.invalid ? ` · ${s.invalid} lỗi` : '');
+            return res.json({ ok: true, message: msg, result });
+        }
+        const msg = `Đã chuyển ${result.converted} điểm bán sang VNPOST · đổi mã ${result.updated} · bỏ qua ${result.skipped}`
+            + (result.errors.length ? ` · ${result.errors.length} lỗi` : '');
+        res.json({ ok: true, message: msg, result });
+    } catch (error) {
+        res.json({ ok: false, message: error.message });
     }
 };
 
