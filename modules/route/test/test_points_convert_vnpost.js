@@ -14,6 +14,7 @@ function makeExt(fx) {
     fx.logs = [];
     const models = {
         'wh.customer': { first: async (d) => (fx.customers || []).find((c) => c.code === dom(d, 'code', '=')) || null },
+        role: { search: async (d) => { const ids = dom(d, 'id', 'IN') || []; return [{ id: 1, name: 'Administrator' }, { id: 5, name: 'Master data' }].filter((r) => ids.includes(r.id)); } },
     };
     const db = {
         pool: {}, app: { logger, getContext: () => ({}) },
@@ -89,11 +90,16 @@ describe('convert_to_vnpost — dry-run phân loại từng dòng', () => {
     });
 });
 
-describe('convert_to_vnpost — chỉ Admin', () => {
-    it('user có quyền quản lý nhưng không phải admin → ném lỗi, không đọc/ghi gì', async () => {
-        const m = makeExt({ customers: CUSTS, exts: [], user: { admin: false } });
+describe('convert_to_vnpost — chỉ Admin (cờ admin HOẶC nhóm quyền Administrator)', () => {
+    it('quản lý không phải admin, không thuộc nhóm Administrator → ném lỗi, không ghi; admin=false nhưng roles có Administrator → qua', async () => {
+        const m = makeExt({ customers: CUSTS, exts: [], user: { admin: false, roles: [5] } });
         await assert.rejects(() => m.convert_to_vnpost({ dryRun: true, rows: [{ code: '000010' }] }), /chỉ dành cho Admin/);
         assert.deepEqual(m._fx.writes, []);
+        const m2 = makeExt({ customers: CUSTS, exts: [], user: { admin: false, roles: [1, 5] } }); // linhht trên lab: admin=f, roles {1}
+        const r = await m2.convert_to_vnpost({ dryRun: true, rows: [{ code: '000010' }] });
+        assert.equal(r.summary.convert, 1);
+        const m3 = makeExt({ customers: CUSTS, exts: [], user: { admin: false } }); // không có roles
+        await assert.rejects(() => m3.convert_to_vnpost({ dryRun: true, rows: [{ code: '000010' }] }), /chỉ dành cho Admin/);
     });
 });
 
