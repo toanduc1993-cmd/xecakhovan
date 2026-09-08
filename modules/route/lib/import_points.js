@@ -102,7 +102,7 @@ function mapRecord(rowObj) {
     for (const [header, key] of Object.entries(HEADER_MAP)) {
         r[key] = clean(rowObj[header]);
     }
-    if (!r.code) return null;
+    if (!r.code && !r.external_code) return null; // VNPOST: có thể chỉ có Mã điểm VNPOST (= Mã KH)
     const meta = {};
     const credit = toAmount(r.credit_limit);
     if (credit != null) meta.credit_limit = credit;
@@ -134,10 +134,16 @@ function mapRecord(rowObj) {
 function templateHeaders(posType) {
     const base = ['Mã khách hàng', 'Khách hàng', 'SĐT', 'Loại khách hàng', 'Trạng thái', 'Tỉnh/Thành phố', 'Quận/Huyện', 'Phường/Xã',
         'Địa chỉ', 'Địa chỉ giao hàng', 'Khu vực', 'Người liên hệ', 'Chức vụ', 'Email', 'Lat', 'Lng'];
-    return posType === 'vnpost' ? ['Mã khách hàng', 'Mã điểm VNPOST'].concat(base.slice(1)) : base;
+    // 08/09 — VNPOST: Mã KH = Mã điểm VNPOST → mẫu không còn cột "Mã khách hàng".
+    return posType === 'vnpost' ? ['Mã điểm VNPOST'].concat(base.slice(1)) : base;
+}
+
+/** Cột bắt buộc theo loại: BTNET cần Mã khách hàng + Khách hàng; VNPOST cần Mã điểm VNPOST + Khách hàng. */
+function requiredHeaders(posType) {
+    return posType === 'vnpost' ? ['Mã điểm VNPOST', 'Khách hàng'] : REQUIRED_HEADERS;
 }
 
 /** Header bắt buộc tối thiểu để coi file là backup DMS hợp lệ. */
 const REQUIRED_HEADERS = ['Mã khách hàng', 'Khách hàng'];
 
-module.exports = { HEADER_MAP, STATUS_MAP, REQUIRED_HEADERS, parseStatus, stripDiacritics, normalizeAdmin, mapRecord, templateHeaders };
+module.exports = { HEADER_MAP, STATUS_MAP, REQUIRED_HEADERS, requiredHeaders, parseStatus, stripDiacritics, normalizeAdmin, mapRecord, templateHeaders };

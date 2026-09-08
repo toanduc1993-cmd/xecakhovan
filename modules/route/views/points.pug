@@ -207,7 +207,7 @@ block main
                           option(value="vnpost") VNPOST
                       .form-group.col-md-3(v-if="form.pos_type === 'vnpost'")
                         label Mã điểm VNPOST
-                        input.form-control(type="text", v-model="form.external_code", placeholder="6 chữ số", maxlength="6")
+                        input.form-control(type="text", v-model="form.external_code", placeholder="445250 hoặc 445250.HA", maxlength="17", title="Mã điểm VNPOST chính là Mã KH — đổi mã này là đổi Mã KH")
                     .form-row
                       .form-group.col-md-6
                         label Nhóm KH (phân khúc)
@@ -413,7 +413,7 @@ block main
                   option(value="vnpost") VNPOST
               .form-group.col-md-6(v-if="createForm.pos_type === 'vnpost'")
                 label Mã điểm VNPOST #[span.text-danger *]
-                input.form-control(type="text", v-model="createForm.external_code", placeholder="6 chữ số (khoá ghép tồn btcom26)", maxlength="6")
+                input.form-control(type="text", v-model="createForm.external_code", placeholder="445250 hoặc 445250.HA — chính là Mã KH", maxlength="17")
             .form-row
               .form-group.col-md-6
                 label Khu vực
@@ -646,7 +646,7 @@ block script
           if (!f.name || !String(f.name).trim()) return toastr.warning('Nhập tên điểm bán');
           if (!f.contact_number || !String(f.contact_number).trim()) return toastr.warning('Nhập số điện thoại');
           if (!f.ward_id) return toastr.warning('Chọn phường/xã');
-          if (f.pos_type === 'vnpost' && !/^\d{6}$/.test(String(f.external_code || '').trim())) return toastr.warning('Điểm VNPOST cần Mã điểm VNPOST đúng 6 chữ số');
+          if (f.pos_type === 'vnpost' && !/^\d{6}(?:[.-][A-Za-z0-9]{1,10}|[A-Za-z][A-Za-z0-9]{0,9})?$/.test(String(f.external_code || '').trim())) return toastr.warning('Điểm VNPOST cần Mã điểm VNPOST bắt đầu bằng 6 chữ số (ví dụ 445250 hoặc 445250.HA) — mã này chính là Mã KH');
           var vm = this; this.creating = true;
           var payload = {
             name: f.name, contact_number: f.contact_number, ward_id: f.ward_id,
@@ -754,7 +754,7 @@ block script
           }, function(res){ vm.stockLoading = false; vm.stock = { ok: false, reason: 'call_failed', message: (res.body && res.body.message) || 'Không gọi được máy chủ' }; });
         },
         stockErrorText: function(s){
-          var m = { no_external_code: 'Điểm bán chưa có Mã điểm VNPOST (6 số) — sửa ở tab Thông tin chung.',
+          var m = { no_external_code: 'Điểm bán chưa có Mã điểm VNPOST — sửa ở tab Thông tin chung.',
                     upstream_auth: 'btcom26 từ chối (key sai/thu hồi hoặc chưa cấu hình provider) — kiểm tra System → Settings → Providers → btcom26.',
                     rate_limited: 'Vượt hạn mức gọi btcom26 (60 lần/phút) — thử lại sau ít phút.',
                     upstream_unavailable: 'Không kết nối được btcom26 — thử lại sau.' };

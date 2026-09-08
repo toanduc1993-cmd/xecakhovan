@@ -44,6 +44,8 @@ const DISCOUNT_PRECISION = 3;
  * 'vnpost' → VNP##### 8 ký tự (VNP + 5 số, pad 0). Redis counter atomic, lifetime dài tránh reset TTL.
  * Các nguồn khác (mặc định 'regular') → dùng sequence 'wh.customer' của hệ thống (wh.customer.write).
  * ⚠ Format dùng '0' (numeral: bắt buộc pad-zero) — KHÔNG dùng '#' (optional, sinh ra 'VNP1' thay vì 'VNP00001'). */
+
+/** Mã KH cho "KH VNPOST" tạo từ App = KH BTNET chuyển đổi từ điểm VNPOST (member_source='vnpost') — KHÔNG phải điểm loại VNPOST. */
 const VNPOST_SEQ_DEF = Object.freeze({
     format: 'VNP{sequence:00000}',
     key: 'wh.customer.vnpost',
@@ -506,6 +508,12 @@ class BtnetSaleman extends Model {
             notes: arg.notes || null,
             created_by_saleman: this.user.id,
         });
+        // ⚠ PHÂN BIỆT (chốt 08/09): "KH VNPOST" tạo từ App (member_source='vnpost') là KH **BTNET** — về nghiệp vụ
+        // là KH được chuyển đổi từ điểm bán VNPOST sang mua hàng BTNET, KHÔNG phải điểm bán loại VNPOST
+        // (pos_type='vnpost' — chỉ tạo/import ở Web, Mã KH = Mã điểm VNPOST). App KHÔNG BAO GIỜ tạo điểm loại VNPOST:
+        // ép pos_type='btnet', bỏ external_code nếu App lỡ gửi.
+        ext.pos_type = 'btnet';
+        delete ext.external_code;
         // member_source='vnpost' → mã VNP##### (sequence riêng). Nguồn khác dùng rule mặc định
         // của wh.customer (auto khi payload.code trống). Chỉ ĐỔI MÃ, các rule/field khác giữ nguyên.
         if (String(arg.member_source || '').toLowerCase() === 'vnpost') {

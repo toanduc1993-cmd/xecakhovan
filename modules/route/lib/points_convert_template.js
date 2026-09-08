@@ -13,8 +13,9 @@ const CONVERT_HEADER_ALIASES = { 'Mã KH': 'code', 'Mã khách hàng': 'code', '
 const CONVERT_NOTES = [
     'HƯỚNG DẪN',
     '- Mỗi dòng = 1 điểm bán ĐÃ CÓ trong hệ thống (Mã KH ở màn Quản lý điểm bán) cần chuyển sang loại VNPOST.',
-    '- "Mã điểm VNPOST" đúng 6 chữ số, không trùng điểm khác; để trống nếu chưa có (bổ sung sau ở panel điểm bán).',
-    '- Điểm đã là VNPOST: cùng mã → bỏ qua; mã khác → cập nhật mã. Không tìm thấy Mã KH → báo lỗi dòng đó, dòng khác vẫn chuyển.',
+    '- "Mã điểm VNPOST" bắt đầu bằng 6 chữ số, có thể kèm hậu tố (445250 hoặc 445250.HA), không trùng điểm khác. Sau khi chuyển, Mã KH = Mã điểm VNPOST.',
+    '- Để trống "Mã điểm VNPOST" nếu Mã KH hiện tại đã đúng dạng đó (ví dụ 000010, 000010.HA) → giữ nguyên mã.',
+    '- Điểm đã là VNPOST: cùng mã → bỏ qua; mã khác → đổi Mã KH + mã điểm. Không tìm thấy Mã KH → báo lỗi dòng đó, dòng khác vẫn chuyển.',
     '- Quy trình: chọn file → XEM TRƯỚC (chưa ghi) → bấm xác nhận mới ghi. Không tạo điểm bán mới ở đây (dùng nút Import).',
 ];
 
