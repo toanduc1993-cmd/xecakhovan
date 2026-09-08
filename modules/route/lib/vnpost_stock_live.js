@@ -95,7 +95,7 @@ async function fetchStockFor(db, provider, customerIds, opts = {}) {
     const stats = { requested: ids.length, cached: 0, fetched: 0 };
     for (const id of ids) {
         const code = codeByCustomer[id];
-        if (!code) { results.push({ customer: id, ok: false, reason: 'no_external_code', message: 'Điểm bán không phải VNPOST hoặc thiếu Mã điểm VNPOST (6 số)' }); continue; }
+        if (!code) { results.push({ customer: id, ok: false, reason: 'no_external_code', message: 'Điểm bán không phải VNPOST hoặc thiếu Mã điểm VNPOST' }); continue; }
         const hit = !opts.force && _cache.get(code);
         if (hit && now - hit.at < ttl) { stats.cached += 1; results.push(Object.assign({ customer: id, external_code: code, ok: true, cached: true, as_of: hit.as_of }, hit.outlet)); continue; }
         need.push({ customer: id, code });

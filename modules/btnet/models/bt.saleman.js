@@ -9,7 +9,7 @@ const { dowOf, dowLabel, classifyTier } = require('../lib/pilot');
 const { salePriceForOwner } = require('../lib/sale_price');
 const { explodeToBaseItems } = require('../../sale/lib/combo_stock');
 const { BUCKET_KEYS, OTHER_KEY, parseSegments, splitRefs, allBucketRefs, bucketCatalog, resolveSegmentGroup, applySegmentGroup } = require('../lib/segments');
-const { splitCustomerFields, normalizeCustomerFields } = require('../../route/lib/points');
+const { splitCustomerFields, normalizeCustomerFields, normalizeExternalCode } = require('../../route/lib/points');
 const { isCustomerInSalemanScope, routeIdsOfSaleman } = require('../../route/lib/route_membership');
 const { normalizeLineMoney } = require('../../sale/lib/order_totals');
 const kpiResults = require('../../kpi/lib/results');
@@ -44,12 +44,6 @@ const DISCOUNT_PRECISION = 3;
  * 'vnpost' → VNP##### 8 ký tự (VNP + 5 số, pad 0). Redis counter atomic, lifetime dài tránh reset TTL.
  * Các nguồn khác (mặc định 'regular') → dùng sequence 'wh.customer' của hệ thống (wh.customer.write).
  * ⚠ Format dùng '0' (numeral: bắt buộc pad-zero) — KHÔNG dùng '#' (optional, sinh ra 'VNP1' thay vì 'VNP00001'). */
-const VNPOST_SEQ_DEF = Object.freeze({
-    format: 'VNP{sequence:00000}',
-    key: 'wh.customer.vnpost',
-    start: 1, step: 1,
-    lifetime: 2000000000, // ~63 năm — an toàn int32, không để Redis TTL reset đếm
-});
 
 class BtnetSaleman extends Model {
     constructor(db){
@@ -506,16 +500,20 @@ class BtnetSaleman extends Model {
             notes: arg.notes || null,
             created_by_saleman: this.user.id,
         });
-        // member_source='vnpost' → mã VNP##### (sequence riêng). Nguồn khác dùng rule mặc định
-        // của wh.customer (auto khi payload.code trống). Chỉ ĐỔI MÃ, các rule/field khác giữ nguyên.
-        if (String(arg.member_source || '').toLowerCase() === 'vnpost') {
-            const Sequence = this.db.getModel('res.sequence');
-            let code, exist;
-            do {
-                code = await Sequence.generate(VNPOST_SEQ_DEF, {});
-                exist = await Customer.count([['code', '=', code]]);
-            } while (exist > 0);
-            payload.code = code;
+        // 08/09 — điểm VNPOST (member_source='vnpost' hoặc pos_type='vnpost'): Mã KH = Mã điểm VNPOST do App gửi
+        // (external_code, bắt đầu 6 số, có thể kèm hậu tố). KHÔNG còn sinh mã VNP##### (sequence cũ bỏ).
+        // Nguồn khác dùng rule mặc định của wh.customer (auto khi payload.code trống).
+        if (String(arg.member_source || '').toLowerCase() === 'vnpost' || ext.pos_type === 'vnpost') {
+            const externalCode = normalizeExternalCode(ext.external_code); // sai dạng → ném lỗi rõ cho App
+            if (!externalCode) throw new Error('Điểm bán VNPOST bắt buộc có Mã điểm VNPOST (bắt đầu bằng 6 chữ số) — mã này chính là Mã KH');
+            const dupCode = await Customer.first([['code', '=', externalCode]]);
+            if (dupCode) throw new Error(`Mã ${externalCode} đã dùng cho KH: ${dupCode.code} - ${dupCode.name || ''}`.trim());
+            const Ext0 = this.db.getModel('rt.customer.ext');
+            const dupExt = await Ext0.first([['external_code', '=', externalCode], ['pos_type', '=', 'vnpost']], { fields: ['customer'] });
+            if (dupExt) throw new Error(`Mã điểm VNPOST ${externalCode} đã dùng cho điểm bán #${dupExt.customer}`);
+            payload.code = externalCode;
+            ext.pos_type = 'vnpost';
+            ext.external_code = externalCode;
         }
         const rec = await Customer.write(payload);
         const full = rec.code ? rec : await Customer.findById(rec.id);

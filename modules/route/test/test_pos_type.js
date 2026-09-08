@@ -24,11 +24,16 @@ describe('C2 · lib/points — chuẩn hoá loại điểm bán + mã VNPOST', (
         assert.equal(posTypeLabel('vnpost'), 'VNPOST');
         assert.equal(posTypeLabel(null), 'BTNET');
     });
-    it('normalizeExternalCode: rỗng → null; đúng 6 số → giữ; khác → lỗi', () => {
+    it('normalizeExternalCode: rỗng → null; 6 số → giữ; 6 số + hậu tố (.HA / HA / -01) → in hoa; khác → lỗi', () => {
+        assert.equal(normalizeExternalCode(' 445250.ha '), '445250.HA');
+        assert.equal(normalizeExternalCode('000010HA'), '000010HA');
+        assert.equal(normalizeExternalCode('445250-01'), '445250-01');
+        assert.throws(() => normalizeExternalCode('1234567'), /6 chữ số/); // hậu tố liền toàn số → không hợp lệ
+        assert.throws(() => normalizeExternalCode('445250.'), /6 chữ số/);
         assert.equal(normalizeExternalCode(''), null);
         assert.equal(normalizeExternalCode(null), null);
         assert.equal(normalizeExternalCode(' 012345 '), '012345');
-        for (const bad of ['12345', '1234567', '12a456', 'ABCDEF']) assert.throws(() => normalizeExternalCode(bad), /6 chữ số/);
+        for (const bad of ['12345', '12a456', 'ABCDEF']) assert.throws(() => normalizeExternalCode(bad), /6 chữ số/);
     });
     it('EXT_FIELDS có pos_type/external_code → splitCustomerFields đưa về ext; buildPointRows có cột + _ext', () => {
         assert.ok(EXT_FIELDS.includes('pos_type') && EXT_FIELDS.includes('external_code'));
@@ -48,10 +53,12 @@ describe('C2 · lib/points — chuẩn hoá loại điểm bán + mã VNPOST', (
         assert.equal(c.pos_type, 'vnpost');
         assert.equal(c.external_code, '123456');
     });
-    it('import_points.mapRecord đọc "Mã điểm VNPOST"; templateHeaders vnpost có cột đó ngay sau Mã KH', () => {
+    it('import_points.mapRecord đọc "Mã điểm VNPOST" (không cần Mã KH); mẫu vnpost: cột 1 = Mã điểm VNPOST, KHÔNG có Mã khách hàng', () => {
         const r = mapRecord({ 'Mã khách hàng': 'KH1', 'Khách hàng': 'A', 'Mã điểm VNPOST': '123456' });
         assert.equal(r.external_code, '123456');
-        assert.equal(templateHeaders('vnpost')[1], 'Mã điểm VNPOST');
+        assert.equal(mapRecord({ 'Khách hàng': 'A', 'Mã điểm VNPOST': '123456' }).external_code, '123456'); // 08/09: chỉ mã điểm cũng nhận
+        assert.equal(templateHeaders('vnpost')[0], 'Mã điểm VNPOST');
+        assert.ok(!templateHeaders('vnpost').includes('Mã khách hàng'));
         assert.ok(!templateHeaders('btnet').includes('Mã điểm VNPOST'));
     });
 });
@@ -171,13 +178,19 @@ describe('C2 · import_points(pos_type="vnpost") — tự gán loại, bắt bu�
         assert.match(r.preview.find((p) => p.code === 'V5').message, /đã tồn tại/);
         assert.equal(m._spy.custWrites.length, 0);
     });
-    it('ghi thật: ext có pos_type=vnpost + external_code; Mã KH nội bộ KHÔNG bị ép (không truyền sequence VNP)', async () => {
+    it('ghi thật (08/09): Mã KH = Mã điểm VNPOST (cột Mã khách hàng trong file bị bỏ qua); ext pos_type=vnpost + external_code', async () => {
         const m = makeImport({ existingVn: [] });
         const r = await m.import_points({ rows: [ROWS[0]], pos_type: 'vnpost' });
         assert.equal(r.created, 1);
         assert.equal(m._spy.extWrites[0].pos_type, 'vnpost');
         assert.equal(m._spy.extWrites[0].external_code, '100001');
-        assert.equal(m._spy.custWrites[0].code, 'V1'); // mã từ file như thường, không sinh VNP
+        assert.equal(m._spy.custWrites[0].code, '100001'); // KHÔNG lấy 'V1', KHÔNG sinh mã hệ thống
+        // file chỉ có Mã điểm VNPOST (mẫu mới) → vẫn tạo, mã = mã điểm; mã điểm đã là Mã KH của KH khác → "Trùng mã" bỏ qua
+        const m2 = makeImport({ existingVn: [], byCode: { '100002': { id: 9, code: '100002' } } });
+        const r2 = await m2.import_points({ rows: [Object.assign({ name: 'BĐ F', external_code: '100003.HA' }, hn), Object.assign({ name: 'BĐ G', external_code: '100002' }, hn)], pos_type: 'vnpost' });
+        assert.equal(r2.created, 1);
+        assert.equal(r2.skipped, 1);
+        assert.equal(m2._spy.custWrites[0].code, '100003.HA');
     });
     it('lối vào BTNET (không pos_type) → ext pos_type=btnet, external_code=null, không đòi mã', async () => {
         const m = makeImport({});

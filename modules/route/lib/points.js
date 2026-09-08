@@ -145,11 +145,17 @@ function normalizePosType(v) {
 function posTypeLabel(v) {
     return POS_TYPE_LABELS[normalizePosType(v)];
 }
-/** Mã điểm VNPOST (khoá ghép tồn btcom26): đúng 6 chữ số. Rỗng → null; sai → ném lỗi. */
+/**
+ * Mã điểm VNPOST (khoá ghép tồn btcom26; từ 08/09 CŨNG LÀ Mã KH của điểm VNPOST): bắt đầu bằng 6 chữ số,
+ * có thể kèm hậu tố ≤10 ký tự chữ/số (ngăn bằng '.' hoặc '-' hoặc liền), ví dụ 445250 · 445250.HA · 000010HA.
+ * Chữ tự in hoa. Rỗng → null; sai → ném lỗi.
+ */
+const EXTERNAL_CODE_RE = /^\d{6}(?:[.-][A-Z0-9]{1,10}|[A-Z][A-Z0-9]{0,9})?$/; // hậu tố liền phải bắt đầu bằng chữ (1234567 ≠ hợp lệ)
+const EXTERNAL_CODE_HINT = 'Mã điểm VNPOST phải bắt đầu bằng 6 chữ số, có thể kèm hậu tố (ví dụ 445250 hoặc 445250.HA)';
 function normalizeExternalCode(v) {
-    const t = String(v == null ? '' : v).trim();
+    const t = String(v == null ? '' : v).trim().toUpperCase();
     if (!t) return null;
-    if (!/^\d{6}$/.test(t)) throw new Error('Mã điểm VNPOST phải gồm đúng 6 chữ số');
+    if (!EXTERNAL_CODE_RE.test(t)) throw new Error(EXTERNAL_CODE_HINT);
     return t;
 }
 // ⚠ 'segment' KHÔNG đưa vào EXT_FIELDS — nó được resolve thành nhóm thực (groups) TRƯỚC khi ghi.
@@ -342,7 +348,7 @@ function buildEditDiff(changes, current = {}) {
 
 module.exports = {
     POINT_COLUMNS, buildPointRows, statusLabel, formatVN, formatLatLng, customerCoords,
-    POS_TYPES, POS_TYPE_LABELS, normalizePosType, posTypeLabel, normalizeExternalCode,
+    POS_TYPES, POS_TYPE_LABELS, normalizePosType, posTypeLabel, normalizeExternalCode, EXTERNAL_CODE_RE, EXTERNAL_CODE_HINT,
     GENERAL_FIELDS, EXT_FIELDS, FIELD_LABELS, splitCustomerFields, buildHistoryRows, buildEditDiff,
     normalizeCustomerFields,
     TAX_CODE_RE,

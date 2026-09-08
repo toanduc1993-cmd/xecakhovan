@@ -262,22 +262,25 @@ describe('R-BE-4 · bt.saleman.create_customer', () => {
         const m = makeSaleman({ existingPhone: '0979578211' });
         await assert.rejects(() => m.create_customer({ name: 'A', contact_number: '0979578211' }), /đã tồn tại/);
     });
-    it("member_source='vnpost' → mã VNP##### (sequence riêng), payload.code truyền vào wh.customer", async () => {
-        const m = makeSaleman({
+    it("08/09 · member_source='vnpost' → Mã KH = Mã điểm VNPOST App gửi (external_code); thiếu/sai/trùng → lỗi rõ; KHÔNG sinh VNP#####", async () => {
+        const mk = () => makeSaleman({
             groups: [{ id: 2, code: 'BTNETSIBUON', name: 'Sỉ buôn' }],
             settingsStr: { 'bt.saleman.segments': JSON.stringify({ N2: ['BTNETSIBUON'] }) },
         });
-        // count() không có trong mock mặc định → gắn để loop retry chống trùng thoát ngay
-        m.db.getModel('wh.customer').count = async () => 0;
-        const r = await m.create_customer({
-            name: 'KH VNP', contact_number: '0900000001', ward_id: 1, address_raw: 'X',
-            contact_name: 'Anh A', segment: 'N2', member_source: 'vnpost',
-        });
-        assert.equal(m._fx._seqDef.format, 'VNP{sequence:00000}'); // 8 ký tự: VNP + 5 số pad-zero
-        assert.equal(m._fx._seqDef.key, 'wh.customer.vnpost');
-        assert.equal(m._fx._written.code, 'VNP00001');
-        assert.equal(m._fx._written.code.length, 8);
+        const base = { name: 'KH VNP', contact_number: '0900000001', ward_id: 1, address_raw: 'X', contact_name: 'Anh A', segment: 'N2', member_source: 'vnpost' };
+        await assert.rejects(() => mk().create_customer(base), /bắt buộc có Mã điểm VNPOST/);
+        await assert.rejects(() => mk().create_customer(Object.assign({}, base, { external_code: '12' })), /6 chữ số/);
+        const m = mk();
+        const r = await m.create_customer(Object.assign({}, base, { external_code: '445250.ha' }));
+        assert.equal(m._fx._written.code, '445250.HA'); // Mã KH = mã điểm (in hoa), không qua res.sequence
+        assert.equal(m._fx._seqDef, undefined);
+        assert.equal(m._fx._extWrite.pos_type, 'vnpost');
+        assert.equal(m._fx._extWrite.external_code, '445250.HA');
         assert.equal(r.id, 1850);
+        // pos_type='vnpost' (không member_source) cũng theo quy tắc này; mã đã là Mã KH của KH khác → lỗi
+        const m2 = mk();
+        m2.db.getModel('wh.customer').first = async (d) => (d[0][0] === 'code' ? { code: d[0][2], name: 'Đã có' } : null);
+        await assert.rejects(() => m2.create_customer(Object.assign({}, base, { member_source: undefined, pos_type: 'vnpost', external_code: '445250' })), /đã dùng cho KH/);
     });
     it("member_source='regular' → KHÔNG truyền code, wh.customer tự sinh theo rule mặc định", async () => {
         const m = makeSaleman({

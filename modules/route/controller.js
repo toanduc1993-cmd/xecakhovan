@@ -159,8 +159,10 @@ ctrl.import_points = async function (req, res) {
             const h = cell.isNull() ? '' : String(cell.getValue()).trim();
             if (h) headerIdx[h] = c;
         }
-        for (const h of importPoints.REQUIRED_HEADERS) {
-            if (!(h in headerIdx)) throw new Error(`File không đúng định dạng backup DMS — thiếu cột "${h}"`);
+        // 08/09 — VNPOST: Mã KH = Mã điểm VNPOST → mẫu VNPOST không có cột "Mã khách hàng".
+        const posTypeReq = req.body.pos_type === 'vnpost' ? 'vnpost' : 'btnet';
+        for (const h of importPoints.requiredHeaders(posTypeReq)) {
+            if (!(h in headerIdx)) throw new Error(`File không đúng mẫu — thiếu cột "${h}" (bấm Tải mẫu)`);
         }
 
         const points = [];
@@ -177,8 +179,7 @@ ctrl.import_points = async function (req, res) {
 
         const dryRun = String(req.body.dry_run || '') === '1' || req.body.dry_run === true;
         // C2 — lối vào VNPOST gửi pos_type='vnpost' → mọi điểm import tự gán loại vnpost (+ bắt buộc Mã điểm VNPOST).
-        const pos_type = req.body.pos_type === 'vnpost' ? 'vnpost' : 'btnet';
-        if (pos_type === 'vnpost' && !('Mã điểm VNPOST' in headerIdx)) throw new Error('File import VNPOST thiếu cột "Mã điểm VNPOST" — bấm Tải mẫu');
+        const pos_type = posTypeReq;
         const Ext = req.db.getModel('rt.customer.ext', { user: req.user });
         const result = await Ext.import_points({ rows: points, dryRun, pos_type });
         if (dryRun) {

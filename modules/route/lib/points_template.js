@@ -8,7 +8,7 @@ const { templateHeaders } = require('./import_points');
 
 const NOTES = {
     btnet: ['HƯỚNG DẪN', '- Mỗi dòng = 1 điểm bán. "Mã khách hàng" + "Khách hàng" bắt buộc; trùng mã → bỏ qua.', '- Quy trình: chọn file → XEM TRƯỚC → xác nhận nhập. Điểm import ở màn này là loại BTNET.'],
-    vnpost: ['HƯỚNG DẪN', '- Mỗi dòng = 1 điểm bán VNPOST. "Mã khách hàng", "Khách hàng" và "Mã điểm VNPOST" (đúng 6 chữ số, không trùng) bắt buộc.', '- Mã KH nội bộ vẫn sinh theo hệ thống; "Mã điểm VNPOST" là khoá ghép tồn kho btcom26.', '- Quy trình: chọn file → XEM TRƯỚC → xác nhận nhập. Điểm import ở màn này tự gán loại VNPOST.'],
+    vnpost: ['HƯỚNG DẪN', '- Mỗi dòng = 1 điểm bán VNPOST. "Mã điểm VNPOST" và "Khách hàng" bắt buộc.', '- "Mã điểm VNPOST" CHÍNH LÀ Mã KH: bắt đầu bằng 6 chữ số, có thể kèm hậu tố (445250 hoặc 445250.HA); không trùng điểm khác. Hệ thống KHÔNG sinh mã riêng.', '- Quy trình: chọn file → XEM TRƯỚC → xác nhận nhập. Điểm import ở màn này tự gán loại VNPOST.'],
 };
 
 function render(Cell, posType) {
