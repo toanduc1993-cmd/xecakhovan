@@ -34,8 +34,8 @@ block subheader
         button.btn.btn-label-warning.btn-bold.mr-2(@click="$refs.importFile.click()", :disabled="importing") {{importing ? 'Đang import…' : 'Import'}}
         input(ref="importFile", type="file", accept=".xlsx,.xls", style="display:none", @change="doImport")
         a.btn.btn-secondary.btn-bold(:href="templateUrl") Tải mẫu
-        if isVnpost
-          //- 08/09 — chuyển KH tạo trước khi tách loại (đang BTNET) sang VNPOST hàng loạt kèm mã điểm.
+        if isVnpost && is_admin
+          //- 08/09 — chuyển KH tạo trước khi tách loại (đang BTNET) sang VNPOST hàng loạt kèm mã điểm. CHỈ Admin.
           button.btn.btn-label-info.btn-bold.ml-2(@click="$refs.convertFile.click()", :disabled="converting", title="Chuyển điểm bán BTNET đã có sang VNPOST + gán Mã điểm VNPOST (file: Mã KH · Mã điểm VNPOST)") {{converting ? 'Đang xử lý…' : 'Import chuyển loại'}}
           input(ref="convertFile", type="file", accept=".xlsx,.xls", style="display:none", @change="doConvert")
           a.btn.btn-secondary.btn-bold.ml-1(href=url("rt-points-convert-template"), title="File mẫu chuyển loại") Mẫu chuyển loại
@@ -499,7 +499,7 @@ block main
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="confirmImport", :disabled="imp.busy || !imp.summary || !imp.summary.create") Nhập {{imp.summary ? imp.summary.create : 0}} điểm bán mới
-    if isVnpost
+    if isVnpost && is_admin
       #convert_modal.modal(data-backdrop='static', aria-hidden='false')
         .modal-dialog.modal-lg
           .modal-content

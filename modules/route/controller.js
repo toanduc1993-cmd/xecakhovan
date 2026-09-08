@@ -516,7 +516,9 @@ ctrl.points = async function (req, res, next) {
         const goong_maptiles_key = (await Setting.readStr('goong.maptiles_key')) || '';
         // C2 — 2 lối vào cùng view: 'btnet' (mặc định) | 'vnpost' (route /points/vnpost hoặc ?pos_type=vnpost).
         const pos_type = (req.params && req.params.pos_type === 'vnpost') || req.query.pos_type === 'vnpost' ? 'vnpost' : 'btnet';
-        res.render('route:points', { goong_maptiles_key, is_manager: req.allowTo(auth.MANAGE), pos_type });
+        // 08/09 — "Import chuyển loại" CHỈ Admin (user.admin), người có quyền quản lý cũng không thấy.
+        const is_admin = !!(req.user && req.user.admin === true);
+        res.render('route:points', { goong_maptiles_key, is_manager: req.allowTo(auth.MANAGE), is_admin, pos_type });
     } catch (error) {
         next(error);
     }
@@ -546,9 +548,14 @@ ctrl.points_template = async function (req, res, next) {
 };
 
 /** 08/09 — Tải file mẫu "Import chuyển loại" sang VNPOST (Mã KH · Mã điểm VNPOST). */
+/** Chỉ Admin (core user.admin) — không dùng quyền module: quản lý cũng không được chuyển loại. */
+function requireAdmin(req) {
+    if (!req.user || req.user.admin !== true) throw new Error('Chức năng chuyển loại điểm bán chỉ dành cho Admin');
+}
+
 ctrl.points_convert_template = async function (req, res, next) {
     try {
-        req.required(auth.MANAGE);
+        requireAdmin(req);
         const buffer = pointsConvertTemplate.build_buffer([]);
         if (!buffer) {
             return res.status(501).json({ ok: false, message: 'Xuất Excel cần thư viện aspose.cells.node (chỉ chạy trên server Linux).' });
@@ -557,6 +564,7 @@ ctrl.points_convert_template = async function (req, res, next) {
         res.setHeader('Content-disposition', 'attachment;filename=mau-chuyen-loai-vnpost.xlsx');
         res.end(buffer);
     } catch (error) {
+        if (/chỉ dành cho Admin/.test(error.message)) return res.status(403).send(error.message);
         next(error);
     }
 };
@@ -567,7 +575,7 @@ ctrl.points_convert_template = async function (req, res, next) {
  */
 ctrl.convert_points_vnpost = async function (req, res) {
     try {
-        req.required(auth.MANAGE);
+        requireAdmin(req);
         if (!req.file) throw new Error('Chưa chọn file Excel');
         const Cell = require('aspose.cells.node');
         const wb = new Cell.Workbook(req.file.path);

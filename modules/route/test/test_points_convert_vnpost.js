@@ -21,7 +21,7 @@ function makeExt(fx) {
         getModel: (n) => { if (!models[n]) throw new Error('no ' + n); const mm = models[n]; if (!mm.columns) mm.columns = []; if (!mm.tableName) mm.tableName = n.replace(/\./g, '_'); return mm; },
     };
     const m = new RtCustomerExt(db);
-    m.context = { user: { id: 1, username: 'asm' } };
+    m.context = { user: Object.assign({ id: 1, username: 'asm', admin: true }, fx.user || {}) };
     m.search = async (d) => {
         if (dom(d, 'pos_type', '=') === 'vnpost') return fx.exts.filter((e) => e.pos_type === 'vnpost' && e.external_code);
         return fx.exts;
@@ -86,6 +86,14 @@ describe('convert_to_vnpost — dry-run phân loại từng dòng', () => {
         assert.deepEqual(m._fx.writes.map((w) => [w.customer, w.id, w.pos_type, w.external_code]), [[10, 1, 'vnpost', '100010'], [18, undefined, 'vnpost', null], [17, 3, 'vnpost', '200017']]);
         assert.equal(m._fx.writes[1].status, 'active'); // INSERT ext mới → upsert bù status
         assert.equal(m._fx.logs.length, 3);
+    });
+});
+
+describe('convert_to_vnpost — chỉ Admin', () => {
+    it('user có quyền quản lý nhưng không phải admin → ném lỗi, không đọc/ghi gì', async () => {
+        const m = makeExt({ customers: CUSTS, exts: [], user: { admin: false } });
+        await assert.rejects(() => m.convert_to_vnpost({ dryRun: true, rows: [{ code: '000010' }] }), /chỉ dành cho Admin/);
+        assert.deepEqual(m._fx.writes, []);
     });
 });
 

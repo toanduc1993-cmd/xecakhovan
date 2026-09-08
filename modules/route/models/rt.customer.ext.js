@@ -105,7 +105,7 @@ class RtCustomerExt extends Model {
             coords_cleanup: auth.MANAGE,
             coords_todo: auth.VIEW,
             import_points: auth.MANAGE,
-            convert_to_vnpost: auth.MANAGE, // 08/09 — import chuyển loại BTNET → VNPOST
+            convert_to_vnpost: auth.MANAGE, // 08/09 — import chuyển loại BTNET → VNPOST; trong method còn CHẶN chỉ Admin
             vnpost_stock_live: auth.VIEW, // C3 — tab Tồn kho panel điểm bán VNPOST (gọi btcom26 theo nhu cầu)
         };
     }
@@ -160,6 +160,8 @@ class RtCustomerExt extends Model {
      *      ghi:  { converted, updated, skipped, errors:[{row, code, message}] }.
      */
     async convert_to_vnpost(arg) {
+        // Chỉ Admin (core user.admin === true) — kiểm ngay trong method để gọi RPC thẳng cũng không qua được.
+        if (!this.user || this.user.admin !== true) throw new Error('Chức năng chuyển loại điểm bán chỉ dành cho Admin');
         arg = arg || {};
         const rows = Array.isArray(arg.rows) ? arg.rows : [];
         const dryRun = !!arg.dryRun;
