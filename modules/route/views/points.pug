@@ -24,10 +24,7 @@ block subheader
         input(type="checkbox", v-model="filter.coords_missing", @change="search")
         |  Chưa có toạ độ
         span
-      select.form-control.mr-2(v-model="filter.pos_type", @change="search", style="max-width:150px;", title="Loại điểm bán")
-        option(value="btnet") BTNET
-        option(value="vnpost") VNPOST
-        option(value="all") Mọi loại
+      //- 08/09 — bỏ ô lọc loại điểm: TAB chế độ (BTNET | VNPOST) quyết định, tránh nhầm.
       button.btn.btn-brand.mr-2(@click="search") Tìm
       if is_manager
         button.btn.btn-label-success.btn-bold.mr-2(@click="openCreate") Thêm điểm bán
