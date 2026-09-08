@@ -188,7 +188,22 @@ async function customersOfSalemanCurrentOrFuture(db, salemanId) {
     return [...new Set(lines.map((l) => l.customer).filter((x) => x != null))];
 }
 
+/**
+ * 75A — PHẠM VI HIỆN HÀNH của sale để App đối soát (sync_bootstrap/sync_delta.scope):
+ * route_ids = tuyến có phân công hiệu lực tại `date` (cùng _effective), customer_ids = unionCustomerIdsOfSaleman
+ * (MỘT nguồn sự thật với bootstrap/guard — không viết lại logic). Ném lỗi → caller KHÔNG gửi scope.
+ */
+async function scopeOfSaleman(db, salemanId, date) {
+    const at = date || new Date();
+    const [route_ids, customer_ids] = await Promise.all([
+        _routeIdsOfSaleman(db, salemanId, at),
+        unionCustomerIdsOfSaleman(db, salemanId, at),
+    ]);
+    return { route_ids, customer_ids };
+}
+
 module.exports = {
     isCustomerInSalemanRoute, isCustomerInSalemanScope, customersOfSaleman, customersOfSalemanCurrentOrFuture,
     routeCustomersByDay, routesOfCustomer, routeIdsOfSaleman, directCustomerIdsOfSaleman, unionCustomerIdsOfSaleman,
+    scopeOfSaleman, _effective,
 };
