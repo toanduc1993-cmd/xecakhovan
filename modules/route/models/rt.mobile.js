@@ -10,7 +10,7 @@ const { customerCoords } = require('../lib/points');
 const { parseSegments, segmentOfCustomer } = require('../../btnet/lib/segments');
 const { isCustomerInSalemanScope } = require('../lib/route_membership');
 const { comboAvailable, explodeToBaseItems } = require('../../sale/lib/combo_stock');
-const { directCustomerIdsOfSaleman, unionCustomerIdsOfSaleman } = require('../lib/route_membership');
+const { directCustomerIdsOfSaleman, unionCustomerIdsOfSaleman, scopeOfSaleman, _effective } = require('../lib/route_membership');
 const { isAllowedMime, normalizeContext, buildFileId, MAX_EDGE } = require('../lib/upload');
 const { getProvider } = require('../../product/lib/image_storage');
 const Jimp = require('jimp');
@@ -522,6 +522,40 @@ class RtMobile extends Model {
         return [...new Set(rows.map((r) => r.route))];
     }
 
+    /**
+     * 75A — Khối `scope` cho bootstrap/delta: phạm vi HIỆN HÀNH (tuyến phân công hiệu lực tại as_of + KH hợp 3 nguồn
+     * qua scopeOfSaleman → unionCustomerIdsOfSaleman). Tính LỖI → trả null → payload KHÔNG có scope (App không dọn gì).
+     */
+    async _scope(asOf) {
+        try {
+            const s = await scopeOfSaleman(this.db, this.user.id, new Date(asOf));
+            return { complete: true, as_of: asOf, route_ids: s.route_ids, customer_ids: s.customer_ids };
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message, model: 'rt.mobile', saleman: this.user.id }, 'scope: tính phạm vi lỗi — không gửi scope');
+            return null;
+        }
+    }
+
+    /**
+     * 75A — Tuyến MỚI VÀO phạm vi kể từ token: phân công mới ghi/sửa (updated_at > token) hoặc from_date vừa tới
+     * (from_date > token, ≤ hôm nay) và đang hiệu lực. Delta chỉ gửi route/line có updated_at > token nên tuyến
+     * vừa vào phạm vi (dòng không đổi) sẽ không bao giờ tới App — có scope, App đã dọn KH của tuyến tương lai
+     * → phải gửi lại TOÀN BỘ route + lines của tuyến đó. Không token → [] (bootstrap đã gửi đủ). Soft-fail → [].
+     */
+    async _newly_scoped_route_ids(sinceToken) {
+        if (!sinceToken) return [];
+        return this._safe(async () => {
+            const rows = await this.db.getModel('rt.route.assignment').search([['saleman', '=', this.user.id]]);
+            const since = moment(sinceToken);
+            const sinceDay = since.clone().startOf('day');
+            // from_date so ở MỨC NGÀY: from_date (00:00) mới hơn NGÀY của token ⇒ hiệu lực bắt đầu sau lần sync trước.
+            const fresh = _effective(rows, new Date()).filter((a) =>
+                (a.updated_at && moment(a.updated_at).isAfter(since))
+                || (a.from_date && moment(a.from_date).startOf('day').isAfter(sinceDay)));
+            return [...new Set(fresh.map((a) => a.route).filter((x) => x != null))];
+        }, []);
+    }
+
     /** C1 — KH gán trực tiếp + tự tạo của sale (mọi thời điểm). Soft-fail (thiếu model) → []. */
     async _direct_customer_ids() {
         return this._safe(() => directCustomerIdsOfSaleman(this.db, this.user.id), []);
@@ -836,12 +870,14 @@ class RtMobile extends Model {
         const routeIds = await this._my_route_ids();
         // C1 — phạm vi KH = HỢP (tuyến ∪ gán trực tiếp ∪ tự tạo). Soft-fail → chỉ tuyến (như cũ).
         const directIds = await this._direct_customer_ids();
+        // 75A — phạm vi hiện hành để App đối soát (soft-fail → không có khối scope).
+        const scope = await this._scope(serverTime);
         if (!routeIds.length && !directIds.length) {
             // Vẫn tính trạng thái giá — App cần biết bảng giá có áp được không kể cả khi chưa có tuyến.
             const sp0 = await this._salable_products();
             return Object.assign(buildBootstrap({
                 serverTime, rules, routes: [], route_lines: [], customers: [], products: [], surveys: [],
-                price_source: sp0.price_source, price_error: sp0.price_error,
+                price_source: sp0.price_source, price_error: sp0.price_error, scope,
             }), { open_visit });
         }
         let routes = [];
@@ -861,7 +897,7 @@ class RtMobile extends Model {
         const surveys = await this._active_surveys();
         return Object.assign(buildBootstrap({
             serverTime, rules, routes, route_lines, customers, products: sp.products, surveys,
-            price_source: sp.price_source, price_error: sp.price_error,
+            price_source: sp.price_source, price_error: sp.price_error, scope,
         }), { open_visit });
     }
 
@@ -1142,7 +1178,14 @@ class RtMobile extends Model {
             const rawLines = await Line.search([['route', 'IN', routeIds], ...sinceLine]);
             // Đổi thứ/unlimited CẤP TUYẾN (rt.route.updated_at > token, core bump khi write) → thứ hiệu lực của
             // MỌI dòng tuyến đó đổi dù dòng không đổi → gửi lại toàn bộ dòng của các tuyến vừa đổi (khử trùng).
-            const changedRouteIds = changed.routes.map((r) => r.id);
+            // 75A — tuyến vừa VÀO phạm vi (phân công mới / from_date vừa tới): gửi lại cả route lẫn toàn bộ dòng.
+            const newlyScoped = (await this._newly_scoped_route_ids(sinceToken)).filter((id) => routeIds.includes(id));
+            if (newlyScoped.length) {
+                const seenR = new Set(changed.routes.map((r) => r.id));
+                const extraR = await Route.search([['id', 'IN', newlyScoped], ['active', '=', true]]);
+                for (const r of extraR) if (!seenR.has(r.id)) { changed.routes.push(r); seenR.add(r.id); }
+            }
+            const changedRouteIds = [...new Set([...changed.routes.map((r) => r.id), ...newlyScoped])];
             if (sinceToken && changedRouteIds.length) {
                 const seen = new Set(rawLines.map((l) => l.id));
                 const extra = await Line.search([['route', 'IN', changedRouteIds]]);
@@ -1171,8 +1214,10 @@ class RtMobile extends Model {
         tombstones = tombstones.concat(custTombs.filter((t) => !keep.has(t.ref_id)));
         changed.surveys = await this._active_surveys(sinceToken);
         const approvals = await this._approvals(sinceToken);
+        // 75A — phạm vi hiện hành để App đối soát mỗi delta (soft-fail → không có khối scope).
+        const scope = await this._scope(serverTime);
 
-        return buildDelta({ serverTime, sinceToken, changed, tombstones, approvals });
+        return buildDelta({ serverTime, sinceToken, changed, tombstones, approvals, scope });
     }
 
     /** Trạng thái duyệt offroute / customer_draft của sale (Contract §1.2.approvals). */

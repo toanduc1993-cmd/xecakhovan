@@ -93,8 +93,18 @@ function shapeDeleted(tombstones) {
 }
 
 
-function buildBootstrap({ serverTime, rules, routes, route_lines, customers, products, surveys, price_source, price_error }) {
-    return {
+/**
+ * 75A — khối `scope` (additive, App cũ bỏ qua): { complete:true, as_of, route_ids, customer_ids } = phạm vi HIỆN HÀNH
+ * để App tự dọn KH/tuyến không còn thuộc sale (hết hạn phân công không có sự kiện → không thể dựa tombstone).
+ * Chỉ gắn khi BE tính được (null/undefined → không gửi: thà không dọn còn hơn dọn nhầm).
+ */
+function withScope(out, scope) {
+    if (scope && scope.complete === true && Array.isArray(scope.route_ids) && Array.isArray(scope.customer_ids)) out.scope = scope;
+    return out;
+}
+
+function buildBootstrap({ serverTime, rules, routes, route_lines, customers, products, surveys, price_source, price_error, scope }) {
+    return withScope({
         server_time: serverTime,
         sync_token: maxUpdatedAt([routes, route_lines, customers, products, surveys], serverTime),
         rules,
@@ -108,10 +118,10 @@ function buildBootstrap({ serverTime, rules, routes, route_lines, customers, pro
         // đừng để sale báo giá 0đ cho khách). CHỈ THÊM khoá — không đổi contract cũ.
         price_source: price_source || 'fallback',
         price_error: price_error != null ? price_error : null,
-    };
+    }, scope);
 }
 
-function buildDelta({ serverTime, sinceToken, changed = {}, tombstones = [], approvals = [] }) {
+function buildDelta({ serverTime, sinceToken, changed = {}, tombstones = [], approvals = [], scope }) {
     const groups = [changed.routes, changed.route_lines, changed.customers, changed.products, changed.surveys];
     let token = maxUpdatedAt(groups, serverTime);
     // token không bao giờ lùi trước con trỏ cũ
@@ -132,10 +142,11 @@ function buildDelta({ serverTime, sinceToken, changed = {}, tombstones = [], app
         approvals: approvals || [],
     };
     if (changed.rules) out.changed.rules = changed.rules;
-    return out;
+    return withScope(out, scope);
 }
 
 module.exports = {
+    withScope,
     maxUpdatedAt,
     shapeRoute,
     shapeRouteLine,
