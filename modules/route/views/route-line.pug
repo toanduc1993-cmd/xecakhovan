@@ -67,7 +67,7 @@ block main
               label Tần suất (F1/F2/F4/F8)
               input.form-control(type="text", v-model="modal.form.freq")
             .form-group
-              label Thứ trong tuần (vd 2,4 — 0/để trống = mọi ngày)
+              label Thứ trong tuần (2=T2 … 8=CN, vd 2,4 — 0/để trống = theo tuyến / mọi ngày)
               input.form-control(type="text", v-model="modal.weekdaysText")
             .form-group
               label Thứ tự
@@ -128,15 +128,17 @@ block script
         exportUrl: function(){ return '#{url("rt-line-export")}' + (this.routeFilter ? ('?route=' + this.routeFilter) : ''); }
       },
       methods: {
-        // Thứ hiệu lực (cùng quy tắc lib/schedule.effectiveWeekdays): dòng 1..7 → tuyến 2..8 quy đổi → mọi ngày.
+        // Thứ hiệu lực (cùng engine route_bridge.effectiveLineDays, 09/09): dòng VÀ tuyến đều 2..8 (2=T2 … 8=CN);
+        // dòng có thứ → dòng (ghi đè) → tuyến → mọi ngày.
         effectiveLabel: function(item){
-          var ISO = { 1: 'T2', 2: 'T3', 3: 'T4', 4: 'T5', 5: 'T6', 6: 'T7', 7: 'CN' };
-          var fmt = function(arr){ return arr.map(function(d){ return ISO[d] || d; }).join(', '); };
+          var DOW = { 2: 'T2', 3: 'T3', 4: 'T4', 5: 'T5', 6: 'T6', 7: 'T7', 8: 'CN' };
+          var norm = function(arr){ return (Array.isArray(arr) ? arr : []).map(Number).filter(function(d){ return d >= 2 && d <= 8; }); };
+          var fmt = function(arr){ return arr.map(function(d){ return DOW[d] || d; }).join(', '); };
           if (item.route_unlimited) return { text: 'Mọi ngày', source: 'tuyến không giới hạn' };
-          var line = (Array.isArray(item.weekdays) ? item.weekdays : []).map(Number).filter(function(d){ return d >= 1 && d <= 7; });
-          if (Array.isArray(item.weekdays) && item.weekdays.length && item.weekdays.indexOf(0) < 0 && line.length) return { text: fmt(line), source: 'dòng' };
-          var rw = Array.isArray(item.route_visit_weekdays) ? item.route_visit_weekdays.map(Number) : [];
-          if (rw.length && rw.indexOf(0) < 0) return { text: fmt(rw.filter(function(d){ return d >= 2 && d <= 8; }).map(function(d){ return d - 1; })), source: 'tuyến' };
+          var line = norm(item.weekdays);
+          if (line.length && item.weekdays.indexOf(0) < 0) return { text: fmt(line), source: 'dòng' };
+          var rw = norm(item.route_visit_weekdays);
+          if (rw.length && item.route_visit_weekdays.indexOf(0) < 0) return { text: fmt(rw), source: 'tuyến' };
           return { text: 'Mọi ngày', source: 'chưa cấu hình' };
         },
         parseWeekdays: function(text){

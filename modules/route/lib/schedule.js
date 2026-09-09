@@ -1,41 +1,32 @@
 /**
  * Lịch đi tuyến theo ngày — logic thuần (Contract §2.1).
- * weekday: 1..7 (T2..CN) khớp moment.isoWeekday(); [] hoặc chứa 0 = không giới hạn (mọi ngày).
+ * QUY ƯỚC LƯU (chốt 09/09): rt_route.visit_weekdays VÀ rt_route_line.weekdays đều 2..8 (2=T2 … 8=CN);
+ * []/[0] = không chỉ định. Các hàm ở đây TRẢ 1..7 iso (khớp moment.isoWeekday() và payload App
+ * route_lines.weekdays — App so với DateTime.weekday, App KHÔNG đổi); [] = mọi ngày.
+ * Engine duy nhất: route_bridge.effectiveLineDays — file này chỉ bọc quy đổi 2..8 → 1..7.
  */
 const moment = require('moment');
 const { haversineMeters } = require('./geo');
+const { effectiveLineDays, ALL_DAYS } = require('./route_bridge');
 
 /**
- * THỨ HIỆU LỰC của một dòng tuyến (bug 07/09/2026: "Ngày đi tuyến (thứ)" cấp tuyến bị bỏ qua →
- * tuyến hôm nay/mục tiêu ngày cộng dồn mọi tuyến). Hai cấp lưu thứ, mã hoá KHÁC nhau:
- *   - dòng  rt_route_line.weekdays   : 1..7 iso (1 = T2) — dòng ghi đè tuyến
- *   - tuyến rt_route.visit_weekdays  : 2..8 (2 = T2..8 = CN); []/[0] = không giới hạn
- * Quy tắc: route.unlimited → [] (mọi ngày) · dòng có weekdays → dòng · tuyến có visit_weekdays
- * (không chứa 0) → quy đổi 2..8 → 1..7 · còn lại → [] (mọi ngày — hành vi cũ, không phá dữ liệu chưa cấu hình).
- * @returns {number[]} 1..7; [] = mọi ngày
+ * THỨ HIỆU LỰC của một dòng tuyến, quy đổi sang 1..7 iso: = effectiveLineDays(route, line) (2..8);
+ * đủ 7 ngày (ALL_DAYS) → [] (mọi ngày). Ngữ nghĩa: unlimited → mọi ngày · dòng có thứ → dòng
+ * (ghi đè, không giao) · tuyến có thứ → tuyến · còn lại → mọi ngày.
+ * @returns {number[]} 1..7 sắp tăng; [] = mọi ngày
  */
 function effectiveWeekdays(line, route) {
-    if (route && route.unlimited) return [];
-    const lineWd = normIso(line && line.weekdays);
-    if (lineWd.length) return lineWd;
-    const routeWd = Array.isArray(route && route.visit_weekdays) ? route.visit_weekdays.map((d) => parseInt(d, 10)).filter(Number.isInteger) : [];
-    if (!routeWd.length || routeWd.includes(0)) return [];
-    return [...new Set(routeWd.filter((d) => d >= 2 && d <= 8).map((d) => d - 1))].sort((a, b) => a - b);
-}
-
-/** weekdays cấp dòng: int[] 1..7; rỗng/chứa 0 → [] (mọi ngày). */
-function normIso(input) {
-    const arr = Array.isArray(input) ? input.map((d) => parseInt(d, 10)).filter(Number.isInteger) : [];
-    if (!arr.length || arr.includes(0)) return [];
-    return [...new Set(arr.filter((d) => d >= 1 && d <= 7))].sort((a, b) => a - b);
+    const days = effectiveLineDays(route || {}, line || {});
+    if (days.length >= ALL_DAYS.length) return [];
+    return days.map((d) => d - 1).sort((a, b) => a - b);
 }
 
 /**
  * Dòng có đến lịch ngày `date` không. Truyền `route` (bản ghi rt.route: unlimited, visit_weekdays)
- * → dùng THỨ HIỆU LỰC; không truyền → hành vi cũ (chỉ weekdays cấp dòng).
+ * → thứ hiệu lực dòng → tuyến; không truyền (chữ ký cũ) → chỉ xét weekdays cấp dòng, VẪN đọc 2..8.
  */
 function isScheduledOn(line, date, route) {
-    const days = route !== undefined ? effectiveWeekdays(line, route) : normIso(line && line.weekdays);
+    const days = effectiveWeekdays(line, route !== undefined ? route : null);
     if (days.length === 0) return true;
     const wd = moment(date).isoWeekday();
     return days.includes(wd);
@@ -62,8 +53,8 @@ function scheduledLines(lines, date, routes) {
 }
 
 /**
- * Bản sao các dòng với weekdays = THỨ HIỆU LỰC (1..7) — dùng khi sync route_lines xuống App:
- * App đọc đúng cột `weekdays` nên tự đúng lịch mà không cần sửa App. Không mutate input.
+ * Bản sao các dòng với weekdays = THỨ HIỆU LỰC quy đổi 1..7 iso — payload sync route_lines xuống App
+ * (App so với DateTime.weekday, không sửa App). DB vẫn lưu 2..8. Không mutate input.
  */
 function applyEffectiveWeekdays(lines, routesById) {
     const byId = routesById || {};
