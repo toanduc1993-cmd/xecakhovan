@@ -46,8 +46,8 @@ describe('E-BE-4 · rt.mobile.today_route (mock db)', () => {
         const m = makeMobile({
             assignments: [{ route: 12 }],
             lines: [
-                { id: 101, route: 12, customer: 115, freq: 'F4', weekdays: [1], sequence: 1, active: true }, // Mon
-                { id: 102, route: 12, customer: 116, freq: 'F2', weekdays: [2], sequence: 2, active: true }, // Tue
+                { id: 101, route: 12, customer: 115, freq: 'F4', weekdays: [2], sequence: 1, active: true }, // Mon (lưu 2..8)
+                { id: 102, route: 12, customer: 116, freq: 'F2', weekdays: [3], sequence: 2, active: true }, // Tue (lưu 2..8)
             ],
             customers: [
                 { id: 115, address_raw: 'HN1', address_lat: 21.03, address_lng: 105.78 },
@@ -67,11 +67,11 @@ describe('E-BE-4 · rt.mobile.today_route (mock db)', () => {
             assignments: [{ route: 12 }],
             routes: [{ id: 12, unlimited: true }],
             lines: [
-                { id: 101, route: 12, customer: 115, weekdays: [1], sequence: 1, active: true },
-                { id: 102, route: 12, customer: 116, weekdays: [1], sequence: 2, active: true },
-                { id: 103, route: 12, customer: 117, weekdays: [1], sequence: 3, active: true },
-                { id: 104, route: 12, customer: 118, weekdays: [1], sequence: 4, active: true },
-                { id: 105, route: 12, customer: 119, weekdays: [1], sequence: 5, active: true },
+                { id: 101, route: 12, customer: 115, weekdays: [2], sequence: 1, active: true },
+                { id: 102, route: 12, customer: 116, weekdays: [2], sequence: 2, active: true },
+                { id: 103, route: 12, customer: 117, weekdays: [2], sequence: 3, active: true },
+                { id: 104, route: 12, customer: 118, weekdays: [2], sequence: 4, active: true },
+                { id: 105, route: 12, customer: 119, weekdays: [2], sequence: 5, active: true },
             ],
             customers: [
                 { id: 115, address_lat: 21, address_lng: 105 },
@@ -116,8 +116,8 @@ describe('E-BE-4 · rt.mobile.today_route (mock db)', () => {
             assignments: [{ route: 12 }],
             routes: [{ id: 12, unlimited: true }],
             lines: [
-                { id: 101, route: 12, customer: 115, freq: 'F4', weekdays: [1], sequence: 1, active: true }, // Mon
-                { id: 102, route: 12, customer: 116, freq: 'F2', weekdays: [2], sequence: 2, active: true }, // Tue
+                { id: 101, route: 12, customer: 115, freq: 'F4', weekdays: [2], sequence: 1, active: true }, // Mon (lưu 2..8)
+                { id: 102, route: 12, customer: 116, freq: 'F2', weekdays: [3], sequence: 2, active: true }, // Tue (lưu 2..8)
             ],
             customers: [
                 { id: 115, address_raw: 'HN1', address_lat: 21.03, address_lng: 105.78 },
@@ -140,7 +140,7 @@ describe('E-BE-4 · rt.mobile.day_briefing (mock db)', () => {
     it('ghép KPI target + promotions + announcements', async () => {
         const m = makeMobile({
             assignments: [{ route: 12 }],
-            lines: [{ id: 101, route: 12, customer: 115, weekdays: [1], sequence: 1, active: true }],
+            lines: [{ id: 101, route: 12, customer: 115, weekdays: [2], sequence: 1, active: true }],
             customers: [{ id: 115, address_lat: 21, address_lng: 105 }],
             targets: [{ amount: 5000000, from_date: '2026-06-01', to_date: '2026-06-30' }],
             promos: [{ id: 9, name: 'KM hè' }],
