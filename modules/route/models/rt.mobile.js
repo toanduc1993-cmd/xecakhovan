@@ -1046,9 +1046,9 @@ class RtMobile extends Model {
 
     /**
      * 62A-B — UNION KH (distinct) có trong lịch tuyến của MỌI ngày trong kỳ — mẫu số độ phủ
-     * lũy kế. Tải rt_route_line MỘT LẦN rồi chiếu ngày thuần JS bằng scheduledLines — cùng
-     * quy ước isoWeekday với today_route (KHÔNG dùng route_bridge.selectLinesForDay: lib đó
-     * theo quy ước dow 2..8 + visit_weekdays cấp tuyến của pilot, lệch với màn tuyến App).
+     * lũy kế. Tải rt_route_line MỘT LẦN rồi chiếu ngày thuần JS bằng scheduledLines (lib/schedule =
+     * lớp bọc iso 1..7 của route_bridge.effectiveLineDays — 09/09 hai engine dùng CHUNG quy tắc:
+     * DB lưu 2..8, dòng ghi đè tuyến, unlimited = mọi ngày; chỉ khác đơn vị trả về).
      * Lịch chỉ phụ thuộc THỨ trong tuần → tối đa 7 lần chiếu, kỳ 31 ngày không thêm query nào.
      */
     async _scheduled_union_customers(mFrom, mTo) {

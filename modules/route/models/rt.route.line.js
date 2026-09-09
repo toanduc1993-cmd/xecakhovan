@@ -16,7 +16,7 @@ class RtRouteLine extends Model {
             route: { datatype: DATATYPES.INTEGER, required, label: 'Tuyến', relationship: { model: 'rt.route', ondelete: 'CASCADE' } },
             customer: { datatype: DATATYPES.INTEGER, required, label: 'Điểm bán', relationship: { model: 'wh.customer' } },
             freq: { datatype: DATATYPES.SHORT_STRING, label: 'Tần suất' },
-            weekdays: { datatype: DATATYPES.JSONB, label: 'Thứ trong tuần' },
+            weekdays: { datatype: DATATYPES.JSONB, label: 'Thứ trong tuần (2=T2 … 8=CN)' }, // lưu 2..8; []/[0] = không chỉ định
             sequence: { datatype: DATATYPES.INTEGER, label: 'Thứ tự' },
             active: { datatype: DATATYPES.BOOLEAN, required, default: 'true', label: 'Đang dùng' },
         }, db);
@@ -78,7 +78,7 @@ class RtRouteLine extends Model {
             const lines = await this.search([['route', '=', routeId]]);
             // Tuyến "Không giới hạn" → chiếu mọi line thành mọi ngày (App thấy KH đúng tuyến mọi ngày).
             const route = await this.db.getModel('rt.route').first([['id', '=', routeId]]);
-            const desired = projectRouteLines(lines, salesmen, routeId, !!(route && route.unlimited));
+            const desired = projectRouteLines(lines, salesmen, routeId, route || {}); // 09/09: cùng engine effectiveLineDays
             const BtRoute = this.db.getModel('bt.saleman.route');
             await BtRoute.remove([['external_id', '=', `route:${routeId}`]]);
             for (const row of desired) {

@@ -25,20 +25,24 @@ function normalizeVisitWeekdays(input) {
 }
 
 /**
+ * ⚠ bt_saleman_route = bảng PILOT CŨ, chỉ còn GHI (rebuild khi đổi dòng/phân công), KHÔNG còn ai đọc
+ * (today_route App + web đọc thẳng rt.* qua effectiveLineDays/selectLinesForDay) — TODO drop.
  * @param {Array} lines  rt_route_line của tuyến [{customer, weekdays, sequence, active}]
  * @param {Array} salesmanIds  CVKD được phân công tuyến (rt_route_assignment.saleman)
  * @param {number} routeId  id tuyến (gắn external_id để rebuild idempotent)
- * @param {boolean} [unlimited]  tuyến "Không giới hạn" → MỌI line chiếu thành mọi ngày (2..8),
- *        bỏ qua weekdays cấp line. Để App pilot (bt_saleman_route) thấy KH mọi ngày = đúng tuyến.
+ * @param {Object} [route]  bản ghi rt.route { unlimited, visit_weekdays } → ngày của mỗi dòng tính bằng
+ *        effectiveLineDays(route, line) cho NHẤT QUÁN với mọi engine đọc (09/09). Tương thích: truyền
+ *        boolean (chữ ký cũ `unlimited`) vẫn hiểu.
  * @returns {Array} bản ghi bt_saleman_route mong muốn [{saleman_id, customer_id, day_of_week, sequence, external_id}]
  */
-function projectRouteLines(lines, salesmanIds, routeId, unlimited) {
+function projectRouteLines(lines, salesmanIds, routeId, route) {
     const out = [];
     const seen = new Set();
+    const routeObj = typeof route === 'boolean' ? { unlimited: route } : (route || {});
     for (const sid of salesmanIds || []) {
         for (const l of lines || []) {
             if (l.active === false || l.customer == null) continue;
-            const days = unlimited ? ALL_DAYS.slice() : daysOf(l.weekdays);
+            const days = effectiveLineDays(routeObj, l);
             for (const d of days) {
                 const key = `${sid}|${l.customer}|${d}`;
                 if (seen.has(key)) continue;
@@ -57,18 +61,19 @@ function projectRouteLines(lines, salesmanIds, routeId, unlimited) {
 }
 
 /**
- * Ngày hiệu lực của 1 line trong 1 tuyến (đọc thẳng rt.*, tính tại query):
- * - tuyến unlimited → mọi ngày (2..8);
- * - line có weekdays riêng → dùng weekdays đó (giao với visit_weekdays cấp tuyến nếu tuyến có giới hạn);
- * - line không có weekdays → theo visit_weekdays cấp tuyến (nếu có), ngược lại mọi ngày.
+ * ENGINE DUY NHẤT (chốt 09/09) — ngày hiệu lực của 1 dòng trong 1 tuyến, đọc thẳng rt.*, trả 2..8:
+ * - tuyến `unlimited` → ALL_DAYS (mọi ngày);
+ * - dòng có weekdays (2..8, không rỗng/không chứa 0) → DÙNG THỨ CỦA DÒNG (dòng ghi đè tuyến — KHÔNG giao:
+ *   giao rỗng = "không bao giờ ghé" là bẫy);
+ * - dòng không có → visit_weekdays cấp tuyến (nếu có); còn lại → ALL_DAYS.
+ * Cả rt_route.visit_weekdays lẫn rt_route_line.weekdays LƯU 2..8 (2=T2 … 8=CN). lib/schedule.effectiveWeekdays
+ * chỉ là lớp bọc quy đổi kết quả này sang 1..7 iso (moment.isoWeekday + payload App).
  */
 function effectiveLineDays(route, line) {
     if (route && route.unlimited) return ALL_DAYS.slice();
-    const routeWd = normalizeVisitWeekdays(route && route.visit_weekdays); // [] = không giới hạn
     const lineWd = normalizeVisitWeekdays(line && line.weekdays);          // [] = không chỉ định
-    if (lineWd.length) {
-        return routeWd.length ? lineWd.filter((d) => routeWd.includes(d)) : lineWd;
-    }
+    if (lineWd.length) return lineWd;
+    const routeWd = normalizeVisitWeekdays(route && route.visit_weekdays); // [] = không giới hạn
     return routeWd.length ? routeWd : ALL_DAYS.slice();
 }
 
