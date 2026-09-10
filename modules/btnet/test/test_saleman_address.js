@@ -29,7 +29,7 @@ function matchRow(row, domain) {
  * @param fx.links  các bản ghi bt_member_address có sẵn
  */
 function makeDb(fx) {
-    const captured = { writes: [], cleared: [] };
+    const captured = { writes: [], cleared: [], warns: [] };
     const links = (fx.links || []).map((l) => ({ ...l }));
     let nextId = links.reduce((m, l) => Math.max(m, l.id), 0) + 1;
 
@@ -40,6 +40,15 @@ function makeDb(fx) {
     };
 
     const base = {
+        // KH 5 có địa chỉ gốc (res_address 12); fx.customerAddress đổi được để
+        // test KH chưa có địa chỉ / địa chỉ đã nằm trong sổ.
+        'wh.customer': {
+            findById: async (id) => ({
+                id,
+                name: 'KH ' + id,
+                address: fx.customerAddress === undefined ? 12 : fx.customerAddress,
+            }),
+        },
         'bt.saleman': {
             // Phạm vi KH của sale — nguồn sự thật dùng cho guard.
             customers: async (domains) => {
@@ -75,7 +84,13 @@ function makeDb(fx) {
                 return { rows: [] };
             },
         },
-        app: { getContext: () => null, logger: { info() {}, debug() {}, error() {}, warn() {} } },
+        app: {
+            getContext: () => null,
+            logger: {
+                info() {}, debug() {}, error() {},
+                warn(...a) { captured.warns.push(a); },
+            },
+        },
         getModel: (n, context) => {
             if (n === 'bt.member.address') {
                 const m = new BtMemberAddress(db);
@@ -174,10 +189,78 @@ describe('bt.saleman.address · list', () => {
         assert.equal(kho.display_text, 'Kho 2, ngõ 5, P. Mai Dịch, Hà Nội');
     });
 
-    it('KH chưa có địa chỉ → mảng rỗng, không lỗi', async () => {
-        const { m } = makeModel({ scope: [5, 6], links: LINKS });
+    it('KH chưa có địa chỉ nào (sổ rỗng + không có địa chỉ gốc) → mảng rỗng', async () => {
+        const { m } = makeModel({ scope: [5, 6], links: LINKS, customerAddress: null });
         assert.deepEqual(await m.list({ customer: 6 }), []);
     });
+});
+
+// ---- Địa chỉ gắn với KH (wh_customer.address) --------------------------------
+
+describe('bt.saleman.address · ghim địa chỉ gắn với KH', () => {
+    it('ghim LÊN ĐẦU, đánh dấu is_customer_address, không có người nhận riêng', async () => {
+        // KH 5 có địa chỉ gốc res_address 12, sổ chỉ có địa chỉ 13.
+        const { m } = makeModel({
+            scope: [5],
+            links: [LINKS[1]], // chỉ "Kho" (address_id 13)
+        });
+        const rows = await m.list({ customer: 5 });
+
+        assert.equal(rows.length, 2);
+        assert.equal(rows[0].is_customer_address, true);
+        assert.equal(rows[0].address_id, 12);
+        assert.equal(rows[0].id, 0, 'không có bản ghi liên kết trong sổ');
+        assert.equal(rows[0].display_text, 'Số 1 Trần Duy Hưng, P. Trung Hòa, Hà Nội');
+        // Bỏ trống người nhận → lúc tạo đơn BE fallback tên/SĐT của khách hàng.
+        assert.equal(rows[0].contact_name, '');
+        assert.equal(rows[0].contact_number, '');
+        assert.equal(rows[0].is_default, false, 'cờ mặc định là của SỔ');
+        // Địa chỉ trong sổ vẫn nguyên, xếp sau.
+        assert.equal(rows[1].address_id, 13);
+    });
+
+    it('sổ RỖNG → vẫn có 1 dòng là địa chỉ gốc (màn chọn không trống)', async () => {
+        const { m } = makeModel({ scope: [5], links: [] });
+        const rows = await m.list({ customer: 5 });
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].is_customer_address, true);
+        assert.equal(rows[0].address_id, 12);
+    });
+
+    it('địa chỉ gốc ĐÃ nằm trong sổ → không hiện hai dòng trùng nhau', async () => {
+        // LINKS[0] là address_id 12 — trùng địa chỉ gốc của KH 5.
+        const { m } = makeModel({ scope: [5], links: [LINKS[0]] });
+        const rows = await m.list({ customer: 5 });
+        assert.equal(rows.length, 1);
+        // Giữ bản trong sổ (giàu thông tin hơn: nhãn + người nhận riêng).
+        assert.equal(rows[0].address_id, 12);
+        assert.equal(rows[0].label, 'Cửa hàng');
+        assert.equal(rows[0].contact_name, 'Anh Ba');
+        assert.notEqual(rows[0].is_customer_address, true);
+    });
+
+    it('KH chưa gắn địa chỉ / gắn bản ghi sentinel "Không có" → không ghim', async () => {
+        for (const addr of [null, 0, 1]) {
+            const { m } = makeModel({ scope: [5], links: [LINKS[1]], customerAddress: addr });
+            const rows = await m.list({ customer: 5 });
+            assert.equal(rows.length, 1, `address=${addr}`);
+            assert.notEqual(rows[0].is_customer_address, true);
+        }
+    });
+
+    it('tra địa chỉ gốc LỖI → vẫn trả sổ, ghi cảnh báo (không làm hỏng màn chọn)',
+        async () => {
+            const { m, db } = makeModel({ scope: [5], links: [LINKS[1]] });
+            db.getModel = ((orig) => (n, ctx) => {
+                if (n === 'wh.customer') throw new Error('DB lỗi');
+                return orig(n, ctx);
+            })(db.getModel);
+
+            const rows = await m.list({ customer: 5 });
+            assert.equal(rows.length, 1);
+            assert.equal(rows[0].address_id, 13);
+            assert.equal(db._captured.warns.length, 1);
+        });
 });
 
 // ---- create -----------------------------------------------------------------

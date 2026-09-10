@@ -58,11 +58,66 @@ class BtSalemanAddress extends Model {
         return id;
     }
 
-    /** Sổ địa chỉ giao của 1 KH. body { customer } → [{ id, address_id, ..., display_text }]. */
+    /**
+     * Sổ địa chỉ giao của 1 KH, GHIM địa chỉ gắn với KH (`wh_customer.address`)
+     * lên đầu → [{ id, address_id, ..., is_customer_address, display_text }].
+     *
+     * Địa chỉ gốc KHÔNG nằm trong `bt_member_address` (sổ chỉ chứa điểm giao do
+     * KH/sale khai thêm), nhưng khi sale lên đơn hộ thì đây là nơi giao mặc
+     * định — không ghim vào đây thì sổ rỗng là màn chọn trống, không lên đơn
+     * được. Đánh dấu `is_customer_address` để App phân biệt và không cho sửa.
+     *
+     * CHỈ áp dụng cho kênh saleman — App Member giữ nguyên (`bt.member.address`
+     * chỉ trả sổ của chính thành viên).
+     */
     async list(arg) {
         const customerId = await this._assert_customer_in_scope(arg && arg.customer);
         const Member = this.db.getModel('bt.member.address', this.context);
-        return Member._rows_for(customerId);
+        const rows = await Member._rows_for(customerId);
+        // Địa chỉ gốc là phần THÊM: tra lỗi thì vẫn trả sổ, không làm hỏng cả màn.
+        let own = null;
+        try {
+            own = await this._customer_own_address(customerId, rows);
+        } catch (e) {
+            this.log.warn({ err: e.message, customer: customerId },
+                'Không đọc được địa chỉ gắn với KH — chỉ trả sổ địa chỉ');
+        }
+        return own ? [own, ...rows] : rows;
+    }
+
+    /**
+     * Địa chỉ gắn với KH, dựng theo đúng shape của một dòng sổ địa chỉ.
+     * → null nếu KH chưa có địa chỉ, hoặc địa chỉ đó ĐÃ nằm trong sổ (tránh
+     * hiện hai dòng trùng nhau — bản trong sổ giàu thông tin hơn: nhãn, người
+     * nhận riêng).
+     */
+    async _customer_own_address(customerId, rows) {
+        const Customer = this.db.getModel('wh.customer', this.context);
+        const customer = await Customer.findById(customerId);
+        const addressId = Number((customer && customer.address) || 0);
+        // res_address id 1 = bản ghi "Không có" (sentinel của core) → coi như chưa có.
+        if (!addressId || addressId <= 1) return null;
+        if ((rows || []).some((r) => Number(r.address_id) === addressId)) return null;
+
+        const Address = this.db.getModel('res.address', this.context);
+        const a = await Address.findById(addressId);
+        if (!a) return null;
+        return {
+            id: 0, // không có bản ghi liên kết trong bt_member_address
+            address_id: addressId,
+            label: '',
+            // Để trống → lúc tạo đơn BE fallback về tên/SĐT của chính khách hàng.
+            contact_name: '',
+            contact_number: '',
+            is_default: false, // cờ mặc định là của SỔ; App tự quyết thứ tự ưu tiên
+            is_customer_address: true,
+            line1: a.line1 || '',
+            ward: a.ward || '',
+            ward_id: a.ward_id || null,
+            province: a.province || '',
+            province_id: a.province_id || null,
+            display_text: a.display_text || Address.format_display_text(a),
+        };
     }
 
     /**
