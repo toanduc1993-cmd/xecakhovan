@@ -12,6 +12,28 @@ describe('E-BE-3 · lib/sync — shaping thuần', () => {
         assert.deepEqual(c.groups, []);
     });
 
+    it('shapeRoute mang đủ active/unlimited/visit_weekdays cho App tính ngày tuyến', () => {
+        const r = sync.shapeRoute({
+            id: 12, code: 'T-HN-01', name: 'Cầu Giấy', area: 'HN',
+            active: true, unlimited: false, visit_weekdays: [2, 4],
+        });
+        assert.deepEqual(r, {
+            id: 12, code: 'T-HN-01', name: 'Cầu Giấy', area: 'HN',
+            active: true, unlimited: false, visit_weekdays: [2, 4],
+        });
+    });
+
+    it('shapeRoute chuẩn hoá: visit_weekdays không phải mảng → [], active mặc định true', () => {
+        const r = sync.shapeRoute({ id: 12, code: 'T', name: 'N', area: 'HN' });
+        assert.deepEqual(r.visit_weekdays, []);
+        assert.equal(r.active, true);      // thiếu cờ = đang dùng
+        assert.equal(r.unlimited, false);
+        const off = sync.shapeRoute({ id: 13, active: false, unlimited: true, visit_weekdays: null });
+        assert.equal(off.active, false);
+        assert.equal(off.unlimited, true);
+        assert.deepEqual(off.visit_weekdays, []);
+    });
+
     it('shapeRouteLine giữ weekdays mảng, kèm active', () => {
         const l = sync.shapeRouteLine({ id: 101, route: 12, customer: 115, freq: 'F4', weekdays: [2, 4], sequence: 1, active: true });
         assert.deepEqual(l.weekdays, [2, 4]);
