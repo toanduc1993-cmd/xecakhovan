@@ -22,6 +22,7 @@ var root = {
         'bt.saleman',
         'bt.saleman.checkin',
         'bt.saleman.route',
+        'bt.saleman.address',
         'bt.report.001',
         'bt.report.002',
         'bt.report.003',

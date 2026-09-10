@@ -67,7 +67,17 @@ class BtMemberAddress extends Model {
 
     /** Sổ địa chỉ giao của member. body {} → [{ id, address_id, label, is_default, line1, ward, ward_id, province, province_id, display_text }]. */
     async list() {
-        const customerId = await this._customer_id();
+        return this._rows_for(await this._customer_id());
+    }
+
+    /**
+     * Dựng danh sách địa chỉ của MỘT khách hàng bất kỳ. Nội bộ (tiền tố `_` ⇒ không gọi được qua
+     * HTTP): kênh khác dùng chung bảng này (bt.saleman.address — sale đặt đơn hộ KH) gọi vào đây
+     * để KHÔNG nhân bản logic dựng row.
+     *
+     * ⚠️ Hàm này KHÔNG kiểm quyền — caller phải tự xác thực customerId trước khi gọi.
+     */
+    async _rows_for(customerId) {
         const links = await this.search([['customer_id', '=', customerId]], { orderBy: 'is_default DESC, id DESC' });
         if (!links.length) return [];
         const Address = this.db.getModel('res.address', this.context);
@@ -100,8 +110,16 @@ class BtMemberAddress extends Model {
 
     /** Tạo địa chỉ mới cho member. body { ward_id, line1, label?, is_default? } → {...} (giống list item). */
     async create(arg) {
+        return this._create_for(await this._customer_id(), arg);
+    }
+
+    /**
+     * Thêm địa chỉ cho MỘT khách hàng bất kỳ. Nội bộ, dùng chung với bt.saleman.address.
+     *
+     * ⚠️ KHÔNG kiểm quyền — caller phải tự xác thực customerId trước khi gọi.
+     */
+    async _create_for(customerId, arg) {
         arg = arg || {};
-        const customerId = await this._customer_id();
         const ward_id = Number(arg.ward_id || 0);
         const line1 = (arg.line1 || arg.address_raw || '').trim();
         if (!ward_id) throw new Error('Thiếu phường/xã (ward_id)');
@@ -195,7 +213,9 @@ class BtMemberAddress extends Model {
     }
 
     async _one(customerId, id) {
-        const rows = await this.list();
+        // Dựng theo ĐÚNG customerId được truyền vào — không gọi list() (list() tự phân giải member
+        // từ context, sẽ trả sai sổ khi kênh saleman tạo địa chỉ hộ khách hàng).
+        const rows = await this._rows_for(customerId);
         return rows.find((r) => r.id === id) || null;
     }
 }
