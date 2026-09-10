@@ -172,6 +172,6 @@ function summarizeSales(rows, keyField = 'created_by') {
 
 module.exports = {
     aggregateAttendance, aggregateVisits, summarizeSales,
-    weekdayVn, hoursMinutes, photoIdOf, photoUrl,
+    weekdayVn, hoursMinutes, photoIdOf, photoUrl, local,
     VISIT_DETAIL_COLUMNS, VISIT_DETAIL_BASE_COLUMNS, visitDetailColumns, buildVisitDetailRows,
 };

@@ -38,10 +38,33 @@ describe('trường KH mới · normalizeCustomerFields — validate NHẸ, ch�
         assert.throws(() => normalizeCustomerFields({ email: 'sai-dinh-dang' }), /Email không đúng định dạng/);
         assert.equal(normalizeCustomerFields({ email: 'a@b.vn' }).email, 'a@b.vn');
     });
-    it('tax_code phải 10 hoặc 13 chữ số', () => {
-        assert.throws(() => normalizeCustomerFields({ tax_code: '12345' }), /10 hoặc 13 chữ số/);
+    // A1 (đợt 2): "MST/CCCD" — chỉ chữ số + "-", KHÔNG còn ràng buộc 10/13 số.
+    it('tax_code (MST/CCCD): MST 10/13 số, CCCD 12 số, MST chi nhánh có "-" đều OK', () => {
         assert.equal(normalizeCustomerFields({ tax_code: '0101234567' }).tax_code, '0101234567');
         assert.equal(normalizeCustomerFields({ tax_code: '0101234567001' }).tax_code, '0101234567001');
+        assert.equal(normalizeCustomerFields({ tax_code: '012345678901' }).tax_code, '012345678901'); // CCCD 12 số
+        assert.equal(normalizeCustomerFields({ tax_code: '0123456789-001' }).tax_code, '0123456789-001'); // giữ "-"
+        assert.equal(normalizeCustomerFields({ tax_code: '12345' }).tax_code, '12345'); // không giới hạn độ dài
+    });
+    it('tax_code có chữ → lỗi rõ; khoảng trắng/chấm bị bỏ, "-" giữ nguyên', () => {
+        assert.throws(() => normalizeCustomerFields({ tax_code: 'AB123' }), /chỉ gồm chữ số và dấu "-"/);
+        assert.throws(() => normalizeCustomerFields({ tax_code: '0123 456 78x' }), /chỉ gồm chữ số/);
+        assert.equal(normalizeCustomerFields({ tax_code: ' 0123.456-001 ' }).tax_code, '0123456-001');
+    });
+    it('"-" chỉ được nằm giữa các cụm số: "-", "-01", "01-", "1--2" → lỗi; trần 64 ký tự', () => {
+        for (const bad of ['-', '--', '-0123', '0123-', '1--2']) {
+            assert.throws(() => normalizeCustomerFields({ tax_code: bad }), /chỉ gồm chữ số và dấu "-"/, bad);
+        }
+        assert.equal(normalizeCustomerFields({ tax_code: '1'.repeat(64) }).tax_code, '1'.repeat(64));
+        assert.throws(() => normalizeCustomerFields({ tax_code: '1'.repeat(65) }), /tối đa 64 ký tự/);
+    });
+    it('tax_code gửi rỗng (có key) → null để xoá giá trị cũ; không gửi key → không đụng', () => {
+        assert.equal(normalizeCustomerFields({ tax_code: '' }).tax_code, null);
+        assert.equal(normalizeCustomerFields({ tax_code: '   ' }).tax_code, null);
+        assert.ok(!('tax_code' in normalizeCustomerFields({ name: 'A' })));
+    });
+    it('FIELD_LABELS.tax_code đổi nhãn thành MST/CCCD', () => {
+        assert.equal(FIELD_LABELS.tax_code, 'MST/CCCD');
     });
     it('facebook_url thiếu scheme → tự thêm https://; không phải URL → lỗi', () => {
         assert.equal(normalizeCustomerFields({ facebook_url: 'fb.com/shop.abc' }).facebook_url, 'https://fb.com/shop.abc');

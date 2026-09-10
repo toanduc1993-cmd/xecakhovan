@@ -1,6 +1,7 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
+const { customersOfSalemanCurrentOrFuture, directCustomerIdsOfSaleman } = require('../lib/route_membership');
 const required = true;
 
 /**
@@ -75,7 +76,48 @@ class RtRouteAssignment extends Model {
             const Line = this.db.getModel('rt.route.line');
             for (const rid of routeIds) await Line.syncBtRoute(rid);
         } catch (e) { /* best-effort */ }
+        // 75A — KH của tuyến vừa gỡ mà sale KHÔNG còn nguồn nào khác → tombstone để App dọn nhanh.
+        await this._tombstone_orphans(rows);
         return result;
+    }
+
+    /**
+     * 75A — Sau khi gỡ phân công (route, saleman): KH thuộc dòng active của tuyến đó mà sale không còn nguồn
+     * nào khác (tuyến khác còn hiệu lực/sắp tới ∪ gán tay ∪ tự tạo — cùng helper C1 unassign dùng) → ghi
+     * tombstone wh.customer kèm saleman (sync_delta.deleted.customers). Dòng tuyến KHÔNG đụng (thuộc sale khác).
+     * Hết hạn theo thời gian không xử lý ở đây (scope trong delta lo). Best-effort: lỗi → log, không chặn remove.
+     * Trả { saleman: [customer…] } để test/log.
+     */
+    async _tombstone_orphans(rows) {
+        const out = {};
+        const bySale = new Map();
+        for (const r of rows || []) {
+            if (r.saleman == null || r.route == null) continue;
+            if (!bySale.has(r.saleman)) bySale.set(r.saleman, new Set());
+            bySale.get(r.saleman).add(r.route);
+        }
+        for (const [saleman, routes] of bySale) {
+            try {
+                const lines = await this.db.getModel('rt.route.line').search(
+                    [['route', 'IN', [...routes]], ['active', '=', true]], { fields: ['customer'], limit: 100000 });
+                const candidates = [...new Set(lines.map((l) => l.customer).filter((x) => x != null))];
+                if (!candidates.length) continue;
+                const [inRoute, direct] = await Promise.all([
+                    customersOfSalemanCurrentOrFuture(this.db, saleman),
+                    directCustomerIdsOfSaleman(this.db, saleman),
+                ]);
+                const remaining = new Set([...inRoute, ...direct]);
+                const orphans = candidates.filter((c) => !remaining.has(c));
+                if (!orphans.length) continue;
+                const Tomb = this.db.getModel('rt.tombstone');
+                const at = new Date();
+                for (const customer of orphans) await Tomb.write({ model: 'wh.customer', ref_id: customer, saleman, at });
+                out[saleman] = orphans;
+            } catch (e) {
+                if (this.log) this.log.warn({ err: e.message, saleman, model: 'rt.route.assignment' }, 'tombstone sau gỡ phân công lỗi (bỏ qua)');
+            }
+        }
+        return out;
     }
 }
 

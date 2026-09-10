@@ -10,13 +10,15 @@ const { salePriceForOwner } = require('../lib/sale_price');
 const { explodeToBaseItems } = require('../../sale/lib/combo_stock');
 const { BUCKET_KEYS, OTHER_KEY, parseSegments, splitRefs, allBucketRefs, bucketCatalog, resolveSegmentGroup, applySegmentGroup } = require('../lib/segments');
 const { splitCustomerFields, normalizeCustomerFields } = require('../../route/lib/points');
-const { isCustomerInSalemanRoute } = require('../../route/lib/route_membership');
+const { isCustomerInSalemanScope, routeIdsOfSaleman } = require('../../route/lib/route_membership');
 const { normalizeLineMoney } = require('../../sale/lib/order_totals');
 const kpiResults = require('../../kpi/lib/results');
 
 /* 44A — my_kpi: cache ngắn theo (saleman, period) — KPI auto chạy SQL tổng hợp từng chỉ tiêu,
  * App mở màn liên tục sẽ nặng. TTL 90s (giữa 60–120s theo spec); refresh:true bỏ cache. */
 const MY_KPI_TTL_MS = 90 * 1000;
+/* A4 — trần độ dài sale_order.delivery_address (STRING_LONG = varchar(1250)). */
+const DELIVERY_ADDRESS_MAX = 1250;
 const MY_KPI_CACHE = new Map(); // `${saleman}|${period}` → { at, data }
 
 /* Nhãn CÁCH TÍNH per-KPI — sale không hiểu "thực thu" sẽ tưởng hệ thống sai
@@ -42,6 +44,8 @@ const DISCOUNT_PRECISION = 3;
  * 'vnpost' → VNP##### 8 ký tự (VNP + 5 số, pad 0). Redis counter atomic, lifetime dài tránh reset TTL.
  * Các nguồn khác (mặc định 'regular') → dùng sequence 'wh.customer' của hệ thống (wh.customer.write).
  * ⚠ Format dùng '0' (numeral: bắt buộc pad-zero) — KHÔNG dùng '#' (optional, sinh ra 'VNP1' thay vì 'VNP00001'). */
+
+/** Mã KH cho "KH VNPOST" tạo từ App = KH BTNET chuyển đổi từ điểm VNPOST (member_source='vnpost') — KHÔNG phải điểm loại VNPOST. */
 const VNPOST_SEQ_DEF = Object.freeze({
     format: 'VNP{sequence:00000}',
     key: 'wh.customer.vnpost',
@@ -93,6 +97,9 @@ class BtnetSaleman extends Model {
             monitor_board: rtauth.MONITOR,
             staff_locations: rtauth.MONITOR,
             checkin_points: rtauth.MONITOR,
+            // C4 — tab Giám sát trên App: tổng quan đội + danh sách sale (lọc theo chủ hàng)
+            team_overview: rtauth.MONITOR,
+            team_sales: rtauth.MONITOR,
         }
     }
 
@@ -103,9 +110,12 @@ class BtnetSaleman extends Model {
         return this.db.getModel('rt.dashboard', this.context || { user: this.user });
     }
 
+    // Tất cả nhận arg { date?, owner? } — owner = id chủ hàng để lọc (C4).
     async monitor_board(arg) { return this._dashboard().monitor_board(arg); }
     async staff_locations(arg) { return this._dashboard().staff_locations(arg); }
     async checkin_points(arg) { return this._dashboard().checkin_points(arg); }
+    async team_overview(arg) { return this._dashboard().team_overview(arg); }
+    async team_sales(arg) { return this._dashboard().team_sales(arg); }
 
     // ---- R-BE-7: Chấm công ca (D7) — TÁI DÙNG rt.attendance, không viết lại ----
 
@@ -140,6 +150,13 @@ class BtnetSaleman extends Model {
         } else if (!isManager) {
             // CVKD thường chỉ xem của mình; ASM/admin không truyền → xem toàn bộ trong kỳ
             domains.push(['saleman', '=', this.user.id]);
+        } else if (arg.owner != null && arg.owner !== '') {
+            // C4 — quản lý lọc theo chủ hàng: saleman IN tập sale của owner (rỗng → không dòng nào).
+            const scopeIds = await this._dashboard()._owner_saleman_ids(arg.owner);
+            if (scopeIds != null) {
+                if (!scopeIds.length) return [];
+                domains.push(['saleman', 'IN', scopeIds]);
+            }
         }
 
         const Att = this.db.getModel('rt.attendance');
@@ -451,9 +468,12 @@ class BtnetSaleman extends Model {
      * 34A — nhận thêm trường (đều KHÔNG bắt buộc): `segment` (N1–N4, resolve → nhóm thực),
      * `email`/`tax_code` → wh.customer; `contact_name` (CHỦ CỬA HÀNG)/`zalo_phone`/`zalo_account`/
      * `facebook_url` → rt_customer_ext. Validate nhẹ chỉ khi có nhập (normalizeCustomerFields).
+     * B1 (đợt 2): `route?` (id tuyến sale chọn, thuộc tuyến sale được phân) → KH vẫn TẠO THẬT + lên
+     * đơn ngay như cũ; chỉ gửi thêm YÊU CẦU GIA NHẬP TUYẾN vào hàng đợi Phê duyệt (duyệt → mới có
+     * rt_route_line). route không hợp lệ → KH vẫn tạo, bỏ qua yêu cầu + trả cảnh báo.
      * body { name, contact_number, ward_id, address_raw|line1, lat?, lng?, notes, segment?,
-     *        email?, tax_code?, contact_name?, zalo_phone?, zalo_account?, facebook_url? }
-     * → { id, code, name, lat, lng, segment }
+     *        email?, tax_code?, contact_name?, zalo_phone?, zalo_account?, facebook_url?, route? }
+     * → { id, code, name, lat, lng, segment, route_join? }
      */
     async create_customer(arg) {
         arg = arg || {};
@@ -488,6 +508,12 @@ class BtnetSaleman extends Model {
             notes: arg.notes || null,
             created_by_saleman: this.user.id,
         });
+        // ⚠ PHÂN BIỆT (chốt 08/09): "KH VNPOST" tạo từ App (member_source='vnpost') là KH **BTNET** — về nghiệp vụ
+        // là KH được chuyển đổi từ điểm bán VNPOST sang mua hàng BTNET, KHÔNG phải điểm bán loại VNPOST
+        // (pos_type='vnpost' — chỉ tạo/import ở Web, Mã KH = Mã điểm VNPOST). App KHÔNG BAO GIỜ tạo điểm loại VNPOST:
+        // ép pos_type='btnet', bỏ external_code nếu App lỡ gửi.
+        ext.pos_type = 'btnet';
+        delete ext.external_code;
         // member_source='vnpost' → mã VNP##### (sequence riêng). Nguồn khác dùng rule mặc định
         // của wh.customer (auto khi payload.code trống). Chỉ ĐỔI MÃ, các rule/field khác giữ nguyên.
         if (String(arg.member_source || '').toLowerCase() === 'vnpost') {
@@ -521,7 +547,50 @@ class BtnetSaleman extends Model {
             }
             await Ext.upsert_by_customer(full.id, data);
         }
-        return { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng, segment: arg.segment || null };
+        // C1 — "điểm bán theo sale": sale tự tạo → TỰ THÊM dòng gán trực tiếp source='created'
+        // (phạm vi App còn đọc created_by_saleman nên lỗi ở đây không làm mất KH khỏi App → soft-fail).
+        try {
+            const Assign = this.db.getModel('rt.customer.saleman');
+            await Assign.assign({ saleman: this.user.id, customers: [full.id], source: 'created', assigned_by: this.user.id });
+        } catch (e) {
+            this.log.warn({ err: e.message, customer: full.id }, 'C1 ghi rt_customer_saleman (created) thất bại — KH đã tạo');
+        }
+        const out = { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng, segment: arg.segment || null };
+        // B1 — sau khi KH đã tạo xong: yêu cầu gia nhập tuyến (không bao giờ làm hỏng việc tạo KH).
+        if (arg.route != null && arg.route !== '') {
+            out.route_join = await this._request_route_join(full.id, arg.route);
+        }
+        return out;
+    }
+
+    /**
+     * B1 — Gửi yêu cầu gia nhập tuyến cho KH vừa tạo. Validate: tuyến phải nằm trong tuyến sale được
+     * phân (rt_route_assignment hiệu lực) và KH chưa ở trong tuyến đó. Vi phạm / lỗi → KHÔNG ném
+     * (KH đã tạo xong), trả { status: 'skipped', warning } để App hiện cảnh báo mềm.
+     * Hợp lệ → { status: 'pending', request_id, route } (idempotent theo (customer, route)).
+     */
+    async _request_route_join(customerId, routeArg) {
+        const route = Number(routeArg);
+        if (!Number.isFinite(route) || route <= 0) {
+            return { status: 'skipped', route: routeArg, warning: 'Tuyến không hợp lệ — KH đã tạo, chưa gửi yêu cầu gia nhập tuyến' };
+        }
+        try {
+            const myRoutes = await routeIdsOfSaleman(this.db, this.user.id);
+            if (!myRoutes.includes(route)) {
+                return { status: 'skipped', route, warning: 'Tuyến không thuộc phân công của bạn — KH đã tạo, chưa gửi yêu cầu gia nhập tuyến' };
+            }
+            const Line = this.db.getModel('rt.route.line');
+            const inRoute = await Line.first([['route', '=', route], ['customer', '=', customerId], ['active', '=', true]]);
+            if (inRoute) {
+                return { status: 'skipped', route, warning: 'KH đã có trong tuyến này — không cần gửi yêu cầu' };
+            }
+            const Draft = this.db.getModel('rt.customer.draft');
+            const r = await Draft.request_route_join({ customer: customerId, route, saleman: this.user.id });
+            return { status: 'pending', route, request_id: r.id, existed: !!r.existed };
+        } catch (e) {
+            this.log.warn({ err: e.message, customer: customerId, route }, 'B1 gửi yêu cầu gia nhập tuyến thất bại — KH đã tạo');
+            return { status: 'skipped', route, warning: 'Không gửi được yêu cầu gia nhập tuyến: ' + e.message };
+        }
     }
 
     /**
@@ -1080,7 +1149,7 @@ class BtnetSaleman extends Model {
         // Kiểm soát dữ liệu: đơn người khác tạo chỉ xem được khi KH thuộc tuyến của sale.
         if (order.created_by !== this.user.username) {
             const inRoute = order.customer != null
-                && await isCustomerInSalemanRoute(this.db, this.user.id, order.customer);
+                && await isCustomerInSalemanScope(this.db, this.user.id, order.customer); // C1: hợp 3 nguồn
             if (!inRoute) throw new Error('Không tìm thấy đơn hàng'); // không lộ đơn ngoài phạm vi
         }
         if (order.shipping_address){
@@ -1107,7 +1176,32 @@ class BtnetSaleman extends Model {
     }
 
     /**
+     * A4 — Địa chỉ giao hàng ghi vào đơn: text App gửi (đã trim, rỗng → bỏ qua) > rt_customer_ext.
+     * delivery_address của KH > null. KH không có / thiếu model ext (kênh khác, test) → null,
+     * KHÔNG chặn tạo đơn (địa chỉ giao là thông tin phụ, không phải điều kiện lên đơn).
+     */
+    async _delivery_address_snapshot(order) {
+        // Cột sale_order.delivery_address = varchar(1250): cắt thay vì để Postgres từ chối cả đơn
+        // vì một trường phụ (App/ext có thể dán text dài).
+        const clip = (v) => (v.length > DELIVERY_ADDRESS_MAX ? v.slice(0, DELIVERY_ADDRESS_MAX) : v);
+        const sent = order.delivery_address != null ? String(order.delivery_address).trim() : '';
+        if (sent) return clip(sent);
+        try {
+            const Ext = this.db.getModel('rt.customer.ext');
+            const ext = await Ext.first([['customer', '=', order.customer]], { fields: ['delivery_address'] });
+            const v = ext && ext.delivery_address != null ? String(ext.delivery_address).trim() : '';
+            return v ? clip(v) : null;
+        } catch (e) {
+            this.log.warn({ err: e.message, customer: order.customer }, 'A4 đọc rt.customer.ext.delivery_address thất bại → đơn không có địa chỉ giao hàng');
+            return null;
+        }
+    }
+
+    /**
      * hàm này sẽ tạo đơn bán.
+     * order { customer, owner, lines[], notes?, shipping_name?, address?, mobile?, expected_delivery?,
+     *         delivery_address? (A4 — text địa chỉ giao hàng sale sửa tại chỗ; không gửi → chép từ
+     *         rt_customer_ext.delivery_address của KH; tối đa 1250 ký tự, dài hơn bị cắt) }
      */
     async create_order(order) {
         // Truyền context xuống sale.order để check quyền chủ hàng theo user hiện tại
@@ -1178,6 +1272,9 @@ class BtnetSaleman extends Model {
                 this.log.warn({ err: e.message }, 'Không kiểm tra được sổ địa chỉ KH — bỏ qua');
             }
         }
+        // A4 — SNAPSHOT địa chỉ giao hàng từ hồ sơ đi tuyến vào đơn (KH đổi sau không sai đơn cũ).
+        // App gửi delivery_address (sale sửa tại chỗ) → ưu tiên; không gửi → chép từ rt_customer_ext.
+        const delivery_address = await this._delivery_address_snapshot(order);
         const order_ = await Order.write({
             //_skip_promotion: true,
             customer: order.customer,
@@ -1198,6 +1295,7 @@ class BtnetSaleman extends Model {
             shipping_notes: '',
             shipping_mobile: order.mobile || customer.contact_number,
             shipping_carrier: carrier,
+            delivery_address,
 
             sale_price: order.sale_price,
             created_by: this.user ? this.user.username : 'bt_saleman',

@@ -32,7 +32,7 @@ block main
                         th Tuyến
                         th Điểm bán
                         th Tần suất
-                        th Thứ trong tuần
+                        th Thứ hiệu lực (nguồn)
                         th.text-right Thứ tự
                         th.text-right
                     tbody
@@ -43,7 +43,10 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.route_code}} {{item.route_name ? '— ' + item.route_name : ''}}
                         td(@click="edit(item)").cursor-pointer {{item.customer_code}} {{item.customer_name ? '— ' + item.customer_name : ''}}
                         td(@click="edit(item)").cursor-pointer {{item.freq}}
-                        td(@click="edit(item)").cursor-pointer {{Array.isArray(item.weekdays) ? item.weekdays.join(', ') : ''}}
+                        //- Bug 07/09: thứ HIỆU LỰC = dòng (1..7) → tuyến visit_weekdays (2..8, quy đổi) → mọi ngày; kèm nguồn để admin hiểu vì sao điểm hiện hôm nay
+                        td.cursor-pointer(@click="edit(item)", :title="'Dòng: ' + (Array.isArray(item.weekdays) ? item.weekdays.join(',') : '') + ' · Tuyến: ' + (item.route_unlimited ? 'không giới hạn' : (Array.isArray(item.route_visit_weekdays) ? item.route_visit_weekdays.join(',') : ''))")
+                          | {{effectiveLabel(item).text}}
+                          span.kt-font-muted.ml-1(style="font-size:11px;") ({{effectiveLabel(item).source}})
                         td(@click="edit(item)").cursor-pointer.text-right {{item.sequence}}
                         td.text-right
                           button.btn.btn-sm.btn-label-danger(type="button", @click.stop="removeLine(item)", title="Gỡ điểm bán này khỏi tuyến (điểm bán vẫn còn, tuyến vẫn còn)") Bỏ khỏi tuyến
@@ -64,7 +67,7 @@ block main
               label Tần suất (F1/F2/F4/F8)
               input.form-control(type="text", v-model="modal.form.freq")
             .form-group
-              label Thứ trong tuần (vd 2,4 — 0/để trống = mọi ngày)
+              label Thứ trong tuần (2=T2 … 8=CN, vd 2,4 — 0/để trống = theo tuyến / mọi ngày)
               input.form-control(type="text", v-model="modal.weekdaysText")
             .form-group
               label Thứ tự
@@ -115,7 +118,7 @@ block script
     var app = new Vue({
       el: '#vueapp',
       data: {
-        busy: false, options: { includes: ['customer', 'route'], fields: ['*', 'customer.name', 'customer.code', 'route.name', 'route.code'] }, domains: [], routeFilter: '',
+        busy: false, options: { includes: ['customer', 'route'], fields: ['*', 'customer.name', 'customer.code', 'route.name', 'route.code', 'route.unlimited', 'route.visit_weekdays'] }, domains: [], routeFilter: '',
         selected: [],
         modelId: '#{modelId}',
         modal: { title: "", form: Object.assign({}, templateModel), weekdaysText: '' },
@@ -125,6 +128,19 @@ block script
         exportUrl: function(){ return '#{url("rt-line-export")}' + (this.routeFilter ? ('?route=' + this.routeFilter) : ''); }
       },
       methods: {
+        // Thứ hiệu lực (cùng engine route_bridge.effectiveLineDays, 09/09): dòng VÀ tuyến đều 2..8 (2=T2 … 8=CN);
+        // dòng có thứ → dòng (ghi đè) → tuyến → mọi ngày.
+        effectiveLabel: function(item){
+          var DOW = { 2: 'T2', 3: 'T3', 4: 'T4', 5: 'T5', 6: 'T6', 7: 'T7', 8: 'CN' };
+          var norm = function(arr){ return (Array.isArray(arr) ? arr : []).map(Number).filter(function(d){ return d >= 2 && d <= 8; }); };
+          var fmt = function(arr){ return arr.map(function(d){ return DOW[d] || d; }).join(', '); };
+          if (item.route_unlimited) return { text: 'Mọi ngày', source: 'tuyến không giới hạn' };
+          var line = norm(item.weekdays);
+          if (line.length && item.weekdays.indexOf(0) < 0) return { text: fmt(line), source: 'dòng' };
+          var rw = norm(item.route_visit_weekdays);
+          if (rw.length && item.route_visit_weekdays.indexOf(0) < 0) return { text: fmt(rw), source: 'tuyến' };
+          return { text: 'Mọi ngày', source: 'chưa cấu hình' };
+        },
         parseWeekdays: function(text){
           if (!text) return [];
           return String(text).split(/[ ,;]+/).filter(Boolean).map(function(s){ return parseInt(s, 10); }).filter(function(n){ return !isNaN(n); });

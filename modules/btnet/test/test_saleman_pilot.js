@@ -262,7 +262,7 @@ describe('R-BE-4 · bt.saleman.create_customer', () => {
         const m = makeSaleman({ existingPhone: '0979578211' });
         await assert.rejects(() => m.create_customer({ name: 'A', contact_number: '0979578211' }), /đã tồn tại/);
     });
-    it("member_source='vnpost' → mã VNP##### (sequence riêng), payload.code truyền vào wh.customer", async () => {
+    it("member_source='vnpost' → mã VNP##### (sequence riêng), payload.code truyền vào wh.customer; là KH BTNET (pos_type btnet), KHÔNG phải điểm loại VNPOST", async () => {
         const m = makeSaleman({
             groups: [{ id: 2, code: 'BTNETSIBUON', name: 'Sỉ buôn' }],
             settingsStr: { 'bt.saleman.segments': JSON.stringify({ N2: ['BTNETSIBUON'] }) },
@@ -272,11 +272,14 @@ describe('R-BE-4 · bt.saleman.create_customer', () => {
         const r = await m.create_customer({
             name: 'KH VNP', contact_number: '0900000001', ward_id: 1, address_raw: 'X',
             contact_name: 'Anh A', segment: 'N2', member_source: 'vnpost',
+            pos_type: 'vnpost', external_code: '445250', // App lỡ gửi → bị ép về btnet, bỏ mã điểm
         });
         assert.equal(m._fx._seqDef.format, 'VNP{sequence:00000}'); // 8 ký tự: VNP + 5 số pad-zero
         assert.equal(m._fx._seqDef.key, 'wh.customer.vnpost');
         assert.equal(m._fx._written.code, 'VNP00001');
         assert.equal(m._fx._written.code.length, 8);
+        assert.equal(m._fx._extWrite.pos_type, 'btnet');
+        assert.ok(!('external_code' in m._fx._extWrite));
         assert.equal(r.id, 1850);
     });
     it("member_source='regular' → KHÔNG truyền code, wh.customer tự sinh theo rule mặc định", async () => {

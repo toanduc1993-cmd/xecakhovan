@@ -34,6 +34,7 @@ const POINT_COLUMNS = [
     'Phường/Xã', 'Quận/Huyện', 'Tỉnh/Thành phố', 'Địa chỉ', 'Địa chỉ giao hàng',
     'Khu vực', 'Người liên hệ', 'Chức vụ', 'SĐT', 'Email', 'Mã tuyến',
     'Lần thăm gần nhất', 'Định vị', 'Ngày tạo', 'Cập nhật', 'Người cập nhật',
+    'Loại điểm bán', 'Mã điểm VNPOST', // C2
 ];
 
 /**
@@ -105,6 +106,8 @@ function buildPointRows(customers, ctx = {}) {
             'Ngày tạo': formatVN(c.created_at),
             'Cập nhật': formatVN(c.updated_at),
             'Người cập nhật': '—',
+            'Loại điểm bán': posTypeLabel(ext.pos_type),
+            'Mã điểm VNPOST': ext.external_code || '',
             _ext: {
                 customer_type: ext.customer_type || '',
                 status: ext.status || 'active',
@@ -112,6 +115,8 @@ function buildPointRows(customers, ctx = {}) {
                 area: ext.area || '',
                 contact_name: ext.contact_name || '',
                 contact_title: ext.contact_title || '',
+                pos_type: normalizePosType(ext.pos_type),
+                external_code: ext.external_code || '',
             },
         };
     });
@@ -127,18 +132,52 @@ function buildPointRows(customers, ctx = {}) {
 const GENERAL_FIELDS = ['name', 'billing_name', 'email', 'contact_number', 'address_raw',
     'notes', 'tax_code', 'birthday'];
 const EXT_FIELDS = ['customer_type', 'status', 'delivery_address', 'area', 'contact_name', 'contact_title',
-    'zalo_phone', 'zalo_account', 'facebook_url'];
+    'zalo_phone', 'zalo_account', 'facebook_url', 'pos_type', 'external_code'];
+
+/* ===================== C2 — Loại điểm bán BTNET / VNPOST ===================== */
+const POS_TYPES = ['btnet', 'vnpost'];
+const POS_TYPE_LABELS = { btnet: 'BTNET', vnpost: 'VNPOST' };
+/** Chuẩn hoá đọc: rỗng/lạ → 'btnet' (mặc định, không seed). */
+function normalizePosType(v) {
+    const t = String(v == null ? '' : v).trim().toLowerCase();
+    return t === 'vnpost' ? 'vnpost' : 'btnet';
+}
+function posTypeLabel(v) {
+    return POS_TYPE_LABELS[normalizePosType(v)];
+}
+/**
+ * Mã điểm VNPOST (khoá ghép tồn btcom26; từ 08/09 CŨNG LÀ Mã KH của điểm VNPOST): bắt đầu bằng 6 chữ số,
+ * có thể kèm hậu tố ≤10 ký tự chữ/số (ngăn bằng '.' hoặc '-' hoặc liền), ví dụ 445250 · 445250.HA · 000010HA.
+ * Chữ tự in hoa. Rỗng → null; sai → ném lỗi.
+ */
+const EXTERNAL_CODE_RE = /^\d{6}(?:[.-][A-Z0-9]{1,10}|[A-Z][A-Z0-9]{0,9})?$/; // hậu tố liền phải bắt đầu bằng chữ (1234567 ≠ hợp lệ)
+const EXTERNAL_CODE_HINT = 'Mã điểm VNPOST phải bắt đầu bằng 6 chữ số, có thể kèm hậu tố (ví dụ 445250 hoặc 445250.HA)';
+function normalizeExternalCode(v) {
+    const t = String(v == null ? '' : v).trim().toUpperCase();
+    if (!t) return null;
+    if (!EXTERNAL_CODE_RE.test(t)) throw new Error(EXTERNAL_CODE_HINT);
+    return t;
+}
 // ⚠ 'segment' KHÔNG đưa vào EXT_FIELDS — nó được resolve thành nhóm thực (groups) TRƯỚC khi ghi.
 
 /** Nhãn hiển thị cho tab Lịch sử (gộp trường chung + ext). */
 const FIELD_LABELS = {
     name: 'Tên', billing_name: 'Tên hóa đơn', email: 'Email', contact_number: 'SĐT',
-    address_raw: 'Địa chỉ', notes: 'Ghi chú', tax_code: 'Mã số thuế', birthday: 'Ngày sinh',
+    address_raw: 'Địa chỉ', notes: 'Ghi chú', tax_code: 'MST/CCCD', birthday: 'Ngày sinh',
     customer_type: 'Loại KH', status: 'Trạng thái', delivery_address: 'Địa chỉ giao hàng',
     area: 'Khu vực', contact_name: 'Người liên hệ', contact_title: 'Chức vụ',
     zalo_phone: 'SĐT Zalo', zalo_account: 'Tên TK Zalo', facebook_url: 'Link Facebook',
+    pos_type: 'Loại điểm bán', external_code: 'Mã điểm VNPOST',
     segment: 'Phân khúc', // chỉ để hiển thị diff duyệt/lịch sử — không phải cột bảng
 };
+
+/**
+ * Rule MST/CCCD (A1): chỉ chữ số và dấu "-" (vd 0101234567, 012345678901, 0123456789-001);
+ * "-" chỉ được nằm GIỮA các cụm số ("-", "-01", "01-" bị loại). Trần 64 ký tự = cột DB varchar(64)
+ * (chặn ở BE để lỗi rõ tiếng Việt thay vì lỗi Postgres "value too long").
+ */
+const TAX_CODE_RE = /^\d+(-\d+)*$/;
+const TAX_CODE_MAX = 64;
 
 /**
  * Validate NHẸ các trường KH mới — CHỈ khi có nhập (để trống → bỏ qua, không lỗi).
@@ -153,9 +192,16 @@ function normalizeCustomerFields(arg) {
         if (!/^\S+@\S+\.\S+$/.test(v)) throw new Error('Email không đúng định dạng');
         out.email = v;
     }
+    // A1 (đợt 2): "MST/CCCD" — nhận cả MST (10/13 số) lẫn CCCD (12 số) và MST chi nhánh
+    // dạng 0123456789-001 → CHỈ chữ số + dấu "-", KHÔNG giới hạn độ dài ở BE (cột DB varchar(64)).
+    // Bỏ khoảng trắng/chấm; giữ dấu "-". Gửi rỗng (có key) → null để xoá được giá trị cũ.
+    if (Object.prototype.hasOwnProperty.call(out, 'tax_code') && !has('tax_code')) {
+        out.tax_code = null;
+    }
     if (has('tax_code')) {
-        const v = String(out.tax_code).replace(/[\s.-]/g, '');
-        if (!/^\d{10}(\d{3})?$/.test(v)) throw new Error('Mã số thuế phải gồm 10 hoặc 13 chữ số');
+        const v = String(out.tax_code).replace(/[\s.]/g, '');
+        if (!TAX_CODE_RE.test(v)) throw new Error('MST/CCCD chỉ gồm chữ số và dấu "-"');
+        if (v.length > TAX_CODE_MAX) throw new Error(`MST/CCCD tối đa ${TAX_CODE_MAX} ký tự`);
         out.tax_code = v;
     }
     if (has('facebook_url')) {
@@ -302,6 +348,9 @@ function buildEditDiff(changes, current = {}) {
 
 module.exports = {
     POINT_COLUMNS, buildPointRows, statusLabel, formatVN, formatLatLng, customerCoords,
+    POS_TYPES, POS_TYPE_LABELS, normalizePosType, posTypeLabel, normalizeExternalCode, EXTERNAL_CODE_RE, EXTERNAL_CODE_HINT,
     GENERAL_FIELDS, EXT_FIELDS, FIELD_LABELS, splitCustomerFields, buildHistoryRows, buildEditDiff,
     normalizeCustomerFields,
+    TAX_CODE_RE,
+    TAX_CODE_MAX,
 };
