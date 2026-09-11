@@ -1356,12 +1356,12 @@ function hexToRgba(hex, alpha) {
 Vue.component('chart-table', {
     template: `
 <div style="position:relative; width:100%; display:flex; flex-direction:column" :style="outer_style">
-    <div v-if="config.searchable || config.exportable" style="padding:4px 8px 8px; background:inherit; flex:0 0 auto; display:flex; gap:8px; align-items:center">
+    <div v-if="config.searchable || can_export" style="padding:4px 8px 8px; background:inherit; flex:0 0 auto; display:flex; gap:8px; align-items:center">
         <input v-if="config.searchable" type="text" class="form-control form-control-sm"
             v-model="search_text"
             :placeholder="config.search_placeholder || '🔍 Tìm...'"
             style="flex:1 1 auto; max-width:100%" />
-        <button v-if="config.exportable" class="btn btn-sm btn-label-success btn-bold"
+        <button v-if="can_export" class="btn btn-sm btn-label-success btn-bold"
             :disabled="busy || exporting || !displayed_rows.length"
             @click="export_excel"
             style="flex:0 0 auto; white-space:nowrap">
@@ -1428,6 +1428,16 @@ Vue.component('chart-table', {
         };
     },
     computed: {
+        //Mọi visual dạng bảng đều có nút xuất Excel, không cần khai báo cờ trong từng seed.
+        //Chỉ ẩn khi visual set exportable: false tường minh (bảng pivot/ma trận nhỏ chẳng hạn).
+        can_export: function () {
+            return this.config.exportable !== false;
+        },
+        //Tên file tải về: ưu tiên export_filename của visual, không có thì lấy tên visual
+        //(dashboard.pug truyền :title="w.name"). Server khử ký tự không an toàn.
+        export_base: function () {
+            return this.config.export_filename || this.title || 'export';
+        },
         outer_style: function () {
             const h = this.config.height;
             if (!h) return { maxHeight: '500px' };
@@ -1617,7 +1627,7 @@ Vue.component('chart-table', {
                 return typeof v === 'object' ? String(v) : v;
             };
             const payload = {
-                filename: this.config.export_filename || 'export',
+                filename: this.export_base,
                 columns: cols.map((c, j) => ({ col: 'c' + j, label: c.label || c.key })),
                 rows: rows.map((r, i) => {
                     const o = {};
@@ -1625,7 +1635,8 @@ Vue.component('chart-table', {
                     return o;
                 }),
             };
-            const fname = (this.config.export_filename || this.title || 'export')
+            //Tên visual có thể chứa '/' hoặc ':' (ví dụ "R/F Score") -> hỏng tên file khi lưu.
+            const fname = String(this.export_base).replace(/[\\/:*?"<>|]+/g, '-').trim()
                 + '_' + moment().format('YYYYMMDD_HHmm') + '.xlsx';
             this.exporting = true;
             this.$http.post(Route.url('rp-export-table'), payload, { responseType: 'blob' }).then((res) => {
