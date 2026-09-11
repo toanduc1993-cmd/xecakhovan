@@ -133,9 +133,10 @@ Mở viếng thăm tại điểm bán (bước check-in). **Server kiểm bán k
     "required_steps": ["checkin","stock_check","display_photo","checkout"] }
   ```
 - **Lỗi bán kính:** nếu `in_radius=false` và cấu hình bắt buộc → `{ "ok": false, "message": "Ngoài bán kính cho phép (35m > 100m)" }` (App xử lý theo rule).
+- **77 (11/09/2026):** `open` **tự ghi bước `checkin`** trên server (payload `{saved_at, source:"open"}`, `photos:[photo_id]`). App vẫn có thể gửi `save_step(checkin)` sau đó — BE upsert, không lỗi. Retry `open` cùng `client_uuid` không tạo step trùng.
 
 ### 4.2. `rt.visit/save_step`
-Lưu dữ liệu một bước. Gọi nhiều lần.
+Lưu dữ liệu một bước. Gọi nhiều lần. **Idempotent theo `(visit, step)`** (77): bước đã có → cập nhật payload/photo_ids, trả `{ok:true}`; App gửi lại bước khi mất mạng an toàn.
 - **Body:** `[{ "visit": 501, "step": "stock_check", "payload": { ... }, "photo_ids": ["..."] }]`
 - **Payload theo bước:**
   - `stock_check`: `{ "items": [ { "product": 992, "qty": 5, "unit": 1 } ] }`
@@ -147,6 +148,8 @@ Lưu dữ liệu một bước. Gọi nhiều lần.
 ### 4.3. `rt.visit/close`
 - **Body:** `[{ "visit": 501, "lat": .., "lng": .., "at": "ISO" }]`
 - **Result:** `{ "id": 501, "status": 2, "duration_minutes": 12 }`
+- **77 (11/09/2026):** bước `checkin` coi là **đã đạt** khi lượt đã mở hợp lệ (IN_PROGRESS, có ảnh check-in / `checkin_at`) — không cần bản ghi step riêng. Thiếu bước khác → lỗi máy-đọc:
+  `{ "ok": false, "message": "Thiếu bước bắt buộc: stock_check", "error_code": "missing_steps", "missing_steps": ["stock_check"] }` (`message` giữ nguyên cho App cũ).
 
 ### 4.4. `rt.visit/list`
 - **Body:** `[{ "date": "2026-06-01" }]` → lịch sử viếng thăm trong ngày.
