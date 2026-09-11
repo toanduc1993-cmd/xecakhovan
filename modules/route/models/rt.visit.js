@@ -215,6 +215,11 @@ class RtVisit extends Model {
             checkin_photo: arg.photo_id,
             photo_taken_at: arg.photo_taken_at || null,
         });
+        // 77 (11/09) — open CHÍNH LÀ hành động check-in (ảnh QĐ-09, toạ độ, giờ) → BE tự ghi bước `checkin`,
+        // không lệ thuộc request save_step(checkin) rời của App (đi qua outbox, có thể lỗi/thứ tự sai/
+        // không gửi lại khi khôi phục lượt 64C) → close không còn nổ "Thiếu bước bắt buộc: checkin".
+        // Idempotent: retry open cùng client_uuid đã trả sớm ở trên; App gửi save_step(checkin) sau đó → upsert.
+        await this._ensure_checkin_step(rec.id, { photo_id: arg.photo_id, at: rec.checkin_at || arg.at || new Date() });
         // QD-16 (R-BE-9.1) — Bridge: giữ MỘT nguồn bt_saleman_checkin cho K5/checkin_today/dashboard
         await this._bridge_checkin(arg, distance);
         // PHA THU THẬP TOẠ ĐỘ: chỉ khi bán kính = KHÔNG GIỚI HẠN, ghi vị trí check-in thành toạ độ mới
@@ -304,8 +309,31 @@ class RtVisit extends Model {
     }
 
     /**
-     * §4.2 — Lưu dữ liệu một bước (gọi nhiều lần, upsert theo visit+step).
-     * Body: { visit, step, payload, photo_ids }
+     * 77 — Bảo đảm có bản ghi step `checkin` cho visit (upsert theo visit+step, không tạo trùng).
+     * payload {} + saved_at = giờ check-in; photos = [photo_id] nếu có. Best-effort: lỗi → log, KHÔNG
+     * chặn open (close vẫn qua nhờ Việc 2 coi checkin đạt khi lượt đã mở hợp lệ).
+     */
+    async _ensure_checkin_step(visitId, { photo_id, at } = {}) {
+        try {
+            const Step = this.db.getModel('rt.visit.step');
+            const existing = await Step.first([['visit', '=', visitId], ['step', '=', 'checkin']]);
+            if (existing) return existing;
+            return await Step.write({
+                visit: visitId,
+                step: 'checkin',
+                payload: JSON.stringify({ saved_at: at ? new Date(at).toISOString() : new Date().toISOString(), source: 'open' }),
+                photos: JSON.stringify(photo_id ? [photo_id] : []),
+            });
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message, visit: visitId }, 'open: ghi step checkin thất bại (bỏ qua, close vẫn coi checkin đạt)');
+            return null;
+        }
+    }
+
+    /**
+     * §4.2 — Lưu dữ liệu một bước (gọi nhiều lần, IDEMPOTENT theo (visit, step): đã có → cập nhật
+     * payload/photos, trả {ok:true}; App gửi lại bước khi mất mạng an toàn). Body: { visit, step, payload, photo_ids }
+     * 77 — chỉ chính sale chủ visit được ghi bước (App close/save bằng server id).
      */
     async save_step(arg) {
         arg = arg || {};
@@ -382,9 +410,15 @@ class RtVisit extends Model {
             // được chặn check-out của điểm VNPOST và ngược lại. Rules cũ (không visit_steps) → như cũ.
             const posType = await this._customer_pos_type(visit.customer);
             const requiredSteps = requiredStepsFor(rules.visit_steps, posType, rules.required_steps);
+            // 77 — bước `checkin` coi là ĐÃ ĐẠT khi lượt đã mở hợp lệ (IN_PROGRESS + có ảnh check-in hoặc
+            // checkin_at): open chính là check-in. Lượt mở TRƯỚC deploy (chưa có step checkin tự ghi) vẫn đóng được.
+            if (visit.checkin_photo || visit.checkin_at) savedSteps.push('checkin');
             const missing = missingRequiredSteps(requiredSteps, savedSteps);
             if (missing.length) {
-                throw new Error(`Thiếu bước bắt buộc: ${missing.join(', ')}`);
+                // 77 — structured cho App tự xếp lại bước (v1_adapter trải details lên top-level; message giữ nguyên cho App cũ).
+                const err = new Error(`Thiếu bước bắt buộc: ${missing.join(', ')}`);
+                err.details = { error_code: 'missing_steps', missing_steps: missing };
+                throw err;
             }
         }
         const at = arg.at || new Date();
