@@ -219,7 +219,7 @@ describe('62A-B · daily_kpi — lũy kế theo kỳ', () => {
     it('tuyến unlimited → KH vào union dù weekdays không khớp ngày nào trong kỳ', async () => {
         const m = makeMobile({
             assignments: [{ route: 12 }],
-            unlimitedRoutes: [{ id: 12 }],
+            unlimitedRoutes: [{ id: 12, unlimited: true }], // rt.mobile nay tải cờ unlimited + visit_weekdays (thứ hiệu lực)
             lines: [{ id: 1, route: 12, customer: 115, weekdays: [7], sequence: 1, active: true }],
             doneVisits: [{ customer: 115, status: 2, checkin_at: at('2026-06-01', 9) }],
             orderRows: [],

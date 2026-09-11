@@ -12,7 +12,8 @@ class WhCustomer extends Model {
             contact_number: {datatype: DATATYPES.SHORT_STRING, label: 'Số ĐT liên lạc'},
             address: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.address'}, label: 'Địa chỉ'},
             address_raw: {datatype: DATATYPES.STRING_LONG, label: 'Địa chỉ thô'},
-            tax_code: {datatype: DATATYPES.SHORT_STRING, label: 'Mã số thuế'},
+            // A1 (đợt 2): nhận cả CCCD + MST chi nhánh (0123456789-001) → nới varchar(64) (migration 1791000000001).
+            tax_code: {datatype: 'VARCHAR(64)', label: 'MST/CCCD'},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
             meta: {datatype: DATATYPES.JSONB, label: "Meta"},
             birthday: {datatype: DATATYPES.DATE, label: 'Ngày sinh'},
@@ -160,12 +161,22 @@ class WhCustomer extends Model {
         if (args.address == 0){
             args.address = null;
         }
+        // ORM KHÔNG tự áp `default: true` của model khi INSERT → KH tạo từ màn Quản lý điểm bán / App / import
+        // có active = NULL và BIẾN MẤT khỏi mọi dropdown (search dropdown lọc active = true) — vd không thêm
+        // được vào tuyến. Bù mặc định tại cổng ghi: insert thiếu active → true. Update giữ nguyên giá trị gửi.
+        if (!args.id && (args.active === undefined || args.active === null)){
+            args.active = true;
+        }
         //Vì chưa thể đặt index nên phải check như này.
         //Khi dữ liệu đã sạch rồi thì có thể đặt index và bỏ đoạn này đi.
         if (args.tax_code){
-            const exist = await this.first([['tax_code', '=', args.tax_code], ['id', '<>', args.id]]);
+            // A1: rule cũ bỏ "-" khi lưu (0123456789001), rule mới giữ "-" (0123456789-001) → so trùng
+            // cả 2 biến thể để KH cũ/mới không lọt nhau.
+            const raw = String(args.tax_code);
+            const variants = [...new Set([raw, raw.replace(/-/g, '')])];
+            const exist = await this.first([['tax_code', 'IN', variants], ['id', '<>', args.id]]);
             if (exist){
-                throw new Error(`Trùng mã số thuế với khách hàng: ${exist.code} ${exist.name}`);
+                throw new Error(`Trùng MST/CCCD với khách hàng: ${exist.code} ${exist.name}`);
             }
         }
         if (!args.id && !args.code){

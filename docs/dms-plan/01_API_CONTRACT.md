@@ -24,7 +24,7 @@
 | `visit_status` | `0` mở · `1` đang thực hiện · `2` hoàn tất · `9` huỷ |
 | `visit_step` | `checkin` · `stock_check` · `display_photo` · `note` · `order` · `checkout` · `sync` |
 | `freq` (tần suất) | `F1`=1 · `F2`=2 · `F4`=4 · `F8`=8 lần/tháng |
-| `weekday` | `1..7` (T2..CN) hoặc `0` = không giới hạn |
+| `weekday` | Lưu nội bộ (`rt_route.visit_weekdays`, `rt_route_line.weekdays`): `2..8` (2=T2 … 8=CN), `0`/`[]` = không chỉ định. **Payload `route_lines.weekdays` sync xuống App = `1..7` iso đã quy đổi** (1=T2 … 7=CN), `[]` = mọi ngày; App không đổi |
 | `attendance_type` | `shift` (ca) · `leave` (nghỉ) |
 | `approval_status` | `0` chờ · `1` duyệt · `2` từ chối |
 | `offroute_order_policy` | `allow` · `deny` (theo cấu hình) |
@@ -52,7 +52,7 @@ Tải gói dữ liệu đầy đủ về máy lần đầu (sau đăng nhập).
                "goong_style_url": "https://tiles.goong.io/assets/goong_map_web.json?api_key=<KEY_MAPTILES_GOONG>" },
     "routes": [ { "id": 12, "code": "T-HN-01", "name": "Tuyến Cầu Giấy", "area": "Hà Nội" } ],
     "route_lines": [ { "id": 101, "route": 12, "customer": 115, "freq": "F4",
-                       "weekdays": [2,4], "sequence": 1 } ],
+                       "weekdays": [1,3], "sequence": 1 } ],   // payload App: 1..7 iso ĐÃ quy đổi (T2, T4) — DB lưu [2,4]
     "customers": [ { "id": 115, "code": "KH100014", "name": "Yến Linh",
                      "contact_number": "0978347010", "address_text": "...",
                      "lat": 21.0376, "lng": 105.7825, "groups": ["VINmart"] } ],
@@ -133,9 +133,10 @@ Mở viếng thăm tại điểm bán (bước check-in). **Server kiểm bán k
     "required_steps": ["checkin","stock_check","display_photo","checkout"] }
   ```
 - **Lỗi bán kính:** nếu `in_radius=false` và cấu hình bắt buộc → `{ "ok": false, "message": "Ngoài bán kính cho phép (35m > 100m)" }` (App xử lý theo rule).
+- **77 (11/09/2026):** `open` **tự ghi bước `checkin`** trên server (payload `{saved_at, source:"open"}`, `photos:[photo_id]`). App vẫn có thể gửi `save_step(checkin)` sau đó — BE upsert, không lỗi. Retry `open` cùng `client_uuid` không tạo step trùng.
 
 ### 4.2. `rt.visit/save_step`
-Lưu dữ liệu một bước. Gọi nhiều lần.
+Lưu dữ liệu một bước. Gọi nhiều lần. **Idempotent theo `(visit, step)`** (77): bước đã có → cập nhật payload/photo_ids, trả `{ok:true}`; App gửi lại bước khi mất mạng an toàn.
 - **Body:** `[{ "visit": 501, "step": "stock_check", "payload": { ... }, "photo_ids": ["..."] }]`
 - **Payload theo bước:**
   - `stock_check`: `{ "items": [ { "product": 992, "qty": 5, "unit": 1 } ] }`
@@ -147,6 +148,8 @@ Lưu dữ liệu một bước. Gọi nhiều lần.
 ### 4.3. `rt.visit/close`
 - **Body:** `[{ "visit": 501, "lat": .., "lng": .., "at": "ISO" }]`
 - **Result:** `{ "id": 501, "status": 2, "duration_minutes": 12 }`
+- **77 (11/09/2026):** bước `checkin` coi là **đã đạt** khi lượt đã mở hợp lệ (IN_PROGRESS, có ảnh check-in / `checkin_at`) — không cần bản ghi step riêng. Thiếu bước khác → lỗi máy-đọc:
+  `{ "ok": false, "message": "Thiếu bước bắt buộc: stock_check", "error_code": "missing_steps", "missing_steps": ["stock_check"] }` (`message` giữ nguyên cho App cũ).
 
 ### 4.4. `rt.visit/list`
 - **Body:** `[{ "date": "2026-06-01" }]` → lịch sử viếng thăm trong ngày.

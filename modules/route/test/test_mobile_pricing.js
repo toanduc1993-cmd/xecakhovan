@@ -75,3 +75,81 @@ describe('rt.mobile · _salable_products ĐỒNG NHẤT luồng đặt đơn (sa
         assert.match(price_error, /db down/); // BE-2: lỗi được PHƠI RA, không nuốt im lặng
     });
 });
+
+/* ===================== A3 (đợt 2) · giá SP lẻ trong combo xuống App ===================== */
+describe('rt.mobile · _salable_products kèm thành phần combo + GIÁ KHAI THEO COMBO (A3)', () => {
+    function makeMobileCombo(fx) {
+        const m = makeMobile(fx);
+        const orig = m.db.getModel;
+        const extra = {
+            'product.combo': {
+                search: async (dom) => {
+                    const ids = ((dom || []).find((d) => d[0] === 'product' && d[1] === 'IN') || [])[2];
+                    return (fx.comboRows || []).filter((r) => !ids || ids.includes(r.product));
+                },
+            },
+        };
+        m.db.getModel = (n) => {
+            if (extra[n]) { const mm = extra[n]; mm.columns = []; mm.tableName = 'x'; return mm; }
+            return orig(n);
+        };
+        // product.search: mock gốc trả allSalable cho mọi domain → tách theo domain id IN (tên SP lẻ).
+        const prodModel = orig('product');
+        prodModel.search = async (dom) => {
+            const ids = ((dom || []).find((d) => d[0] === 'id' && d[1] === 'IN') || [])[2];
+            if (ids) return (fx.allProducts || []).filter((p) => ids.includes(p.id));
+            return fx.allSalable || [];
+        };
+        return m;
+    }
+
+    it('combo → items[] có price = product_combo.price (KHÔNG phải list_price SP lẻ), kèm unit/qty_unit/quantity', async () => {
+        const m = makeMobileCombo({
+            settings: {},
+            allSalable: [
+                { id: 10, code: 'CB1', name: 'Combo 1', list_price: 250 },
+                { id: 1, code: 'P1', name: 'SP1', list_price: 100 }, // giá lẻ 100
+            ],
+            allProducts: [{ id: 1, code: 'P1', name: 'SP1' }, { id: 2, code: 'P2', name: 'SP2 (không salable)' }],
+            comboRows: [
+                { product: 10, item: 1, quantity: '2.00', qty_unit: '2.00', unit: 5, price: '90.00' },
+                { product: 10, item: 2, quantity: '12.00', qty_unit: '1.00', unit: 6, price: '70.00' },
+            ],
+        });
+        const { products } = await m._salable_products();
+        const combo = products.find((p) => p.id === 10);
+        assert.equal(combo.is_combo, true);
+        assert.equal(combo.items.length, 2);
+        const i1 = combo.items.find((i) => i.item === 1);
+        assert.equal(i1.price, 90);      // giá KHAI THEO COMBO — không phải 100 (giá lẻ)
+        assert.equal(i1.quantity, 2);
+        assert.equal(i1.qty_unit, 2);
+        assert.equal(i1.unit, 5);
+        assert.equal(i1.code, 'P1');
+        const i2 = combo.items.find((i) => i.item === 2);
+        assert.equal(i2.price, 70);
+        assert.equal(i2.name, 'SP2 (không salable)'); // thành phần không cần salable vẫn có tên
+        // SP thường không bị ảnh hưởng
+        const p1 = products.find((p) => p.id === 1);
+        assert.equal(p1.is_combo, false);
+        assert.deepEqual(p1.items, []);
+        assert.equal(p1.list_price, 100);
+    });
+    it('thành phần chưa khai giá → price null (App hiện "—"), không ném lỗi', async () => {
+        const m = makeMobileCombo({
+            settings: {},
+            allSalable: [{ id: 10, code: 'CB1', name: 'Combo 1', list_price: 250 }],
+            allProducts: [{ id: 1, code: 'P1', name: 'SP1' }],
+            comboRows: [{ product: 10, item: 1, quantity: '1', qty_unit: null, unit: null, price: null }],
+        });
+        const { products } = await m._salable_products();
+        assert.equal(products[0].items[0].price, null);
+        assert.equal(products[0].items[0].qty_unit, null);
+    });
+    it('thiếu model product.combo (soft-fail) → mọi SP is_combo=false, items=[], catalog không vỡ', async () => {
+        const m = makeMobile({ settings: {}, allSalable: [{ id: 1, code: 'P1', name: 'SP1', list_price: 100 }] });
+        const { products } = await m._salable_products();
+        assert.equal(products[0].is_combo, false);
+        assert.deepEqual(products[0].items, []);
+    });
+});

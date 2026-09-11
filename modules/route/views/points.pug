@@ -1,6 +1,10 @@
 extends /layout
 include lib/lightbox
+include points-modes
 block vars
+  //- C2 — 2 lối vào cùng view: pos_type 'btnet' (mặc định) | 'vnpost' (controller truyền).
+  //- 08/09: 3 menu gộp thành 1 "Quản lý điểm bán" — chế độ hiện ở thanh tab (points-modes), tiêu đề chung.
+  - var isVnpost = (typeof pos_type !== 'undefined' && pos_type === 'vnpost')
   - var title = "Quản lý điểm bán"
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
@@ -20,19 +24,27 @@ block subheader
         input(type="checkbox", v-model="filter.coords_missing", @change="search")
         |  Chưa có toạ độ
         span
+      //- 08/09 — bỏ ô lọc loại điểm: TAB chế độ (BTNET | VNPOST) quyết định, tránh nhầm.
       button.btn.btn-brand.mr-2(@click="search") Tìm
       if is_manager
         button.btn.btn-label-success.btn-bold.mr-2(@click="openCreate") Thêm điểm bán
-        button.btn.btn-label-warning.btn-bold(@click="$refs.importFile.click()", :disabled="importing") {{importing ? 'Đang import…' : 'Import'}}
+        button.btn.btn-label-warning.btn-bold.mr-2(@click="$refs.importFile.click()", :disabled="importing") {{importing ? 'Đang import…' : 'Import'}}
         input(ref="importFile", type="file", accept=".xlsx,.xls", style="display:none", @change="doImport")
+        a.btn.btn-secondary.btn-bold(:href="templateUrl") Tải mẫu
+        if isVnpost && is_admin
+          //- 08/09 — chuyển KH tạo trước khi tách loại (đang BTNET) sang VNPOST hàng loạt kèm mã điểm. CHỈ Admin.
+          button.btn.btn-label-info.btn-bold.ml-2(@click="$refs.convertFile.click()", :disabled="converting", title="Chuyển điểm bán BTNET đã có sang VNPOST + gán Mã điểm VNPOST (file: Mã KH · Mã điểm VNPOST)") {{converting ? 'Đang xử lý…' : 'Import chuyển loại'}}
+          input(ref="convertFile", type="file", accept=".xlsx,.xls", style="display:none", @change="doConvert")
+          a.btn.btn-secondary.btn-bold.ml-1(href=url("rt-points-convert-template"), title="File mẫu chuyển loại") Mẫu chuyển loại
 block main
   +lightbox-overlay
+  +points-modes(isVnpost ? 'vnpost' : 'btnet')
   .row
     .col-md-12
       .kt-portlet
         .kt-portlet__head
           .kt-portlet__head-label
-            h3.kt-portlet__head-title Điểm bán ({{total}})
+            h3.kt-portlet__head-title #{isVnpost ? 'Điểm bán VNPOST' : 'Điểm bán'} ({{total}})
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section__content.table-responsive
             table.table.table-striped.table-hover
@@ -78,6 +90,8 @@ block main
                     a.nav-link(href="javascript:;", :class="{active: tab==='routes'}", @click="go('routes')") Tuyến ({{detail.routes.length}})
                   li.nav-item
                     a.nav-link(href="javascript:;", :class="{active: tab==='visits'}", @click="go('visits')") Viếng thăm ({{detail.visits.length}})
+                  li.nav-item(v-if="detail.ext.pos_type === 'vnpost'")
+                    a.nav-link(href="javascript:;", :class="{active: tab==='stock'}", @click="go('stock')") Tồn kho
                 hr
                 .font-weight-bold.text-muted.mb-2 Liên kết
                 a.btn.btn-outline-brand.btn-sm.btn-block(:href="link('orders')", target="_blank", rel="noopener") Đơn hàng
@@ -103,6 +117,11 @@ block main
                         tr
                           th Loại KH
                           td {{detail.ext.customer_type}}
+                        tr
+                          th Loại điểm bán
+                          td
+                            span.kt-badge.kt-badge--inline(:class="detail.ext.pos_type === 'vnpost' ? 'kt-badge--warning' : 'kt-badge--brand'") {{detail.ext.pos_type === 'vnpost' ? 'VNPOST' : 'BTNET'}}
+                            span.ml-2(v-if="detail.ext.pos_type === 'vnpost'") Mã điểm VNPOST: #[b {{detail.ext.external_code || '—'}}]
                         tr
                           th Nhóm KH
                           td
@@ -140,7 +159,7 @@ block main
                           th Email
                           td {{detail.customer.email}}
                         tr
-                          th Mã số thuế
+                          th MST/CCCD
                           td {{detail.customer.tax_code}}
                         tr
                           th Ghi chú
@@ -178,6 +197,14 @@ block main
                       .form-group.col-md-6
                         label Loại KH
                         input.form-control(type="text", v-model="form.customer_type", placeholder="vd Phân phối")
+                      .form-group.col-md-3
+                        label Loại điểm bán
+                        select.form-control(v-model="form.pos_type")
+                          option(value="btnet") BTNET
+                          option(value="vnpost") VNPOST
+                      .form-group.col-md-3(v-if="form.pos_type === 'vnpost'")
+                        label Mã điểm VNPOST
+                        input.form-control(type="text", v-model="form.external_code", placeholder="445250 hoặc 445250.HA", maxlength="17", title="Mã điểm VNPOST chính là Mã KH — đổi mã này là đổi Mã KH")
                     .form-row
                       .form-group.col-md-6
                         label Nhóm KH (phân khúc)
@@ -203,7 +230,7 @@ block main
                         label Khu vực
                         input.form-control(type="text", v-model="form.area")
                       .form-group.col-md-6
-                        label Mã số thuế
+                        label MST/CCCD
                         input.form-control(type="text", v-model="form.tax_code")
                     .form-row
                       .form-group.col-md-6
@@ -276,6 +303,31 @@ block main
                       tr(v-if="!detail.routes.length")
                         td(colspan="4") Điểm bán chưa được gán tuyến.
                 //- ===== Viếng thăm =====
+                //- ===== C3 — Tồn kho VNPOST gọi theo nhu cầu (btcom26, đệm 5' ở BE) =====
+                div(v-show="tab==='stock'")
+                  .d-flex.align-items-center.mb-2
+                    span.text-muted(v-if="stock && stock.ok") Tính đến {{fmtVN(stock.as_of)}}{{stock.cached ? ' (đệm ≤5 phút)' : ''}} · Mã điểm VNPOST {{stock.external_code}}
+                    button.btn.btn-sm.btn-label-brand.ml-auto(type="button", @click="loadStock(true)", :disabled="stockLoading") {{stockLoading ? 'Đang lấy…' : 'Làm tươi'}}
+                  .text-muted(v-if="stockLoading && !stock") Đang lấy tồn kho từ btcom26…
+                  .alert.alert-warning(v-else-if="stock && !stock.ok") {{stockErrorText(stock)}}
+                  .alert.alert-light(v-else-if="stock && stock.ok && !stock.items.length") btcom26 không có dòng tồn cho điểm này.
+                  table.table.table-sm.table-striped(v-else-if="stock && stock.ok", style="font-size:13px;")
+                    thead
+                      tr
+                        th Tên sản phẩm
+                        th SKU
+                        th ĐVT
+                        th.text-right Tồn
+                        th Đổi gần nhất
+                    tbody
+                      tr(v-for="r in stock.items", :key="r.sku")
+                        td {{r.name}}
+                        td {{r.sku}}
+                        td {{r.unit}}{{r.unit_box ? ' (' + r.items_per_box + '/' + r.unit_box + ')' : ''}}
+                        td.text-right(:class="Number(r.qty) < 0 ? 'kt-font-danger kt-font-bold' : ''")
+                          | {{r.qty}}
+                          span.kt-badge.kt-badge--inline.kt-badge--danger.ml-1(v-if="Number(r.qty) < 0") Bán vượt tồn
+                        td {{fmtVN(r.last_changed_at)}}
                 div(v-show="tab==='visits'")
                   //- 64A.2B — tải zip toàn bộ ảnh (check-in + trưng bày) của điểm bán
                   .text-right(style="margin-bottom:6px;")
@@ -351,6 +403,16 @@ block main
                 input.form-control(type="text", v-model="createForm.customer_type", placeholder="vd Phân phối")
             .form-row
               .form-group.col-md-6
+                label Loại điểm bán
+                //- Khoá theo lối vào (BTNET / VNPOST) — tạo ở màn nào là loại đó, tránh điểm vừa tạo biến mất khỏi danh sách
+                select.form-control(v-model="createForm.pos_type", disabled)
+                  option(value="btnet") BTNET
+                  option(value="vnpost") VNPOST
+              .form-group.col-md-6(v-if="createForm.pos_type === 'vnpost'")
+                label Mã điểm VNPOST #[span.text-danger *]
+                input.form-control(type="text", v-model="createForm.external_code", placeholder="445250 hoặc 445250.HA — chính là Mã KH", maxlength="17")
+            .form-row
+              .form-group.col-md-6
                 label Khu vực
                 input.form-control(type="text", v-model="createForm.area")
               .form-group.col-md-6
@@ -366,8 +428,8 @@ block main
                   option(value="N3") N3
                   option(value="N4") N4
               .form-group.col-md-6
-                label Mã số thuế
-                input.form-control(type="text", v-model="createForm.tax_code", placeholder="10 hoặc 13 chữ số")
+                label MST/CCCD
+                input.form-control(type="text", v-model="createForm.tax_code", placeholder="Chỉ chữ số và dấu -")
             .form-row
               .form-group.col-md-6
                 label Chủ cửa hàng
@@ -399,7 +461,7 @@ block main
       .modal-dialog.modal-lg
         .modal-content
           .modal-header
-            h5.modal-title Xem trước nhập điểm bán (backup DMS)
+            h5.modal-title Xem trước nhập điểm bán {{POS_TYPE === 'vnpost' ? 'VNPOST' : ''}}
             button.close(type='button', data-dismiss='modal', aria-hidden='true')
           .modal-body
             p.mb-3(v-if="imp.summary")
@@ -429,6 +491,41 @@ block main
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="confirmImport", :disabled="imp.busy || !imp.summary || !imp.summary.create") Nhập {{imp.summary ? imp.summary.create : 0}} điểm bán mới
+    if isVnpost && is_admin
+      #convert_modal.modal(data-backdrop='static', aria-hidden='false')
+        .modal-dialog.modal-lg
+          .modal-content
+            .modal-header
+              h5.modal-title Xem trước chuyển loại sang VNPOST
+              button.close(type='button', data-dismiss='modal', aria-hidden='true')
+            .modal-body
+              p.mb-3(v-if="conv.summary")
+                | Tổng #[b {{conv.summary.total}}] dòng ·
+                |  #[span.kt-font-success {{conv.summary.convert}} sẽ chuyển BTNET → VNPOST] ·
+                |  #[span.kt-font-info {{conv.summary.update}} đổi mã] ·
+                |  #[span.kt-font-muted {{conv.summary.skip}} đã là VNPOST] ·
+                |  #[span.kt-font-danger {{conv.summary.invalid || 0}} lỗi]
+              .table-responsive(style="max-height:50vh;overflow:auto;")
+                table.table.table-sm.table-bordered
+                  thead.my-datatable__head
+                    tr
+                      th Dòng
+                      th Mã KH
+                      th Tên
+                      th Kết quả
+                  tbody
+                    tr(v-for="r in conv.rows", :key="r.row")
+                      td {{r.row}}
+                      td {{r.code}}
+                      td {{r.name}}
+                      td
+                        span.kt-font-success(v-if="r.status === 'convert'") {{r.message}}
+                        span.kt-font-info(v-else-if="r.status === 'update'") {{r.message}}
+                        span.kt-font-muted(v-else-if="r.status === 'skip'") {{r.message}}
+                        span.kt-font-danger(v-else) {{r.message}}
+            .modal-footer
+              button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+              button.btn.btn-primary(type='button', @click="confirmConvert", :disabled="conv.busy || !conv.summary || !(conv.summary.convert + conv.summary.update)") Chuyển {{conv.summary ? conv.summary.convert + conv.summary.update : 0}} điểm bán
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
@@ -439,9 +536,10 @@ block script
   +lightbox-js
   script.
     var MAPTILES_KEY = '#{goong_maptiles_key}';
+    var POS_TYPE = '#{isVnpost ? "vnpost" : "btnet"}'; // C2 — lối vào hiện tại
     var STATUS_LABELS = { active: 'Đang hoạt động', inactive: 'Ngừng hoạt động' };
     var GENERAL_FIELDS = ['name','billing_name','email','contact_number','address_raw','notes','tax_code'];
-    var EXT_FIELDS = ['customer_type','status','delivery_address','area','contact_name','contact_title','zalo_phone','zalo_account','facebook_url'];
+    var EXT_FIELDS = ['customer_type','status','delivery_address','area','contact_name','contact_title','zalo_phone','zalo_account','facebook_url','pos_type','external_code'];
     function pad(n){ return (n < 10 ? '0' : '') + n; }
     function fmtVN(s){
       if (!s) return '';
@@ -453,16 +551,19 @@ block script
       el: '#vueapp',
       mixins: [window.RtLightbox],
       data: {
-        filter: { q: '', route_status: 'all', status: 'active', coords_missing: false }, rows: [], total: 0, limit: 50, offset: 0,
-        columns: ['Mã KH','Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật'],
+        filter: { q: '', route_status: 'all', status: 'active', coords_missing: false, pos_type: POS_TYPE }, rows: [], total: 0, limit: 50, offset: 0,
+        columns: (POS_TYPE === 'vnpost' ? ['Mã KH','Mã điểm VNPOST'] : ['Mã KH','Loại điểm bán']).concat(['Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật']),
+        templateUrl: '#{url("rt-points-template")}' + '?pos_type=' + POS_TYPE,
         detail: null, tab: 'general', editing: false, form: {}, noteOpen: null,
+        stock: null, stockLoading: false,
         exportPhotosUrl: '#{url("rt-point-photos-export")}',
         coordsEdit: false, coordsSaving: false, coordsForm: { lat: '', lng: '' },
         history: [], historyLoaded: false, historyLoading: false,
         map: null, importing: false,
+        converting: false, conv: { rows: [], summary: null, file: null, busy: false }, // 08/09 — import chuyển loại
         imp: { rows: [], summary: null, file: null, busy: false },
         creating: false,
-        createForm: { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], segment: '', customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '', email: '', tax_code: '', zalo_phone: '', zalo_account: '', facebook_url: '' },
+        createForm: { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], segment: '', customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '', email: '', tax_code: '', zalo_phone: '', zalo_account: '', facebook_url: '', pos_type: POS_TYPE, external_code: '' },
         provinceDomains: [['parent', '=', null]],
       },
       computed: {
@@ -526,14 +627,14 @@ block script
         },
         load: function(){
           var vm = this;
-          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'points', args: [{ q: this.filter.q, route_status: this.filter.route_status, status: this.filter.status, coords: this.filter.coords_missing ? 'missing' : undefined, limit: this.limit, offset: this.offset }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'points', args: [{ q: this.filter.q, route_status: this.filter.route_status, status: this.filter.status, pos_type: this.filter.pos_type, coords: this.filter.coords_missing ? 'missing' : undefined, limit: this.limit, offset: this.offset }] }).then(function(res){
             var r = (res.body && res.body.result) || {};
             vm.rows = r.rows || []; vm.total = r.total || 0;
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách điểm bán'); });
         },
         search: function(){ this.offset = 0; this.load(); },
         openCreate: function(){
-          this.createForm = { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], segment: '', customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '', email: '', tax_code: '', zalo_phone: '', zalo_account: '', facebook_url: '' };
+          this.createForm = { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], segment: '', customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '', email: '', tax_code: '', zalo_phone: '', zalo_account: '', facebook_url: '', pos_type: POS_TYPE, external_code: '' };
           $('#create_modal').modal('show');
         },
         saveCreate: function(){
@@ -542,6 +643,7 @@ block script
           if (!f.name || !String(f.name).trim()) return toastr.warning('Nhập tên điểm bán');
           if (!f.contact_number || !String(f.contact_number).trim()) return toastr.warning('Nhập số điện thoại');
           if (!f.ward_id) return toastr.warning('Chọn phường/xã');
+          if (f.pos_type === 'vnpost' && !/^\d{6}(?:[.-][A-Za-z0-9]{1,10}|[A-Za-z][A-Za-z0-9]{0,9})?$/.test(String(f.external_code || '').trim())) return toastr.warning('Điểm VNPOST cần Mã điểm VNPOST bắt đầu bằng 6 chữ số (ví dụ 445250 hoặc 445250.HA) — mã này chính là Mã KH');
           var vm = this; this.creating = true;
           var payload = {
             name: f.name, contact_number: f.contact_number, ward_id: f.ward_id,
@@ -550,6 +652,7 @@ block script
             contact_name: f.contact_name, contact_title: f.contact_title, notes: f.notes,
             segment: f.segment || '', email: f.email, tax_code: f.tax_code,
             zalo_phone: f.zalo_phone, zalo_account: f.zalo_account, facebook_url: f.facebook_url,
+            pos_type: f.pos_type || 'btnet', external_code: f.pos_type === 'vnpost' ? f.external_code : '',
           };
           callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'create_full', args: [payload] }).then(function(res){
             vm.creating = false;
@@ -564,7 +667,7 @@ block script
           var file = e.target.files[0]; if (!file) return;
           var vm = this;
           vm.imp = { rows: [], summary: null, file: file, busy: true };
-          var fd = new FormData(); fd.append('file', file); fd.append('dry_run', '1');
+          var fd = new FormData(); fd.append('file', file); fd.append('dry_run', '1'); fd.append('pos_type', POS_TYPE);
           this.importing = true;
           this.$http.post('#{url("rt-points-import")}', fd).then(function(res){
             vm.importing = false; vm.imp.busy = false;
@@ -578,7 +681,7 @@ block script
         confirmImport: function(){
           if (this.imp.busy || !this.imp.file) return;
           var vm = this; vm.imp.busy = true; this.importing = true;
-          var fd = new FormData(); fd.append('file', vm.imp.file);
+          var fd = new FormData(); fd.append('file', vm.imp.file); fd.append('pos_type', POS_TYPE);
           this.$http.post('#{url("rt-points-import")}', fd).then(function(res){
             vm.importing = false; vm.imp.busy = false;
             if (!res.body.ok) return toastr.error(res.body.message || 'Import thất bại');
@@ -588,6 +691,36 @@ block script
             vm.offset = 0; vm.load();
           }, function(res){ vm.importing = false; vm.imp.busy = false; toastr.error((res.body && res.body.message) || 'Import thất bại'); });
         },
+        // 08/09 — Import CHUYỂN LOẠI sang VNPOST: chọn file → XEM TRƯỚC (dry_run) → xác nhận (chỉ ở chế độ VNPOST).
+        doConvert: function(e){
+          var file = e.target.files[0]; if (!file) return;
+          var vm = this;
+          vm.conv = { rows: [], summary: null, file: file, busy: true };
+          var fd = new FormData(); fd.append('file', file); fd.append('dry_run', '1');
+          this.converting = true;
+          this.$http.post('#{url("rt-points-convert-vnpost")}', fd).then(function(res){
+            vm.converting = false; vm.conv.busy = false;
+            if (!res.body.ok) return toastr.error(res.body.message || 'Không đọc được file');
+            vm.conv.rows = (res.body.result && res.body.result.preview) || [];
+            vm.conv.summary = (res.body.result && res.body.result.summary) || null;
+            $('#convert_modal').modal('show');
+          }, function(res){ vm.converting = false; vm.conv.busy = false; toastr.error((res.body && res.body.message) || 'Không đọc được file'); });
+          e.target.value = '';
+        },
+        confirmConvert: function(){
+          if (this.conv.busy || !this.conv.file) return;
+          var vm = this; vm.conv.busy = true; this.converting = true;
+          var fd = new FormData(); fd.append('file', vm.conv.file);
+          this.$http.post('#{url("rt-points-convert-vnpost")}', fd).then(function(res){
+            vm.converting = false; vm.conv.busy = false;
+            if (!res.body.ok) return toastr.error(res.body.message || 'Chuyển loại thất bại');
+            if (res.body.result && res.body.result.errors && res.body.result.errors.length) toastr.warning(res.body.result.errors.map(function(x){ return 'Dòng ' + x.row + ' (' + x.code + '): ' + x.message; }).join('<br>'), 'Một số dòng lỗi', { timeOut: 15000, escapeHtml: false });
+            toastr.success(res.body.message);
+            $('#convert_modal').modal('hide');
+            vm.conv = { rows: [], summary: null, file: null, busy: false };
+            vm.offset = 0; vm.load();
+          }, function(res){ vm.converting = false; vm.conv.busy = false; toastr.error((res.body && res.body.message) || 'Chuyển loại thất bại'); });
+        },
         prev: function(){ if (this.offset > 0){ this.offset -= this.limit; this.load(); } },
         next: function(){ if (this.offset + this.limit < this.total){ this.offset += this.limit; this.load(); } },
         openDetail: function(row){
@@ -595,7 +728,7 @@ block script
           callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'detail', args: [{ customer: row.customer }] }).then(function(res){
             vm.detail = (res.body && res.body.result) || null;
             if (!vm.detail) { toastr.error('Không tải được chi tiết'); return; }
-            vm.tab = 'general'; vm.editing = false; vm.history = []; vm.historyLoaded = false;
+            vm.tab = 'general'; vm.editing = false; vm.history = []; vm.historyLoaded = false; vm.stock = null;
             vm.coordsEdit = false; vm.coordsSaving = false;
             $('#detail_modal').modal('show');
             vm.$nextTick(function(){ vm.drawMap(); });
@@ -604,8 +737,25 @@ block script
         closeDetail: function(){ this.destroyMap(); $('#detail_modal').modal('hide'); this.detail = null; this.editing = false; },
         go: function(t){
           this.tab = t;
+          if (t === 'stock' && !this.stock && !this.stockLoading) this.loadStock(false);
           if (t === 'history' && !this.historyLoaded) this.loadHistory();
           if (t === 'general') { var vm = this; this.$nextTick(function(){ vm.drawMap(); }); }
+        },
+        // C3 — gọi btcom26 theo nhu cầu qua BE (đệm 5'); force = Làm tươi. Lỗi → thông báo trong tab, panel không vỡ.
+        loadStock: function(force){
+          var vm = this; vm.stockLoading = true;
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'vnpost_stock_live', args: [{ customer: this.detail.customer.id, force: !!force }] }).then(function(res){
+            vm.stockLoading = false;
+            if (!res.body || !res.body.ok) { vm.stock = { ok: false, reason: 'call_failed', message: (res.body && res.body.message) || 'Không gọi được máy chủ' }; return; }
+            vm.stock = res.body.result || { ok: false, reason: 'upstream_unavailable' };
+          }, function(res){ vm.stockLoading = false; vm.stock = { ok: false, reason: 'call_failed', message: (res.body && res.body.message) || 'Không gọi được máy chủ' }; });
+        },
+        stockErrorText: function(s){
+          var m = { no_external_code: 'Điểm bán chưa có Mã điểm VNPOST — sửa ở tab Thông tin chung.',
+                    upstream_auth: 'btcom26 từ chối (key sai/thu hồi hoặc chưa cấu hình provider) — kiểm tra System → Settings → Providers → btcom26.',
+                    rate_limited: 'Vượt hạn mức gọi btcom26 (60 lần/phút) — thử lại sau ít phút.',
+                    upstream_unavailable: 'Không kết nối được btcom26 — thử lại sau.' };
+          return (m[s.reason] || 'Lỗi lấy tồn kho.') + (s.message ? ' (' + s.message + ')' : '');
         },
         loadHistory: function(){
           var vm = this; this.historyLoading = true;
@@ -622,6 +772,7 @@ block script
             customer_type: e.customer_type, status: e.status, delivery_address: e.delivery_address,
             area: e.area, contact_name: e.contact_name, contact_title: e.contact_title,
             zalo_phone: e.zalo_phone, zalo_account: e.zalo_account, facebook_url: e.facebook_url,
+            pos_type: e.pos_type || 'btnet', external_code: e.external_code || '',
             segment: this.detail.segment || ''
           };
           this.editing = true;

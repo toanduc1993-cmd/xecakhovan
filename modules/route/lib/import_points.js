@@ -32,6 +32,8 @@ const HEADER_MAP = {
     'Lng': 'lng',
     'Vĩ độ': 'lat',
     'Kinh độ': 'lng',
+    // C2 — import ở màn VNPOST: mã đơn vị VNPOST 6 số (khoá ghép tồn btcom26) → rt_customer_ext.external_code
+    'Mã điểm VNPOST': 'external_code',
 };
 
 /** Trạng thái DMS → mã rt_customer_ext.status. Mặc định 'active'. */
@@ -100,7 +102,7 @@ function mapRecord(rowObj) {
     for (const [header, key] of Object.entries(HEADER_MAP)) {
         r[key] = clean(rowObj[header]);
     }
-    if (!r.code) return null;
+    if (!r.code && !r.external_code) return null; // VNPOST: có thể chỉ có Mã điểm VNPOST (= Mã KH)
     const meta = {};
     const credit = toAmount(r.credit_limit);
     if (credit != null) meta.credit_limit = credit;
@@ -123,11 +125,25 @@ function mapRecord(rowObj) {
         contact_title: r.contact_title,
         lat: r.lat,
         lng: r.lng,
+        external_code: r.external_code,
         meta: Object.keys(meta).length ? { dms_import: meta } : null,
     };
+}
+
+/** C2 — Cột file mẫu import điểm bán (theo pos_type). VNPOST bắt buộc thêm "Mã điểm VNPOST". */
+function templateHeaders(posType) {
+    const base = ['Mã khách hàng', 'Khách hàng', 'SĐT', 'Loại khách hàng', 'Trạng thái', 'Tỉnh/Thành phố', 'Quận/Huyện', 'Phường/Xã',
+        'Địa chỉ', 'Địa chỉ giao hàng', 'Khu vực', 'Người liên hệ', 'Chức vụ', 'Email', 'Lat', 'Lng'];
+    // 08/09 — VNPOST: Mã KH = Mã điểm VNPOST → mẫu không còn cột "Mã khách hàng".
+    return posType === 'vnpost' ? ['Mã điểm VNPOST'].concat(base.slice(1)) : base;
+}
+
+/** Cột bắt buộc theo loại: BTNET cần Mã khách hàng + Khách hàng; VNPOST cần Mã điểm VNPOST + Khách hàng. */
+function requiredHeaders(posType) {
+    return posType === 'vnpost' ? ['Mã điểm VNPOST', 'Khách hàng'] : REQUIRED_HEADERS;
 }
 
 /** Header bắt buộc tối thiểu để coi file là backup DMS hợp lệ. */
 const REQUIRED_HEADERS = ['Mã khách hàng', 'Khách hàng'];
 
-module.exports = { HEADER_MAP, STATUS_MAP, REQUIRED_HEADERS, parseStatus, stripDiacritics, normalizeAdmin, mapRecord };
+module.exports = { HEADER_MAP, STATUS_MAP, REQUIRED_HEADERS, requiredHeaders, parseStatus, stripDiacritics, normalizeAdmin, mapRecord, templateHeaders };

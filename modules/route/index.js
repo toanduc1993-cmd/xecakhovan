@@ -35,6 +35,7 @@ const root = {
         'rt.offroute',
         'rt.customer.draft',
         'rt.customer.ext',
+        'rt.customer.saleman',
         'rt.survey',
         'rt.survey.answer',
         'rt.alert',
@@ -142,6 +143,9 @@ const xlsxUpload = multer({ dest: '/tmp/route-xlsx' });
 rt.get('rt-dashboard', '/dashboard', controller.dashboard);
 rt.get('rt-route', '/', controller.route_list);
 rt.get('rt-points', '/points', controller.points);
+rt.get('rt-points-vnpost', '/points/vnpost', controller.points_vnpost);     // C2 — lối vào VNPOST (cùng view)
+rt.get('rt-points-template', '/points/template', controller.points_template); // C2 — tải mẫu import theo loại
+rt.get('rt-points-convert-template', '/points/convert-vnpost/template', controller.points_convert_template); // 08/09 — mẫu chuyển loại
 rt.get('rt-line', '/lines', get({ folder: '.', file: 'route-line', auth: [p.VIEW] }));
 rt.get('rt-assignment', '/assignments', get({ folder: '.', file: 'assignment', auth: [p.VIEW] }));
 rt.get('rt-attendance', '/attendance', get({ folder: '.', file: 'attendance', auth: [p.VIEW] }));
@@ -155,12 +159,19 @@ rt.get('rt-heatmap', '/heatmap', controller.heatmap);
 rt.get('rt-reports', '/reports', get({ folder: '.', file: 'reports', auth: [p.VIEW] }));
 rt.get('rt-report-export', '/reports/export', controller.export_report);
 rt.get('rt-report-visit-detail-export', '/reports/visit-detail/export', controller.export_visit_detail);
+rt.get('rt-report-vnpost-stock', '/reports/vnpost-stock-check', get({ folder: '.', file: 'report-vnpost-stock', auth: [p.VIEW] })); // C3 5B
+rt.get('rt-report-vnpost-stock-export', '/reports/vnpost-stock-check/export', controller.export_vnpost_stock_check);
 rt.get('rt-line-export', '/lines/export', controller.export_lines);
 // Guide 23 — Xuất Excel lịch sử thêm/bớt KH của tuyến (tab Lịch sử KH panel tuyến).
 rt.get('rt-route-history-export', '/routes/history/export', controller.export_route_history);
 rt.post('rt-line-import', '/lines/import', [xlsxUpload.single('file'), controller.import_lines]);
 // Import backup DMS (điểm bán) từ .xlsx — tạo điểm bán mới, trùng Mã KH thì bỏ qua.
 rt.post('rt-points-import', '/points/import', [xlsxUpload.single('file'), controller.import_points]);
+rt.post('rt-points-convert-vnpost', '/points/convert-vnpost', [xlsxUpload.single('file'), controller.convert_points_vnpost]); // 08/09 — chuyển loại → VNPOST
+// C1 — Quản lý điểm bán theo Sale (hợp 3 nguồn) + import gán + tải mẫu
+rt.get('rt-points-by-sale', '/points/by-sale', controller.points_by_sale);
+rt.get('rt-points-by-sale-template', '/points/by-sale/template', controller.customer_saleman_template);
+rt.post('rt-points-by-sale-import', '/points/by-sale/import', [xlsxUpload.single('file'), controller.import_customer_saleman]);
 rt.get('rt-point-photos-export', '/points/photos/export', controller.export_point_photos);
 // Import TUYẾN từ .xlsx (dry-run xem trước → xác nhận) + tải mẫu — màn Quản lý tuyến.
 rt.post('rt-route-import', '/routes/import', [xlsxUpload.single('file'), controller.import_routes]);
@@ -191,6 +202,8 @@ nav.register([
     // "Cài đặt" = nhóm dropdown gom Tuyến/Điểm bán/Phân công (cha đăng ký TRƯỚC con).
     { parent: 'root', id: 'rt-settings-group', url: '#', text: 'Cài đặt', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-route', url: 'rt-route', text: 'Tuyến viếng thăm', p: p.VIEW },
+    // 08/09 — gộp 3 menu (điểm bán · VNPOST · theo Sale) thành 1; 3 chế độ ở thanh tab trong màn (views/points-modes.pug),
+    // route /points/vnpost + /points/by-sale giữ nguyên (link cũ/HDSD không gãy).
     { parent: 'rt-settings-group', id: 'rt-points', url: 'rt-points', text: 'Quản lý điểm bán', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-line', url: 'rt-line', text: 'Điểm bán trong tuyến', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-assignment', url: 'rt-assignment', text: 'Phân công nhân sự', p: p.VIEW },
@@ -213,6 +226,7 @@ nav.register([
     { parent: 'root', id: 'rt-report-group', url: '#', text: 'Báo cáo', p: p.VIEW },
     { parent: 'rt-report-group', id: 'rt-reports', url: 'rt-reports', text: 'Báo cáo viếng thăm', p: p.VIEW },
     { parent: 'rt-report-group', id: 'rt-timesheet', url: 'rt-timesheet', text: 'Báo cáo chấm công', p: p.VIEW },
+    { parent: 'rt-report-group', id: 'rt-report-vnpost-stock', url: 'rt-report-vnpost-stock', text: 'Báo cáo kiểm tồn VNPOST', p: p.VIEW },
 ]);
 
 module.exports = root;

@@ -17,7 +17,7 @@ block main
             h3.kt-portlet__head-title Danh sách loại ảnh trưng bày cần chụp
         form(method="post" action=`${prefix}/settings/display-photos` onsubmit="return collectDisplayPhotos()")
           .kt-portlet__body
-            p.text-muted Thứ tự dòng = thứ tự loại ảnh hiển thị trên App. Mã (key) chỉ gồm a-z, 0-9, gạch dưới; không trùng.
+            p.text-muted Thứ tự dòng = thứ tự loại ảnh hiển thị trên App. Mã (key) chỉ gồm a-z, 0-9, gạch dưới; không trùng. Cột <b>Áp dụng</b>: loại ảnh chỉ áp cho điểm bán BTNET, VNPOST hay Cả 2 (App chọn theo loại điểm).
             .table-responsive
               table.table.table-bordered#dp-tbl
                 thead
@@ -25,6 +25,7 @@ block main
                     th(style="min-width:160px;") Mã (key, không dấu)
                     th Nhãn hiển thị
                     th.text-center(style="width:90px;") Bắt buộc
+                    th.text-center(style="width:130px;") Áp dụng
                     th(style="width:70px;")
                 tbody
                   if types && types.length
@@ -33,6 +34,11 @@ block main
                         td: input.form-control(name="key" value=t.key placeholder="vd: storefront")
                         td: input.form-control(name="label" value=t.label placeholder="Nhãn hiển thị trên App")
                         td.text-center: input(type="checkbox" name="required" checked=t.required)
+                        td
+                          select.form-control.form-control-sm(name="applies_to")
+                            option(value="both" selected=(!t.applies_to || t.applies_to === 'both')) Cả 2
+                            option(value="btnet" selected=(t.applies_to === 'btnet')) BTNET
+                            option(value="vnpost" selected=(t.applies_to === 'vnpost')) VNPOST
                         td: button.btn.btn-sm.btn-link.text-danger(type="button" onclick="this.closest('tr').remove()") Xoá
             button.btn.btn-secondary(type="button" onclick="addDisplayPhotoRow()") + Thêm loại ảnh
           .kt-portlet__foot
@@ -46,15 +52,18 @@ block main
         '<td><input class="form-control" name="key" placeholder="vd: storefront"></td>' +
         '<td><input class="form-control" name="label" placeholder="Nhãn hiển thị trên App"></td>' +
         '<td class="text-center"><input type="checkbox" name="required" checked></td>' +
+        '<td><select class="form-control form-control-sm" name="applies_to"><option value="both">Cả 2</option><option value="btnet">BTNET</option><option value="vnpost">VNPOST</option></select></td>' +
         '<td><button class="btn btn-sm btn-link text-danger" type="button" onclick="this.closest(\'tr\').remove()">Xoá</button></td>';
       tbody.appendChild(tr);
     }
     function collectDisplayPhotos() {
       var rows = [].map.call(document.querySelectorAll('#dp-tbl tbody tr'), function (tr) {
+        var sel = tr.querySelector('[name=applies_to]');
         return {
           key: tr.querySelector('[name=key]').value,
           label: tr.querySelector('[name=label]').value,
-          required: tr.querySelector('[name=required]').checked
+          required: tr.querySelector('[name=required]').checked,
+          applies_to: sel ? sel.value : 'both'
         };
       });
       document.getElementById('dp-types-json').value = JSON.stringify(rows);
