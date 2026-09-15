@@ -1258,6 +1258,20 @@ class BtnetSaleman extends Model {
         const carrier = await Setting.readInt('bt.saleman.shipping_carrier', 0);
         //TODO: ctkm tinh sao?
         const customer = await Customer.findById(order.customer);
+        // Sổ địa chỉ KH: quan sát dữ liệu lệch, KHÔNG chặn đơn (chốt nghiệp vụ). App có thể gửi
+        // address hợp lệ nhưng chưa nằm trong sổ (vd địa chỉ gốc wh_customer.address của KH cũ).
+        // Bọc try/catch vì đây là trường phụ — không được làm hỏng cả đơn.
+        if (order.address) {
+            try {
+                const Addr = this.db.getModel('bt.member.address', this.context);
+                if (!await Addr.owns_address(order.customer, Number(order.address))) {
+                    this.log.warn({ customer: order.customer, address: order.address },
+                        'Địa chỉ giao không nằm trong sổ địa chỉ của KH — vẫn tạo đơn');
+                }
+            } catch (e) {
+                this.log.warn({ err: e.message }, 'Không kiểm tra được sổ địa chỉ KH — bỏ qua');
+            }
+        }
         // A4 — SNAPSHOT địa chỉ giao hàng từ hồ sơ đi tuyến vào đơn (KH đổi sau không sai đơn cũ).
         // App gửi delivery_address (sale sửa tại chỗ) → ưu tiên; không gửi → chép từ rt_customer_ext.
         const delivery_address = await this._delivery_address_snapshot(order);

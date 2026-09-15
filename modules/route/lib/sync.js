@@ -19,7 +19,18 @@ function maxUpdatedAt(groups, serverTime) {
 }
 
 function shapeRoute(r) {
-    return { id: r.id, code: r.code, name: r.name, area: r.area };
+    // active/unlimited/visit_weekdays: App cần đủ 3 trường này để tự tính ngày hiệu lực của từng
+    // điểm bán Y HỆT effectiveLineDays() ở route_bridge.js. Thiếu chúng, số KH theo thứ App tính ra
+    // sẽ LỆCH với bt.saleman/routes (tuyến "Không giới hạn" hoặc có visit_weekdays cấp tuyến).
+    return {
+        id: r.id,
+        code: r.code,
+        name: r.name,
+        area: r.area,
+        active: r.active !== false,
+        unlimited: !!r.unlimited,
+        visit_weekdays: Array.isArray(r.visit_weekdays) ? r.visit_weekdays : [],
+    };
 }
 
 function shapeRouteLine(l) {
