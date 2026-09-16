@@ -14,6 +14,7 @@ class LoyaltyPointMonthly extends Model {
             owner:            { datatype: DATATYPES.INTEGER, label: 'Chủ hàng', relationship: { model: 'wh.storer' } },
             point_type:       { datatype: DATATYPES.INTEGER, label: 'Loại điểm', relationship: { model: 'loyalty.point.type' } },
             point_type_name:  { datatype: DATATYPES.STRING, label: 'Tên loại điểm' },
+            point_kind:       { datatype: DATATYPES.STRING, label: 'Phân loại điểm' },
             group_code:       { datatype: DATATYPES.STRING, label: 'Mã nhóm' },
             group_name:       { datatype: DATATYPES.STRING, label: 'Nhóm KH' },
             points_earned:    { datatype: DATATYPES.DECIMAL, label: 'Điểm tích lũy' },
@@ -44,6 +45,7 @@ class LoyaltyPointMonthly extends Model {
                 t.owner,
                 t.point_type,
                 pt.name                                                                       AS point_type_name,
+                pt.kind                                                                       AS point_kind,
                 COALESCE(pg.group_code, 'N/A')                                               AS group_code,
                 COALESCE(pg.group_name, 'Không có nhóm')                                     AS group_name,
                 SUM(CASE WHEN t.points > 0 THEN t.points ELSE 0 END)::NUMERIC               AS points_earned,
@@ -57,6 +59,7 @@ class LoyaltyPointMonthly extends Model {
                 t.owner,
                 t.point_type,
                 pt.name,
+                pt.kind,
                 COALESCE(pg.group_code, 'N/A'),
                 COALESCE(pg.group_name, 'Không có nhóm')
         `;

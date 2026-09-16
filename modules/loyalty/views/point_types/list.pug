@@ -9,7 +9,7 @@ block subheader
       search-box(model=modelId, v-model="domains", :search-fields="['code','name']", ref="searchbox")
 
 block main
-  datasource(model=modelId, ref="datasource", :domains="domains", :options="{includes:['owner'],fields:['*','owner.name']}")
+  datasource(model=modelId, ref="datasource", :domains="domains", :options="{includes:['owner','rank_of'],fields:['*','owner.name','rank_of.name','rank_of.code']}")
     template(v-slot:default="data")
       .kt-portlet
         .kt-portlet__body.kt-portlet__body--fit
@@ -18,6 +18,8 @@ block main
               tr.heading
                 th Mã
                 th Tên
+                th Phân loại
+                th Nối với
                 th Chủ hàng
                 th Quy đổi (VNĐ/điểm)
                 th Active
@@ -26,6 +28,14 @@ block main
               tr(v-for="item in data.items")
                 td {{item.code}}
                 td {{item.name}}
+                td
+                  span.badge.badge-warning(v-if="item.kind === 'rank'") Xét hạng
+                  span.badge.badge-secondary(v-else) Tiêu dùng
+                td
+                  span.text-danger(v-if="item.kind === 'rank' && !item.rank_of", title="Chưa nối — màn thành viên sẽ không gộp được và mất cột hạng")
+                    | Chưa nối
+                  span(v-else-if="item.kind === 'rank'") {{item.rank_of_name || item.rank_of_code}}
+                  span.text-muted(v-else) —
                 td
                   span(v-if="item.owner") {{item.owner_name}}
                   span.badge.badge-info(v-else) Global
@@ -43,12 +53,25 @@ block main
       label Tên
       input.form-control(v-model="dialog.form.name")
     .form-group
+      label Phân loại
+      select.form-control(v-model="dialog.form.kind")
+        option(value="spend") Điểm tiêu dùng — đổi quà, trừ vào đơn
+        option(value="rank") Điểm xét hạng — chỉ dùng xếp hạng, không tiêu được
+      span.form-text.text-muted(v-if="dialog.locked_kind")
+        | Loại điểm đã phát sinh giao dịch — không đổi được phân loại.
+    //- rank_of là dây ghép cặp duy nhất giữa loại xét hạng và loại tiêu dùng. Thiếu nó thì
+    //- màn thành viên không gộp được 2 loại vào một dòng và mất luôn cột hạng.
+    .form-group(v-if="dialog.form.kind === 'rank'")
+      label Điểm xét hạng của loại điểm
+      model-select(model="loyalty.point.type", v-model="dialog.form.rank_of", label="name", :domains="[['kind','<>','rank']]")
+      span.form-text.text-muted Chọn loại điểm tiêu dùng tương ứng, cùng chủ hàng.
+    .form-group
       label Chủ hàng (để trống = global, cần quyền admin)
       model-select(model="wh.storer", v-model="dialog.form.owner", label="name", clearable)
     .form-group
       label Mô tả
       textarea.form-control(v-model="dialog.form.description", rows="2")
-    .form-group
+    .form-group(v-if="dialog.form.kind !== 'rank'")
       label Giá trị quy đổi (VNĐ/điểm)
       input.form-control(type="number", v-model="dialog.form.value_per_point", placeholder="VD: 100")
     .form-group
@@ -73,16 +96,21 @@ block script
       data: {
         modelId: '#{modelId}',
         domains: [],
-        dialog: {open: false, title: '', form: {active: true}},
+        dialog: {open: false, title: '', form: {active: true, kind: 'spend'}, locked_kind: false},
       },
       methods: {
         open_form(item){
-          this.dialog.form = item ? Object.assign({}, item) : {active: true};
+          this.dialog.form = item ? Object.assign({kind: 'spend'}, item) : {active: true, kind: 'spend'};
+          // Backend chặn đổi kind khi đã có giao dịch — khoá ở đây chỉ để báo sớm.
+          this.dialog.locked_kind = !!(item && item.id);
           this.dialog.title = item ? 'Sửa loại điểm' : 'Thêm loại điểm';
           this.dialog.open = true;
         },
         save(){
           var vm = this;
+          // Điểm xét hạng không tiêu được → không gửi giá trị quy đổi lên.
+          if (this.dialog.form.kind === 'rank') this.dialog.form.value_per_point = null;
+          else this.dialog.form.rank_of = null;   // loại tiêu dùng không có rank_of
           $fn.model.write(this.modelId, this.dialog.form).then(() => {
             toastr.success('Đã lưu');
             vm.dialog.open = false;

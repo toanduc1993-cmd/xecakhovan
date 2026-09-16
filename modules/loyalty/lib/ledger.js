@@ -1,4 +1,4 @@
-const { REASONS, PAYMENT_STATUS } = require('../models/const');
+const { REASONS, PAYMENT_STATUS, is_rank } = require('../models/const');
 
 /**
  * Award (or deduct) points for a (owner, customer) → writes an append-only ledger row
@@ -7,13 +7,19 @@ const { REASONS, PAYMENT_STATUS } = require('../models/const');
  * When deducting (points < 0), performs FEFO allocation: deducts `remaining`
  * from award TXs with earliest expiry first.
  *
+ * Loại điểm XÉT HẠNG (kind='rank') đi nhánh riêng: sổ cái là SUM(points) thuần nên
+ * remaining/FEFO/maturity/expiry đều vô nghĩa, và balance_after được phép âm.
+ *
  * @param {object} opts
  * @param {number} [opts.source_tx] - For return deducts: ID of the original award TX to prioritise.
+ * @param {boolean} [opts.skip_recompute] - Bỏ qua recompute_tier (script backfill gọi 1 lần ở cuối).
+ * @param {Date}   [opts.created_at] - Nắn ngày giao dịch (CHỈ script backfill dùng).
  * @returns {Promise<{id, points, balance_after, member, point_type} | null>}
  */
 async function award_points(db, {
     owner, customer, point_type, program, sale_order, event_ref,
     points, reason, meta, matures_at, expires_at, source_tx, payment_status,
+    skip_recompute, created_at,
 }) {
     if (!points || points === 0) return null;
 
@@ -24,6 +30,14 @@ async function award_points(db, {
 
     const pt = await PointType.findById(point_type);
     const isGlobal = pt.owner == null;
+    const rank = is_rank(pt);
+
+    // Điểm xét hạng không có vòng đời điểm: không chín, không hết hạn, không FEFO.
+    // Ép ở tầng ghi thay vì rải filter ở mọi nơi quét remaining/expires_at.
+    if (rank) {
+        matures_at = null;
+        expires_at = null;
+    }
 
     const member = await Member.ensure(owner, customer);
 
@@ -42,11 +56,15 @@ async function award_points(db, {
 
         const isDeduct = Number(points) < 0;
         let allocations = null;
-        if (balance_after < 0) {
+        // Guard số dư âm KHÔNG áp cho điểm xét hạng: nhiều phiếu trả từng phần trên cùng
+        // một đơn có thể cộng dồn quá 100% dòng award gốc (ratio tính lại cho từng phiếu),
+        // ném lỗi ở đây sẽ bị worker nuốt và khách giữ nguyên hạng của đơn đã trả.
+        // ytd_earned đã bọc MAX(0, ...) nên số âm không lộ ra đâu cả.
+        if (!rank && balance_after < 0) {
             throw new Error('Số dư điểm không đủ');
         }
 
-        if (isDeduct) {
+        if (isDeduct && !rank) {
             // Check available balance (matured, non-expired remaining)
             const avRS = await client.query({
                 text: `SELECT COALESCE(SUM(remaining), 0) AS available
@@ -86,7 +104,10 @@ async function award_points(db, {
             event_ref: event_ref || null,
             points,
             balance_after,
-            remaining: isDeduct ? null : Number(points),
+            // remaining = NULL cho điểm xét hạng: mọi câu quét `remaining > 0`
+            // (expire_points, clear_inactive_points, available_balance, view member.points)
+            // tự động bỏ qua loại này — bất biến tầng ghi thay cho filter phải-nhớ.
+            remaining: (isDeduct || rank) ? null : Number(points),
             matures_at: matures_at || null,
             expires_at: expires_at || null,
             reason: reason || REASONS.PROGRAM_AWARD,
@@ -94,10 +115,21 @@ async function award_points(db, {
             meta: Object.keys(txMeta).length ? txMeta : null,
         }, { _client: client });
 
+        // Nắn ngày giao dịch — CHỈ script backfill dùng. Không truyền qua _write được:
+        // Model._write ghi đè args.created_at = new Date() ở cả hai nhánh insert.
+        if (created_at) {
+            await client.query({
+                text: `UPDATE ${Tx.tableName} SET created_at=$1 WHERE id=$2`,
+                values: [created_at, rs.id],
+            });
+        }
+
         await client.query('COMMIT');
         client.emit('committed');
 
-        await recompute_tier(db, member, point_type, isGlobal, customer);
+        if (!skip_recompute) {
+            await recompute_tier(db, member, pt, isGlobal, customer);
+        }
 
         return {
             id: rs.id,
@@ -180,7 +212,17 @@ async function fefo_allocate(client, tableName, { keyCol, lockKey, point_type, a
 }
 
 
-async function recompute_tier(db, member, point_type_id, isGlobal, customer_id) {
+/**
+ * Xét lại hạng của member trên MỘT loại điểm.
+ * Chỉ loại điểm xét hạng (kind='rank') mới có hạng — loại tiêu dùng return sớm,
+ * không tạo dòng loyalty_member_tier rác.
+ *
+ * Nhận nguyên bản ghi `pt` thay vì id: cả 2 caller đều đã load sẵn, và caller trong
+ * recompute_all_tiers là vòng lặp per (member × point_type) nên thêm findById là lãng phí.
+ */
+async function recompute_tier(db, member, pt, isGlobal, customer_id) {
+    if (!is_rank(pt)) return;
+    const point_type_id = pt.id;
     const system = { user: { username: 'system', admin: true } };
     const Tx = db.getModel('loyalty.point.transaction', system);
     const Tier = db.getModel('loyalty.tier', system);
@@ -255,10 +297,22 @@ async function has_awarded(db, { program, event_ref, point_type }) {
     return existing.length > 0;
 }
 
+/**
+ * Đếm số LẦN award của một chương trình cho một member — dùng cho max_awards_per_member.
+ *
+ * Phải cắt hậu tố ':<reward_id>' khỏi event_ref trước khi COUNT DISTINCT: một chương trình
+ * có nhiều dòng reward (điển hình: 1 dòng điểm tiêu dùng + 1 dòng điểm xét hạng) nên MỘT sự
+ * kiện sinh ra nhiều giao dịch với event_ref khác nhau chỉ ở hậu tố đó — đếm thô sẽ làm giới
+ * hạn "số lần award/member" bị chia cho số dòng reward.
+ *
+ * Không dùng COALESCE(sale_order, ...): chỉ gộp đúng cho trigger đơn hàng. Trigger sinh nhật /
+ * kỷ niệm có sale_order = NULL và event_ref = 'birthday:<cust>:<date>:<reward_id>' → vẫn nhân
+ * đôi. Cắt hậu tố là cách đồng nhất cho MỌI trigger.
+ */
 async function count_awards_for_program(db, { program, member }) {
     const Tx = db.getModel('loyalty.point.transaction');
     const rs = await Tx.pool.query({
-        text: `SELECT COUNT(DISTINCT COALESCE(event_ref, id::text)) AS total
+        text: `SELECT COUNT(DISTINCT COALESCE(regexp_replace(event_ref, ':[0-9]+$', ''), id::text)) AS total
             FROM ${Tx.tableName} WHERE program=$1 AND member=$2`,
         values: [program, member],
     });

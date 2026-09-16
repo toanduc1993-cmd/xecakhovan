@@ -2,6 +2,7 @@ const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 
 const auth = require('../auth');
+const { is_rank } = require('./const');
 
 // TZ nghiệp vụ cố định (Asia/Ho_Chi_Minh, không DST). Dùng để dựng mốc đầu/cuối ngày
 // ĐỘC LẬP với TZ của tiến trình server (lab chạy UTC) — tránh lệch -1 ngày.
@@ -73,6 +74,13 @@ class LoyaltyRewardItem extends Model {
         }
         if (!(parseFloat(args.point_cost) > 0)) {
             throw new Error('Số điểm đổi phải lớn hơn 0');
+        }
+        if (args.point_type) {
+            const PointType = this.db.getModel('loyalty.point.type');
+            const pt = await PointType.findById(args.point_type);
+            if (is_rank(pt)) {
+                throw new Error('Không đổi quà được bằng điểm xét hạng');
+            }
         }
 
         // Thời gian áp dụng: chuẩn hoá theo lịch +07 → valid_from đầu ngày, valid_to cuối ngày

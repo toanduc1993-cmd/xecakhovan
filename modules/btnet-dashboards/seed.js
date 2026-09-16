@@ -248,7 +248,7 @@ async function seedLoyaltyDashboard(Basic, Dashboard, Visual) {
             { col: 'point_type',        as: 'point_type',        label: 'Loại điểm' },
             { col: 'total_outstanding', as: 'total_outstanding', label: 'Điểm outstanding' },
         ],
-        joins: [], domains: [], group_label: LOYALTY_GROUP_LABEL,
+        joins: [], domains: [['point_kind', '<>', 'rank']], group_label: LOYALTY_GROUP_LABEL,
         display_index: 10, read_options: {}, roles: [],
         description: 'Tổng điểm outstanding (earned - spent) theo chủ hàng & loại điểm.',
     });
@@ -262,7 +262,7 @@ async function seedLoyaltyDashboard(Basic, Dashboard, Visual) {
             { col: 'point_type',   as: 'point_type',   label: 'Loại điểm' },
             { col: 'total_earned', as: 'total_earned', label: 'Tổng tích lũy' },
         ],
-        joins: [], domains: [], group_label: LOYALTY_GROUP_LABEL,
+        joins: [], domains: [['point_kind', '<>', 'rank']], group_label: LOYALTY_GROUP_LABEL,
         display_index: 11, read_options: {}, roles: [],
         description: 'Tổng điểm đã tích lũy.',
     });
@@ -276,7 +276,7 @@ async function seedLoyaltyDashboard(Basic, Dashboard, Visual) {
             { col: 'point_type',  as: 'point_type',  label: 'Loại điểm' },
             { col: 'total_spent', as: 'total_spent', label: 'Tổng đã tiêu' },
         ],
-        joins: [], domains: [], group_label: LOYALTY_GROUP_LABEL,
+        joins: [], domains: [['point_kind', '<>', 'rank']], group_label: LOYALTY_GROUP_LABEL,
         display_index: 12, read_options: {}, roles: [],
         description: 'Tổng điểm đã tiêu.',
     });
@@ -290,7 +290,7 @@ async function seedLoyaltyDashboard(Basic, Dashboard, Visual) {
             { col: 'point_type', as: 'point_type', label: 'Loại điểm' },
             { col: 'usage_rate', as: 'usage_rate', label: 'Tỷ lệ sử dụng (%)' },
         ],
-        joins: [], domains: [], group_label: LOYALTY_GROUP_LABEL,
+        joins: [], domains: [['point_kind', '<>', 'rank']], group_label: LOYALTY_GROUP_LABEL,
         display_index: 13, read_options: {}, roles: [],
         description: 'Tỷ lệ điểm đã tiêu / tổng tích lũy (%).',
     });
@@ -304,7 +304,7 @@ async function seedLoyaltyDashboard(Basic, Dashboard, Visual) {
             { col: 'point_type',    as: 'point_type',    label: 'Loại điểm' },
             { col: 'liability_vnd', as: 'liability_vnd', label: 'Liability (VNĐ)' },
         ],
-        joins: [], domains: [], group_label: LOYALTY_GROUP_LABEL,
+        joins: [], domains: [['point_kind', '<>', 'rank']], group_label: LOYALTY_GROUP_LABEL,
         display_index: 14, read_options: {}, roles: [],
         description: 'Giá trị quy đổi VNĐ của điểm outstanding.',
     });
@@ -323,7 +323,7 @@ async function seedLoyaltyDashboard(Basic, Dashboard, Visual) {
             { col: 'group_name',    as: 'group_name',    label: 'Nhóm KH' },
             { col: 'points_earned', as: 'points_earned', label: 'Điểm tích lũy', func: 'sum' },
         ],
-        joins: [], domains: [], group_label: LOYALTY_GROUP_LABEL,
+        joins: [], domains: [['point_kind', '<>', 'rank']], group_label: LOYALTY_GROUP_LABEL,
         display_index: 15, read_options: {}, roles: [],
         description: 'Điểm tích lũy theo tháng và nhóm khách hàng.',
     });
@@ -343,7 +343,7 @@ async function seedLoyaltyDashboard(Basic, Dashboard, Visual) {
             { col: 'tier_ordering',as: 'tier_ordering',label: 'Thứ tự hạng' },
             { col: 'member_count', as: 'member_count', label: 'Số thành viên', func: 'sum' },
         ],
-        joins: [], domains: [], group_label: LOYALTY_GROUP_LABEL,
+        joins: [], domains: [['point_kind', '=', 'rank']], group_label: LOYALTY_GROUP_LABEL,
         display_index: 16, read_options: {}, roles: [],
         description: 'Phân bổ hạng thành viên hiện tại theo nhóm KH.',
     });

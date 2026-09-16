@@ -8,7 +8,16 @@ const { BaseReward } = require('../base');
  *  - by_tier: [{ tier: {id, name} | <tierId>, max_points: <số> }, ...]
  *  - default_max_points: cap cho hạng không khai báo trong by_tier (trống = không chặn).
  *
- * ctx cần: owner, customer, point_type, (member). Trả về cap (số); Infinity = không chặn.
+ * ctx cần: owner, customer, (member). Trả về cap (số); Infinity = không chặn.
+ *
+ * KHÔNG tra hạng theo ctx.point_type: khi tiêu điểm thì đó là loại điểm TIÊU DÙNG, còn hạng
+ * nằm ở loại điểm XÉT HẠNG — lọc theo point_type sẽ luôn rơi về fallback và chính sách mất
+ * tác dụng trong im lặng. Cũng không tra "loại điểm xét hạng" chung chung: khách có thể có
+ * hạng ở nhiều loại điểm xét hạng khác nhau, không xác định được lấy hạng nào.
+ *
+ * Cách đúng: so khớp theo TIER ID. Mỗi loyalty_tier thuộc đúng 1 point_type và id là SERIAL
+ * PK duy nhất toàn hệ thống, nên config by_tier[] đã tự định danh loại điểm rồi.
+ * Khớp nhiều dòng (hạng ở nhiều loại điểm) → lấy min, nhất quán với lib/spend.js#_compute_cap.
  */
 class TierMaxPointsLimit extends BaseReward {
     async calculate(ctx, db) {
@@ -26,19 +35,22 @@ class TierMaxPointsLimit extends BaseReward {
         if (!memberId) return fallback;
 
         const MemberTier = db.getModel('loyalty.member.tier');
-        const mt = await MemberTier.first([['member', '=', memberId], ['point_type', '=', ctx.point_type]]);
-        const tierId = mt && mt.tier;
-        if (tierId == null) return fallback;
+        const mts = await MemberTier._search([['member', '=', memberId]]);
+        const current = new Set(mts.filter(m => m.tier != null).map(m => m.tier));
+        if (!current.size) return fallback;
 
-        const entry = byTier.find(e => {
-            const id = (e && e.tier && e.tier.id != null) ? e.tier.id : (e ? e.tier : null);
-            return id != null && id == tierId;
-        });
-        if (entry) {
-            const cap = parseFloat(entry.max_points);
-            if (Number.isFinite(cap) && cap >= 0) return cap;
-        }
-        return fallback;
+        const entryTierId = (e) => (e && e.tier && e.tier.id != null) ? e.tier.id : (e ? e.tier : null);
+        // Lọc TRƯỚC khi check length: nếu khớp dòng nào đó nhưng max_points không hợp lệ thì
+        // phải rơi về fallback, không phải Math.min() = Infinity (= không chặn gì cả).
+        const caps = byTier
+            .filter(e => {
+                const id = entryTierId(e);
+                return id != null && current.has(Number(id));
+            })
+            .map(e => parseFloat(e.max_points))
+            .filter(c => Number.isFinite(c) && c >= 0);
+
+        return caps.length ? Math.min(...caps) : fallback;
     }
 }
 

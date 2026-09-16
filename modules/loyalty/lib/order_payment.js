@@ -1,7 +1,7 @@
 const core = require('template-core');
 const { round } = core.utils;
 
-const { REASONS } = require('../models/const');
+const { REASONS, is_rank } = require('../models/const');
 const ledger = require('./ledger');
 const spend = require('./spend');
 
@@ -58,6 +58,7 @@ async function customer_balances(self, { owner, customer } = {}) {
 
     const out = [];
     for (const pt of pts) {
+        if (is_rank(pt)) continue;   // điểm xét hạng không tiêu được
         const vpp = parseFloat(pt.value_per_point) || 0;
         if (!(vpp > 0)) continue;
         const available = member ? await _balance_for(db, member, pt, customer) : 0;
@@ -130,6 +131,8 @@ async function apply(db, { owner, customer, order_id, point_type, points, actor,
     const PointType = db.getModel('loyalty.point.type', SYSTEM);
     const pt = await PointType.findById(point_type);
     if (!pt) throw new Error('Không tìm thấy loại điểm');
+    // Chặn tường minh trước khi rơi vào lỗi "chưa cấu hình VNĐ/điểm" — báo đúng nguyên nhân.
+    if (is_rank(pt)) throw new Error('Điểm xét hạng không dùng để trừ vào đơn hàng');
     const vpp = parseFloat(pt.value_per_point) || 0;
     if (!(vpp > 0)) throw new Error('Loại điểm chưa cấu hình giá trị quy đổi (VNĐ/điểm)');
 

@@ -71,7 +71,9 @@ function eligDb({ policies = [], conditions = [], limits = [], member = { id: 1 
                 return { first: async () => member };
             }
             if (name === 'loyalty.member.tier') {
-                return { first: async () => (memberTier != null ? { tier: memberTier } : null) };
+                // tier_max_points khớp theo TIER ID trên mọi loại điểm, không lọc point_type —
+                // hạng nằm ở loại điểm xét hạng, khác loại điểm đang tiêu.
+                return { _search: async () => (memberTier != null ? [{ tier: memberTier }] : []) };
             }
             return {};
         },
@@ -261,7 +263,7 @@ describe('[SpendLimit] providers', () => {
     it('tier_max_points returns per-tier cap', async () => {
         const db = {
             getModel: (name) => {
-                if (name === 'loyalty.member.tier') return { first: async () => ({ tier: 12 }) };
+                if (name === 'loyalty.member.tier') return { _search: async () => [{ tier: 12 }] };
                 return {};
             },
         };
@@ -270,7 +272,7 @@ describe('[SpendLimit] providers', () => {
     });
 
     it('tier_max_points falls back to default / Infinity', async () => {
-        const db = { getModel: () => ({ first: async () => ({ tier: 99 }) }) };
+        const db = { getModel: () => ({ _search: async () => [{ tier: 99 }] }) };
         const p1 = new TierMaxPointsLimit({ by_tier: [{ tier: { id: 12 }, max_points: 100 }], default_max_points: 50 });
         assert.equal(await p1.calculate({ member: 9, point_type: 1 }, db), 50);
         const p2 = new TierMaxPointsLimit({ by_tier: [{ tier: { id: 12 }, max_points: 100 }] });
@@ -282,5 +284,64 @@ describe('[SpendLimit] providers', () => {
         assert.equal(await p.calculate({ order_total: 1000000, value_per_point: 1000 }, null), 500);
         assert.equal(await p.calculate({ value_per_point: 1000 }, null), Infinity);
         assert.equal(await new OrderValuePercentLimit({}).calculate({ order_total: 1000000, value_per_point: 1000 }, null), Infinity);
+    });
+});
+
+// ─── tier_max_points sau khi tách điểm tiêu dùng / điểm xét hạng ───
+//
+// Hạng nằm ở loại điểm XÉT HẠNG, còn ctx.point_type khi tiêu là loại TIÊU DÙNG.
+// Lọc theo point_type sẽ luôn không tìm thấy hạng → rơi về fallback → chính sách
+// "trần điểm/lần theo hạng" mất tác dụng trong im lặng. Khớp theo TIER ID mới đúng:
+// mỗi loyalty_tier thuộc đúng 1 point_type và id là PK duy nhất toàn hệ thống.
+describe('[SpendLimit] tier_max_points — khớp theo tier ID', () => {
+    const dbWithTiers = (tiers) => ({
+        getModel: (name) => {
+            if (name === 'loyalty.member.tier') {
+                return { _search: async () => tiers.map(t => ({ tier: t })) };
+            }
+            return {};
+        },
+    });
+
+    it('tìm được hạng dù ctx.point_type là loại điểm KHÁC với loại giữ hạng', async () => {
+        const p = new TierMaxPointsLimit({ by_tier: [{ tier: { id: 12 }, max_points: 100 }] });
+        // ctx.point_type = 7 (loại tiêu dùng) nhưng hạng 12 nằm ở loại xét hạng
+        assert.equal(await p.calculate({ member: 9, point_type: 7 }, dbWithTiers([12])), 100);
+    });
+
+    it('khách có hạng ở NHIỀU loại điểm xét hạng → lấy cap NHỎ NHẤT', async () => {
+        const p = new TierMaxPointsLimit({
+            by_tier: [
+                { tier: { id: 12 }, max_points: 100 },
+                { tier: { id: 34 }, max_points: 80 },
+            ],
+        });
+        assert.equal(await p.calculate({ member: 9, point_type: 7 }, dbWithTiers([12, 34])), 80);
+    });
+
+    it('không khớp hạng nào → default_max_points', async () => {
+        const p = new TierMaxPointsLimit({
+            by_tier: [{ tier: { id: 12 }, max_points: 100 }],
+            default_max_points: 50,
+        });
+        assert.equal(await p.calculate({ member: 9, point_type: 7 }, dbWithTiers([99])), 50);
+    });
+
+    it('khớp hạng nhưng max_points không hợp lệ → fallback, KHÔNG phải Infinity', async () => {
+        // Regression: lọc số hợp lệ phải chạy TRƯỚC khi kiểm mảng rỗng, nếu không
+        // Math.min() = Infinity = không chặn gì cả.
+        const p = new TierMaxPointsLimit({
+            by_tier: [{ tier: { id: 12 }, max_points: 'không phải số' }],
+            default_max_points: 50,
+        });
+        assert.equal(await p.calculate({ member: 9, point_type: 7 }, dbWithTiers([12])), 50);
+    });
+
+    it('member chưa có hạng nào → fallback', async () => {
+        const p = new TierMaxPointsLimit({
+            by_tier: [{ tier: { id: 12 }, max_points: 100 }],
+            default_max_points: 50,
+        });
+        assert.equal(await p.calculate({ member: 9, point_type: 7 }, dbWithTiers([])), 50);
     });
 });

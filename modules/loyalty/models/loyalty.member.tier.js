@@ -45,6 +45,11 @@ class LoyaltyMemberTier extends Model {
         );
     }
 
+    /**
+     * Hạng hiện tại của member. Chỉ trả loại điểm XÉT HẠNG — hạng không tồn tại ở loại
+     * điểm tiêu dùng, và dòng member_tier cũ trên loại tiêu dùng (nếu còn sót trước khi
+     * script cutover chuyển đi) sẽ đứng trước theo pt.id, làm caller lấy nhầm rows[0].
+     */
     async tiers_for_member(memberId) {
         const rs = await this.pool.query({
             text: `SELECT mt.point_type, mt.tier,
@@ -52,8 +57,9 @@ class LoyaltyMemberTier extends Model {
                           pt.code AS point_type_code, pt.name AS point_type_name
                      FROM ${this.tableName} mt
                 LEFT JOIN loyalty_tier t ON t.id = mt.tier
-                LEFT JOIN loyalty_point_type pt ON pt.id = mt.point_type
+                     JOIN loyalty_point_type pt ON pt.id = mt.point_type
                     WHERE mt.member = $1 AND mt.tier IS NOT NULL
+                      AND pt.kind = 'rank'
                  ORDER BY pt.id`,
             values: [memberId],
         });

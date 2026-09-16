@@ -14,6 +14,12 @@
  *   node modules/loyalty/scripts/backfill_tier_history.js --apply    # ghi toàn bộ
  *   node modules/loyalty/scripts/backfill_tier_history.js --member 1 # giới hạn 1 member
  *   node modules/loyalty/scripts/backfill_tier_history.js --member 1 --apply
+ *
+ * ⚠️ Sau khi tách điểm tiêu dùng / điểm xét hạng: ledger của loại điểm xét hạng chỉ có dữ
+ *    liệu TỪ ĐẦU NĂM CUTOVER (script cutover chỉ mirror năm hiện tại), trong khi lịch sử hạng
+ *    các năm trước đã được chuyển sang loại điểm đó. Cặp nào có history thật vẫn được skip an
+ *    toàn; nhưng cặp mà history CHỈ gồm dòng 'reconstructed' sẽ bị tái dựng lại từ ledger thiếu
+ *    → mất phần trước năm cutover. Kiểm bằng dry-run trước khi --apply.
  */
 
 const { Pool } = require('pg');
