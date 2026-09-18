@@ -772,6 +772,15 @@ class BtnetSaleman extends Model {
         const Combo = this.db.getModel('product.combo');
         const SalePrice = this.db.getModel('sale.price');
         const SalePriceItem = this.db.getModel('sale.price.item');
+        // Bảng giá áp dụng — quyết Y HỆT create_order để tạm tính khớp đơn thật:
+        // member → context.member_sale_price; saleman → theo chủ hàng (báo cáo 58).
+        // sale_price App gửi lên bị bỏ qua. Trả về cho App hiển thị bảng giá đang dùng.
+        const memberSalePrice = Number((this.context && this.context.member_sale_price) || 0);
+        data.sale_price = memberSalePrice > 0
+            ? memberSalePrice
+            : await salePriceForOwner(this.db, data.owner, this.log);
+        const applied = await SalePrice.findById(data.sale_price);
+        data.sale_price_name = applied ? applied.name : null;
         let lines = data.lines.filter(l => l.quantity > 0 && l.is_combo_item !== true).map(l => {
             return l;
         });

@@ -38,7 +38,8 @@ class BtMemberCart extends Model {
             lines: data.lines,
         };
         // Tái dùng logic preview đã kiểm chứng (MOQ/tồn/KM) — facade, không nhân bản.
-        const Saleman = this.db.getModel('bt.saleman', this.context || { user: this.user });
+        // member_sale_price qua CONTEXT (như bt.member.order) — bt.saleman.preview bỏ qua sale_price trong payload.
+        const Saleman = this.db.getModel('bt.saleman', { ...(this.context || { user: this.user }), member_sale_price: ctx.sale_price_id });
         return Saleman.preview(payload);
     }
 
