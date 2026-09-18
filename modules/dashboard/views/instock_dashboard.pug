@@ -206,6 +206,7 @@ block main
                       th.dash-sortable(@click="do_sort('age', 'warehouse')") Tổng kho {{sort_arrow('age', 'warehouse')}}
                       th.dash-sortable(@click="do_sort('age', 'batch_ids_text')") Số lô {{sort_arrow('age', 'batch_ids_text')}}
                       th.text-right.dash-sortable(@click="do_sort('age', 'qty')") Số lượng {{sort_arrow('age', 'qty')}}
+                      th.text-right.dash-sortable(@click="do_sort('age', 'value')") Giá trị {{sort_arrow('age', 'value')}}
                       th.dash-sortable(@click="do_sort('age', 'receive_date')") Ngày nhập kho {{sort_arrow('age', 'receive_date')}}
                       th.text-right.dash-sortable(@click="do_sort('age', 'age')") Tuổi kho (ngày) {{sort_arrow('age', 'age')}}
                   tbody
@@ -219,6 +220,7 @@ block main
                         td {{item.warehouse}}
                         td {{item.batch_ids_text}}
                         td.text-right {{item.qty | number}}
+                        td.text-right {{item.value | number}}
                         td {{item.receive_date | date}}
                         td.text-right
                           span.dash-cover-badge(:class="age_bucket_badge(item.age)") {{item.age | number}}
@@ -233,12 +235,14 @@ block main
                           td
                           td {{lot.batch_id || '—'}}
                           td.text-right {{lot.qty | number}}
+                          td.text-right {{lot.value | number}}
                           td {{lot.receive_date | date}}
                           td.text-right
                             span.dash-cover-badge(:class="age_bucket_badge(lot.age)") {{lot.age | number}}
                     tr.dash-total(v-if="age_details_sorted.length")
                       td(colspan="6") Total ({{ age_details_sorted.length | number }} SP)
                       td.text-right {{ sum(age_details_sorted, 'qty') | number }}
+                      td.text-right {{ sum(age_details_sorted, 'value') | number }}
                       td
                       td.text-right {{ sum(age_details_sorted, 'age') | number }}
 
@@ -1168,7 +1172,7 @@ block script
             chart: {type: 'line', height: 340, toolbar: {show: false}, zoom: {enabled: false}},
             series: series,
             xaxis: {categories: cats, title: {text: 'Tháng'}},
-            yaxis: {labels: {formatter: function(v){ return vm.fmtBn(v); }}, title: {text: 'Giá trị tồn'}},
+            yaxis: {min: 0, forceNiceScale: true, labels: {formatter: function(v){ return vm.fmtBn(v); }}, title: {text: 'Giá trị tồn'}},
             stroke: {curve: 'smooth', width: series.map(function(s, i){ return i === series.length - 1 ? 3 : 2; })},
             markers: {size: 4, hover: {size: 6}},
             dataLabels: {enabled: false},

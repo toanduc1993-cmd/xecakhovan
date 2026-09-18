@@ -291,7 +291,24 @@ Vue.component('search-box', {
 
 var __select_cached = {};
 Vue.component('model-select', {
-  template: '<el-select v-model="val" filterable :multiple="multiple" :collapse-tags="collapseTags" :loading="busy" :placeholder="placeholder" clearable="true" :value-key="valueKey" :disabled="readonly" @change="onChange"><el-option v-for="item in items" :key="item[valueKey]" :label="item[label]" :value="item"></el-option></el-select>',
+  template: '<el-select v-model="val" filterable :multiple="multiple" :collapse-tags="collapseTags" :loading="busy" :placeholder="placeholder" clearable="true" :value-key="valueKey" :disabled="readonly" @change="onChange"><el-option v-for="item in sortedItems" :key="item[valueKey]" :label="item[label]" :value="item"></el-option></el-select>',
+  computed: {
+    // Đưa các giá trị đã chọn lên đầu dropdown (chỉ áp dụng khi multiple=true) để người dùng dễ
+    // nhìn thấy lựa chọn hiện tại — không đổi thứ tự items gốc, chỉ sắp xếp view.
+    sortedItems: function(){
+      if (!this.multiple) return this.items;
+      var val = Array.isArray(this.val) ? this.val : [];
+      if (!val.length) return this.items;
+      var key = this.valueKey;
+      var selectedIds = {};
+      val.forEach(function(v){ if (v && v[key] != null) selectedIds[v[key]] = true; });
+      var picked = [], rest = [];
+      this.items.forEach(function(it){
+        if (it && selectedIds[it[key]]) picked.push(it); else rest.push(it);
+      });
+      return picked.concat(rest);
+    }
+  },
   props: {
     value: {},
     model: {},
