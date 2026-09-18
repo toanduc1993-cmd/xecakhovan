@@ -71,7 +71,7 @@ class WhReport extends Model {
             category: 'wh.report',
             datatype: 'json',
             _value: JSON.stringify(data),
-        }, {write_only: true});
+        });
         return data;
     }
 
@@ -343,13 +343,14 @@ class WhReport extends Model {
             let key = `${r.product}|${r.warehouse || 0}`;
             let a = parseFloat(r.age) || 0;
             let qty = parseFloat(r.qty_instock) || 0;
+            let val = parseFloat(r.value) || 0;
             if (!age_group[key]){
                 age_group[key] = {
                     code: r.code, name: r.name,
                     unit_name: r.unit_name || '',
                     warehouse: r.warehouse_name,
                     warehouse_id: r.warehouse || 0,
-                    batch_ids: [], qty: 0,
+                    batch_ids: [], qty: 0, value: 0,
                     receive_date: r.receive_date,
                     age: a,
                     lots: [],
@@ -358,6 +359,7 @@ class WhReport extends Model {
             let g = age_group[key];
             if (r.batch_id && g.batch_ids.indexOf(r.batch_id) < 0) g.batch_ids.push(r.batch_id);
             g.qty += qty;
+            g.value += val;
             //Ngày nhập của SP = ngày cũ nhất trong các lô → tuổi lấy theo lô cũ nhất.
             if (r.receive_date && (!g.receive_date || new Date(r.receive_date) < new Date(g.receive_date))){
                 g.receive_date = r.receive_date;
@@ -369,6 +371,7 @@ class WhReport extends Model {
                 expired_date: r.expired_date,
                 age: a,
                 qty: qty,
+                value: val,
             });
         }
         let age_details = Object.values(age_group).map(g => {
