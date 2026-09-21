@@ -102,3 +102,21 @@ UPDATE wh_inventory_line set updated_at = sub.updated_at
 FROM (select max(updated_at) as updated_at, line_source as id from wh_inventory_line_out group by line_source) as sub 
 WHERE sub.id = wh_inventory_line.id and wh_inventory_line.location is not null;
 ```
+# Bảng kiểm soát rủi ro tồn kho cho đơn mua
+
+Trang mới: mở từ nút cảnh báo trên toolbar trang đơn mua (`/admin/purchase/order-risk?order=<id>`).
+Chỉ cảnh báo, KHÔNG chặn chuyển trạng thái đơn.
+
+update models:
+
+node scripts/setup.js db --sync pu.order.risk pu.order.risk.line
+
+seed tham số chính sách (`res_setting` category `pu.risk`) — idempotent, không ghi đè giá trị đã sửa:
+
+node scripts/setup.js install purchase
+
+Cấp quyền mới cho nhóm người dùng liên quan:
+- `pu_risk_view` — Xem kiểm soát rủi ro tồn kho
+- `pu_risk_save` — Lưu giải trình rủi ro tồn kho
+
+Cột giá trên trang tiếp tục ẩn theo quyền `pu_view_price` sẵn có.

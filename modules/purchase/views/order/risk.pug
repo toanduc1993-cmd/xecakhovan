@@ -1,0 +1,372 @@
+extends /layout
+block vars
+  - var title = 'Kiểm soát rủi ro tồn kho'
+  - var modelId = "pu.order.risk"
+
+block css
+  link(rel='stylesheet', href='/assets/purchase/risk.css')
+
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(:href="url_order", v-if="order.id")
+        i.flaticon2-back
+        | Về đơn
+      h3.kt-subheader__title
+        | #{title}
+        span(v-if="order.code")  · {{order.code}}
+      span.kt-subheader__desc(v-if="order.supplier_name") {{order.supplier_name}}
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-secondary(@click="load", :disabled="loading")
+          i.fa.fa-sync
+          |  Tính lại
+        |&nbsp;
+        if can_save
+          button.btn.btn-success(@click="save", :disabled="loading || !order.id")
+            i.fa.fa-save
+            |  Lưu bảng kiểm soát
+          |&nbsp;
+        button.btn.btn-primary(@click="print")
+          i.fa.fa-print
+          |  In / xuất PDF
+
+block main
+  .pu-risk
+    .alert.alert-warning.pu-risk__alert(v-for="w in warnings") {{w}}
+    .alert.alert-danger(v-if="error") {{error}}
+
+    //- 4 con số quyết định
+    .row.pu-risk__kpis
+      .col-md-3.col-sm-6
+        .kt-portlet.kt-portlet--height-fluid.pu-kpi
+          .pu-kpi__l Giá trị đơn
+          .pu-kpi__v(v-if="can_view_price") {{money_m(summary.money)}}
+            small  tr₫
+          .pu-kpi__v(v-else) —
+          .pu-kpi__d {{summary.sku_count}} SKU · {{num(summary.order_qty)}} ĐVCB
+      .col-md-3.col-sm-6
+        .kt-portlet.kt-portlet--height-fluid.pu-kpi
+          .pu-kpi__l DOI sau nhập
+          .pu-kpi__v(:class="doi_cls(summary.doi_after)") {{num(summary.doi_after)}}
+            small  ngày
+          .pu-kpi__d Mục tiêu {{params.doi_target}} · ngưỡng đỏ {{params.doi_red}}
+      .col-md-3.col-sm-6
+        .kt-portlet.kt-portlet--height-fluid.pu-kpi
+          .pu-kpi__l SKU cờ đỏ
+          .pu-kpi__v(:class="summary.red_count ? 'is-bad' : 'is-good'") {{summary.red_count}}
+          .pu-kpi__d {{summary.yellow_count}} cờ vàng cần giải trình
+      .col-md-3.col-sm-6
+        .kt-portlet.kt-portlet--height-fluid.pu-kpi
+          .pu-kpi__l Lệch so SL nên mua
+          .pu-kpi__v(:class="dev_cls(summary.dev_rate)") {{pct(summary.dev_rate)}}
+          .pu-kpi__d Nên mua {{num(summary.should_qty)}} · đề xuất {{num(summary.order_qty)}}
+
+    //- tham số chính sách
+    .kt-portlet.pu-risk__params
+      .kt-portlet__head
+        .kt-portlet__head-label
+          h3.kt-portlet__head-title Tham số kiểm soát
+        .kt-portlet__head-toolbar
+          span.pu-risk__lead
+            | Lead time:&nbsp;
+            b {{params_lead}} ngày
+            span(v-if="order.expected_delivery")  (giao dự kiến {{date(order.expected_delivery)}})
+      .kt-portlet__body
+        p.pu-risk__note
+          | Sửa ở đây, toàn bộ bảng bên dưới tự tính lại. Đây là chính sách tồn kho của công ty,
+          |  không phải cảm tính từng đơn. Lead time lấy từ ngày giao dự kiến trên đơn, sửa trên đơn mua.
+        .pu-params
+          .pu-prm(v-for="p in param_defs", :key="p.k")
+            label {{p.lbl}}
+            input(type="number", v-model.number="params[p.k]", @change="load")
+        .pu-risk__src DOI = Days of Inventory, số ngày bán hết lượng tồn đang có theo tốc độ bán hiện tại.
+
+    //- bảng chính
+    .kt-portlet
+      .kt-portlet__head
+        .kt-portlet__head-label
+          h3.kt-portlet__head-title Chi tiết theo SKU trên đơn
+        .kt-portlet__head-toolbar
+          span.pu-risk__sub Mọi số lượng theo ĐƠN VỊ CƠ BẢN · ô đậm = con số quyết định
+      .kt-portlet__body.kt-portlet__body--fit
+        .pu-tblwrap
+          table.pu-tbl
+            thead
+              tr.grp
+                th(colspan="4") A · Định danh
+                th(colspan="5") B · Lịch sử mua
+                th(colspan="7") C · Sức bán
+                th(colspan="5") D · Tồn kho
+                th(colspan="6") E · Quyết định
+                th(colspan="3") F · Cảnh báo
+              tr.hdr
+                th.l Mã SKU
+                th.l Tên hàng
+                th ĐVCB
+                th Quy cách
+                th.l Ngày nhập trước
+                th SL nhập trước
+                th Giá trước
+                th Giá nay
+                th % chênh giá
+                th Bán từ lần trước
+                th % tiêu thụ lô trước
+                th Bán T-3
+                th Bán T-2
+                th Bán T-1
+                th BQ 3 tháng
+                th Bán 30 ngày
+                th BQ /ngày
+                th Tồn hiện tại
+                th Hàng đang về
+                th Đã giữ cho khách
+                th Tồn khả dụng
+                th Cận date
+                th DOI hiện tại
+                th DOI mục tiêu
+                th SL nên mua
+                th SL đề xuất
+                th Lệch vs nên mua
+                th DOI sau nhập
+                th Giá trị tiền
+                th Cờ
+                th.l Lý do cảnh báo tự động
+                th.l Giải trình người mua
+            tbody
+              tr(v-for="l in lines", :key="l.product", :class="'f-' + l.flag")
+                td.l {{l.code}}
+                td.l
+                  | {{l.name}}
+                  span.pu-badge(v-if="l.is_combo") combo
+                td {{l.unit_name}}
+                td {{num(l.items_per_box)}}
+                td.l {{date(l.date_prev)}}
+                td {{num(l.qty_prev)}}
+                td {{money(l.price_prev)}}
+                td {{money(l.price_now)}}
+                td.calc(:class="{'is-bad': over(l.metrics.price_delta, params.price_up)}") {{pct(l.metrics.price_delta)}}
+                td {{num(l.sold_since)}}
+                td.calc(:class="{'is-warn': under(l.metrics.sell_thru, params.sell_thru)}") {{pct(l.metrics.sell_thru)}}
+                td {{num(l.m3)}}
+                td {{num(l.m2)}}
+                td {{num(l.m1)}}
+                td.calc {{num(l.metrics.avg3)}}
+                td {{num(l.d30)}}
+                td.calc {{num(l.metrics.per_day, 1)}}
+                td {{num(l.stock)}}
+                td(:title="intransit_title(l)") {{num(l.intransit)}}
+                td(:title="'Trong đó đã tạm giữ: ' + num(l.held)") {{num(l.reserved)}}
+                td.key {{num(l.metrics.avail)}}
+                td {{num(l.near_expiry)}}
+                td.calc {{num(l.metrics.doi_now)}}
+                td.calc {{params.doi_target}}
+                td.key {{num(l.metrics.should_qty)}}
+                td {{num(l.order_qty)}}
+                td.calc(:class="dev_cls(l.metrics.dev_rate)") {{pct(l.metrics.dev_rate)}}
+                td.key(:class="doi_cls(l.metrics.doi_after)") {{num(l.metrics.doi_after)}}
+                td.calc {{money(l.metrics.money)}}
+                td
+                  span.pu-flag(:class="l.flag") {{l.flag_text}}
+                td.why
+                  div(v-for="r in l.reasons") {{r}}
+                  div.pu-muted(v-for="n in l.notes") {{n}}
+                  span.pu-muted(v-if="!l.reasons.length && !l.notes.length") —
+                td.l
+                  input.form-control.form-control-sm(v-model="notes[l.product]",
+                    :readonly="!can_save", placeholder="Giải trình nếu có cờ")
+              tr(v-if="!lines.length && !loading")
+                td.l(colspan="32") Đơn chưa có dòng hàng nào.
+            tfoot
+              tr.total(v-if="lines.length")
+                td.l TỔNG {{summary.sku_count}} SKU
+                td(colspan="19")
+                td {{num(summary.avail)}}
+                td(colspan="3")
+                td {{num(summary.should_qty)}}
+                td {{num(summary.order_qty)}}
+                td
+                td {{num(summary.doi_after)}}
+                td {{money(summary.money)}}
+                td {{summary.red_count}} ĐỎ
+                td.l DOI bình quân toàn đơn sau nhập
+                td
+
+    //- quy tắc + điểm cần quyết định
+    .row
+      .col-md-7
+        .kt-portlet
+          .kt-portlet__head
+            .kt-portlet__head-label
+              h3.kt-portlet__head-title Quy tắc cờ cảnh báo
+          .kt-portlet__body
+            .pu-rules
+              .pu-rule(v-for="r in rules")
+                span.pu-flag(:class="r[0]") {{flag_text(r[0])}}
+                span {{r[1]}}
+            .pu-risk__src
+              | Cờ ĐỎ = không duyệt cho tới khi có phương án xử lý. Cờ VÀNG = duyệt được nhưng phải
+              |  có giải trình ghi vào cột cuối. Trang này chỉ cảnh báo, không chặn chuyển trạng thái đơn.
+      .col-md-5
+        .kt-portlet
+          .kt-portlet__head
+            .kt-portlet__head-label
+              h3.kt-portlet__head-title Điểm cần quyết định
+          .kt-portlet__body.pu-sowhat
+            p
+              b Hàng đang về là nguồn tồn chết số một.
+              |  Người mua thường nhìn tồn thực tế trong kho mà quên lô đã duyệt chưa nhận, nên đặt trùng.
+            p
+              b Kinh doanh phải ký cam kết sản lượng.
+              |  Nếu chỉ Mua hàng và Kho ký, tồn chết trở thành lỗi vô chủ.
+            p
+              b DOI sau nhập là con số duy nhất cần nhìn nếu chỉ được nhìn một con số.
+
+    .pu-signs
+      .pu-sign
+        b Người lập đơn
+        span Mua hàng — ký, ghi rõ họ tên, ngày
+      .pu-sign
+        b Xác nhận tồn kho
+        span Thủ kho — ký, ghi rõ họ tên, ngày
+      .pu-sign
+        b Cam kết sản lượng
+        span Kinh doanh — ký, ghi rõ họ tên, ngày
+      .pu-sign
+        b Phê duyệt
+        span Ban Giám đốc — ký, ghi rõ họ tên, ngày
+
+block script
+  script.
+    new Vue({
+      el: '#vueapp',
+      data: {
+        order_id: parseInt('#{order}', 10) || 0,
+        order: {},
+        lines: [],
+        summary: {sku_count: 0, red_count: 0, yellow_count: 0, order_qty: 0, should_qty: 0, money: 0},
+        params: {},
+        notes: {},
+        warnings: [],
+        rules: [],
+        loading: false,
+        error: '',
+        can_save: #{can_save ? 'true' : 'false'},
+        can_view_price: #{can_view_price ? 'true' : 'false'},
+        params_lead: 0,
+        param_defs: [
+          {k: 'doi_target', lbl: 'DOI mục tiêu (ngày)'},
+          {k: 'doi_red', lbl: 'Ngưỡng DOI cờ ĐỎ (ngày)'},
+          {k: 'price_up', lbl: 'Ngưỡng tăng giá (%)'},
+          {k: 'sell_thru', lbl: 'Tiêu thụ lô trước tối thiểu (%)'},
+          {k: 'trend_down', lbl: 'Ngưỡng giảm sức bán (%)'},
+          {k: 'dev_max', lbl: 'Ngưỡng lệch SL đề xuất (%)'},
+          {k: 'exp_max', lbl: 'Tỉ lệ cận date tối đa (%)'},
+          {k: 'exp_months', lbl: 'Cận date khi còn dưới (tháng)'},
+          {k: 'intransit_days', lbl: 'Hàng đang về coi là đủ (ngày)'}
+        ]
+      },
+      computed: {
+        url_order(){
+          return '#{url("pu-orders-form")}?id=' + this.order.id;
+        }
+      },
+      methods: {
+        num(v, dg){
+          if (v === null || v === undefined || isNaN(v)) return '—';
+          return Number(v).toLocaleString('vi-VN', {minimumFractionDigits: dg || 0, maximumFractionDigits: dg || 0});
+        },
+        money(v){
+          if (!this.can_view_price) return '•••';
+          return this.num(v);
+        },
+        money_m(v){
+          if (!this.can_view_price) return '•••';
+          return this.num((v || 0) / 1e6, 1);
+        },
+        pct(v){
+          if (v === null || v === undefined || isNaN(v)) return '—';
+          return (v > 0 ? '+' : '') + (v * 100).toLocaleString('vi-VN', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + '%';
+        },
+        date(v){
+          return v ? moment(v).format('DD/MM/YYYY') : '—';
+        },
+        over(v, threshold){
+          return v !== null && v !== undefined && v > threshold / 100;
+        },
+        under(v, threshold){
+          return v !== null && v !== undefined && v < threshold / 100;
+        },
+        doi_cls(v){
+          if (v === null || v === undefined) return '';
+          if (v > this.params.doi_red) return 'is-bad';
+          if (v > this.params.doi_target * 1.4) return 'is-warn';
+          return 'is-good';
+        },
+        dev_cls(v){
+          if (v === null || v === undefined) return '';
+          return Math.abs(v) > this.params.dev_max / 100 ? 'is-warn' : '';
+        },
+        flag_text(f){
+          return {red: 'ĐỎ', yellow: 'VÀNG', green: 'XANH'}[f] || f;
+        },
+        intransit_title(l){
+          if (!l.intransit_orders || !l.intransit_orders.length) return '';
+          return 'Đơn đang về: ' + l.intransit_orders.map(function(o){ return o.code; }).join(', ');
+        },
+        load(){
+          var vm = this;
+          if (!this.order_id){ this.error = 'Thiếu mã đơn mua trên đường dẫn (?order=...)'; return; }
+          this.loading = true;
+          this.error = '';
+          return this.$execute('pu.order.risk', 'analyze', [this.order_id, this.params]).then(function(res){
+            vm.loading = false;
+            if (!res.body.ok){ vm.error = res.body.message; return; }
+            var r = res.body.result;
+            vm.order = r.order;
+            vm.lines = r.lines;
+            vm.summary = r.summary;
+            vm.params = r.params;
+            vm.params_lead = r.lead.days;
+            vm.warnings = r.warnings;
+            vm.can_view_price = r.can_view_price;
+          }).catch(function(e){
+            vm.loading = false;
+            vm.error = (e && e.message) || 'Không tải được dữ liệu';
+          });
+        },
+        load_saved(){
+          var vm = this;
+          return this.$execute('pu.order.risk', 'by_order', [this.order_id]).then(function(res){
+            if (!res.body.ok || !res.body.result) return;
+            //chỉ lấy lại giải trình đã lưu, số liệu luôn tính mới
+            res.body.result.lines.forEach(function(l){
+              if (l.note) Vue.set(vm.notes, l.product, l.note);
+            });
+          });
+        },
+        save(){
+          var vm = this;
+          this.loading = true;
+          return this.$execute('pu.order.risk', 'save', [this.order_id, this.params, this.notes]).then(function(res){
+            vm.loading = false;
+            if (!res.body.ok) return toastr.error(res.body.message);
+            toastr.success('Đã lưu bảng kiểm soát.');
+          }).catch(function(e){
+            vm.loading = false;
+            toastr.error((e && e.message) || 'Lưu thất bại');
+          });
+        },
+        print(){
+          window.print();
+        }
+      },
+      created(){
+        this.rules = !{JSON.stringify(rules)};
+        this.params = !{JSON.stringify(params)};
+      },
+      mounted(){
+        var vm = this;
+        this.load().then(function(){ return vm.load_saved(); });
+      }
+    });

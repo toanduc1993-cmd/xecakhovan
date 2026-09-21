@@ -76,6 +76,27 @@ ctrl.import = async function(req, res, next){
     }
 }
 
+/**
+ * Bảng kiểm soát rủi ro tồn kho của một đơn mua (?order=<id>).
+ * Thin adapter: check quyền → nạp tham số chính sách → render. Số liệu do Vue gọi
+ * pu.order.risk.analyze() lấy về.
+ */
+ctrl.order_risk = async function (req, res, next) {
+    try {
+        req.required(_actions.RISK_VIEW);
+        const Risk = req.db.getModel('pu.order.risk', {user: req.user});
+        res.render('purchase:order/risk', {
+            order: req.query.order || 0,
+            params: await Risk.read_params(),
+            rules: require('./lib/risk-flags').RULES,
+            can_save: req.allowTo(_actions.RISK_SAVE),
+            can_view_price: req.allowTo(_actions.VIEW_PRICE),
+        });
+    } catch (e) {
+        next(e)
+    }
+}
+
 ctrl.orders_return = async function (req, res, next) {
     try {
         const OrderReturn = req.db.getModel("pu.order.return", {user: req.user});

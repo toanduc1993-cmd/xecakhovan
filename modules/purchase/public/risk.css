@@ -1,0 +1,116 @@
+/*
+ * Bảng kiểm soát rủi ro tồn kho — module Mua hàng.
+ * Bảng màu "Hoàng Kim" của mẫu gốc, GIỚI HẠN trong .pu-risk để không đụng theme Metronic
+ * của phần còn lại. Mục tiêu chính: bản in/PDF đọc được, 32 cột vẫn không vỡ.
+ */
+.pu-risk {
+  --pu-ink: #23282E;
+  --pu-ink2: #57503F;
+  --pu-muted: #8B8470;
+  --pu-hair: #E5DCC2;
+  --pu-hair2: #D3C79E;
+  --pu-gold: #C9A227;
+  --pu-gold-text: #8F6A0A;
+  --pu-gold-pale: #F1E4BB;
+  --pu-gold-wash: #F8F1DC;
+  --pu-band: #F5EEDA;
+  --pu-good: #1E7A46;
+  --pu-bad: #B3392E;
+  --pu-warn: #A06E00;
+  --pu-red-bg: #FBE4E0;
+  --pu-yel-bg: #FBF0CC;
+  --pu-grn-bg: #DFEFE6;
+}
+
+.pu-risk .is-good { color: var(--pu-good); font-weight: 600; }
+.pu-risk .is-bad  { color: var(--pu-bad);  font-weight: 600; }
+.pu-risk .is-warn { color: var(--pu-warn); font-weight: 600; }
+.pu-risk .pu-muted { color: var(--pu-muted); }
+
+.pu-risk__alert { margin-bottom: 10px; }
+.pu-risk__note { color: var(--pu-muted); font-size: 13px; margin-bottom: 12px; }
+.pu-risk__src  { color: var(--pu-muted); font-size: 11.5px; border-top: 1px solid var(--pu-hair);
+                 margin-top: 12px; padding-top: 8px; }
+.pu-risk__sub  { color: var(--pu-muted); font-size: 12px; }
+.pu-risk__lead { font-size: 13px; color: var(--pu-ink2); }
+.pu-risk__lead b { color: var(--pu-gold-text); }
+
+/* --- 4 con số quyết định --- */
+.pu-kpi { padding: 14px 16px 13px; border-top: 3px solid var(--pu-gold); }
+.pu-kpi__l { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+             color: var(--pu-muted); }
+.pu-kpi__v { font-size: 27px; font-weight: 700; font-variant-numeric: tabular-nums;
+             letter-spacing: -.015em; margin: 5px 0 2px; color: var(--pu-ink); }
+.pu-kpi__v small { font-size: 14px; font-weight: 600; color: var(--pu-ink2); }
+.pu-kpi__d { font-size: 12px; color: var(--pu-muted); }
+
+/* --- tham số --- */
+.pu-params { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 6px 18px; }
+.pu-prm { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+          border-bottom: 1px dashed var(--pu-hair); padding: 6px 0; }
+.pu-prm label { font-size: 12.5px; color: var(--pu-ink2); flex: 1; margin: 0; }
+.pu-prm input { width: 84px; flex: none; text-align: right; font-variant-numeric: tabular-nums;
+                background: var(--pu-gold-wash); border: 1px solid var(--pu-hair2);
+                border-radius: 5px; padding: 3px 6px; font-size: 13px; }
+.pu-prm input:focus { outline: 2px solid var(--pu-gold); outline-offset: 0; }
+
+/* --- bảng 32 cột --- */
+.pu-tblwrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.pu-tbl { border-collapse: collapse; width: 100%; font-size: 12.5px; min-width: 1900px; }
+.pu-tbl thead .grp th { background: var(--pu-gold); color: #fff; font-size: 10.5px; letter-spacing: .1em;
+  text-transform: uppercase; font-weight: 700; text-align: center; padding: 5px 8px;
+  border: 1px solid var(--pu-hair2); }
+.pu-tbl thead .hdr th { font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase;
+  color: var(--pu-muted); font-weight: 700; text-align: right; padding: 7px 8px;
+  border-bottom: 2px solid var(--pu-hair2); background: var(--pu-band); vertical-align: bottom; }
+.pu-tbl thead .hdr th.l { text-align: left; }
+.pu-tbl td { padding: 5px 8px; border-bottom: 1px solid var(--pu-hair); text-align: right;
+  font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--pu-ink2); }
+.pu-tbl td.l { text-align: left; }
+.pu-tbl td.calc { color: var(--pu-ink); font-weight: 500; }
+.pu-tbl td.key { font-weight: 700; color: var(--pu-ink); background: var(--pu-gold-wash); }
+.pu-tbl tbody tr:hover td { background: var(--pu-band); }
+.pu-tbl tbody tr.f-red td:first-child { box-shadow: inset 3px 0 0 var(--pu-bad); }
+.pu-tbl tbody tr.f-yellow td:first-child { box-shadow: inset 3px 0 0 var(--pu-warn); }
+.pu-tbl tbody tr.f-green td:first-child { box-shadow: inset 3px 0 0 var(--pu-good); }
+.pu-tbl tfoot tr.total td { font-weight: 700; color: var(--pu-ink);
+  border-top: 2px solid var(--pu-hair2); border-bottom: none; background: var(--pu-gold-pale); }
+.pu-tbl td.why { white-space: normal; min-width: 240px; font-size: 12px; text-align: left; }
+.pu-tbl td.l input { min-width: 200px; }
+
+.pu-flag { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 11px;
+           font-weight: 700; letter-spacing: .04em; }
+.pu-flag.red    { background: var(--pu-red-bg); color: var(--pu-bad); }
+.pu-flag.yellow { background: var(--pu-yel-bg); color: var(--pu-warn); }
+.pu-flag.green  { background: var(--pu-grn-bg); color: var(--pu-good); }
+.pu-badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 3px;
+            background: var(--pu-gold-pale); color: var(--pu-gold-text); font-size: 10px;
+            font-weight: 700; text-transform: uppercase; }
+
+/* --- quy tắc & kết luận --- */
+.pu-rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 22px; }
+.pu-rule { display: flex; gap: 9px; align-items: baseline; font-size: 13px; color: var(--pu-ink2);
+           padding: 4px 0; border-bottom: 1px dashed var(--pu-hair); }
+.pu-sowhat p { margin: 6px 0; color: var(--pu-ink2); }
+.pu-sowhat b { color: var(--pu-ink); }
+
+/* --- chữ ký --- */
+.pu-signs { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 18px; margin: 22px 0 10px; }
+.pu-sign { border-top: 1px solid var(--pu-hair2); padding-top: 10px; min-height: 90px; }
+.pu-sign b { display: block; font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase;
+             color: var(--pu-gold-text); }
+.pu-sign span { font-size: 12px; color: var(--pu-muted); }
+
+/* --- bản in --- */
+@media print {
+  .kt-header, .kt-aside, .kt-subheader, .kt-footer, .pu-risk__params, .pu-risk__alert { display: none !important; }
+  .kt-content, .kt-container, .kt-portlet { padding: 0 !important; margin: 0 0 8px !important;
+    box-shadow: none !important; border: none !important; }
+  .pu-tblwrap { overflow: visible !important; }
+  .pu-tbl { min-width: 0; font-size: 8px; }
+  .pu-tbl td, .pu-tbl thead .hdr th { padding: 2px 3px; }
+  .pu-tbl td.why { min-width: 0; }
+  .pu-signs { page-break-inside: avoid; }
+  .pu-kpi { border-top-width: 2px; }
+}

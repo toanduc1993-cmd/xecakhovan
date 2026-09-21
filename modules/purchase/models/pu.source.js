@@ -41,7 +41,16 @@ class PUSource extends Model {
         });
         return rs.rows;
     }
-    async count_purchasing(owner, products){
+    /**
+     * Hàng đang về = SL trên các đơn mua có pu_status.purchasing = true (20/30/40).
+     *
+     * @param {number} [owner] chủ hàng
+     * @param {number[]} [products]
+     * @param {number} [exclude_order] bỏ qua một đơn. Dùng khi đang xem chính đơn đó: nếu không
+     *   loại ra, SL của nó vừa nằm trong "hàng đang về" vừa nằm trong "SL đề xuất" → tính trùng.
+     *   Bỏ trống = giữ nguyên hành vi cũ cho các caller sẵn có.
+     */
+    async count_purchasing(owner, products, exclude_order){
         let sql =  `SELECT l.product, l.qty_base, o.code as po_code, l.order_id , o.owner as owner
         FROM pu_order_line AS l
         JOIN pu_order AS o ON o.id = l.order_id
@@ -52,6 +61,9 @@ class PUSource extends Model {
         }
         if (owner){
             domains.push(['o.owner', '=', owner]);
+        }
+        if (exclude_order){
+            domains.push(['o.id', '<>', exclude_order]);
         }
         let where = this.db.utils.evalPrefix(domains);
         sql += ' WHERE ' + where.text;

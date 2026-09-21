@@ -25,6 +25,10 @@ block subheader
           | Chi khác
         button.btn.btn-primary(@click="dlpay_show")
           | Thanh toán
+        a.btn.btn-icon.btn-warning(:href="url_risk(model)", target="_blank",
+          title="Bảng kiểm soát rủi ro tồn kho", v-show="model.id > 0")
+          i.fa.fa-exclamation-triangle
+        |&nbsp;&nbsp;
         print-dialog(title="In đơn hàng", 
           model="pu.order", recordid=record, :category="print_category")
         |&nbsp;&nbsp;
@@ -1045,6 +1049,9 @@ block script
         },
         product_url(id){
           return `#{url("product-view")}?id=${id}`;
+        },
+        url_risk(item){
+          return '#{url("pu-order-risk")}?order=' + item.id;
         },
         url_th(item){
           let check = this.check_status_th(item);
