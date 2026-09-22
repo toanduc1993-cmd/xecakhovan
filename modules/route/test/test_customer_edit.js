@@ -174,3 +174,135 @@ describe('DMS hàng đợi duyệt · rt.customer.draft.pending (BE-3)', () => {
         assert.deepEqual(await m.pending(), []);
     });
 });
+
+/* ===================== BE-4 · sửa ĐỊA CHỈ: ward_id + address_raw → res_address ===================== */
+/**
+ * App KHÔNG gửi `address` (id res_address) — nó không nằm trong GENERAL_FIELDS nên sẽ bị
+ * splitCustomerFields loại ÂM THẦM. Hợp đồng: gửi `ward_id` + `address_raw` (số nhà/đường),
+ * BE dựng/khớp res_address lúc DUYỆT rồi gán `wh_customer.address`.
+ */
+describe('DMS sửa địa chỉ KH · ward_id + address_raw (BE-4)', () => {
+    const WARDS = { 12: { id: 12, name: 'Phường Nhân Chính' }, 11: { id: 11, name: 'Phường Mai Dịch' } };
+
+    function makeMobileAddr(fx = {}) {
+        const draftWrites = [];
+        const db = baseDb({
+            'rt.customer.draft': { first: async () => null, write: async (a) => { draftWrites.push(a); return { id: 1, ...a }; } },
+            'rt.route.assignment': { search: async () => [{ saleman: 7, route: 10, from_date: null, to_date: null }] },
+            'rt.route.line': { first: async () => ({ id: 50, route: 10, customer: 115, active: true }) },
+            'rt.customer.ext': {
+                first: async () => ({ id: 4, customer: 115, contact_name: 'Chị Hiền' }),
+                _customer_segment: async () => 'N3',
+            },
+            'res.address.entity': { findById: async (id) => WARDS[id] || null },
+        });
+        const m = new RtMobile(db);
+        m.context = { user: { id: 7 } };
+        return { m, draftWrites, fx };
+    }
+
+    it('gửi ward_id + address_raw → draft giữ nguyên cả cặp cho lúc duyệt', async () => {
+        const { m, draftWrites } = makeMobileAddr();
+        await m.customer_request_edit({
+            client_uuid: 'a1', customer: 115,
+            changes: { ward_id: 12, address_raw: '15 Cầu Giấy' },
+        });
+        assert.deepEqual(draftWrites[0].license_data.changes, { ward_id: 12, address_raw: '15 Cầu Giấy' });
+    });
+
+    it('ward_id không có thật → chặn NGAY lúc sale gửi, KHÔNG tạo draft', async () => {
+        const { m, draftWrites } = makeMobileAddr();
+        await assert.rejects(
+            () => m.customer_request_edit({ client_uuid: 'a2', customer: 115, changes: { ward_id: 999 } }),
+            /Phường\/Xã không hợp lệ/,
+        );
+        assert.equal(draftWrites.length, 0);
+    });
+
+    function makeApproveAddr(fx = {}) {
+        const whWrites = []; const addrCalls = [];
+        const wh = {
+            columns: [], tableName: 'wh_customer',
+            first: async () => null, // không trùng SĐT
+            findById: async () => ({ id: 5, address: 84, address_raw: fx.currentLine1 !== undefined ? fx.currentLine1 : '12 Cầu Giấy' }),
+            write: async (a) => { whWrites.push(a); return { id: a.id }; },
+        };
+        const address = {
+            find_or_create: async (a) => { addrCalls.push(a); return { id: 900 + a.ward_id }; },
+        };
+        const models = {
+            'wh.customer': wh,
+            'res.address': address,
+            'res.address.entity': { findById: async (id) => WARDS[id] || null },
+        };
+        const ext = new RtCustomerExt(baseDb(models));
+        ext.context = { user: { id: 11, username: 'asm' } };
+        ext.first = async () => ({ id: 3, customer: 5, contact_name: 'Chị Hiền', status: 'active' });
+        ext._customer_segment = async () => 'N3';
+        ext.write = async (a) => ({ id: a.id || 3 });
+
+        const draft = new RtCustomerDraft(baseDb(Object.assign({}, models, { 'rt.customer.ext': ext })));
+        draft.context = { user: { id: 11, username: 'asm' } };
+        draft.findById = async () => fx.draft;
+        draft.write = async (a) => ({ id: a.id, status: a.status });
+        return { draft, whWrites, addrCalls };
+    }
+
+    it('duyệt → dựng res_address từ (ward_id, line1) rồi gán wh_customer.address', async () => {
+        const { draft, whWrites, addrCalls } = makeApproveAddr({
+            draft: { id: 20, license_data: { edit_for: 5, changes: { ward_id: 12, address_raw: '15 Cầu Giấy' } } },
+        });
+        await draft.approve({ id: 20 });
+        assert.deepEqual(addrCalls, [{ ward_id: 12, line1: '15 Cầu Giấy' }]);
+        assert.equal(whWrites[0].address, 912);
+        assert.equal(whWrites[0].address_raw, '15 Cầu Giấy');
+        assert.ok(!('ward_id' in whWrites[0]), 'ward_id KHÔNG phải cột wh_customer');
+    });
+
+    it('chỉ đổi xã (không gửi address_raw) → giữ nguyên số nhà hiện có của KH', async () => {
+        const { draft, whWrites, addrCalls } = makeApproveAddr({
+            draft: { id: 21, license_data: { edit_for: 5, changes: { ward_id: 11 } } },
+        });
+        await draft.approve({ id: 21 });
+        assert.deepEqual(addrCalls, [{ ward_id: 11, line1: '12 Cầu Giấy' }]);
+        assert.equal(whWrites[0].address, 911);
+    });
+
+    it('không gửi ward_id → KHÔNG đụng địa chỉ (không tạo res_address)', async () => {
+        const { draft, whWrites, addrCalls } = makeApproveAddr({
+            draft: { id: 22, license_data: { edit_for: 5, changes: { name: 'Tên mới' } } },
+        });
+        await draft.approve({ id: 22 });
+        assert.deepEqual(addrCalls, []);
+        assert.ok(!('address' in whWrites[0]));
+    });
+
+    it('ward_id lạ lúc duyệt → ném lỗi, KHÔNG ghi gì vào wh.customer', async () => {
+        const { draft, whWrites } = makeApproveAddr({
+            draft: { id: 23, license_data: { edit_for: 5, changes: { ward_id: 999 } } },
+        });
+        await assert.rejects(() => draft.approve({ id: 23 }), /Phường\/Xã không tồn tại/);
+        assert.equal(whWrites.length, 0);
+    });
+
+    it('bảng duyệt hiện Phường/Xã theo TÊN (không phải id)', async () => {
+        const db = baseDb({
+            'wh.customer': { first: async () => ({ id: 5, code: 'KH005', name: 'Tạp hóa A', address: 84 }) },
+            'rt.customer.ext': { first: async () => ({ id: 9, customer: 5 }) },
+            'user': { search: async () => [{ id: 7, username: 'asm01', name: 'CVKD Bình' }] },
+            'res.address': { findById: async () => ({ id: 84, ward: 'Phường Mai Dịch', line1: '12 Cầu Giấy' }) },
+            'res.address.entity': { findById: async (id) => WARDS[id] || null },
+        });
+        const m = new RtCustomerDraft(db);
+        m.context = { user: { id: 11 } };
+        m.search = async () => [
+            { id: 30, saleman: 7, license_data: { edit_for: 5, changes: { ward_id: 12, address_raw: '15 Cầu Giấy' } } },
+        ];
+        const [row] = await m.pending();
+        const ward = row.diff.find((d) => d.field === 'ward');
+        assert.deepEqual({ label: ward.label, old: ward.old, new: ward.new },
+            { label: 'Phường/Xã', old: 'Phường Mai Dịch', new: 'Phường Nhân Chính' });
+        // ward_id thô KHÔNG hiện cho người duyệt.
+        assert.ok(!row.diff.some((d) => d.field === 'ward_id'));
+    });
+});

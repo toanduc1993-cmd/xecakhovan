@@ -71,17 +71,20 @@ describe('E-BE-9 · rt.report methods', () => {
     it('visit_detail gom visit + ảnh trưng bày + nhóm KH', async () => {
         const m = makeReport({
             'rt.visit': { search: async () => [{
-                id: 10, customer: 99, saleman_name: 'A', customer_code: 'KH1', customer_name: 'KH Một',
+                id: 10, customer: 99, saleman: 7, saleman_name: 'A', customer_code: 'KH1', customer_name: 'KH Một',
                 customer_contact_number: '09', customer_address_raw: 'HN',
                 checkin_at: '2026-06-01T01:00:00Z', checkout_at: '2026-06-01T01:30:00Z',
                 duration_minutes: 30, checkin_photo: 'rt/ci.jpg',
             }] },
             'rt.visit.step': { search: async () => [{ visit: 10, step: 'display_photo', photos: ['rt/d1.jpg', { file_id: 'rt/d2.jpg' }] }] },
             'sale.customer.group.member': { search: async () => [{ customer: 99, customer_group_name: 'Rượu' }] },
+            'user': { search: async () => [{ id: 7, party_id: 70 }] },
+            'wh.storer.user': { search: async () => [{ party: 70, storer_name: 'VNPOST' }] },
         });
         const rows = await m.visit_detail({ from: '2026-06-01', to: '2026-06-30', photo_base: 'http://h' });
         assert.equal(rows.length, 1);
         assert.equal(rows[0]['Mã KH'], 'KH1');
+        assert.equal(rows[0]['Chủ hàng'], 'VNPOST');
         assert.equal(rows[0]['Nhóm KH'], 'Rượu');
         assert.equal(rows[0]['Số giờ'], '0:30');
         assert.equal(rows[0]['Ảnh 1'], 'http://h/rt/ci.jpg');
@@ -97,9 +100,42 @@ describe('E-BE-9 · rt.report methods', () => {
             'rt.visit': { search: async () => [{ id: 1, customer: 5, saleman_name: 'A', checkin_at: '2026-06-01T01:00:00Z' }] },
             'rt.visit.step': { search: async () => [] },
             // không có sale.customer.group.member → _customer_groups soft-fail
+            // không có user / wh.storer.user → _saleman_owners soft-fail
         });
         const rows = await m.visit_detail({});
         assert.equal(rows[0]['Nhóm KH'], '');
+        assert.equal(rows[0]['Chủ hàng'], '');
+    });
+    it('visit_detail: 1 NVKD nhiều chủ hàng → liệt kê, sale khác chủ hàng không lẫn', async () => {
+        const m = makeReport({
+            'rt.visit': { search: async () => [
+                { id: 1, customer: 5, saleman: 7, saleman_name: 'A', checkin_at: '2026-06-01T01:00:00Z' },
+                { id: 2, customer: 6, saleman: 8, saleman_name: 'B', checkin_at: '2026-06-01T02:00:00Z' },
+            ] },
+            'rt.visit.step': { search: async () => [] },
+            'sale.customer.group.member': { search: async () => [] },
+            'user': { search: async () => [{ id: 7, party_id: 70 }, { id: 8, party_id: 80 }] },
+            'wh.storer.user': { search: async () => [
+                { party: 70, storer_name: 'VNPOST' },
+                { party: 70, storer_name: 'Liberico' },
+                { party: 70, storer_name: 'VNPOST' }, // bản ghi trùng ở bảng cũ → không lặp tên
+                { party: 80, storer_name: 'MRO' },
+            ] },
+        });
+        const rows = await m.visit_detail({});
+        assert.equal(rows[0]['Chủ hàng'], 'VNPOST, Liberico');
+        assert.equal(rows[1]['Chủ hàng'], 'MRO');
+    });
+    it('visit_detail: NVKD chưa gán chủ hàng → cột rỗng', async () => {
+        const m = makeReport({
+            'rt.visit': { search: async () => [{ id: 1, customer: 5, saleman: 9, saleman_name: 'C', checkin_at: '2026-06-01T01:00:00Z' }] },
+            'rt.visit.step': { search: async () => [] },
+            'sale.customer.group.member': { search: async () => [] },
+            'user': { search: async () => [{ id: 9, party_id: 90 }] },
+            'wh.storer.user': { search: async () => [] },
+        });
+        const rows = await m.visit_detail({});
+        assert.equal(rows[0]['Chủ hàng'], '');
     });
 });
 
@@ -153,6 +189,7 @@ describe('E-BE-9 · buildVisitDetailRows', () => {
         const [r] = buildVisitDetailRows([visit], { photoBase: 'http://h' });
         assert.equal(r['STT'], 1);
         assert.equal(r['Nhân viên'], 'Ngô Thị Vân Anh');
+        assert.equal(r['Chủ hàng'], '');
         assert.equal(r['Mã KH'], 'HNO_03567');
         assert.equal(r['SĐT'], '0376126848');
         assert.equal(r['Số giờ'], '0:13');
@@ -171,6 +208,12 @@ describe('E-BE-9 · buildVisitDetailRows', () => {
         assert.equal(rl['Check in'], '03:00');
         assert.equal(rl['Ngày'], '02/06/2026');
         assert.equal(rl['Thứ'], 'T3');
+    });
+    it('Chủ hàng lấy theo ownersBySaleman của NVKD', () => {
+        const [r] = buildVisitDetailRows([{ ...visit, saleman: 7 }], { ownersBySaleman: { 7: 'VNPOST, Liberico' } });
+        assert.equal(r['Chủ hàng'], 'VNPOST, Liberico');
+        const [other] = buildVisitDetailRows([{ ...visit, saleman: 8 }], { ownersBySaleman: { 7: 'VNPOST' } });
+        assert.equal(other['Chủ hàng'], '');
     });
     it('Nhóm KH lấy theo groupsByCustomer; ảnh trưng bày nối sau ảnh check-in', () => {
         const [r] = buildVisitDetailRows([visit], {

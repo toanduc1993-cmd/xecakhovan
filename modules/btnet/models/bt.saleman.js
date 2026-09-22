@@ -473,7 +473,8 @@ class BtnetSaleman extends Model {
      * rt_route_line). route không hợp lệ → KH vẫn tạo, bỏ qua yêu cầu + trả cảnh báo.
      * body { name, contact_number, ward_id, address_raw|line1, lat?, lng?, notes, segment?,
      *        email?, tax_code?, contact_name?, zalo_phone?, zalo_account?, facebook_url?, route? }
-     * → { id, code, name, lat, lng, segment, route_join? }
+     * → { id, code, name, lat, lng, segment, route_join? } — `route_join.status`:
+     *   'joined' (đã vào tuyến) | 'skipped' (KH vẫn tạo, kèm warning).
      */
     async create_customer(arg) {
         arg = arg || {};
@@ -556,40 +557,42 @@ class BtnetSaleman extends Model {
             this.log.warn({ err: e.message, customer: full.id }, 'C1 ghi rt_customer_saleman (created) thất bại — KH đã tạo');
         }
         const out = { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng, segment: arg.segment || null };
-        // B1 — sau khi KH đã tạo xong: yêu cầu gia nhập tuyến (không bao giờ làm hỏng việc tạo KH).
+        // B1 — sau khi KH đã tạo xong: thêm thẳng vào tuyến sale chọn
+        // (không bao giờ làm hỏng việc tạo KH).
         if (arg.route != null && arg.route !== '') {
-            out.route_join = await this._request_route_join(full.id, arg.route);
+            out.route_join = await this._join_route(full.id, arg.route);
         }
         return out;
     }
 
     /**
-     * B1 — Gửi yêu cầu gia nhập tuyến cho KH vừa tạo. Validate: tuyến phải nằm trong tuyến sale được
-     * phân (rt_route_assignment hiệu lực) và KH chưa ở trong tuyến đó. Vi phạm / lỗi → KHÔNG ném
-     * (KH đã tạo xong), trả { status: 'skipped', warning } để App hiện cảnh báo mềm.
-     * Hợp lệ → { status: 'pending', request_id, route } (idempotent theo (customer, route)).
+     * B1 — Thêm KH vừa tạo VÀO THẲNG tuyến sale chọn. KHÔNG còn bước duyệt: sale chỉ thêm được
+     * vào tuyến CỦA CHÍNH MÌNH (rt_route_assignment hiệu lực) nên không cần người thứ hai gác.
+     *
+     * Vi phạm phân công / lỗi → KHÔNG ném (KH đã tạo xong), trả { status:'skipped', warning }
+     * để App cảnh báo mềm. Thành công → { status:'joined', route, existed, line }.
+     * Idempotent: KH đã ở trong tuyến → joined + existed:true (kết quả cuối giống nhau).
      */
-    async _request_route_join(customerId, routeArg) {
+    async _join_route(customerId, routeArg) {
         const route = Number(routeArg);
         if (!Number.isFinite(route) || route <= 0) {
-            return { status: 'skipped', route: routeArg, warning: 'Tuyến không hợp lệ — KH đã tạo, chưa gửi yêu cầu gia nhập tuyến' };
+            return { status: 'skipped', route: routeArg, warning: 'Tuyến không hợp lệ — KH đã tạo, chưa thêm vào tuyến' };
         }
         try {
             const myRoutes = await routeIdsOfSaleman(this.db, this.user.id);
             if (!myRoutes.includes(route)) {
-                return { status: 'skipped', route, warning: 'Tuyến không thuộc phân công của bạn — KH đã tạo, chưa gửi yêu cầu gia nhập tuyến' };
+                return { status: 'skipped', route, warning: 'Tuyến không thuộc phân công của bạn — KH đã tạo, chưa thêm vào tuyến' };
             }
-            const Line = this.db.getModel('rt.route.line');
-            const inRoute = await Line.first([['route', '=', route], ['customer', '=', customerId], ['active', '=', true]]);
-            if (inRoute) {
-                return { status: 'skipped', route, warning: 'KH đã có trong tuyến này — không cần gửi yêu cầu' };
-            }
-            const Draft = this.db.getModel('rt.customer.draft');
-            const r = await Draft.request_route_join({ customer: customerId, route, saleman: this.user.id });
-            return { status: 'pending', route, request_id: r.id, existed: !!r.existed };
+            // Ghi QUA MODEL (không INSERT thẳng): rt.route.line.write tự khử trùng, tái dùng dòng
+            // inactive và rebuild bridge bt_saleman_route → App thấy KH trong tuyến ngay lần sync sau.
+            const Line = this.db.getModel('rt.route.line', { user: this.user });
+            const existed = await Line.first([['route', '=', route], ['customer', '=', customerId], ['active', '=', true]]);
+            if (existed) return { status: 'joined', route, existed: true, line: existed.id };
+            const rec = await Line.write({ route, customer: customerId, active: true });
+            return { status: 'joined', route, existed: false, line: rec && rec.id };
         } catch (e) {
-            this.log.warn({ err: e.message, customer: customerId, route }, 'B1 gửi yêu cầu gia nhập tuyến thất bại — KH đã tạo');
-            return { status: 'skipped', route, warning: 'Không gửi được yêu cầu gia nhập tuyến: ' + e.message };
+            this.log.warn({ err: e.message, customer: customerId, route }, 'B1 thêm KH vào tuyến thất bại — KH đã tạo');
+            return { status: 'skipped', route, warning: 'Không thêm được vào tuyến: ' + e.message };
         }
     }
 

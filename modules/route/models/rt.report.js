@@ -122,14 +122,55 @@ class RtReport extends Model {
 
         const visitIds = visits.map((v) => v.id);
         const custIds = [...new Set(visits.map((v) => v.customer).filter((x) => x != null))];
+        const saleIds = [...new Set(visits.map((v) => v.saleman).filter((x) => x != null))];
 
-        const [displayPhotosByVisit, groupsByCustomer, notesBy] = await Promise.all([
+        const [displayPhotosByVisit, groupsByCustomer, notesBy, ownersBySaleman] = await Promise.all([
             this._display_photos(visitIds),
             this._customer_groups(custIds),
             notesByVisit(this.db, visitIds), // cột 14 Ghi chú — 1 truy vấn cho cả kỳ
+            this._saleman_owners(saleIds),
         ]);
 
-        return buildVisitDetailRows(visits, { displayPhotosByVisit, groupsByCustomer, notesByVisit: notesBy, photoBase: filter.photo_base });
+        return buildVisitDetailRows(visits, {
+            displayPhotosByVisit, groupsByCustomer, notesByVisit: notesBy, ownersBySaleman, photoBase: filter.photo_base,
+        });
+    }
+
+    /**
+     * Chủ hàng của NVKD → {salemanId: 'Chủ hàng A, Chủ hàng B'}.
+     * rt_visit KHÔNG có cột chủ hàng (cũng không có trên điểm bán) — chủ hàng gắn với NGƯỜI
+     * qua wh_storer_user(party) như rt.dashboard._owner_saleman_ids. 2 truy vấn gộp (user →
+     * storer_user), không N+1. Soft-fail: thiếu model/lỗi → cột rỗng, không sập báo cáo.
+     */
+    async _saleman_owners(salemanIds) {
+        const out = {};
+        if (!salemanIds.length) return out;
+        try {
+            const User = this.db.getModel('user');
+            const users = await User.search([['id', 'IN', salemanIds]], { fields: ['id', 'party_id'], limit: 100000 });
+            const parties = [...new Set(users.map((u) => u.party_id).filter((x) => x != null))];
+            if (!parties.length) return out;
+            const StorerUser = this.db.getModel('wh.storer.user');
+            const links = await StorerUser.search([['party', 'IN', parties]], {
+                includes: ['storer'],
+                fields: ['party', 'storer.name'],
+                limit: 100000,
+            });
+            const namesByParty = {};
+            for (const l of links) {
+                const name = l.storer_name || '';
+                if (!name) continue;
+                const cur = namesByParty[l.party] || (namesByParty[l.party] = []);
+                if (!cur.includes(name)) cur.push(name); // 1 sale có thể gán trùng ở bảng cũ
+            }
+            for (const u of users) {
+                const names = namesByParty[u.party_id];
+                if (names && names.length) out[u.id] = names.join(', ');
+            }
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'rt.report.visit_detail chủ hàng soft-fail');
+        }
+        return out;
     }
 
     /** Gom ảnh trưng bày (rt.visit.step step=display_photo) theo visit → {visitId: [fileId..]}. */

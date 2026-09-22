@@ -4,9 +4,9 @@ const assert = require('node:assert/strict');
 const BtnetSaleman = require('../models/bt.saleman');
 
 /**
- * B1 (đợt 2) — bt.saleman.create_customer nhận `route` (tuỳ chọn): KH vẫn TẠO THẬT như cũ,
- * KHÔNG tự tạo rt_route_line; gửi yêu cầu gia nhập tuyến (rt.customer.draft.request_route_join).
- * route không hợp lệ → KH vẫn tạo + cảnh báo mềm.
+ * B1 — bt.saleman.create_customer nhận `route` (tuỳ chọn): KH tạo thật VÀ vào thẳng tuyến
+ * sale chọn (BỎ bước duyệt — sale chỉ thêm được vào tuyến của chính mình).
+ * route không hợp lệ / ngoài phân công → KH vẫn tạo + cảnh báo mềm, không đụng tuyến.
  */
 const logger = { warn(...a) { (logger._w = logger._w || []).push(a); }, debug() {}, info() {}, error() {} };
 function makeSaleman(fx = {}) {
@@ -24,10 +24,11 @@ function makeSaleman(fx = {}) {
                 const c = (flat.find((x) => x[0] === 'customer' && x[1] === '=') || [])[2];
                 return (fx.lines || []).find((l) => l.active !== false && l.route === r && l.customer === c) || null;
             },
-            write: async (a) => { fx._lineWrites.push(a); return a; },
-        },
-        'rt.customer.draft': {
-            request_route_join: async (a) => { fx._joinReq = a; if (fx.joinThrows) throw new Error('db down'); return { id: 501, status: 0, existed: false }; },
+            write: async (a) => {
+                if (fx.lineWriteThrows) throw new Error('db down');
+                fx._lineWrites.push(a);
+                return Object.assign({ id: 77 }, a);
+            },
         },
         'wh.customer': {
             first: async () => null,
@@ -59,41 +60,47 @@ const BASE = () => ({
 });
 const ARG = { name: 'Tạp hoá Mới', contact_number: '0979000001', ward_id: 4567, address_raw: 'X', contact_name: 'Chị A', segment: 'N2' };
 
-describe('B1 · bt.saleman.create_customer + route', () => {
-    it('route hợp lệ (thuộc phân công, KH chưa trong tuyến) → KH tạo thật + yêu cầu chờ duyệt; KHÔNG tự tạo rt_route_line', async () => {
-        const m = makeSaleman(BASE());
-        const r = await m.create_customer({ ...ARG, route: 10 });
-        assert.equal(r.id, 1850);                       // KH tạo thật (lên đơn được ngay)
-        assert.equal(m._fx._written.created_by_saleman, 7);
-        assert.deepEqual(r.route_join, { status: 'pending', route: 10, request_id: 501, existed: false });
-        assert.deepEqual(m._fx._joinReq, { customer: 1850, route: 10, saleman: 7 });
-        assert.equal(m._fx._lineWrites.length, 0);      // duyệt mới tạo dòng tuyến
-    });
-    it('route KHÔNG thuộc phân công → KH vẫn tạo, không gửi yêu cầu, có warning', async () => {
+describe('B1 · bt.saleman.create_customer + route (vào tuyến thẳng, không duyệt)', () => {
+    it('route hợp lệ (thuộc phân công) → KH tạo thật + VÀO LUÔN tuyến, không tạo yêu cầu duyệt',
+        async () => {
+            const m = makeSaleman(BASE());
+            const r = await m.create_customer({ ...ARG, route: 10 });
+            assert.equal(r.id, 1850);                       // KH tạo thật (lên đơn được ngay)
+            assert.equal(m._fx._written.created_by_saleman, 7);
+            assert.deepEqual(r.route_join, { status: 'joined', route: 10, existed: false, line: 77 });
+            // Dòng tuyến được ghi NGAY, qua model (tự khử trùng + rebuild bridge).
+            assert.deepEqual(m._fx._lineWrites, [{ route: 10, customer: 1850, active: true }]);
+        });
+
+    it('route KHÔNG thuộc phân công → KH vẫn tạo, KHÔNG đụng tuyến, có warning', async () => {
         const m = makeSaleman(BASE());
         const r = await m.create_customer({ ...ARG, route: 99 });
         assert.equal(r.id, 1850);
         assert.equal(r.route_join.status, 'skipped');
         assert.match(r.route_join.warning, /không thuộc phân công/);
-        assert.equal(m._fx._joinReq, undefined);
+        assert.equal(m._fx._lineWrites.length, 0);
     });
-    it('KH đã ở trong tuyến đó → KH vẫn tạo, bỏ qua yêu cầu + warning', async () => {
-        const fx = BASE(); fx.lines = [{ route: 10, customer: 1850, active: true }];
+
+    it('KH đã ở trong tuyến đó → joined + existed, KHÔNG ghi thêm dòng trùng', async () => {
+        const fx = BASE(); fx.lines = [{ id: 55, route: 10, customer: 1850, active: true }];
         const m = makeSaleman(fx);
         const r = await m.create_customer({ ...ARG, route: 10 });
-        assert.equal(r.route_join.status, 'skipped');
-        assert.match(r.route_join.warning, /đã có trong tuyến/);
-        assert.equal(m._fx._joinReq, undefined);
+        assert.deepEqual(r.route_join, { status: 'joined', route: 10, existed: true, line: 55 });
+        assert.equal(m._fx._lineWrites.length, 0);
     });
-    it('route rác ("abc"/0) → KH vẫn tạo + warning; không gửi route → không có route_join', async () => {
-        const m = makeSaleman(BASE());
-        const r1 = await m.create_customer({ ...ARG, route: 'abc' });
-        assert.equal(r1.route_join.status, 'skipped');
-        const r2 = await m.create_customer({ ...ARG });
-        assert.ok(!('route_join' in r2));
-    });
-    it('gửi yêu cầu lỗi (DB) → KHÔNG ném (KH đã tạo), trả skipped + warning', async () => {
-        const fx = BASE(); fx.joinThrows = true;
+
+    it('route rác ("abc"/0) → KH vẫn tạo + warning; không gửi route → không có route_join',
+        async () => {
+            const m = makeSaleman(BASE());
+            const r1 = await m.create_customer({ ...ARG, route: 'abc' });
+            assert.equal(r1.route_join.status, 'skipped');
+            assert.equal(m._fx._lineWrites.length, 0);
+            const r2 = await m.create_customer({ ...ARG });
+            assert.ok(!('route_join' in r2));
+        });
+
+    it('ghi dòng tuyến lỗi (DB) → KHÔNG ném (KH đã tạo), trả skipped + warning', async () => {
+        const fx = BASE(); fx.lineWriteThrows = true;
         const m = makeSaleman(fx);
         const r = await m.create_customer({ ...ARG, route: 10 });
         assert.equal(r.id, 1850);

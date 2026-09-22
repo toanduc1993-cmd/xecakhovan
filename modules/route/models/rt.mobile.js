@@ -276,6 +276,15 @@ class RtMobile extends Model {
         // Kiểm GIÁ TRỊ HIỆU LỰC SAU KHI ÁP changes: KH đã đủ 2 trường mà changes không đụng → hợp lệ.
         {
             const changes = arg.changes || {};
+            // Địa chỉ: App gửi `ward_id` (+ `address_raw` = số nhà/đường); BE dựng res_address
+            // lúc DUYỆT. Kiểm xã tồn tại NGAY để sale biết liền — để tới lúc duyệt mới vỡ là
+            // quá muộn (yêu cầu đã nằm trong hàng đợi, người duyệt không sửa được).
+            if (changes.ward_id != null && changes.ward_id !== '') {
+                const wardId = parseInt(changes.ward_id, 10);
+                const Entity = this.db.getModel('res.address.entity');
+                const ward = wardId ? await Entity.findById(wardId) : null;
+                if (!ward) throw new Error('Phường/Xã không hợp lệ');
+            }
             const Ext = this.db.getModel('rt.customer.ext');
             const ext = await Ext.first([['customer', '=', arg.customer]]);
             const effContact = Object.prototype.hasOwnProperty.call(changes, 'contact_name')
