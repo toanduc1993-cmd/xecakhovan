@@ -940,6 +940,39 @@ class RtCustomerExt extends Model {
     }
 
     /**
+     * Áp địa chỉ hành chính khi payload có `ward_id` (App sửa KH / panel web).
+     *
+     * Dựng/khớp `res_address` từ (ward_id, line1) như lúc TẠO KH rồi gán `address`; `address_raw`
+     * giữ đúng phần số nhà/đường để hiển thị. Không gửi `ward_id` → không đụng địa chỉ cũ.
+     * Không gửi kèm `address_raw` → giữ nguyên text hiện có của KH.
+     *
+     * KHÔNG ghi lat/lng vào res_address: bản ghi này DÙNG CHUNG cho mọi KH cùng (xã + số nhà);
+     * toạ độ riêng của điểm bán nằm ở rt_customer_ext.
+     */
+    async _apply_ward(customer, arg, general) {
+        if (!Object.prototype.hasOwnProperty.call(arg, 'ward_id')) return;
+        if (arg.ward_id == null || arg.ward_id === '') return;
+        const wardId = parseInt(arg.ward_id, 10);
+        if (!wardId) throw new Error('Phường/Xã không hợp lệ');
+        const Entity = this.db.getModel('res.address.entity');
+        const ward = await Entity.findById(wardId);
+        if (!ward) throw new Error('Phường/Xã không tồn tại');
+
+        let line1 = Object.prototype.hasOwnProperty.call(general, 'address_raw') ? general.address_raw : null;
+        if (line1 == null) {
+            const Cust = this.db.getModel('wh.customer');
+            const cur = await Cust.findById(customer);
+            line1 = (cur && cur.address_raw) || '';
+        }
+        line1 = String(line1 == null ? '' : line1).trim();
+
+        const Address = this.db.getModel('res.address');
+        const addr = await Address.find_or_create({ ward_id: wardId, line1 });
+        general.address = addr.id;
+        general.address_raw = line1;
+    }
+
+    /**
      * save_full(arg) — sửa trực tiếp (quyền MANAGE), ghi ĐÚNG NƠI theo field:
      * trường chung → wh.customer.write; trường đi tuyến → rt_customer_ext (upsert). sys_log tự audit.
      * Chặn trùng SĐT (contact_number) với KH khác.
@@ -962,6 +995,9 @@ class RtCustomerExt extends Model {
         if (!effSegment) throw new Error('Vui lòng chọn Nhóm KH (N1–N4)');
 
         const { general, ext } = splitCustomerFields(arg);
+        // Địa chỉ hành chính: client gửi `ward_id` (+ `address_raw` = số nhà/đường), BE tự dựng
+        // bản ghi res_address rồi gán `wh_customer.address`. KHÔNG nhận `address` (id) từ client.
+        await this._apply_ward(customer, arg, general);
         await this._validate_pos_fields(ext, customer, existingExt && existingExt.pos_type); // C2
         {
             // 08/09 — fail SỚM: VNPOST không mã / mã trùng KH khác → ném trước khi ghi bất cứ gì.

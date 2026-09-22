@@ -174,15 +174,57 @@ class RtCustomerDraft extends Model {
             const current = {};
             for (const f of GENERAL_FIELDS) current[f] = cust ? cust[f] : '';
             for (const f of EXT_FIELDS) current[f] = ext ? ext[f] : '';
+            const shown = await this._with_ward_label(changes, cust, current);
             out.push(Object.assign(base, {
                 type: 'edit',
                 customer: editFor,
                 customer_code: (cust && cust.code) || '',
                 customer_name: (cust && cust.name) || '',
-                diff: buildEditDiff(changes, current),
+                diff: buildEditDiff(shown, current),
             }));
         }
         return out;
+    }
+
+    /**
+     * Yêu cầu sửa địa chỉ gửi `ward_id` (SỐ) — người duyệt không đọc được số. Bơm thêm trường
+     * hiển thị `ward` (TÊN xã) vào changes, và vào `current` nếu có, để diff hiện "cũ → mới".
+     * Trả BẢN SAO changes (không mutate dữ liệu draft).
+     */
+    async _with_ward_label(changes, cust, current) {
+        const src = changes || {};
+        if (src.ward_id == null || src.ward_id === '') return src;
+        const shown = Object.assign({}, src);
+        shown.ward = await this._ward_name(src.ward_id);
+        if (current) current.ward = await this._customer_ward_name(cust);
+        return shown;
+    }
+
+    /** Tên Phường/Xã theo id — CHỈ để hiển thị; tra hỏng thì hiện rỗng, không chặn bảng duyệt. */
+    async _ward_name(wardId) {
+        const id = parseInt(wardId, 10);
+        if (!id) return '';
+        try {
+            const Entity = this.db.getModel('res.address.entity');
+            const w = await Entity.findById(id);
+            return (w && w.name) || '';
+        } catch (e) {
+            this.log.warn({ err: e.message, ward_id: id }, 'rt.customer.draft: không tra được tên Phường/Xã');
+            return '';
+        }
+    }
+
+    /** Phường/Xã HIỆN HÀNH của KH (đọc res_address đang gắn) — CHỈ để hiển thị. */
+    async _customer_ward_name(cust) {
+        if (!cust || !cust.address) return '';
+        try {
+            const Address = this.db.getModel('res.address');
+            const a = await Address.findById(cust.address);
+            return (a && a.ward) || '';
+        } catch (e) {
+            this.log.warn({ err: e.message, customer: cust.id }, 'rt.customer.draft: không đọc được địa chỉ hiện hành');
+            return '';
+        }
     }
 
     /**
@@ -280,7 +322,7 @@ class RtCustomerDraft extends Model {
         const custById = {}; for (const c of custs) custById[c.id] = c;
         const extByCust = {}; for (const e of exts) extByCust[e.customer] = e;
 
-        const rows = drafts.map((d) => {
+        const rows = await Promise.all(drafts.map(async (d) => {
             const editFor = d.license_data && d.license_data.edit_for;
             const rj = RtCustomerDraft.routeJoinOf(d);
             const base = {
@@ -314,12 +356,13 @@ class RtCustomerDraft extends Model {
                 const current = {};
                 for (const f of GENERAL_FIELDS) current[f] = cust ? cust[f] : '';
                 for (const f of EXT_FIELDS) current[f] = ext ? ext[f] : '';
-                diff = buildEditDiff(changes, current);
+                diff = buildEditDiff(await this._with_ward_label(changes, cust, current), current);
             } else {
                 // Đã duyệt → giá trị cũ đã bị ghi đè, chỉ liệt kê giá trị đề xuất (mới).
+                const shown = await this._with_ward_label(changes, cust, null);
                 diff = Object.keys(FIELD_LABELS)
-                    .filter((f) => Object.prototype.hasOwnProperty.call(changes, f))
-                    .map((f) => ({ field: f, label: FIELD_LABELS[f], old: null, new: changes[f] }));
+                    .filter((f) => Object.prototype.hasOwnProperty.call(shown, f))
+                    .map((f) => ({ field: f, label: FIELD_LABELS[f], old: null, new: shown[f] }));
             }
             return Object.assign(base, {
                 type: 'edit',
@@ -328,7 +371,7 @@ class RtCustomerDraft extends Model {
                 customer_name: (cust && cust.name) || '',
                 changes: diff,
             });
-        });
+        }));
         return { rows, total, limit, offset };
     }
 }

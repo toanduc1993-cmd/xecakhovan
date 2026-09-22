@@ -169,6 +169,7 @@ const FIELD_LABELS = {
     zalo_phone: 'SĐT Zalo', zalo_account: 'Tên TK Zalo', facebook_url: 'Link Facebook',
     pos_type: 'Loại điểm bán', external_code: 'Mã điểm VNPOST',
     segment: 'Phân khúc', // chỉ để hiển thị diff duyệt/lịch sử — không phải cột bảng
+    ward: 'Phường/Xã', // hiển thị TÊN xã cho người duyệt (yêu cầu sửa gửi `ward_id` là số)
 };
 
 /**
