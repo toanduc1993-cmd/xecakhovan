@@ -49,10 +49,12 @@ function photoUrl(base, fileId) {
 }
 
 // "Loại KH" + "Liên hệ" CHƯA đưa vào báo cáo (hệ thống chưa thu thập — chốt 2026-06-15).
+// "Chủ hàng" = wh_storer của NHÂN VIÊN đi tuyến (wh_storer_user theo party) — hệ thống KHÔNG
+// gắn chủ hàng lên lượt viếng thăm/điểm bán; 1 sale thuộc nhiều chủ hàng → liệt kê ", ".
 // 14 cột gốc (cột 14 = Ghi chú sale ghi tại điểm bán — rt_visit_step bước note, lib/visit_notes);
 // số cột ảnh KHÔNG cố định — sinh động theo số ảnh thực tế (xem visitDetailColumns).
 const VISIT_DETAIL_BASE_COLUMNS = [
-    'STT', 'Nhân viên', 'Ngày', 'Thứ',
+    'STT', 'Nhân viên', 'Chủ hàng', 'Ngày', 'Thứ',
     'Mã KH', 'Tên KH', 'Nhóm KH', 'SĐT', 'Địa chỉ',
     'Check in', 'Check out', 'Số giờ', 'Kết cục', 'Địa chỉ checkin', 'Ghi chú',
 ];
@@ -79,6 +81,7 @@ function visitDetailColumns(rows) {
  * @param {object[]} visits rt.visit đã join saleman.name + customer.code/name/contact_number/address_raw
  * @param {object} ctx
  *   - displayPhotosByVisit {visitId: [fileId..]} ảnh trưng bày theo visit
+ *   - ownersBySaleman {salemanId: 'Chủ hàng A, Chủ hàng B'} chủ hàng của NVKD (wh.storer.user)
  *   - groupsByCustomer {customerId: 'Nhóm A, Nhóm B'} nhóm KH (sale.customer.group)
  *   - notesByVisit {visitId: 'ghi chú'} ghi chú sale ghi tại điểm bán (lib/visit_notes)
  *   - photoBase string base URL ghép link ảnh
@@ -88,6 +91,7 @@ function visitDetailColumns(rows) {
 function buildVisitDetailRows(visits, ctx = {}) {
     const dpByVisit = ctx.displayPhotosByVisit || {};
     const grpByCust = ctx.groupsByCustomer || {};
+    const ownerBySale = ctx.ownersBySaleman || {};
     const notesBy = ctx.notesByVisit || {};
     const base = ctx.photoBase || '';
     return (visits || []).map((v, i) => {
@@ -101,6 +105,7 @@ function buildVisitDetailRows(visits, ctx = {}) {
         const row = {
             'STT': i + 1,
             'Nhân viên': v.saleman_name || '',
+            'Chủ hàng': ownerBySale[v.saleman] || '',
             'Ngày': v.checkin_at ? local(v.checkin_at).format('DD/MM/YYYY') : '',
             'Thứ': weekdayVn(v.checkin_at),
             'Mã KH': v.customer_code || '',
