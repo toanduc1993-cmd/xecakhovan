@@ -160,6 +160,72 @@ loyalty.register('condition', 'my_custom',
 | `available_balance(member, pt)` | `SUM(remaining)` của TX matured + non-expired = điểm khả dụng |
 | `pending_points(member, pt)` | `SUM(remaining)` của TX chưa mature = điểm chờ |
 
+## Xuất danh sách thành viên
+
+Màn hình *Thành viên* (`loyalty-get` → `members/list`) có nút **Export** xuất `.xlsx`.
+
+- Xuất **toàn bộ dòng khớp bộ lọc đang áp trên màn**, không chỉ trang đang xem, và đúng
+  các cột đang hiển thị (cột *Khách hàng* tách thành *Mã KH* + *Tên KH*; cột *Loại điểm
+  xét hạng* vốn nằm ở tooltip của số điểm xét hạng).
+- Endpoint `POST /admin/loyalty/members/export` (`loyalty-members-export`) →
+  `controller.exportMembers`. Body `{ domains, options: { orderBy } }`; `orderBy` được
+  whitelist theo field của model, options còn lại bị bỏ.
+- Quyền: `loyalty_member_view` hoặc `loyalty_manage`. Giới hạn chủ hàng vẫn do
+  `loyalty.member.points.search()` tự chèn (`owner IN (chủ hàng của tôi)` khi thiếu
+  `loyalty_all_storer`) — model được lấy kèm `{user: req.user}`.
+- Trần **50 000 dòng**/lần xuất; vượt thì trả 400 kèm lý do thay vì treo process.
+
+## Báo cáo điểm tích lũy khách hàng
+
+Màn *BC điểm tích lũy* (`loyalty-get` → `members/report`). 1 dòng / khách hàng của **một**
+chủ hàng, theo **một** loại điểm tiêu dùng, so sánh 2 mốc: ngay trước kỳ và hết kỳ.
+
+Bộ lọc: kỳ (tháng, tự điền Từ/Đến — sửa tay được thành khoảng lẻ), chủ hàng, loại điểm,
+và 2 ngưỡng "đủ ĐK tiêu điểm" (mặc định 60 ngày / 100 điểm).
+
+| Thành phần | Nơi ở |
+|---|---|
+| Logic + SQL | `lib/member_report.js` → `build(db, {owner, point_type, from, to, min_days, min_points})` |
+| Endpoint màn hình | `POST /admin/loyalty/members/report/data` (`loyalty-members-report-data`) |
+| Endpoint xuất xlsx | `POST /admin/loyalty/members/report/export` (`loyalty-members-report-export`) |
+| Giao diện | `views/members/report.pug` |
+
+### Cách tính
+
+Mốc: `t0` = 00:00 ngày đầu kỳ (= hết ngày liền trước kỳ), `t1` = 00:00 ngày sau ngày cuối kỳ.
+
+| Chỉ số | Công thức |
+|---|---|
+| Khả dụng tại T | `SUM(points đến T)` − phần đã cộng nhưng tới T **chưa tới** `matures_at` |
+| Xét hạng tại T | YTD earned của loại điểm **xét hạng** ghép cặp (`rank_of`), reason ∈ `EARN_REASONS` |
+| Năm tại T | YTD earned của chính loại điểm tiêu dùng |
+| Tích lũy trong kỳ | `SUM(points > 0)` trong `[t0, t1)` |
+| Đã tiêu trong kỳ | `SUM(ABS(points))` của `points < 0` trong `[t0, t1)` |
+| Ngày mua đầu/cuối | `MIN/MAX(sale_order.created_at)` của chủ hàng đó, `status >= 20 AND status <> 90` |
+| Thời gian kích hoạt TV | `ngày cuối kỳ − ngày mua đầu tiên` (ngày) |
+| Số ngày chưa quay lại | `ngày cuối kỳ − ngày mua cuối` (ngày) |
+| Đủ ĐK tiêu điểm | `thời gian kích hoạt > min_days` **và** `khả dụng cuối kỳ > min_points` |
+
+> Vì sao không đọc `vw_loyalty_member_points`: view đó chỉ có số **tại hiện tại**. Báo cáo
+> cần số tại mốc quá khứ nên tổng hợp lại từ sổ cái `loyalty_point_transaction` — sổ cái bất
+> biến nên tua ngược được, `remaining` thì không (trạng thái hiện tại, không có lịch sử).
+
+**Lưu ý số liệu**
+
+- Điểm hết hạn đã nằm trong sổ cái dưới dạng bút toán `expiry_deduct` của job quét nên
+  KHÔNG bị trừ thêm lần nữa. Hệ quả: phần vừa hết hạn mà job chưa chạy sẽ làm cột khả dụng
+  nhỉnh hơn màn Thành viên đúng bằng phần đó.
+- YTD reset mỗi đầu năm → kỳ vắt qua đầu năm thì cột "năm"/"xét hạng" ở mốc cuối kỳ nhỏ hơn
+  mốc trước kỳ. Đúng nghiệp vụ, không phải lỗi.
+- Điểm **global** (`point_type.owner IS NULL`) tổng hợp theo `customer`, điểm riêng của chủ
+  hàng tổng hợp theo `member` — cùng quy tắc với `vw_loyalty_member_points`, nếu khoá sai thì
+  số lệch hẳn với màn Thành viên.
+- Cột *Hạng thành viên* là hạng **hiện tại** (`loyalty_member_tier`), không phải hạng tại mốc.
+- Giới hạn chủ hàng: `controller.assertOwnerAccess` — quyền `loyalty_all_storer`, ngược lại
+  giới hạn theo `wh.storer.user` của party đăng nhập. Báo cáo nhận `owner` từ body nên phải
+  kiểm tại controller, không có model nào chèn hộ.
+- Trần **50 000 dòng**; vượt thì `meta.truncated = true` và màn hình cảnh báo.
+
 ## Điều chỉnh điểm thủ công & Import
 
 Model service `loyalty.point.adjustment` (KHÔNG có bảng riêng — mọi ghi nhận đi qua
@@ -198,6 +264,9 @@ node --test modules/loyalty/test/*.js
 | `test_engine.js` | Engine evaluate (AND/OR, sub-program, circular) | 10 |
 | `test_ledger.js` | FEFO allocation, award/deduct, has_awarded | 12 |
 | `test_adjustment.js` | Adjust thủ công, import, tenant isolation | 12 |
+| `test_export_members.js` | Export danh sách thành viên ra xlsx (cột, định dạng, whitelist, trần dòng) | 10 |
+| `test_member_report.js` | BC điểm tích lũy: tham số, mốc thời gian, khoá tổng hợp, tổng, đủ ĐK | 23 |
+| `test_member_report_controller.js` | BC điểm tích lũy: phạm vi chủ hàng, endpoint, file xlsx | 12 |
 
 ## Migration
 

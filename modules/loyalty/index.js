@@ -150,6 +150,9 @@ root.router.use(async function (req, res, next) {
 const controller = require('./controller');
 rt.get('loyalty-startpage', '/', controller.startpage);
 rt.get('loyalty-import', '/members/import', controller.importView);
+rt.post('loyalty-members-export', '/members/export', controller.exportMembers);
+rt.post('loyalty-members-report-data', '/members/report/data', controller.membersReportData);
+rt.post('loyalty-members-report-export', '/members/report/export', controller.membersReportExport);
 rt.get('loyalty-get', '/:folder/:file', controller.generic);
 rt.build(root.router);
 
@@ -160,6 +163,8 @@ root.nav.register([
       params: { folder: 'redeem', file: 'form' }, text: 'Đổi quà', p: p.REDEEM },
     { parent: 'root', id: 'loyalty-members',  url: 'loyalty-get',
       params: { folder: 'members',  file: 'list' }, text: 'Thành viên',  p: p.MEMBER_VIEW },
+    { parent: 'root', id: 'loyalty-members-report', url: 'loyalty-get',
+      params: { folder: 'members', file: 'report' }, text: 'BC điểm tích lũy', p: p.MEMBER_VIEW },
     { parent: 'root', id: 'loyalty-setting',  url: '#', text: 'Cài đặt', children: [
         { text: 'Loại điểm',       id: 'loyalty-point-types', url: 'loyalty-get',
           params: { folder: 'point_types', file: 'list' }, p: p.POINT_TYPE },

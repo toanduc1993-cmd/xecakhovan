@@ -1,0 +1,256 @@
+extends /layout
+block vars
+  - var title = 'Báo cáo điểm tích lũy khách hàng'
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      span.mr-1.kt-font-muted(style="font-size:12px;") Kỳ
+      input.form-control.form-control-sm.mr-2(type="month", v-model="period", style="width:130px;", title="Chọn tháng — tự điền Từ/Đến ngày")
+      span.mr-1.kt-font-muted(style="font-size:12px;") Từ
+      input.form-control.form-control-sm.mr-1(type="date", v-model="from", style="width:140px;")
+      span.mr-1.kt-font-muted(style="font-size:12px;") đến
+      input.form-control.form-control-sm.mr-2(type="date", v-model="to", style="width:140px;")
+      select.form-control.form-control-sm.mr-2(v-model="owner", style="width:170px;", title="Chủ hàng")
+        option(value="") — Chọn chủ hàng —
+        option(v-for="s in storers", :value="s.id") {{s.name}}
+      select.form-control.form-control-sm.mr-2(v-model="point_type", style="width:160px;", title="Loại điểm tiêu dùng")
+        option(value="") — Loại điểm —
+        option(v-for="pt in point_types", :value="pt.id") {{pt.name}}
+      span.mr-1.kt-font-muted(style="font-size:12px;", title="Ngưỡng đủ ĐK tiêu điểm") ĐK >
+      input.form-control.form-control-sm.mr-1(type="number", v-model.number="min_days", style="width:70px;", title="Số ngày kích hoạt tối thiểu")
+      span.mr-1.kt-font-muted(style="font-size:12px;") ngày và >
+      input.form-control.form-control-sm.mr-2(type="number", v-model.number="min_points", style="width:80px;", title="Điểm khả dụng tối thiểu")
+      button.btn.btn-sm.btn-brand.mr-2(@click="load()", :disabled="!can_run || busy", :class="{'kt-spinner kt-spinner--sm kt-spinner--light kt-spinner--right': busy}") {{ busy ? 'Đang tải…' : 'Xem' }}
+      button.btn.btn-sm.btn-outline-brand(@click="_export", :disabled="!can_run || busy || exporting")
+        i.flaticon2-download-symbol
+        span  {{exporting ? 'Đang xuất…' : 'Xuất Excel'}}
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head.kt-portlet__head--lg
+          .kt-portlet__head-label(style="display:block;")
+            h3.kt-portlet__head-title(style="text-transform:uppercase;") ĐIỂM TÍCH LŨY KHÁCH HÀNG {{meta.owner_name || ''}}
+            .kt-font-muted(style="font-size:12px;") {{period_label}}
+              span(v-if="meta.point_type_name")  · Loại điểm: {{meta.point_type_name}}
+              span(v-if="meta.rank_point_type_name")  · Xét hạng: {{meta.rank_point_type_name}}
+              span(v-else-if="loaded")  · Chưa cấu hình loại điểm xét hạng
+          .kt-portlet__head-toolbar
+            span.kt-font-muted(style="font-size:12px;", v-if="loaded") {{rows.length}} khách hàng
+            span.kt-font-danger.ml-3(style="font-size:12px;", v-if="meta.truncated") Đã cắt ở {{meta.limit}} dòng — hãy thu hẹp bộ lọc
+        .kt-portlet__body.kt-portlet__body--fit
+          .table-responsive
+            table.table.table-sm.table-striped.table-hover(style="font-size:12px;")
+              thead.my-datatable__head
+                tr.heading
+                  th(rowspan="2") STT
+                  th(rowspan="2") Mã KH
+                  th(rowspan="2") Tên KH
+                  th(rowspan="2") SĐT
+                  th.text-center(colspan="3") Đến {{fmt_date(meta.before_date)}}
+                  th.text-center(colspan="2") Trong kỳ
+                  th.text-center(colspan="3") Đến {{fmt_date(meta.to)}}
+                  th(rowspan="2") Ngày mua đầu tiên
+                  th(rowspan="2") Ngày mua cuối
+                  th.text-right(rowspan="2") Thời gian kích hoạt TV (ngày)
+                  th.text-right(rowspan="2") Số ngày khách chưa quay lại
+                  th(rowspan="2") Nhóm KH
+                  th(rowspan="2") Hạng thành viên
+                  th(rowspan="2") Thành viên đủ ĐK tiêu điểm &gt;{{meta.min_days}} ngày và &gt;{{meta.min_points}} điểm
+                tr.heading
+                  th.text-right Khả dụng
+                  th.text-right Xét hạng
+                  th.text-right Năm
+                  th.text-right Tích lũy
+                  th.text-right Đã tiêu
+                  th.text-right Khả dụng
+                  th.text-right Xét hạng
+                  th.text-right Năm
+              tbody
+                tr.kt-font-bold(v-if="loaded", style="background:#f7f8fa;")
+                  td(colspan="4") TỔNG CỘNG
+                  td.text-right {{fmt_num(totals.available_before)}}
+                  td.text-right {{fmt_num(totals.rank_before)}}
+                  td.text-right {{fmt_num(totals.year_before)}}
+                  td.text-right.kt-font-success {{fmt_num(totals.earned_in)}}
+                  td.text-right.kt-font-danger {{fmt_num(totals.spent_in)}}
+                  td.text-right {{fmt_num(totals.available_after)}}
+                  td.text-right {{fmt_num(totals.rank_after)}}
+                  td.text-right {{fmt_num(totals.year_after)}}
+                  td(colspan="2") Tính đến hết {{fmt_date(meta.to)}}
+                  td
+                  td
+                  td
+                  td
+                  td
+                tr(v-for="r in paged_rows", :key="r.member")
+                  td {{r.index}}
+                  td {{r.customer_code}}
+                  td {{r.customer_name}}
+                  td {{r.phone}}
+                  td.text-right {{fmt_num(r.available_before)}}
+                  td.text-right {{fmt_num(r.rank_before)}}
+                  td.text-right {{fmt_num(r.year_before)}}
+                  td.text-right.kt-font-success {{fmt_num(r.earned_in)}}
+                  td.text-right.kt-font-danger {{fmt_num(r.spent_in)}}
+                  td.text-right {{fmt_num(r.available_after)}}
+                  td.text-right {{fmt_num(r.rank_after)}}
+                  td.text-right {{fmt_num(r.year_after)}}
+                  td {{fmt_date(r.first_order_at)}}
+                  td {{fmt_date(r.last_order_at)}}
+                  td.text-right {{r.days_active === null ? '' : r.days_active}}
+                  td.text-right {{r.days_idle === null ? '' : r.days_idle}}
+                  td {{r.group_name}}
+                  td
+                    span.kt-badge.kt-badge--inline.kt-badge--primary(v-if="r.tier_name") {{r.tier_name}}
+                  td
+                    span.kt-font-success(v-if="r.eligible") Đủ đk tiêu điểm
+                tr(v-if="loaded && rows.length === 0")
+                  td.text-center.kt-font-muted(colspan="19", style="padding:16px;") Không có dữ liệu cho bộ lọc đang chọn
+                tr(v-if="!loaded")
+                  td.text-center.kt-font-muted(colspan="19", style="padding:16px;") Chọn chủ hàng, loại điểm và kỳ rồi bấm "Xem"
+          .kt-portlet__foot.kt-portlet__foot--sm(v-if="total_pages > 1")
+            .row
+              .col-6.kt-font-muted(style="font-size:12px;") Trang {{page}} / {{total_pages}}
+              .col-6.text-right
+                button.btn.btn-sm.btn-secondary.mr-1(:disabled="page <= 1", @click="page = 1") «
+                button.btn.btn-sm.btn-secondary.mr-1(:disabled="page <= 1", @click="page--") ‹
+                button.btn.btn-sm.btn-secondary.mr-1(:disabled="page >= total_pages", @click="page++") ›
+                button.btn.btn-sm.btn-secondary(:disabled="page >= total_pages", @click="page = total_pages") »
+
+block script
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        period: moment().format('YYYY-MM'),
+        from: moment().startOf('month').format('YYYY-MM-DD'),
+        to: moment().endOf('month').format('YYYY-MM-DD'),
+        owner: '', point_type: '',
+        min_days: 60, min_points: 100,
+        storers: [], point_types: [],
+        rows: [], totals: {}, meta: {},
+        loaded: false, busy: false, exporting: false,
+        page: 1, page_size: 50,
+      },
+      computed: {
+        can_run: function(){ return !!this.owner && !!this.point_type && !!this.from && !!this.to; },
+        total_pages: function(){ return Math.max(1, Math.ceil(this.rows.length / this.page_size)); },
+        paged_rows: function(){
+          var skip = (this.page - 1) * this.page_size;
+          return this.rows.slice(skip, skip + this.page_size);
+        },
+        period_label: function(){
+          if (!this.meta.from || !this.meta.to) return '';
+          // Kỳ trọn 1 tháng -> "Tháng 08/2026" như mẫu; khoảng lẻ -> ghi rõ hai đầu.
+          var f = moment(this.meta.from, 'YYYY-MM-DD'), t = moment(this.meta.to, 'YYYY-MM-DD');
+          if (f.isSame(f.clone().startOf('month'), 'day') && t.isSame(f.clone().endOf('month'), 'day')) {
+            return 'Tháng ' + f.format('MM/YYYY');
+          }
+          return 'Từ ' + f.format('DD/MM/YYYY') + ' đến ' + t.format('DD/MM/YYYY');
+        },
+      },
+      watch: {
+        // Đổi kỳ -> tự điền Từ/Đến. Người dùng vẫn sửa tay được sau đó (khoảng lẻ trong tháng).
+        period: function(v){
+          if (!v) return;
+          var m = moment(v + '-01', 'YYYY-MM-DD');
+          if (!m.isValid()) return;
+          this.from = m.startOf('month').format('YYYY-MM-DD');
+          this.to = m.clone().endOf('month').format('YYYY-MM-DD');
+        },
+        owner: function(){ this.point_type = ''; this.load_point_types(); },
+      },
+      mounted: function(){
+        this.load_storers();
+      },
+      methods: {
+        fmt_num: function(v){
+          if (v === null || v === undefined || v === '') return '';
+          var n = Number(v);
+          if (!isFinite(n)) return '';
+          return n.toLocaleString('vi-VN');
+        },
+        fmt_date: function(v){
+          if (!v) return '';
+          var m = moment(v);
+          return m.isValid() ? m.format('DD/MM/YYYY') : '';
+        },
+        load_storers: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'wh.storer.user', method: 'mine', args: [] }).then(function(res){
+            vm.storers = (res.body && res.body.result) || [];
+            if (vm.storers.length === 1) vm.owner = vm.storers[0].id;
+          });
+        },
+        load_point_types: function(){
+          var vm = this;
+          this.point_types = [];
+          if (!this.owner) return;
+          this.$http.post('#{url("common-model-execute")}', { model: 'loyalty.point.type', method: 'for_owner', args: [this.owner] }).then(function(res){
+            vm.point_types = (res.body && res.body.result) || [];
+            if (vm.point_types.length === 1) vm.point_type = vm.point_types[0].id;
+          });
+        },
+        params: function(){
+          return {
+            owner: this.owner, point_type: this.point_type,
+            from: this.from, to: this.to,
+            min_days: this.min_days, min_points: this.min_points,
+          };
+        },
+        load: function(){
+          if (!this.can_run || this.busy) return;
+          var vm = this;
+          this.busy = true;
+          this.$http.post('#{url("loyalty-members-report-data")}', this.params()).then(function(res){
+            vm.busy = false;
+            var body = res.body || {};
+            if (!body.ok) return toastr.error(body.message || 'Không tải được báo cáo');
+            vm.rows = body.result.rows || [];
+            vm.totals = body.result.totals || {};
+            vm.meta = body.result.meta || {};
+            vm.page = 1;
+            vm.loaded = true;
+            if (vm.meta.truncated) toastr.warning('Dữ liệu đã bị cắt ở ' + vm.meta.limit + ' dòng');
+          }, function(){
+            vm.busy = false;
+            toastr.error('Không tải được báo cáo');
+          });
+        },
+        _export: function(){
+          if (!this.can_run || this.exporting) return;
+          var vm = this;
+          var fname = 'diem-tich-luy_' + this.from + '_' + this.to + '.xlsx';
+          this.exporting = true;
+          this.$http.post('#{url("loyalty-members-report-export")}', this.params(), { responseType: 'blob' }).then(function(res){
+            vm.exporting = false;
+            var url = window.URL.createObjectURL(res.body);
+            var link = document.createElement('a');
+            link.href = url;
+            link.download = fname;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(url);
+          }, function(res){
+            vm.exporting = false;
+            // responseType blob -> thân lỗi cũng là Blob, phải đọc text mới lấy được message.
+            var body = res && res.body;
+            if (body && typeof body.text === 'function') {
+              body.text().then(function(t){
+                var msg = '';
+                try { msg = (JSON.parse(t) || {}).message; } catch (e) { msg = ''; }
+                toastr.error(msg || 'Lỗi xuất file Excel');
+              }, function(){ toastr.error('Lỗi xuất file Excel'); });
+            } else {
+              toastr.error((body && body.message) || 'Lỗi xuất file Excel');
+            }
+          });
+        },
+      },
+    });

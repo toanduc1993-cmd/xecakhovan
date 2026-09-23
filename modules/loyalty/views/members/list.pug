@@ -8,11 +8,15 @@ block subheader
       search-box(model=modelId, v-model="domains",
         :search-fields="search_fields",
         ref="searchbox")
-    if can_adjust
-      .kt-subheader__toolbar
-        a.btn.btn-sm.btn-outline-brand(href=url('loyalty-import'))
-          i.flaticon-upload
-          | Import điểm
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-sm.btn-outline-brand(@click="_export", :disabled="exporting")
+          i.flaticon2-download-symbol
+          span  {{exporting ? 'Đang xuất...' : 'Export'}}
+        if can_adjust
+          a.btn.btn-sm.btn-outline-brand.ml-2(href=url('loyalty-import'))
+            i.flaticon-upload
+            | Import điểm
 
 block main
   .row
@@ -87,6 +91,7 @@ block script
         modelId: '#{modelId}',
         domains: [],
         search_fields: ['customer_name', 'customer_code'],
+        exporting: false,
       },
       computed: {
         options() {
@@ -108,6 +113,44 @@ block script
         },
         on_adjusted() {
           if (this.$refs.datasource) this.$refs.datasource.read();
+        },
+        // Xuất TOÀN BỘ dòng khớp bộ lọc đang áp (không chỉ trang đang xem), đúng các cột
+        // đang hiển thị. Không dùng datasource.export() của component chung vì nó chỉ xuất
+        // các dòng đã tick checkbox — bảng này không có cột chọn.
+        _export() {
+          if (this.exporting) return;
+          var vm = this;
+          var ds = this.$refs.datasource;
+          var payload = {
+            domains: this.effective_domains,
+            options: { orderBy: (ds && ds.options && ds.options.orderBy) || 'lifetime_earned DESC' },
+          };
+          var fname = 'loyalty-members_' + moment().format('YYYYMMDD_HHmm') + '.xlsx';
+          this.exporting = true;
+          this.$http.post('#{url("loyalty-members-export")}', payload, { responseType: 'blob' }).then(function (res) {
+            vm.exporting = false;
+            var url = window.URL.createObjectURL(res.body);
+            var link = document.createElement('a');
+            link.href = url;
+            link.download = fname;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(url);
+          }, function (res) {
+            vm.exporting = false;
+            // responseType blob -> thân lỗi cũng là Blob, phải đọc text mới lấy được message.
+            var body = res && res.body;
+            if (body && typeof body.text === 'function') {
+              body.text().then(function (t) {
+                var msg = '';
+                try { msg = (JSON.parse(t) || {}).message; } catch (e) { msg = ''; }
+                toastr.error(msg || 'Lỗi xuất file Excel');
+              }, function () { toastr.error('Lỗi xuất file Excel'); });
+            } else {
+              toastr.error((body && body.message) || 'Lỗi xuất file Excel');
+            }
+          });
         },
       },
     });

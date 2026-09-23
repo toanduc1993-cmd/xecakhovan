@@ -34,10 +34,29 @@ class LoyaltyPointType extends Model {
 
     permissions() {
         return {
-            read:   auth.VIEW.id,
-            write:  auth.POINT_TYPE.id,
-            delete: auth.POINT_TYPE.id,
+            read:      auth.VIEW.id,
+            write:     auth.POINT_TYPE.id,
+            delete:    auth.POINT_TYPE.id,
+            for_owner: auth.VIEW.id,
         };
+    }
+
+    /**
+     * Loại điểm TIÊU DÙNG áp dụng cho một chủ hàng: điểm riêng của chủ hàng + điểm global
+     * (owner IS NULL — dùng chung mọi chủ hàng). Dùng cho dropdown chọn loại điểm ở các
+     * màn lọc theo chủ hàng. Loại xét hạng không nằm trong danh sách: nó là cột phụ thuộc
+     * của loại tiêu dùng (ghép qua rank_of), không phải lựa chọn độc lập.
+     */
+    async for_owner(owner) {
+        const id = parseInt(owner, 10);
+        if (!Number.isFinite(id)) return [];
+        const rs = await this.pool.query({
+            text: `SELECT id, code, name, owner FROM ${this.tableName}
+                    WHERE kind = 'spend' AND active = TRUE AND (owner = $1 OR owner IS NULL)
+                    ORDER BY owner NULLS LAST, name`,
+            values: [id],
+        });
+        return rs.rows;
     }
 
     async init() {
