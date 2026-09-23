@@ -5,52 +5,35 @@ block vars
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item(v-cloak)
     .kt-subheader__main.dash-filters
-      .filters-row.filters-primary
-        .filter-item
-          label.filter-label Tổng kho
-          el-select(v-if="defaults.warehouse.length", v-model="filters.warehouse", placeholder="Tất cả", multiple=true, collapse-tags=true, value-key="id", size="small")
-            el-option(v-for="w in defaults.warehouse", :key="w.id", :label="w.name", :value="w")
-          model-select(v-else, model="wh.warehouse.user", method="mine", label="name", v-model="filters.warehouse", placeholder="Tất cả", multiple=true, collapse-tags=true)
-        .filter-item
-          label.filter-label Chủ hàng
-          el-select(v-if="defaults.owner.length", v-model="filters.owner", placeholder="Tất cả", multiple=true, collapse-tags=true, value-key="id", size="small")
-            el-option(v-for="o in defaults.owner", :key="o.id", :label="o.name", :value="o")
-          model-select(v-else, model="wh.storer", label="name", method="list", v-model="filters.owner", placeholder="Tất cả", multiple=true, collapse-tags=true)
-        .filter-item
-          label.filter-label Ngành hàng
-          el-select(v-model="filters.cat_l1", placeholder="Tất cả", multiple=true, collapse-tags=true, clearable, size="small", filterable, @change="onCatL1Change")
-            el-option(v-for="c in catsL1", :key="'l1'+c.id", :label="c.name", :value="c.id")
-        .filter-item
-          label.filter-label Nhóm hàng
-          el-select(v-model="filters.cat_l2", placeholder="Tất cả", multiple=true, collapse-tags=true, clearable, size="small", filterable, @change="onCatL2Change")
-            el-option(v-for="c in catsL2", :key="'l2'+c.id", :label="c.name", :value="c.id")
-        .filter-item
-          label.filter-label Nhóm sản phẩm
-          el-select(v-model="filters.cat_l3", placeholder="Tất cả", multiple=true, collapse-tags=true, clearable, size="small", filterable)
-            el-option(v-for="c in catsL3", :key="'l3'+c.id", :label="c.name", :value="c.id")
-        .filter-item
-          label.filter-label Sản phẩm
-          model-search(v-model="filters.product", model="product", label="display_name", placeholder="Tìm sản phẩm...", :domains="productDomains", multiple=true)
-      .filters-row.filters-secondary
-        .filter-item.filter-item--sm
-          label.filter-label Loại giá
-          el-select(v-model="filters.price_type", size="small")
-            el-option(value="list", label="Giá niêm yết")
-            el-option(value="po", label="Giá PO")
-        .filter-item.filter-item--sm
-          label.filter-label Tồn đến ngày
-          el-date-picker(v-model="filters.date", type="date", format="dd/MM/yyyy", value-format="yyyy-MM-dd", placeholder="Chọn ngày", :clearable="false")
-        .filters-actions
-          span.dash-filters-updated(v-if="last_loaded_at")
-            i.la.la-clock-o
-            |  {{last_loaded_at}}
-          button.btn.btn-outline-secondary.btn-sm(v-if="can_config", @click="open_defaults", title="Khai báo Kho & Chủ hàng cố định")
-            i.la.la-cog
-            |  Cố định
-          button.btn.btn-primary.btn-sm(@click="load", :disabled="busy")
-            i.la.la-search(v-if="!busy")
-            i.la.la-spinner.la-spin(v-else)
-            | {{busy ? ' Đang tải...' : ' Xem báo cáo'}}
+      //- Khi có cấu hình cố định, bộ lọc chỉ được chọn trong phạm vi cấu hình (dùng el-select
+      //- với danh sách static). Không có cấu hình → dùng model-select lấy full danh mục từ server.
+      .filter-item
+        el-select(v-if="defaults.warehouse.length", v-model="filters.warehouse", placeholder="Tổng kho", multiple=true, collapse-tags=true, value-key="id", size="small")
+          el-option(v-for="w in defaults.warehouse", :key="w.id", :label="w.name", :value="w")
+        model-select(v-else, model="wh.warehouse.user", method="mine", label="name", v-model="filters.warehouse", placeholder="Tổng kho", multiple=true, collapse-tags=true)
+      .filter-item
+        el-select(v-if="defaults.owner.length", v-model="filters.owner", placeholder="Chủ hàng", multiple=true, collapse-tags=true, value-key="id", size="small")
+          el-option(v-for="o in defaults.owner", :key="o.id", :label="o.name", :value="o")
+        model-select(v-else, model="wh.storer", label="name", method="list", v-model="filters.owner", placeholder="Chủ hàng", multiple=true, collapse-tags=true)
+      .filter-item
+        el-select(v-if="defaults.category && defaults.category.length", v-model="filters.category", placeholder="Ngành hàng", clearable, value-key="id", size="small")
+          el-option(v-for="c in defaults.category", :key="c.id", :label="c.name", :value="c.id")
+        model-select(v-else, v-model="filters.category", model="product.category", method="list", label="fullpath", placeholder="Ngành hàng")
+      .filter-item
+        model-search(v-model="filters.product", model="product", label="display_name", placeholder="Sản phẩm")
+      .filter-item.filter-item--price
+        el-select(v-model="filters.price_type", size="small")
+          el-option(value="list", label="Giá niêm yết")
+          el-option(value="po", label="Giá PO")
+      .filter-item.filter-item--asof
+        el-date-picker(v-model="filters.date", type="date", format="dd/MM/yyyy", value-format="yyyy-MM-dd", placeholder="Tồn đến ngày", :clearable="false")
+      button.btn.btn-primary(@click="load", :disabled="busy") {{busy ? 'Đang tải...' : 'Xem'}}
+      button.btn.btn-secondary.ml-2(v-if="can_config", @click="open_defaults", title="Khai báo Kho & Chủ hàng cố định")
+        i.la.la-cog
+        |  Cố định
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        span.text-muted.mr-2(v-if="last_loaded_at") Cập nhật lúc {{last_loaded_at}}
 
 block main
   //- Modal khai báo Kho & Chủ hàng cố định (lưu vào localStorage)
@@ -455,32 +438,17 @@ block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   style.
     [v-cloak] { display: none !important; }
-    //Metronic mặc định ép subheader height:54px & wrapper padding-top:119px cho 1 hàng.
-    //Layout 2 hàng cần cho subheader auto height + bù padding-top wrapper.
-    .kt-header--fixed.kt-subheader--fixed .kt-subheader#kt_subheader { height: auto !important; min-height: 54px; }
-    .kt-header--fixed.kt-subheader--fixed.kt-subheader--enabled .kt-wrapper { padding-top: 215px !important; }
-    #kt_subheader { padding: 12px 16px !important; background: linear-gradient(to bottom, #f8fafc, #f1f5f9) !important; border-bottom: 1px solid #e2e8f0 !important; }
-    #kt_subheader.dash-filters, #kt_subheader .dash-filters { display: block !important; width: 100%; }
-    #kt_subheader .kt-subheader__main { display: flex; flex-direction: column; gap: 10px; padding: 0; width: 100%; }
-    #kt_subheader .filters-row { display: flex; align-items: flex-end; gap: 10px; width: 100%; }
-    #kt_subheader .filters-primary { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
-    @media (max-width: 1400px) { #kt_subheader .filters-primary { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-    @media (max-width: 768px)  { #kt_subheader .filters-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    #kt_subheader .filters-secondary { flex-wrap: wrap; gap: 10px; padding-top: 4px; border-top: 1px dashed #e2e8f0; }
-    #kt_subheader .filters-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    #kt_subheader .filters-actions .btn { height: 34px; padding: 0 14px; font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; border-radius: 6px; }
-    #kt_subheader .filters-actions .btn-primary { box-shadow: 0 1px 3px rgba(30,64,175,.35); }
-    #kt_subheader .dash-filters-updated { font-size: 11px; color: #64748b; display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; }
-    #kt_subheader .filter-item { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; }
-    #kt_subheader .filter-item--sm { width: 160px; flex-shrink: 0; }
-    #kt_subheader .filter-label { font-size: 10px; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: .4px; margin: 0; line-height: 1.2; padding-left: 2px; }
-    #kt_subheader .filter-item .el-select, #kt_subheader .filter-item .el-date-editor { width: 100%; }
-    #kt_subheader .filter-item .el-input__inner { height: 34px !important; line-height: 34px !important; font-size: 12.5px; border-radius: 6px; border-color: #cbd5e1; background: #fff; }
-    #kt_subheader .filter-item .el-input__inner:hover { border-color: #94a3b8; }
-    #kt_subheader .filter-item .el-input__inner:focus { border-color: #1e40af; }
-    #kt_subheader .filter-item .el-input__icon { line-height: 34px; }
-    #kt_subheader .filter-item .el-select .el-tag { max-width: 90px; background: #eff6ff; border-color: #bfdbfe; color: #1e3a8a; }
-    #kt_subheader .filter-item .el-select__tags { padding: 3px 8px; }
+    #kt_subheader.dash-filters, #kt_subheader .dash-filters {
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    #kt_subheader .kt-subheader__main {
+      display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; flex: 1 1 auto;
+    }
+    #kt_subheader .filter-item { width: 200px; display: flex; align-items: center; }
+    #kt_subheader .filter-item--price { width: 150px; }
+    #kt_subheader .filter-item--asof { width: 170px; }
+    #kt_subheader .filter-item--asof .el-date-editor.el-input { width: 100%; }
+    #kt_subheader .filter-item > .el-select { width: 100%; }
     .dash-wrap { padding: 4px 0 40px; }
     .dash-title { text-align: center; margin: 8px 0 24px; }
     .dash-title h1 {
@@ -663,12 +631,10 @@ block script
           warehouse: [],
           owner: [],
           category: 0,
-          cat_l1: [], cat_l2: [], cat_l3: [],
-          product: [],
+          product: 0,
           price_type: 'list',
           date: moment().format('YYYY-MM-DD'),
         },
-        allCategories: [],
         defaults: {
           warehouse: [],
           owner: [],
@@ -714,51 +680,9 @@ block script
           .catch(function(){});
         //jQuery.ajax không có .finally chuẩn — dùng then(succ, fail) để đảm bảo load() luôn chạy.
         var done = function(){ vm.load(); };
-        this._loadCategories();
         this._load_defaults_from_server().then(done, done);
       },
-      watch: {
-        'filters.cat_l3': function(){ this.filters.product = []; },
-      },
       computed: {
-        catsL1: function(){ return this._sortSelected(this.allCategories.filter(function(c){ return c._level === 1; }), this.filters.cat_l1); },
-        catsL2: function(){
-          var parents = this.filters.cat_l1;
-          var items = this.allCategories.filter(function(c){
-            return c._level === 2 && (!parents.length || parents.indexOf(c.parent_id) >= 0);
-          });
-          return this._sortSelected(items, this.filters.cat_l2);
-        },
-        catsL3: function(){
-          var parents = this.filters.cat_l2;
-          var items = this.allCategories.filter(function(c){
-            return c._level === 3 && (!parents.length || parents.indexOf(c.parent_id) >= 0);
-          });
-          return this._sortSelected(items, this.filters.cat_l3);
-        },
-        productDomains: function(){
-          var chosen = this.filters.cat_l3.length ? this.filters.cat_l3
-            : this.filters.cat_l2.length ? this.filters.cat_l2
-            : this.filters.cat_l1;
-          if (!chosen.length || !this.allCategories.length) return [];
-          var byParent = {};
-          this.allCategories.forEach(function(c){
-            var p = c.parent_id || 0;
-            (byParent[p] = byParent[p] || []).push(c.id);
-          });
-          var ids = [], seen = {};
-          chosen.forEach(function(root){
-            var stack = [root];
-            while (stack.length){
-              var cur = stack.pop();
-              if (seen[cur]) continue;
-              seen[cur] = 1;
-              ids.push(cur);
-              (byParent[cur] || []).forEach(function(id){ stack.push(id); });
-            }
-          });
-          return [['category_id', 'in', ids]];
-        },
         age_details_filtered: function(){
           var b = this.bucket_filters.age;
           if (b == null) return this.data.age_details;
@@ -842,53 +766,6 @@ block script
         },
       },
       methods: {
-        _sortSelected: function(items, selectedIds){
-          if (!selectedIds || !selectedIds.length) return items;
-          var s = {};
-          selectedIds.forEach(function(id){ s[id] = 1; });
-          var picked = [], rest = [];
-          items.forEach(function(c){ (s[c.id] ? picked : rest).push(c); });
-          return picked.concat(rest);
-        },
-        onCatL1Change: function(){
-          var vm = this;
-          if (vm.filters.cat_l1.length){
-            var s = {}; vm.filters.cat_l1.forEach(function(id){ s[id] = 1; });
-            vm.filters.cat_l2 = vm.filters.cat_l2.filter(function(id){
-              var c = vm.allCategories.find(function(x){ return x.id === id; });
-              return c && s[c.parent_id];
-            });
-          }
-          vm.onCatL2Change();
-        },
-        onCatL2Change: function(){
-          var vm = this;
-          if (vm.filters.cat_l2.length){
-            var s = {}; vm.filters.cat_l2.forEach(function(id){ s[id] = 1; });
-            vm.filters.cat_l3 = vm.filters.cat_l3.filter(function(id){
-              var c = vm.allCategories.find(function(x){ return x.id === id; });
-              return c && s[c.parent_id];
-            });
-          }
-          vm.filters.product = [];
-        },
-        _loadCategories: function(){
-          var vm = this;
-          $fn.model.execute('product.category', 'list', [[]]).then(function(res){
-            if (!res || !res.ok) return;
-            var all = (res.result || []).slice();
-            var byId = {};
-            all.forEach(function(c){ byId[c.id] = c; });
-            function level(c){
-              if (c._level) return c._level;
-              var p = c.parent_id ? byId[c.parent_id] : null;
-              c._level = p ? level(p) + 1 : 1;
-              return c._level;
-            }
-            all.forEach(function(c){ level(c); });
-            vm.allCategories = all;
-          }).catch(function(){});
-        },
         age_bucket_badge: function(a){
           //Cùng thang màu HSD: 0-30 xanh, 31-60 vàng, 61-90 cam, >90 đỏ.
           if (a == null) return '';
@@ -1145,16 +1022,7 @@ block script
           //dùng toàn bộ danh sách category trong config (kèm cờ exclude). Ngược lại (user
           //chọn 1 category cụ thể trong scope), gửi single id — bỏ qua exclude vì user
           //đang chủ ý chọn 1 mục.
-          //Cascade Ngành/Nhóm hàng/Nhóm SP (multi): gửi mảng ids cấp sâu nhất qua category_ids.
-          //Backend wh.report đã hỗ trợ mảng và tự expand con-cháu.
-          var deepest = this.filters.cat_l3.length ? this.filters.cat_l3
-            : this.filters.cat_l2.length ? this.filters.cat_l2
-            : this.filters.cat_l1;
-          f.category = 0;
-          if (deepest && deepest.length){
-            f.category_ids = deepest.slice();
-            f.category_exclude = false;
-          } else if (this.defaults.category && this.defaults.category.length){
+          if ((!f.category || f.category === 0) && this.defaults.category && this.defaults.category.length){
             f.category_ids = this.defaults.category.map(function(c){ return c.id; });
             f.category_exclude = !!this.defaults.category_exclude;
           }
