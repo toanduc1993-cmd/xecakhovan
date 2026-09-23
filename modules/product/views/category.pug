@@ -1,142 +1,374 @@
-extends /layout 
+extends /layout
 block vars
-  - var title = "Categories"
+  - var title = "Danh mục sản phẩm"
   - var modelId = "product.category"
-//- Step
+
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
-      button.btn.btn-label-success.btn-bold(@click="create")
-        | Create
-      search-box(model="product.category", 
-        v-model="domains",
-        :search-fields='["code", "name"]')
-    .kt-subheader__toolbar
-      .kt-subheader__wrapper
-        .dropdown.dropdown-inline()
-          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
-            | Actions
-          .dropdown-menu.dropdown-menu-right
-            ul.kt-nav
-              li.kt-nav__item
-                a.kt-nav__link(href='#', @click="_export")
-                  i.kt-nav__link-icon.flaticon2-download-symbol
-                  span.kt-nav__link-text Export
-              li.kt-nav__item
-                a.kt-nav__link(href=url('product-import', {model: 'product.category'}))
-                  i.kt-nav__link-icon.flaticon2-layers-1
-                  span.kt-nav__link-text Import
-              li.kt-nav__item
-                a.kt-nav__link(href=url('product-import', {model: 'product.category.attribute'}))
-                  i.kt-nav__link-icon.flaticon2-layers-1
-                  span.kt-nav__link-text Import thuộc tính
-              li.kt-nav__separator
-              li.kt-nav__item
-                a.kt-nav__link(href='#', @click="remove")
-                  i.kt-nav__link-icon.flaticon2-trash
-                  span.kt-nav__link-text Delete
+      h3.kt-subheader__title #{title}
 
 block main
-  .row
-    .col-md-12
-      .kt-portlet#table_main
-        .kt-portlet__head
-          .kt-portlet__head-label
-            h3.kt-portlet__head-title #{title}
-          
-        .kt-portlet__body.kt-portlet__body--fit
-          .kt-section
-            .kt-section__content.my-datatable
-              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
-                template(v-slot:default="data")
-                  table.table.table-striped.table-hover
-                    thead.my-datatable__head
-                      tr.heading(role='row')
-                        th(width="50px")
-                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
-                            span
-                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
-                        th(is="sorting-cell", title="Danh mục cha", field="parent_id", @sorting="data.sort")
-                        th(is="sorting-cell", title="Tên", field="name", @sorting="data.sort")
-                        th(is="sorting-cell", title="Code", field="code", @sorting="data.sort")
-                    tbody
-                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
-                        td 
-                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                            input(type="checkbox", v-model="item.selected")
-                            span
-                        td(@click="edit(item)").cursor-pointer {{item.id}}
-                        td(@click="edit(item)").cursor-pointer {{item.parent_name}}
-                        td(@click="edit(item)").cursor-pointer {{item.name}}
-                        td(@click="edit(item)").cursor-pointer {{item.code}}
+  .cat-page
+    //- ===== TOOLBAR =====
+    .cat-toolbar
+      .cat-toolbar__group
+        .view-switch
+          button.view-switch__btn(type="button", :class="{'is-active': view=='tree'}", @click="view='tree'")
+            i.la.la-align-left
+            |  Cây
+          button.view-switch__btn(type="button", :class="{'is-active': view=='list'}", @click="view='list'")
+            i.la.la-list
+            |  Danh sách
+        .cat-search
+          i.la.la-search
+          input(type='text', placeholder='Tìm code/name...', v-model="q")
+        template(v-if="view == 'tree'")
+          button.pill-btn(type='button', @click="expandAll") Mở rộng
+          button.pill-btn(type='button', @click="collapseAll") Thu gọn
+        template(v-if="view == 'list'")
+          select.pill-select(v-model.number="levelFilter")
+            option(:value="0") Tất cả cấp
+            option(v-for="lv in availableLevels", :key="lv", :value="lv") {{ levelLabel(lv) }}
+      .cat-toolbar__group
+        .dropdown
+          button.pill-btn.dropdown-toggle(type='button', data-toggle='dropdown') Actions
+          .dropdown-menu.dropdown-menu-right
+            a.dropdown-item(href='#', @click.prevent="_export")
+              i.la.la-download
+              |  Xuất Excel
+            a.dropdown-item(href=url('product-import', {model: 'product.category'}))
+              i.la.la-upload
+              |  Import
+            a.dropdown-item(href=url('product-import', {model: 'product.category.attribute'}))
+              i.la.la-upload
+              |  Import thuộc tính
+        button.primary-btn(type='button', @click="create()")
+          i.la.la-plus
+          |  Thêm danh mục
 
-    //- 
-    #form_modal.modal(data-backdrop='static', aria-hidden='false')
-      .modal-dialog.modal-lg
-        .modal-content
-          .modal-header
-            h5.modal-title {{modal.title}}
-            button.close(type='button', data-dismiss='modal', aria-hidden='true')
-          .modal-body
-            .form-group
-              label Danh mục cha
-              model-select(v-model="modal.form.parent_id", model="product.category", 
-                label="fullpath", :default="rootCategory", method="list")
-            .form-group
+    //- ===== TREE VIEW =====
+    .cat-panel(v-if="view == 'tree'")
+      .cat-thead
+        .cat-th.cat-th--name Danh mục
+        .cat-th.cat-th--level Cấp
+        .cat-th.cat-th--actions Thao tác
+      .cat-tbody(v-if="!busy && rootNodes.length")
+        tree-node(v-for="node in rootNodes", :key="node.id", :node="node",
+          :depth="0", :query="q",
+          @edit="edit", @add-child="createChild", @remove="removeOne")
+      .cat-empty(v-else-if="!busy")
+        i.la.la-inbox
+        |  Chưa có danh mục nào phù hợp.
+      .cat-empty(v-else)
+        i.la.la-spinner.la-spin
+        |  Đang tải…
+
+    //- ===== LIST VIEW =====
+    .cat-panel(v-if="view == 'list'")
+      table.cat-list
+        thead
+          tr
+            th.w-code Code
+            th Tên
+            th.w-level Cấp
+            th Danh mục cha
+            th.w-actions Thao tác
+        tbody(v-if="!busy && flatFiltered.length")
+          tr(v-for="row in flatFiltered", :key="row.id")
+            td
+              a.code-link(href='#', @click.prevent="edit(row)") {{ row.code }}
+            td
+              span(v-html="highlight(row.name)")
+            td
+              span.lvl(:class="'lvl--L' + row.level") {{ levelLabel(row.level) }}
+            td.text-muted
+              template(v-if="row.parent")
+                a.code-link.code-link--sm(href='#') {{ row.parent.code }}
+                |  — {{ row.parent.name }}
+              template(v-else) —
+            td.text-right
+              a.text-link(href='#', @click.prevent="edit(row)") Sửa
+        tbody(v-else-if="!busy")
+          tr
+            td(colspan="5")
+              .cat-empty
+                i.la.la-inbox
+                |  Không có kết quả.
+        tbody(v-else)
+          tr
+            td(colspan="5")
+              .cat-empty
+                i.la.la-spinner.la-spin
+                |  Đang tải…
+
+  //- ===== MODAL =====
+  #form_modal.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title {{modal.title}}
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          .form-group
+            label Danh mục cha
+            model-select(v-model="modal.form.parent_id", model="product.category",
+              label="fullpath", :default="rootCategory", method="list")
+          .form-row
+            .form-group.col-md-4
               label Mã
               input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.code")
-            .form-group
+            .form-group.col-md-6
               label Tên
               input.form-control(type='text', v-model="modal.form.name")
-            .form-group
-              label Thứ tự hiện thị
+            .form-group.col-md-2
+              label Thứ tự
               input.form-control(type='text', v-model.number="modal.form.ordering")
-            .form-group.row
-              .col-md-5
-                label Thuộc tính
-                model-select(v-model="modal.formAttribute.attribute_id", model="product.attribute", 
-                  @change="onSelectorChange", placeholder="Thuộc tính", label="display_name")
-              .col-md-5
-                label Đơn vị
-                model-select(v-model="modal.formAttribute.unit_id", model="res.unit", placeholder="Unit", 
-                  @change="onSelectorChange", label="display_name")
-                
-              .col-md-2
-                label &nbsp;
-                button.btn.btn-default.form-control(type='button', @click="addAttribute") Thêm 
-            .form-group
-              table.table
+          .form-group.row
+            .col-md-5
+              label Thuộc tính
+              model-select(v-model="modal.formAttribute.attribute_id", model="product.attribute",
+                @change="onSelectorChange", placeholder="Thuộc tính", label="display_name")
+            .col-md-5
+              label Đơn vị
+              model-select(v-model="modal.formAttribute.unit_id", model="res.unit", placeholder="Unit",
+                @change="onSelectorChange", label="display_name")
+            .col-md-2
+              label &nbsp;
+              button.btn.btn-outline-primary.form-control(type='button', @click="addAttribute") Thêm
+          .form-group(v-if="modal.form.attributes && modal.form.attributes.length")
+            table.table.table-sm
+              thead
+                tr
+                  th Thuộc tính
+                  th Đơn vị
+                  th(style="width:60px;")
+              tbody
                 tr(v-for="attr in modal.form.attributes")
                   td {{attr.attribute_name}}
                   td {{attr.unit_name}}
                   td
-                    button(class="btn btn-sm btn-clean btn-icon btn-icon-md", type='button', @click="delAttribute(attr)")
+                    button.btn.btn-sm.btn-clean.btn-icon(type='button', @click="delAttribute(attr)")
                       i.la.la-trash
-            
-          .modal-footer
-            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
-            button.btn.btn-primary(type='button', @click="_save") Lưu lại
+        .modal-footer
+          button.btn.btn-secondary(type='button', data-dismiss='modal') Đóng
+          button.btn.btn-primary(type='button', @click="_save") Lưu lại
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  style.
+    .cat-page {
+      background: #fff; border-radius: 6px; padding: 0;
+      color: #48465b;
+    }
+
+    /* ===== Toolbar ===== */
+    .cat-toolbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 16px; gap: 12px; flex-wrap: wrap;
+      border-bottom: 1px solid #f0f2f5;
+    }
+    .cat-toolbar__group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    /* View switch — pill segmented */
+    .view-switch {
+      display: inline-flex; background: #f4f5f8; border-radius: 6px;
+      padding: 3px; gap: 2px;
+    }
+    .view-switch__btn {
+      border: none; background: transparent; color: #74788d;
+      padding: 6px 14px; border-radius: 4px; cursor: pointer;
+      font-size: 0.9rem; font-weight: 500;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 150ms ease;
+    }
+    .view-switch__btn:hover { color: #48465b; }
+    .view-switch__btn.is-active {
+      background: #5867dd; color: #fff;
+      box-shadow: 0 1px 3px rgba(88, 103, 221, 0.3);
+    }
+    .view-switch__btn i { font-size: 1em; }
+
+    /* Search box */
+    .cat-search {
+      position: relative; flex: 0 1 340px; min-width: 220px;
+    }
+    .cat-search i {
+      position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+      color: #b3b6c7; font-size: 1em; pointer-events: none;
+    }
+    .cat-search input {
+      width: 100%; padding: 8px 12px 8px 34px;
+      border: 1px solid #ebedf3; border-radius: 6px;
+      background: #fff; color: #48465b; font-size: 0.9rem;
+      transition: border-color 120ms ease;
+    }
+    .cat-search input:focus { outline: none; border-color: #5867dd; }
+    .cat-search input::placeholder { color: #b3b6c7; }
+
+    /* Pill button (secondary) */
+    .pill-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: #f4f5f8; color: #48465b;
+      border: none; padding: 8px 14px; border-radius: 6px;
+      font-size: 0.9rem; font-weight: 500; cursor: pointer;
+      transition: background 120ms ease;
+    }
+    .pill-btn:hover { background: #ebedf3; }
+    .pill-btn.dropdown-toggle::after { margin-left: 4px; }
+
+    .pill-select {
+      background: #f4f5f8; color: #48465b;
+      border: none; padding: 7px 30px 7px 14px; border-radius: 6px;
+      font-size: 0.9rem; font-weight: 500; cursor: pointer;
+      -webkit-appearance: none; -moz-appearance: none; appearance: none;
+      background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3e%3cpath fill='%2374788d' d='M4 6L0 2h8z'/%3e%3c/svg%3e");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      background-size: 8px;
+    }
+    .pill-select:hover { background-color: #ebedf3; }
+    .pill-select:focus { outline: none; }
+
+    /* Primary button */
+    .primary-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: #1dc9b7; color: #fff;
+      border: none; padding: 9px 18px; border-radius: 6px;
+      font-size: 0.9rem; font-weight: 600; cursor: pointer;
+      box-shadow: 0 2px 6px rgba(29, 201, 183, 0.25);
+      transition: background 120ms ease;
+    }
+    .primary-btn:hover { background: #17b1a1; }
+    .primary-btn i { font-size: 1.05em; }
+
+    /* ===== Panel & table ===== */
+    .cat-panel { padding: 0; }
+    .cat-thead {
+      display: grid; grid-template-columns: 1fr 100px 200px;
+      padding: 12px 20px; background: #fafbfc;
+      font-size: 0.72rem; font-weight: 700; color: #a2a5b9;
+      text-transform: uppercase; letter-spacing: 0.6px;
+      border-bottom: 1px solid #f0f2f5;
+    }
+    .cat-th--level { text-align: center; }
+    .cat-th--actions { text-align: right; }
+    .cat-tbody { padding: 4px 0; }
+
+    /* ===== Tree row ===== */
+    .cat-node { }
+    .cat-row {
+      display: grid; grid-template-columns: 1fr 100px 200px;
+      align-items: center; padding: 10px 20px;
+      transition: background-color 100ms ease;
+      border-bottom: 1px solid #f4f5f8;
+      font-size: 0.92rem;
+    }
+    .cat-row:hover { background: #fafbfc; }
+    .cat-row__main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .cat-toggle {
+      width: 16px; height: 16px; display: inline-flex; flex-shrink: 0;
+      align-items: center; justify-content: center;
+      cursor: pointer; color: #74788d; user-select: none;
+      font-size: 0.8em;
+    }
+    .cat-toggle:hover { color: #5867dd; }
+    .cat-toggle--leaf { cursor: default; visibility: hidden; }
+
+    .code-link {
+      color: #5867dd; font-family: 'SF Mono', Monaco, Consolas, 'Courier New', monospace;
+      font-size: 0.82rem; text-decoration: none; flex-shrink: 0;
+    }
+    .code-link:hover { text-decoration: underline; color: #5867dd; }
+    .code-link--sm { font-size: 0.78rem; }
+
+    .cat-name { color: #2c2e3e; font-weight: 500; }
+    .cat-name mark { background: #fff3cd; padding: 0 2px; border-radius: 2px; color: inherit; font-weight: 600; }
+    .cat-count { color: #a2a5b9; font-size: 0.85em; }
+
+    /* Level badge (colored pill) */
+    .lvl {
+      display: inline-block; padding: 3px 10px; border-radius: 4px;
+      font-size: 0.72rem; font-weight: 700; letter-spacing: 0.3px;
+      line-height: 1.4;
+    }
+    .lvl--L1 { background: #e1e9ff; color: #5867dd; }
+    .lvl--L2 { background: #d4edda; color: #1e7e34; }
+    .lvl--L3 { background: #fff3cd; color: #856404; }
+    .lvl--L4 { background: #d1ecf1; color: #0c5460; }
+    .lvl--L5 { background: #f8d7da; color: #721c24; }
+    .lvl--L6 { background: #e2e3e5; color: #383d41; }
+
+    /* Action links */
+    .cat-actions { text-align: right; white-space: nowrap; }
+    .text-link {
+      color: #5867dd; text-decoration: none;
+      font-size: 0.88rem; padding: 0 6px;
+    }
+    .text-link:hover { text-decoration: underline; color: #5867dd; }
+    .text-link--del { color: #fd397a; }
+    .text-link--del:hover { color: #fd397a; }
+
+    /* Empty state */
+    .cat-empty {
+      padding: 60px 20px; text-align: center; color: #a2a5b9;
+      font-size: 0.95rem;
+    }
+    .cat-empty i { font-size: 1.4em; margin-right: 6px; vertical-align: middle; }
+
+    /* ===== List table ===== */
+    .cat-list {
+      width: 100%; border-collapse: collapse; background: #fff;
+    }
+    .cat-list thead th {
+      background: #fafbfc; color: #a2a5b9;
+      font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
+      padding: 12px 20px; border-bottom: 1px solid #f0f2f5;
+      text-align: left;
+    }
+    .cat-list tbody td {
+      padding: 12px 20px; border-bottom: 1px solid #f4f5f8;
+      font-size: 0.92rem; vertical-align: middle;
+    }
+    .cat-list tbody tr:hover { background: #fafbfc; }
+    .cat-list .w-code { width: 160px; }
+    .cat-list .w-level { width: 120px; }
+    .cat-list .w-actions { width: 120px; text-align: right; }
+    .cat-list .text-right { text-align: right; }
+    .cat-list .text-muted { color: #74788d; }
+
 block script
-  include /components/searchBox
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
+  script(type="text/x-template", id="tplCatNode").
+    <div class="cat-node" v-show="visible">
+      <div class="cat-row">
+        <div class="cat-row__main" :style="{ paddingLeft: (depth * 22) + 'px' }">
+          <span class="cat-toggle" :class="{'cat-toggle--leaf': !hasChildren}" @click="toggle">
+            <i :class="hasChildren ? (open ? 'la la-angle-down' : 'la la-angle-right') : 'la la-angle-right'"></i>
+          </span>
+          <a href="#" class="code-link" @click.prevent="$emit('edit', node)">{{ node.code }}</a>
+          <span class="cat-name" v-html="highlightedName"></span>
+          <span class="cat-count" v-if="hasChildren">({{ node.children.length }})</span>
+        </div>
+        <div style="text-align:center;">
+          <span class="lvl" :class="'lvl--L' + (depth + 1)">{{ levelLabel(depth + 1) }}</span>
+        </div>
+        <div class="cat-actions">
+          <a href="#" class="text-link" @click.prevent="$emit('edit', node)">Sửa</a>
+          <a href="#" class="text-link" @click.prevent="$emit('add-child', node)">+Con</a>
+          <a href="#" class="text-link text-link--del" @click.prevent="$emit('remove', node)">Xóa</a>
+        </div>
+      </div>
+      <div v-if="hasChildren && open">
+        <tree-node v-for="child in node.children" :key="child.id" :node="child"
+          :depth="depth + 1" :query="query"
+          @edit="(n) => $emit('edit', n)"
+          @add-child="(n) => $emit('add-child', n)"
+          @remove="(n) => $emit('remove', n)"></tree-node>
+      </div>
+    </div>
   script.
-    function blockTable(text){
-      text = text || "Please wait..."
-      KTApp.block("#table_main", {
-          overlayColor: "#000000",
-          type: "v2",
-          state: "success",
-          message: text
-      })
-    }
-    function unblock(){
-      KTApp.unblock("#table_main");
-    }
     function checkAttributeChanges(i, o){
       if (i.attribute_id == o.attribute_id){
         if (i.unit_id != o.unit_id){ return 1;}
@@ -144,97 +376,207 @@ block script
       }
       return 3;
     }
-    
+    function escapeHtml(s){
+      return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    var LEVEL_LABELS = { 1: 'Ngành hàng', 2: 'Nhóm hàng', 3: 'Nhóm sản phẩm' };
+    function levelLabel(lv){ return LEVEL_LABELS[lv] || ('Cấp L' + lv); }
+    function highlightText(text, q){
+      var safe = escapeHtml(text);
+      if (!q) return safe;
+      var qEsc = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return safe.replace(new RegExp('(' + qEsc + ')', 'gi'), '<mark>$1</mark>');
+    }
+
+    Vue.component('tree-node', {
+      template: '#tplCatNode',
+      props: {
+        node: { type: Object, required: true },
+        depth: { type: Number, default: 0 },
+        query: { type: String, default: '' }
+      },
+      data(){ return { open: true }; },
+      computed: {
+        hasChildren(){ return this.node.children && this.node.children.length > 0; },
+        normalizedQuery(){ return (this.query || '').trim().toLowerCase(); },
+        isMatch(){
+          if (!this.normalizedQuery) return false;
+          var q = this.normalizedQuery;
+          return (this.node.name || '').toLowerCase().indexOf(q) >= 0
+            || (this.node.code || '').toLowerCase().indexOf(q) >= 0;
+        },
+        hasMatchDeep(){
+          if (this.isMatch) return true;
+          if (!this.hasChildren) return false;
+          function walk(n, q){
+            if (((n.name || '').toLowerCase().indexOf(q) >= 0) || ((n.code || '').toLowerCase().indexOf(q) >= 0)) return true;
+            if (!n.children) return false;
+            for (var i=0; i<n.children.length; i++){ if (walk(n.children[i], q)) return true; }
+            return false;
+          }
+          for (var i=0; i<this.node.children.length; i++){
+            if (walk(this.node.children[i], this.normalizedQuery)) return true;
+          }
+          return false;
+        },
+        visible(){
+          if (!this.normalizedQuery) return true;
+          return this.hasMatchDeep;
+        },
+        highlightedName(){
+          return highlightText(this.node.name, this.normalizedQuery);
+        }
+      },
+      watch: {
+        query(v){ if ((v || '').trim()){ this.open = true; } }
+      },
+      methods: {
+        toggle(){ if (this.hasChildren) this.open = !this.open; },
+        levelLabel: levelLabel
+      }
+    });
+
     var templateModel = { name: '', code: '', parent_id: 0, attributes: []};
     var app = new Vue({
       el: '#vueapp',
       data: {
         busy: false,
-        items: [],
-        total: 0,
-        page: 1,
-        perpage: 20,
-        options: {
-          path: false,
-          joins: [
-            {to: 'product.category', by: 'parent_id', as: 'parent'}
-          ],
-          fields: ['*', 'parent.name']
-        },
-        domains: [],
-        allChecked: false,
+        q: '',
+        view: 'tree',
+        levelFilter: 0,
+        rootNodes: [],
         modelId: '#{modelId}',
-        filters: {q: ""},
         rootCategory: {id: 0, name: "ROOT", fullpath: "ROOT"},
         modal: {
-          title: "",
-          edit: false,
+          title: "", is_new: false,
           formAttribute: {attribute_id: '', unit_id: 1, attribute_name: '', unit_name: ''},
           _origin: null,
           form: Object.assign({}, templateModel)
         }
       },
       computed: {
-        selected: function(){
-          return this.items.filter(function(e){ return e.selected});
+        flatList(){
+          var out = [];
+          function walk(nodes, depth, parent){
+            nodes.forEach(function(n){
+              out.push({
+                id: n.id, code: n.code, name: n.name,
+                parent_id: n.parent_id, parent: parent,
+                level: depth + 1,
+                _children: n.children || []
+              });
+              if (n.children && n.children.length) walk(n.children, depth + 1, {code: n.code, name: n.name});
+            });
+          }
+          walk(this.rootNodes, 0, null);
+          return out;
+        },
+        availableLevels(){
+          var set = {};
+          this.flatList.forEach(function(r){ set[r.level] = true; });
+          return Object.keys(set).map(Number).sort(function(a,b){ return a-b; });
+        },
+        flatFiltered(){
+          var q = (this.q || '').trim().toLowerCase();
+          var lv = this.levelFilter;
+          return this.flatList.filter(function(r){
+            if (lv && r.level !== lv) return false;
+            if (!q) return true;
+            return (r.code || '').toLowerCase().indexOf(q) >= 0
+              || (r.name || '').toLowerCase().indexOf(q) >= 0;
+          });
         }
       },
-      created: function(){
-      },
+      created(){ this._read(); },
       methods: {
-        addAttribute: function(){
+        levelLabel: levelLabel,
+        highlight(text){ return highlightText(text, (this.q || '').trim().toLowerCase()); },
+        _read(){
+          var vm = this;
+          vm.busy = true;
+          vm.$http.post('#{url("common-model-execute")}', {
+            model: vm.modelId, method: 'tree', args: []
+          }).then(function(res){
+            vm.busy = false;
+            if (res.body.ok){ vm.rootNodes = res.body.result || []; }
+          }, function(){
+            vm.busy = false;
+            toastr.error('Không tải được danh mục');
+          });
+        },
+        expandAll(){ this._forEachNode(function(cmp){ cmp.open = true; }); },
+        collapseAll(){ this._forEachNode(function(cmp){ cmp.open = false; }); },
+        _forEachNode(cb){
+          function walk(children){
+            if (!children) return;
+            children.forEach(function(c){
+              if (c.open !== undefined){ cb(c); }
+              if (c.$children && c.$children.length) walk(c.$children);
+            });
+          }
+          walk(this.$children);
+        },
+        addAttribute(){
           var _key = this.modal.formAttribute.attribute_id;
           if (_key && this.modal.formAttribute.unit_id){
-            if (this.modal.form.attributes.find(function(el){ return el.attribute_id == _key})){
-            }else{
-              this.modal.form.attributes.push(Object.assign({}, this.modal.formAttribute))
+            if (!this.modal.form.attributes.find(function(el){ return el.attribute_id == _key})){
+              this.modal.form.attributes.push(Object.assign({}, this.modal.formAttribute));
             }
           }
         },
-        delAttribute: function(item){
+        delAttribute(item){
           this.modal.form.attributes = this.modal.form.attributes.filter(function(el){
-            return el.attribute_id != item.attribute_id
-          })
+            return el.attribute_id != item.attribute_id;
+          });
         },
-        onSelectorChange: function(data, model){
-          if (model == 'res.unit'){
-            this.modal.formAttribute.unit_name = data.display_name;
-          }else if (model == 'product.attribute'){
-            this.modal.formAttribute.attribute_name = data.display_name;
-          }
+        onSelectorChange(data, model){
+          if (model == 'res.unit'){ this.modal.formAttribute.unit_name = data.display_name; }
+          else if (model == 'product.attribute'){ this.modal.formAttribute.attribute_name = data.display_name; }
         },
-        search: function(){
-          if (this.filters.q && this.filters.q != ""){
-            this.domains = [['name',  'ilike', this.filters.q]];
-          }
-          this._read();
-        },
-        checkall: function(){
-          for(var i=0; i<this.items.length; i++){
-            this.items[i].selected = this.allChecked;
-          }
-        },
-        _export: function(){
-          this.$refs.datasource.export();
-        },
-        remove: function(){
-          this.$refs.datasource.remove();
-        },
-        edit: function(item){
-          //location.href = "?id=" + item.id;
-          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
-            this.modal._origin = _.cloneDeep(res.body.data);
-            this.modal.form = res.body.data;
-            this.modal.is_new = false;
-            this.modal.title = "Cập nhật: " + this.modal.form.name;
-            //custom code for category
-            if (!this.modal.form.parent_id){
-              this.modal.form.parent_id = 0;//for ROOT item to be selected.
+        _export(){
+          if (this.busy) return;
+          var vm = this;
+          var params = { model: vm.modelId, options: {}, filetype: 'xlsx' };
+          // Danh sách + có filter (cấp / search) → xuất theo id đang hiển thị.
+          // Ngược lại xuất tất cả.
+          var hasFilter = (vm.view === 'list') && (vm.levelFilter > 0 || (vm.q || '').trim());
+          if (hasFilter){
+            params.ids = vm.flatFiltered.map(function(r){ return r.id; });
+            if (!params.ids.length){
+              toastr.warning('Không có danh mục nào để xuất.');
+              return;
             }
+          } else {
+            params.domains = [];
+          }
+          vm.busy = true;
+          var suffix = hasFilter && vm.levelFilter ? ('-L' + vm.levelFilter) : '';
+          var filename = vm.modelId + suffix + "-" + moment().format("YYYYMMDD-HHmmss") + ".xlsx";
+          vm.$http.post(resources.EXPORT, params, {responseType: 'blob'}).then(function(res){
+            vm.busy = false;
+            res.blob().then(function(blob){
+              var link = document.createElement('a');
+              link.href = window.URL.createObjectURL(blob);
+              link.download = filename;
+              link.click();
+            });
+          }, function(res){
+            vm.busy = false;
+            toastr.error((res.body && res.body.message) || 'Export thất bại');
+          });
+        },
+        edit(item){
+          var vm = this;
+          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
+            vm.modal._origin = _.cloneDeep(res.body.data);
+            vm.modal.form = res.body.data;
+            vm.modal.is_new = false;
+            vm.modal.title = "Cập nhật: " + vm.modal.form.name;
+            if (!vm.modal.form.parent_id){ vm.modal.form.parent_id = 0; }
             $('#form_modal').modal('show');
           });
         },
-        _save: function(){
+        _save(){
           if (this.busy) return;
           var vm = this;
           this.busy = true;
@@ -242,9 +584,7 @@ block script
             vm.modal.form.attributes = findChanges(vm.modal._origin.attributes, vm.modal.form.attributes, checkAttributeChanges);
           }
           this.$http.post('#{url("common-model-write")}', {
-            model:  vm.modelId,
-            is_new: vm.modal.is_new,
-            args: vm.modal.form
+            model: vm.modelId, is_new: vm.modal.is_new, args: vm.modal.form
           }).then(function(res){
             vm.busy = false;
             $('#form_modal').modal('hide');
@@ -253,24 +593,36 @@ block script
           }, function(res){
             vm.busy = false;
             toastr.error(res.body.message || "failed");
-          })
+          });
         },
-        create: function(){
+        create(){
           this.modal.title = "Tạo mới";
           this.modal.is_new = true;
-          this.modal.form = Object.assign({}, templateModel);
+          this.modal._origin = null;
+          this.modal.form = Object.assign({}, templateModel, {attributes: []});
           $('#form_modal').modal('show');
         },
-        _sort: function(e){
-          if (e.direction != 'none'){
-            this.options.orderBy = e.field + " " + e.direction
-          }else{
-            delete this.options.orderBy;
-          }
-          this._read();
+        createChild(parent){
+          this.modal.title = "Tạo mới trong: " + parent.name;
+          this.modal.is_new = true;
+          this.modal._origin = null;
+          this.modal.form = Object.assign({}, templateModel, {attributes: [], parent_id: parent.id});
+          $('#form_modal').modal('show');
         },
-        _read: function(){
-          this.$refs.datasource.read();
+        removeOne(item){
+          var vm = this;
+          var childCount = (item.children && item.children.length) || (item._children && item._children.length) || 0;
+          if (childCount){
+            toastr.warning('Danh mục còn có ' + childCount + ' danh mục con — không thể xóa.');
+            return;
+          }
+          if (!confirm('Xóa danh mục "' + item.name + '"?')) return;
+          this.$http.post('#{url("common-model-delete")}', {model: this.modelId, ids: [item.id]}).then(function(res){
+            toastr.success(res.body.message || 'Đã xóa');
+            vm._read();
+          }, function(res){
+            toastr.error((res.body && res.body.message) || 'Xóa thất bại');
+          });
         }
       }
     });

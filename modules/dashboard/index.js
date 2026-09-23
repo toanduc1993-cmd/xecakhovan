@@ -53,12 +53,24 @@ rt.get('dashboard-instock', '/instock-dashboard', async function(req, res, next)
     }
 });
 
+rt.get('dashboard-analysis', '/analysis-dashboard', async function(req, res, next){
+    try {
+        req.required(p.VIEW);
+        res.render('dashboard:analysis_dashboard', {
+            title: 'Báo cáo phân tích tồn kho theo giá trị',
+        });
+    } catch (error) {
+        next(error);
+    }
+});
+
 rt.build(root.router);
 
 nav.register([
     {parent: 'root', id: 'dashboard-group', url: '#', text: 'Dashboard', p: p.VIEW, children: [
         {text: 'Tổng quan', id: 'dashboard-home', url: 'dashboard-home', p: p.VIEW},
         {text: 'Dashboard tồn kho', id: 'dashboard-instock', url: 'dashboard-instock', p: p.VIEW},
+        {text: 'Báo cáo phân tích tồn kho theo giá trị', id: 'dashboard-analysis', url: 'dashboard-analysis', p: p.VIEW},
     ]},
 ]);
 
