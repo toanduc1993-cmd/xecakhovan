@@ -29,7 +29,7 @@ block main
         template(v-if="view == 'list'")
           select.pill-select(v-model.number="levelFilter")
             option(:value="0") Tất cả cấp
-            option(v-for="lv in availableLevels", :key="lv", :value="lv") Cấp L{{ lv }}
+            option(v-for="lv in availableLevels", :key="lv", :value="lv") {{ levelLabel(lv) }}
       .cat-toolbar__group
         .dropdown
           button.pill-btn.dropdown-toggle(type='button', data-toggle='dropdown') Actions
@@ -81,7 +81,7 @@ block main
             td
               span(v-html="highlight(row.name)")
             td
-              span.lvl(:class="'lvl--L' + row.level") L{{ row.level }}
+              span.lvl(:class="'lvl--L' + row.level") {{ levelLabel(row.level) }}
             td.text-muted
               template(v-if="row.parent")
                 a.code-link.code-link--sm(href='#') {{ row.parent.code }}
@@ -352,7 +352,7 @@ block script
           <span class="cat-count" v-if="hasChildren">({{ node.children.length }})</span>
         </div>
         <div style="text-align:center;">
-          <span class="lvl" :class="'lvl--L' + (depth + 1)">L{{ depth + 1 }}</span>
+          <span class="lvl" :class="'lvl--L' + (depth + 1)">{{ levelLabel(depth + 1) }}</span>
         </div>
         <div class="cat-actions">
           <a href="#" class="text-link" @click.prevent="$emit('edit', node)">Sửa</a>
@@ -379,6 +379,8 @@ block script
     function escapeHtml(s){
       return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
+    var LEVEL_LABELS = { 1: 'Ngành hàng', 2: 'Nhóm hàng', 3: 'Nhóm sản phẩm' };
+    function levelLabel(lv){ return LEVEL_LABELS[lv] || ('Cấp L' + lv); }
     function highlightText(text, q){
       var safe = escapeHtml(text);
       if (!q) return safe;
@@ -429,7 +431,8 @@ block script
         query(v){ if ((v || '').trim()){ this.open = true; } }
       },
       methods: {
-        toggle(){ if (this.hasChildren) this.open = !this.open; }
+        toggle(){ if (this.hasChildren) this.open = !this.open; },
+        levelLabel: levelLabel
       }
     });
 
@@ -486,6 +489,7 @@ block script
       },
       created(){ this._read(); },
       methods: {
+        levelLabel: levelLabel,
         highlight(text){ return highlightText(text, (this.q || '').trim().toLowerCase()); },
         _read(){
           var vm = this;

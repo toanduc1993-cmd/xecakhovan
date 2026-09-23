@@ -442,28 +442,43 @@ Vue.component('model-search', {
     mapResult: {},
   },
   data: function () {
+    var vk = this.valueKey;
+    if (this.multiple){
+      //Multi: v-model là mảng ids ngoài, nội bộ giữ mảng {[vk]: id} để khớp value-key của el-select.
+      var arr = (this.value || []).map(function(v){ var o = {}; o[vk] = v; return o; });
+      return {busy: false, req: null, val: arr, items: []};
+    }
     var val = {};
-    if (this.value) {
-        val[this.valueKey] = this.value;
-    }
-    return {
-        busy: false,
-        req: null,
-        val,
-        items: []
-    }
+    if (this.value) val[vk] = this.value;
+    return {busy: false, req: null, val: val, items: []};
   },
   mounted: function () {
-    if (this.value){
+    if (this.multiple){
+      if (this.value && this.value.length){
+        this.remoteSearch("", [[this.valueKey, "in", this.value]]);
+      }
+    } else if (this.value){
       this.remoteSearch("", [[this.valueKey, "=", this.value]]);
     }
   },
   watch: {
     value: function(val){
-      if (this.val[this.valueKey] == val) return;
-      this.remoteSearch("", [[this.valueKey, "=", val]]);
-      this.val = {}
-      this.val[this.valueKey] = val;
+      var vk = this.valueKey;
+      if (this.multiple){
+        var cur = (this.val || []).map(function(x){ return x[vk]; });
+        var same = Array.isArray(val) && cur.length === val.length
+          && cur.every(function(v, i){ return v === val[i]; });
+        if (same) return;
+        if (val && val.length){
+          this.remoteSearch("", [[vk, "in", val]]);
+        }
+        this.val = (val || []).map(function(v){ var o = {}; o[vk] = v; return o; });
+        return;
+      }
+      if (this.val[vk] == val) return;
+      this.remoteSearch("", [[vk, "=", val]]);
+      this.val = {};
+      this.val[vk] = val;
     },
     domains: function(val){
       if (this.domains == val) return;
@@ -484,7 +499,13 @@ Vue.component('model-search', {
       this.$emit('blur', ev);
     },
     onChange: function () {
-      this.$emit('input', this.val[this.valueKey]);
+      var vk = this.valueKey;
+      if (this.multiple){
+        this.$emit('input', (this.val || []).map(function(x){ return x[vk]; }));
+        this.$emit('change', this.val, this.model);
+        return;
+      }
+      this.$emit('input', this.val[vk]);
       this.$emit('change', this.val, this.model);
     },
     focus(){
