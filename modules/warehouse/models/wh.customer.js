@@ -1,5 +1,7 @@
 const {Model, DATATYPES} = require('template-core').models;
+const {AccessError} = require('template-core/errors');
 const auth = require('../auth');
+const customer_merge = require('../lib/customer-merge');
 
 class WhCustomer extends Model {
     constructor(db){
@@ -32,7 +34,49 @@ class WhCustomer extends Model {
         return {
             read: auth.CUST_VIEW.id,
             write: auth.CUST_WRITE.id,
+            // Gộp KH trùng viết đè hàng nghìn dòng ở >20 bảng nghiệp vụ và tắt KH nguồn —
+            // để ở quyền Quản trị kho, KHÔNG dùng chung quyền thêm/sửa KH.
+            merge_preview: auth.MANAGE.id,
+            merge_execute: auth.MANAGE.id,
         }
+    }
+
+    /** Chặn lớp 2 (ngoài req.required ở route /model/execute) cho mọi đường gọi vào model. */
+    _required_manage(){
+        if (!this._user_can(auth.MANAGE)){
+            throw new AccessError('Access denied!');
+        }
+    }
+
+    /**
+     * Xem trước kết quả gộp KH trùng — KHÔNG ghi gì vào DB.
+     * @param {{from: any, to: any}[]} pairs cặp (KH nguồn → KH đích) do người dùng nhập/upload
+     */
+    async merge_preview(pairs){
+        this._required_manage();
+        if (!Array.isArray(pairs)){
+            throw new Error('Danh sách cặp gộp không hợp lệ');
+        }
+        return customer_merge.preview(this.pool, pairs);
+    }
+
+    /**
+     * Thực hiện gộp KH trùng. Mỗi cặp 1 transaction riêng, kết quả trả về theo từng cặp.
+     */
+    async merge_execute(pairs){
+        this._required_manage();
+        if (!Array.isArray(pairs)){
+            throw new Error('Danh sách cặp gộp không hợp lệ');
+        }
+        const username = (this.user && this.user.username) || 'unknown';
+        const rs = await customer_merge.merge(this.pool, pairs, {username});
+        for(const item of rs.success){
+            // Ghi vết theo KH ĐÍCH: tra lịch sử 1 KH là thấy nó đã nuốt những KH nào.
+            await this.db.log(username, 'gộp khách hàng', 'wh.customer', {
+                from: item.from, to: item.to, tables: item.tables,
+            }, item.to);
+        }
+        return rs;
     }
     async init(){
         await super.init();

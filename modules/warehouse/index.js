@@ -95,6 +95,7 @@ rt.get('wh-location', '/location', controller.location);
 rt.get('wh-storer', '/storer', controller.storer);
 rt.get('wh-setting', '/settings', controller.setting);
 rt.get('wh-customers', '/customers', controller.customers);
+rt.get('wh-customer-merge', '/customers/merge', controller.customer_merge);
 rt.get('wh-import', '/import', controller.import);
 rt.get('wh-find-place', '/place/find', controller.find_place);
 
@@ -163,6 +164,7 @@ nav.register([
         {text: 'Chủ hàng', url:'wh-storer', id: 'wh-setting-storer'},
         {text: 'Sản phẩm', url:'product-list', id: 'wh-setting-product'},
         {text: 'Cài đặt', url:'wh-setting', id: 'wh-setting-general'},
+        {text: 'Gộp khách hàng trùng', url:'wh-customer-merge', id: 'wh-customer-merge'},
     ]},
     {parent: 'root', id: 'inv-helps', url: "common-docs", params: {folder: 'warehouse', file: 'readme'}, text: 'Help', p: p.VIEW},
 ])

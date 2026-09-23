@@ -2,6 +2,7 @@ const core = require('template-core');
 var ctrl = {};
 const _actions = require('./auth');
 const GooglePlacesAPI = require('./lib/google_places');
+const customer_merge = require('./lib/customer-merge');
 
 ctrl.startpage = async function (req, res, next) {
     try {
@@ -65,6 +66,19 @@ ctrl.customers = async function(req, res, next){
     try{
         return res.render('warehouse:customers', {
         })
+    }catch(e){
+        next(e);
+    }
+}
+
+/**
+ * Màn gộp khách hàng trùng. Chặn quyền ngay tại route (MANAGE) — trang này chỉ dựng UI,
+ * mọi thao tác nặng đi qua wh.customer.merge_preview / merge_execute và được chặn lại lần nữa.
+ */
+ctrl.customer_merge = async function(req, res, next){
+    try{
+        req.required(_actions.MANAGE);
+        return res.render('warehouse:customer_merge', {max_pairs: customer_merge.MAX_PAIRS});
     }catch(e){
         next(e);
     }

@@ -23,6 +23,10 @@ block subheader
                 a.kt-nav__link(href=url('wh-import', {model: 'wh.customer'}))
                   i.kt-nav__link-icon.flaticon2-layers-1
                   span.kt-nav__link-text Import
+              li.kt-nav__item
+                a.kt-nav__link(href=url('wh-customer-merge'))
+                  i.kt-nav__link-icon.flaticon2-shrink
+                  span.kt-nav__link-text Gộp khách hàng trùng
               li.kt-nav__separator
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="remove")

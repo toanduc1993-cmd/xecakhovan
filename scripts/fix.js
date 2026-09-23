@@ -3,6 +3,7 @@ const config = require('../config'),
 
 const Auth = require('../core/auth');
 const moment = require('moment');
+const customer_merge = require('../modules/warehouse/lib/customer-merge');
 
 let app = {
     config: config,
@@ -15,53 +16,57 @@ let app = {
         }
     }
 };
+/**
+ * Gộp khách hàng trùng qua CLI.
+ *
+ * Logic gộp nằm ở modules/warehouse/lib/customer-merge.js — DÙNG CHUNG với tính năng
+ * "Gộp khách hàng trùng" trên web (Kho → Cấu hình → Gộp khách hàng trùng). Không viết lại
+ * ở đây để hai đường không lệch nhau: bản CLI đời đầu chỉ remap 4 bảng trong khi thực tế
+ * có hơn 20 FK trỏ tới wh_customer.
+ *
+ * File input: mỗi dòng một cặp `from to` (cách nhau bằng khoảng trắng/phẩy/tab), dòng đầu
+ * là tiêu đề `from to` thì được bỏ qua.
+ */
 async function deduplicate_customer(argv) {
-    /**
-    dms.lilog.customer
-    sale.customer.group.member
-    sale.promo.customer
-     */
     if (!argv.csv) {
         throw new Error('csv file is required');
     }
     const fs = require('fs');
-    const data = fs.readFileSync(argv.csv);
-    const lines = data.toString().split(/\r?\n/);
-    const headers = lines.shift().split(/\s/);
-    for (let line of lines) {
-        let p = line.split(/\s/);
-        let _line = {};
-        for (let i = 0; i < headers.length; i++) {
-            _line[headers[i]] = p[i];
-        }
-        if (!_line.from || !_line.to) {
-            continue;
-        }
-        const fromId = Number.parseInt(_line.from, 10);
-        const toId = Number.parseInt(_line.to, 10);
-        if (!Number.isInteger(fromId) || !Number.isInteger(toId) || fromId <= 0 || toId <= 0) {
-            console.log(`Skip invalid id pair from=${_line.from} to=${_line.to}`);
-            continue;
-        }
-        console.log(`Update from customer ${fromId} to ${toId}`);
-        const client = await app.db.pool.connect();
-        try {
-            await client.query('BEGIN');
-            await client.query('UPDATE lia_customer_payment SET customer = $1 WHERE customer = $2', [toId, fromId]);
-            await client.query('UPDATE sale_order SET customer = $1 WHERE customer = $2', [toId, fromId]);
-            await client.query('UPDATE sale_quotation SET customer = $1 WHERE customer = $2', [toId, fromId]);
-            await client.query('UPDATE wh_inventory_buyer SET customer = $1 WHERE customer = $2', [toId, fromId]);
-            await client.query('UPDATE wh_customer SET active=false WHERE id = $1', [fromId]);
-            await client.query('COMMIT');
-            console.log('OK');
-        } catch (e) {
-            await client.query('ROLLBACK');
-            throw e;
-        } finally {
-            client.release();
-        }
+    const rows = customer_merge.parse_text(fs.readFileSync(argv.csv).toString());
+    if (!rows.length) {
+        console.log('Không có cặp nào trong file');
+        return;
     }
+
+    if (argv.dryRun) {
+        const rs = await customer_merge.preview(app.db.pool, rows);
+        for (const e of rs.errors) {
+            console.log(`[BỎ QUA] ${e.message}`);
+        }
+        for (const pair of rs.pairs) {
+            const tables = pair.tables.map(t => `${t.table}(+${t.remap}/-${t.removed})`).join(' ');
+            if (pair.errors.length) {
+                console.log(`[LỖI] ${pair.from} -> ${pair.to}: ${pair.errors.join('; ')}`);
+            } else {
+                console.log(`[OK] ${pair.from} -> ${pair.to}: ${tables || 'không có dữ liệu tham chiếu'}`);
+            }
+        }
+        return;
+    }
+
+    const rs = await customer_merge.merge(app.db.pool, rows, {username: 'script'});
+    for (const e of rs.errors) {
+        console.log(`[BỎ QUA] ${e.message}`);
+    }
+    for (const item of rs.success) {
+        console.log(`[OK] ${item.from} -> ${item.to}: chuyển ${item.total_remap} dòng, xoá ${item.total_removed} dòng trùng`);
+    }
+    for (const item of rs.failed) {
+        console.log(`[LỖI] ${item.from} -> ${item.to}: ${item.message}`);
+    }
+    console.log(`Tổng: ${rs.success.length} thành công, ${rs.failed.length} thất bại`);
 }
+
 async function gen_new_code(argv) {
     if (!argv.csv) {
         throw new Error('csv file is required');
@@ -101,6 +106,7 @@ const database = {
         yargs.option('de-duplicate', { type: 'boolean', desc: 'Gộp khách hàng trùng' })
             .option('generate-code', { type: 'boolean', desc: 'Sinh mã khách hàng mới' })
             .option('csv', { type: 'string', desc: 'Input csv file' })
+            .option('dry-run', { type: 'boolean', desc: 'Chỉ xem trước, không ghi (dùng với --de-duplicate)' })
     },
     handler: async (argv) => {
         argv._handled = true;

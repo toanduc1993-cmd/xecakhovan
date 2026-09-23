@@ -1,0 +1,317 @@
+extends /layout
+block vars
+  - var title = "Gộp khách hàng trùng"
+
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        a.btn.btn-secondary.btn-bold(href=url('wh-customers'))
+          i.flaticon2-left-arrow-1
+          |  Danh sách khách hàng
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title 1. Nhập danh sách cặp gộp
+        .kt-portlet__body
+          .alert.alert-warning(role="alert")
+            .alert-icon
+              i.flaticon-warning
+            .alert-text
+              ul.mb-0
+                li Mỗi cặp gồm <strong>ID</strong> khách hàng nguồn (<code>from</code>) và <strong>ID</strong> khách hàng đích (<code>to</code>). Dùng <strong>ID</strong>, không dùng mã KH.
+                li Toàn bộ đơn hàng, công nợ, tuyến, nhóm... đang trỏ tới KH nguồn sẽ chuyển sang KH đích.
+                li KH nguồn <strong>không bị xoá</strong> — chỉ chuyển sang "Ngừng hoạt động" và ghi dấu vết đã gộp vào đâu.
+                li Thao tác <strong>không hoàn tác được</strong>. Bắt buộc xem trước ở bước 2 rồi mới chạy.
+                li Tối đa #{max_pairs} cặp mỗi lần.
+          ul.nav.nav-tabs(role="tablist")
+            li.nav-item
+              a.nav-link(:class="{active: mode == 'manual'}", href="javascript:;", @click="mode = 'manual'") Nhập tay
+            li.nav-item
+              a.nav-link(:class="{active: mode == 'file'}", href="javascript:;", @click="mode = 'file'") Tải file Excel
+          .tab-content.pt-4
+            div(v-show="mode == 'manual'")
+              .form-group
+                label Mỗi dòng một cặp — <code>ID nguồn</code> và <code>ID đích</code>, cách nhau bằng dấu cách, dấu phẩy hoặc tab
+                textarea.form-control(v-model="text", rows="10", spellcheck="false", placeholder="from to\n1234 5678\n1235, 5678")
+                span.form-text.text-muted Dòng bắt đầu bằng # là ghi chú. Dòng tiêu đề <code>from to</code> được bỏ qua.
+            div(v-show="mode == 'file'")
+              form(ref="form")
+                .form-group
+                  label File Excel (.xlsx) — sheet đầu tiên, cần 2 cột tiêu đề <code>from</code> và <code>to</code>
+                  div
+                    input(type="file", name="file", ref="file", accept=".xlsx,.xls")
+              .alert.alert-secondary(role="alert")
+                .alert-text
+                  | Xuất danh sách khách hàng từ màn
+                  |
+                  a(href=url('wh-customers')) Danh sách khách hàng
+                  |  để lấy cột <code>id</code>.
+              div(v-if="file_rows.length")
+                .kt-font-bold Đã đọc {{file_rows.length}} dòng từ file.
+        .kt-portlet__foot
+          button.btn.btn-brand.btn-bold(@click="do_preview", :disabled="busy")
+            i.flaticon2-search
+            |  Xem trước
+          |
+          button.btn.btn-secondary.btn-bold.ml-2(@click="reset", :disabled="busy") Nhập lại
+
+  .row(v-if="previewed")
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title 2. Xem trước
+          .kt-portlet__head-toolbar
+            span.kt-badge.kt-badge--inline.kt-badge--success.kt-badge--lg.mr-2 Hợp lệ: {{valid_pairs.length}}
+            span.kt-badge.kt-badge--inline.kt-badge--danger.kt-badge--lg Lỗi: {{invalid_count}}
+        .kt-portlet__body
+          .alert.alert-danger(role="alert", v-if="input_errors.length")
+            .alert-text
+              .kt-font-bold Dòng không đọc được:
+              ul.mb-0
+                li(v-for="e in input_errors") {{e.message}}
+          .my-datatable
+            table.table.table-striped.table-bordered
+              thead.my-datatable__head
+                tr.heading(role='row')
+                  th(width="60px") Dòng
+                  th Khách hàng nguồn (bị gộp đi)
+                  th Khách hàng đích (giữ lại)
+                  th Dữ liệu chuyển sang
+                  th Tình trạng
+              tbody
+                tr(v-for="p in preview_pairs", :class="{'table-danger': p.errors.length}")
+                  td {{p.line}}
+                  td
+                    div(v-if="p.from_customer")
+                      .kt-font-bold [{{p.from_customer.code}}] {{p.from_customer.name}}
+                      .kt-font-sm.text-muted ID {{p.from}} · {{p.from_customer.contact_number}}
+                    span.text-muted(v-else) ID {{p.from}} — không tồn tại
+                  td
+                    div(v-if="p.to_customer")
+                      .kt-font-bold [{{p.to_customer.code}}] {{p.to_customer.name}}
+                      .kt-font-sm.text-muted ID {{p.to}} · {{p.to_customer.contact_number}}
+                    span.text-muted(v-else) ID {{p.to}} — không tồn tại
+                  td
+                    div(v-if="!p.tables.length").text-muted Không có dữ liệu nào tham chiếu
+                    ul.mb-0.pl-3(v-else)
+                      li(v-for="t in p.tables")
+                        code {{t.table}}
+                        span(v-if="t.remap")  · chuyển {{t.remap}} dòng
+                        span.kt-font-danger(v-if="t.removed")  · xoá {{t.removed}} dòng trùng
+                  td
+                    div(v-if="p.errors.length")
+                      .kt-font-danger(v-for="e in p.errors") {{e}}
+                    span.kt-badge.kt-badge--inline.kt-badge--success(v-else) Sẵn sàng
+        .kt-portlet__foot
+          button.btn.btn-danger.btn-bold(@click="do_merge", :disabled="busy || !valid_pairs.length")
+            i.flaticon2-check-mark
+            |  Thực hiện gộp {{valid_pairs.length}} cặp
+          span.text-muted.ml-3(v-if="invalid_count") {{invalid_count}} cặp lỗi sẽ bị bỏ qua.
+
+  .row(v-if="result")
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title 3. Kết quả
+        .kt-portlet__body
+          .alert.alert-success(role="alert", v-if="result.success.length")
+            .alert-text Đã gộp thành công <strong>{{result.success.length}}</strong> cặp.
+          .my-datatable(v-if="result.success.length")
+            table.table.table-striped.table-bordered
+              thead.my-datatable__head
+                tr.heading(role='row')
+                  th Dòng
+                  th Nguồn
+                  th Đích
+                  th Số dòng đã chuyển
+                  th Số dòng trùng đã xoá
+              tbody
+                tr(v-for="r in result.success")
+                  td {{r.line}}
+                  td {{r.from}}
+                  td {{r.to}}
+                  td {{r.total_remap}}
+                  td {{r.total_removed}}
+          .alert.alert-danger(role="alert", v-if="result.failed.length")
+            .alert-text Có <strong>{{result.failed.length}}</strong> cặp không gộp được.
+          .my-datatable(v-if="result.failed.length")
+            table.table.table-striped.table-bordered
+              thead.my-datatable__head
+                tr.heading(role='row')
+                  th Dòng
+                  th Nguồn
+                  th Đích
+                  th Lỗi
+              tbody
+                tr(v-for="r in result.failed")
+                  td {{r.line}}
+                  td {{r.from}}
+                  td {{r.to}}
+                  td {{r.message}}
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    function blockTable(text){
+      KTApp.block("#table_main", {
+        overlayColor: "#000000", type: "v2", state: "success",
+        message: text || "Đang xử lý..."
+      })
+    }
+    function unblock(){ KTApp.unblock("#table_main"); }
+
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        mode: 'manual',
+        text: '',
+        file_rows: [],
+        previewed: false,
+        preview_pairs: [],
+        input_errors: [],
+        result: null,
+        max_pairs: #{max_pairs}
+      },
+      computed: {
+        //- Chỉ cặp không lỗi mới được gửi đi chạy; server vẫn kiểm tra lại lần nữa.
+        valid_pairs: function(){
+          return this.preview_pairs.filter(function(p){ return !p.errors.length });
+        },
+        invalid_count: function(){
+          return this.preview_pairs.length - this.valid_pairs.length;
+        }
+      },
+      methods: {
+        reset: function(){
+          this.text = '';
+          this.file_rows = [];
+          this.previewed = false;
+          this.preview_pairs = [];
+          this.input_errors = [];
+          this.result = null;
+          if (this.$refs.form) this.$refs.form.reset();
+        },
+        //- Tách text nhập tay thành {from, to}. Giữ nguyên chuỗi thô — server mới là nơi
+        //- validate, client chỉ cắt dòng để gửi đi.
+        parse_text: function(){
+          var rows = [];
+          var lines = (this.text || '').split(/\r?\n/);
+          for (var i = 0; i < lines.length; i++){
+            var line = lines[i].trim();
+            if (!line || line.charAt(0) === '#') continue;
+            var parts = line.split(/[\s,;]+/).filter(function(p){ return p !== '' });
+            if (!parts.length) continue;
+            if (/^from$/i.test(parts[0])) continue;
+            rows.push({from: parts[0], to: parts[1]});
+          }
+          return rows;
+        },
+        read_file: function(){
+          var vm = this;
+          if (!this.$refs.file || !this.$refs.file.files.length){
+            return Promise.reject(new Error('Chưa chọn file'));
+          }
+          var formData = new FormData(this.$refs.form);
+          return this.$http.post('#{url("common-read-file")}', formData, {headers: {
+            'Content-Type': 'multipart/form-data'
+          }}).then(function(res){
+            var rows = (res.body.rows || []).map(function(r){
+              return {from: r.from, to: r.to};
+            });
+            vm.file_rows = rows;
+            return rows;
+          });
+        },
+        collect: function(){
+          if (this.mode === 'file'){
+            return this.read_file();
+          }
+          return Promise.resolve(this.parse_text());
+        },
+        do_preview: function(){
+          if (this.busy) return;
+          var vm = this;
+          this.busy = true;
+          this.result = null;
+          blockTable("Đang kiểm tra...");
+          this.collect().then(function(rows){
+            if (!rows.length){
+              throw new Error('Chưa có cặp nào để gộp');
+            }
+            if (rows.length > vm.max_pairs){
+              throw new Error('Tối đa ' + vm.max_pairs + ' cặp mỗi lần, đang có ' + rows.length);
+            }
+            return vm.$execute('wh.customer', 'merge_preview', [rows]);
+          }).then(function(res){
+            vm.busy = false;
+            unblock();
+            if (!res.body.ok){
+              toastr.error(res.body.message || 'Không xem trước được');
+              return;
+            }
+            vm.preview_pairs = res.body.result.pairs;
+            vm.input_errors = res.body.result.errors;
+            vm.previewed = true;
+            if (!vm.preview_pairs.length && !vm.input_errors.length){
+              toastr.warning('Không có cặp hợp lệ nào');
+            }
+          }).catch(function(e){
+            vm.busy = false;
+            unblock();
+            toastr.error((e && e.message) || (e && e.body && e.body.message) || 'Không xem trước được');
+          });
+        },
+        do_merge: function(){
+          if (this.busy || !this.valid_pairs.length) return;
+          var vm = this;
+          var rows = this.valid_pairs.map(function(p){ return {from: p.from, to: p.to} });
+          Swal.fire({
+            title: 'Xác nhận gộp ' + rows.length + ' cặp khách hàng?',
+            text: 'Thao tác này KHÔNG hoàn tác được.',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Thực hiện gộp',
+            cancelButtonText: 'Hủy bỏ'
+          }).then(function(r){
+            if (r.value !== true) return;
+            vm.busy = true;
+            blockTable("Đang gộp...");
+            vm.$execute('wh.customer', 'merge_execute', [rows]).then(function(res){
+              vm.busy = false;
+              unblock();
+              if (!res.body.ok){
+                toastr.error(res.body.message || 'Gộp thất bại');
+                return;
+              }
+              vm.result = res.body.result;
+              //- Preview đã cũ ngay sau khi chạy (KH nguồn đã tắt) → ẩn đi để không bấm lại lần 2.
+              vm.previewed = false;
+              vm.preview_pairs = [];
+              if (vm.result.success.length){
+                toastr.success('Đã gộp ' + vm.result.success.length + ' cặp');
+              }
+              if (vm.result.failed.length){
+                toastr.error(vm.result.failed.length + ' cặp thất bại');
+              }
+            }).catch(function(e){
+              vm.busy = false;
+              unblock();
+              toastr.error((e && e.body && e.body.message) || 'Gộp thất bại');
+            });
+          });
+        }
+      }
+    });
