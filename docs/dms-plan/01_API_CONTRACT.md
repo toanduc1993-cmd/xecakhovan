@@ -148,6 +148,7 @@ Lưu dữ liệu một bước. Gọi nhiều lần. **Idempotent theo `(visit, 
 ### 4.3. `rt.visit/close`
 - **Body:** `[{ "visit": 501, "lat": .., "lng": .., "at": "ISO" }]`
 - **Result:** `{ "id": 501, "status": 2, "duration_minutes": 12 }`
+- **78 (24/09/2026):** bước `checkout` **chính là close** → App **không cần** gửi `save_step(checkout)` trước `close` (vẫn chấp nhận nếu gửi, upsert). `close` tự ghi step `checkout` (`payload {saved_at, source:"close"}`).
 - **77 (11/09/2026):** bước `checkin` coi là **đã đạt** khi lượt đã mở hợp lệ (IN_PROGRESS, có ảnh check-in / `checkin_at`) — không cần bản ghi step riêng. Thiếu bước khác → lỗi máy-đọc:
   `{ "ok": false, "message": "Thiếu bước bắt buộc: stock_check", "error_code": "missing_steps", "missing_steps": ["stock_check"] }` (`message` giữ nguyên cho App cũ).
 

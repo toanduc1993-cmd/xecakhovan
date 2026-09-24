@@ -295,9 +295,12 @@ describe('E-BE-4 · rt.visit.save_step + close', () => {
         assert.deepEqual(r, { ok: true });
     });
 
-    it('close thiếu bước bắt buộc → lỗi', async () => {
+    it('close thiếu bước NGHIỆP VỤ bắt buộc → lỗi; thiếu mỗi checkout → qua (78: checkout chính là close)', async () => {
         const m = makeVisit([{ step: 'checkin' }, { step: 'stock_check' }]);
-        await assert.rejects(() => m.close({ visit: 501, at: '2026-06-01T02:12:00Z' }), /Thiếu bước/);
+        m._rules = async () => ({ required_steps: ['checkin', 'stock_check', 'display_photo', 'checkout'], min_minutes_at_point: 0 });
+        await assert.rejects(() => m.close({ visit: 501, at: '2026-06-01T02:12:00Z' }), /Thiếu bước bắt buộc: display_photo$/);
+        const ok = makeVisit([{ step: 'checkin' }, { step: 'stock_check' }]);
+        assert.equal((await ok.close({ visit: 501, at: '2026-06-01T02:12:00Z' })).status, 2);
     });
 
     it('close đủ bước → status 2 + duration', async () => {
@@ -365,9 +368,9 @@ describe('64A.3 · rt.visit.close outcome=store_closed (điểm bán đóng cử
         assert.equal(m._written[0].outcome, 'normal');
     });
 
-    it('close thường vẫn bị chặn khi thiếu bước (không bị nhánh đóng cửa nới lỏng)', async () => {
-        const m = makeVisit({ steps: [{ step: 'checkin' }], checkinPhoto: 'rt/x.jpg' });
-        await assert.rejects(() => m.close({ visit: 501, at: '2026-06-01T02:12:00Z' }), /Thiếu bước/);
+    it('close thường vẫn bị chặn khi thiếu bước nghiệp vụ (không bị nhánh đóng cửa nới lỏng)', async () => {
+        const m = makeVisit({ steps: [{ step: 'checkin' }], checkinPhoto: 'rt/x.jpg', rules: { required_steps: ['checkin', 'stock_check', 'checkout'], min_minutes_at_point: 0 } });
+        await assert.rejects(() => m.close({ visit: 501, at: '2026-06-01T02:12:00Z' }), /Thiếu bước bắt buộc: stock_check$/);
     });
 });
 

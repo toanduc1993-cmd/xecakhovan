@@ -153,9 +153,12 @@ describe('2D · rt.visit.close kiểm bước bắt buộc THEO LOẠI điểm b
         const bad = makeVisit({ saved: ['checkin', 'stock_check', 'checkout'], extThrows: true });
         await assert.rejects(() => bad.close({ visit: 501, at: '2026-06-01T02:30:00Z' }), /display_photo/);
     });
-    it('rules cũ (chỉ required_steps, không visit_steps) → hành vi y cũ', async () => {
+    it('rules cũ (chỉ required_steps, không visit_steps) → vẫn kiểm bước nghiệp vụ; checkin/checkout ngầm định đạt (77/78)', async () => {
         const m = makeVisit({ saved: ['checkin'], posType: 'vnpost' });
-        m._rules = async () => ({ required_steps: ['checkin', 'checkout'], min_minutes_at_point: 0 });
-        await assert.rejects(() => m.close({ visit: 501, at: '2026-06-01T02:30:00Z' }), /Thiếu bước bắt buộc: checkout/);
+        m._rules = async () => ({ required_steps: ['checkin', 'stock_check', 'checkout'], min_minutes_at_point: 0 });
+        await assert.rejects(() => m.close({ visit: 501, at: '2026-06-01T02:30:00Z' }), /Thiếu bước bắt buộc: stock_check$/);
+        const ok = makeVisit({ saved: [], posType: 'vnpost' });
+        ok._rules = async () => ({ required_steps: ['checkin', 'checkout'], min_minutes_at_point: 0 });
+        assert.equal((await ok.close({ visit: 501, at: '2026-06-01T02:30:00Z' })).status, 2); // 78: không đòi step checkout
     });
 });

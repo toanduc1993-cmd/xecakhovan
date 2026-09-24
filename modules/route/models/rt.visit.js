@@ -314,18 +314,23 @@ class RtVisit extends Model {
      * chặn open (close vẫn qua nhờ Việc 2 coi checkin đạt khi lượt đã mở hợp lệ).
      */
     async _ensure_checkin_step(visitId, { photo_id, at } = {}) {
+        return this._ensure_step(visitId, 'checkin', { photo_id, at, source: 'open' });
+    }
+
+    /** 77/78 — upsert step hệ thống (checkin do open, checkout do close): đã có → giữ; lỗi → log, không chặn. */
+    async _ensure_step(visitId, step, { photo_id, at, source } = {}) {
         try {
             const Step = this.db.getModel('rt.visit.step');
-            const existing = await Step.first([['visit', '=', visitId], ['step', '=', 'checkin']]);
+            const existing = await Step.first([['visit', '=', visitId], ['step', '=', step]]);
             if (existing) return existing;
             return await Step.write({
                 visit: visitId,
-                step: 'checkin',
-                payload: JSON.stringify({ saved_at: at ? new Date(at).toISOString() : new Date().toISOString(), source: 'open' }),
+                step,
+                payload: JSON.stringify({ saved_at: at ? new Date(at).toISOString() : new Date().toISOString(), source }),
                 photos: JSON.stringify(photo_id ? [photo_id] : []),
             });
         } catch (e) {
-            if (this.log) this.log.warn({ err: e.message, visit: visitId }, 'open: ghi step checkin thất bại (bỏ qua, close vẫn coi checkin đạt)');
+            if (this.log) this.log.warn({ err: e.message, visit: visitId, step }, `ghi step ${step} thất bại (bỏ qua)`);
             return null;
         }
     }
@@ -413,6 +418,10 @@ class RtVisit extends Model {
             // 77 — bước `checkin` coi là ĐÃ ĐẠT khi lượt đã mở hợp lệ (IN_PROGRESS + có ảnh check-in hoặc
             // checkin_at): open chính là check-in. Lượt mở TRƯỚC deploy (chưa có step checkin tự ghi) vẫn đóng được.
             if (visit.checkin_photo || visit.checkin_at) savedSteps.push('checkin');
+            // 78 (24/09) — bước `checkout` CHÍNH LÀ hành động close → luôn coi là đạt. App cũ (store 1.0.20) gửi
+            // save_step(checkout) và close không theo chuỗi: save_step lỗi tạm → close bị từ chối vĩnh viễn → lượt
+            // treo, chặn mọi open sau. Bước nghiệp vụ (stock_check/display_photo/note/order) vẫn kiểm như cũ.
+            savedSteps.push('checkout');
             const missing = missingRequiredSteps(requiredSteps, savedSteps);
             if (missing.length) {
                 // 77 — structured cho App tự xếp lại bước (v1_adapter trải details lên top-level; message giữ nguyên cho App cũ).
@@ -443,6 +452,9 @@ class RtVisit extends Model {
             duration_minutes: duration,
             outcome: storeClosed ? 'store_closed' : 'normal',
         });
+        // 78 — đối xứng với 77 (open ghi checkin): close tự ghi step `checkout` (best-effort) để lịch sử bước/báo cáo
+        // không thiếu; App gửi save_step(checkout) sau đó → upsert, không lỗi.
+        await this._ensure_step(visit.id, 'checkout', { at, source: 'close' });
         return {
             id: rec.id,
             status: this.STATUS.DONE,
