@@ -42,6 +42,8 @@ class PurchaseOrderRisk extends Model {
             expected_delivery: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Giao hàng dự kiến' },
             computed_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Thời điểm chốt' },
             computed_by: { datatype: DATATYPES.STRING, label: 'Người chốt' },
+            approved_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Thời điểm duyệt đơn' },
+            approved_by: { datatype: DATATYPES.STRING, label: 'Người duyệt đơn' },
         }, db);
         this._unique = ['order_id'];
     }
@@ -52,7 +54,65 @@ class PurchaseOrderRisk extends Model {
             analyze: auth.RISK_VIEW.id,
             save: auth.RISK_SAVE.id,
             by_order: auth.RISK_VIEW.id,
+            recent_purchases: auth.RISK_VIEW.id,
         };
+    }
+
+    /**
+     * 5 lần mua hàng gần nhất cho các SKU được chọn (dùng cho bảng "Lịch sử mua hàng"
+     * dưới trang kiểm soát rủi ro).
+     *
+     * Chỉ tính đơn ở trạng thái ĐÃ NHẬP KHO (50), NHẬP 1 PHẦN (51), HOÀN THÀNH (80) —
+     * đơn hủy/chưa nhận không tính. Thời gian nhập lấy MAX(wh_inventory_line.receive_date)
+     * của từng dòng; nếu chưa có dòng phiếu kho nào (edge case) thì rơi về updated_at
+     * để không giấu record khỏi tầm mắt người mua.
+     *
+     * @param {number} owner chủ hàng của PO hiện tại — hàng rào phạm vi
+     * @param {number[]} products SKU đã chọn trên UI (subset của SKU trong PO)
+     * @returns {Array<{po_code,supplier_name,unit_name,qty_po,price,qty_base,receive_date,product}>}
+     */
+    async recent_purchases(owner, products) {
+        const ids = (products || []).map(metrics.N).filter((x) => x > 0);
+        if (!ids.length || !metrics.N(owner)) return [];
+        // 5 lần mua gần nhất CHO MỖI SKU (không phải 5 tổng), gộp mọi NCC.
+        // ROW_NUMBER partition theo product để mỗi SKU độc lập.
+        return this._query(`
+            WITH agg AS (
+                SELECT o.code AS po_code,
+                       o.id AS order_id,
+                       ol.product,
+                       s.name AS supplier_name,
+                       u.display_name AS unit_name,
+                       ol.quantity AS qty_po,
+                       ol.price,
+                       ol.qty_base,
+                       MAX(il.receive_date) AS receive_date,
+                       o.updated_at
+                FROM pu_order o
+                JOIN pu_order_line ol ON ol.order_id = o.id
+                LEFT JOIN product_supplier s ON o.supplier = s.id
+                LEFT JOIN res_unit u ON ol.unit = u.id
+                LEFT JOIN wh_inventory_line il
+                       ON il.order_line_id = ol.id AND il.status = $3
+                WHERE o.status IN (50, 51, 80)
+                  AND o.owner = $1
+                  AND ol.product = ANY($2)
+                GROUP BY o.id, ol.id, s.name, u.display_name
+            ),
+            ranked AS (
+                SELECT agg.*,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY product
+                           ORDER BY COALESCE(receive_date, updated_at) DESC
+                       ) AS rn
+                FROM agg
+            )
+            SELECT po_code, order_id, product, supplier_name, unit_name,
+                   qty_po, price, qty_base, receive_date
+            FROM ranked
+            WHERE rn <= 5
+            ORDER BY product, COALESCE(receive_date, updated_at) DESC`,
+        [metrics.N(owner), ids, INV_LINE_RECEIVED]);
     }
 
     /** Base Model không tự tạo index cho FK — thêm tay, idempotent. */
@@ -77,23 +137,28 @@ class PurchaseOrderRisk extends Model {
     }
 
     /**
-     * Tồn hiện tại + SL cận date, theo chủ hàng.
+     * Tồn hiện tại + SL cận date, theo chủ hàng và kho nhập của đơn.
      *
-     * CỐ Ý không lọc theo kho nhập của đơn: sức bán (mv_sale_gt_report) không có chiều kho,
-     * nên nếu lọc tồn theo kho mà sức bán toàn công ty thì DOI sẽ sai lệch. Hai vế phải cùng
-     * một phạm vi — ở đây là chủ hàng.
+     * Chỉ tính tồn ở KHO NHẬP của PO (pu_order.destination), không cộng gộp toàn bộ kho của
+     * chủ hàng. Nếu đơn chưa khai kho nhập → fallback: đếm toàn bộ kho của chủ hàng.
+     *
+     * Lưu ý: sức bán (mv_sale_gt_report) không có chiều kho → DOI ở đây phản ánh khả năng
+     * đáp ứng của riêng kho nhập so với tốc độ bán toàn công ty của chủ hàng, không phải
+     * DOI ở phạm vi toàn chủ hàng như trước.
      */
-    async _stock(owner, products, exp_months) {
+    async _stock(owner, warehouse, products, exp_months) {
         return this._query(`
             SELECT i.product,
                    SUM(i.qty_instock) AS stock,
                    SUM(CASE WHEN i.expired_date IS NOT NULL
-                             AND i.expired_date < NOW() + ($3 * INTERVAL '1 month')
+                             AND i.expired_date < NOW() + ($4 * INTERVAL '1 month')
                             THEN i.qty_instock ELSE 0 END) AS near_expiry
             FROM wh_inventory_line i
             JOIN wh_location l ON i.location = l.id
             WHERE i.qty_instock > 0 AND i.owner = $1 AND i.product = ANY($2)
-            GROUP BY i.product`, [owner, products, metrics.N(exp_months) || 3]);
+              AND ($3::int IS NULL OR l.warehouse = $3)
+            GROUP BY i.product`,
+        [owner, products, metrics.N(warehouse) || null, metrics.N(exp_months) || 3]);
     }
 
     /**
@@ -244,7 +309,7 @@ class PurchaseOrderRisk extends Model {
 
         const owner = order.owner;
         const [stock, held, velocity, purchasing, avail, prods, last] = await Promise.all([
-            this._stock(owner, products, params.exp_months),
+            this._stock(owner, order.destination, products, params.exp_months),
             this._held(owner, products),
             this._velocity(owner, products),
             this.db.getModel('pu.source', this.context).count_purchasing(owner, products, id),
@@ -449,6 +514,95 @@ class PurchaseOrderRisk extends Model {
         return { id: risk_id, saved_at: head.computed_at, red_count: s.red_count, yellow_count: s.yellow_count };
     }
 
+    /**
+     * Snapshot tự động khi đơn chuyển sang Đã duyệt (status = 20).
+     *
+     * Gọi từ pu.order.set_status, KHÔNG expose lên UI. Dùng params mặc định hệ thống
+     * (res_setting + DEFAULT_PARAMS), giữ nguyên giải trình `note` người mua đã ghi trước
+     * đó, đè head + lines mỗi lần duyệt. Đánh dấu `approved_at`/`approved_by` để phân biệt
+     * với snapshot người mua tự lưu tay.
+     *
+     * Fail mềm — caller đã bọc try/catch để không chặn luồng duyệt đơn.
+     */
+    async snapshot_on_approve(order_id) {
+        const id = metrics.N(order_id);
+        if (!id) throw new Error('Thiếu mã đơn mua');
+
+        const result = await this._compute(id);
+        const Lines = this.db.getModel('pu.order.risk.line', this.context);
+
+        // Giữ giải trình cũ nếu người mua đã lưu tay
+        const existed = await this.first([['order_id', '=', result.order.id]]);
+        const notes_map = {};
+        if (existed) {
+            const old_lines = await Lines.search([['risk', '=', existed.id]]);
+            for (const l of old_lines) notes_map[l.product] = l.note || '';
+        }
+
+        const now = new Date();
+        const username = this.user ? this.user.username : 'system';
+        const s = result.summary;
+
+        const head = {
+            order_id: result.order.id,
+            owner: result.order.owner,
+            params: result.params,
+            red_count: s.red_count,
+            yellow_count: s.yellow_count,
+            total_order_qty: s.order_qty,
+            total_value: s.money,
+            doi_after: s.doi_after,
+            lead_days: result.lead.days,
+            expected_delivery: result.order.expected_delivery,
+            computed_at: now,
+            computed_by: username,
+            approved_at: now,
+            approved_by: username,
+        };
+        if (existed) head.id = existed.id;
+        const saved = await this.write(head);
+        const risk_id = existed ? existed.id : saved.id;
+
+        await Lines.remove([['risk', '=', risk_id]]);
+        for (const l of result.lines) {
+            await Lines._write({
+                risk: risk_id,
+                order_line_id: l.order_line_id,
+                product: l.product,
+                date_prev: l.date_prev, qty_prev: l.qty_prev,
+                price_prev: l.price_prev, price_now: l.price_now,
+                sold_since: l.sold_since,
+                m3: l.m3, m2: l.m2, m1: l.m1, d30: l.d30, per_day: l.metrics.per_day,
+                stock: l.stock, intransit: l.intransit, reserved: l.reserved,
+                held: l.held, avail: l.metrics.avail, near_expiry: l.near_expiry,
+                doi_now: l.metrics.doi_now, doi_after: l.metrics.doi_after,
+                should_qty: l.metrics.should_qty, order_qty: l.order_qty,
+                dev_rate: l.metrics.dev_rate, money: l.metrics.money,
+                flag: l.flag, reasons: l.reasons,
+                note: notes_map[l.product] || '',
+            }, {}, { no_db_log: true });
+        }
+
+        try {
+            const SysLog = this.db.getModel('sys.log');
+            await SysLog.write({
+                username,
+                category: 'pu.order.risk',
+                action: 'auto-snapshot khi duyệt đơn',
+                objectid: result.order.id,
+                info: {
+                    code: result.order.code, params: result.params,
+                    red: s.red_count, yellow: s.yellow_count,
+                    doi_after: s.doi_after, total_value: s.money,
+                },
+            });
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'pu.order.risk auto-snapshot sys_log soft-fail');
+        }
+
+        return { id: risk_id, approved_at: now, red_count: s.red_count, yellow_count: s.yellow_count };
+    }
+
     /** Bảng đã chốt gần nhất của đơn (để mở lại trang thấy giải trình cũ). */
     async by_order(order_id) {
         const risk = await this.first([['order_id', '=', metrics.N(order_id)]]);
@@ -461,8 +615,8 @@ class PurchaseOrderRisk extends Model {
 
 /** Mặc định khi res_setting chưa có giá trị — trùng với seed trong index.js. */
 const DEFAULT_PARAMS = {
-    doi_target: 45,
-    doi_red: 90,
+    doi_target: 10,
+    doi_red: 20,
     price_up: 5,
     sell_thru: 70,
     trend_down: 30,

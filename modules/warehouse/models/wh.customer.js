@@ -35,15 +35,15 @@ class WhCustomer extends Model {
             read: auth.CUST_VIEW.id,
             write: auth.CUST_WRITE.id,
             // Gộp KH trùng viết đè hàng nghìn dòng ở >20 bảng nghiệp vụ và tắt KH nguồn —
-            // để ở quyền Quản trị kho, KHÔNG dùng chung quyền thêm/sửa KH.
-            merge_preview: auth.MANAGE.id,
-            merge_execute: auth.MANAGE.id,
+            // dùng quyền RIÊNG (CUST_MERGE), tách khỏi MANAGE/CUST_WRITE để cấp có kiểm soát.
+            merge_preview: auth.CUST_MERGE.id,
+            merge_execute: auth.CUST_MERGE.id,
         }
     }
 
     /** Chặn lớp 2 (ngoài req.required ở route /model/execute) cho mọi đường gọi vào model. */
-    _required_manage(){
-        if (!this._user_can(auth.MANAGE)){
+    _required_merge(){
+        if (!this._user_can(auth.CUST_MERGE)){
             throw new AccessError('Access denied!');
         }
     }
@@ -53,7 +53,7 @@ class WhCustomer extends Model {
      * @param {{from: any, to: any}[]} pairs cặp (KH nguồn → KH đích) do người dùng nhập/upload
      */
     async merge_preview(pairs){
-        this._required_manage();
+        this._required_merge();
         if (!Array.isArray(pairs)){
             throw new Error('Danh sách cặp gộp không hợp lệ');
         }
@@ -64,7 +64,7 @@ class WhCustomer extends Model {
      * Thực hiện gộp KH trùng. Mỗi cặp 1 transaction riêng, kết quả trả về theo từng cặp.
      */
     async merge_execute(pairs){
-        this._required_manage();
+        this._required_merge();
         if (!Array.isArray(pairs)){
             throw new Error('Danh sách cặp gộp không hợp lệ');
         }

@@ -32,6 +32,7 @@ const arr = {
     GEN_BARCODE: {text: "Sinh mã barcode", id: "wh_gen_barcode"},
     CUST_WRITE: {text: "Thêm khách hàng", id: "wh_customer"},
     CUST_VIEW: {text: "Xem khách hàng", id: "wh_customer_view"},
+    CUST_MERGE: {text: "Gộp khách hàng trùng", id: "wh_customer_merge"},
     VIEW_PRICE: {text: "Xem đơn giá nhập OEM", id: "wh_view_price_oem"},
     COMBO_CREATE: {text: "Tạo đơn tách/gộp combo", id: "wh_combo_create"},
     COMBO_VIEW: {text: "Xem đơn tách/gộp combo", id: "wh_combo_view"},

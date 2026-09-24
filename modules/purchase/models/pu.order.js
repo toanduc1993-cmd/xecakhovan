@@ -338,6 +338,11 @@ class PurchaseOrder extends Model {
                 if (target == status.ORDERED){
                     this._map_product_to_supplier(id);
                 }
+                if (target == status.APPROVED){
+                    // Auto-snapshot bảng kiểm soát rủi ro. Fire-and-forget, KHÔNG chặn
+                    // luồng duyệt nếu snapshot fail (đơn không có dòng, MV chưa refresh...).
+                    this._snapshot_risk_after_approve(id);
+                }
                 return rs;
             }catch (e) {
                 await _client.query("ROLLBACK");
@@ -347,6 +352,16 @@ class PurchaseOrder extends Model {
             }
         } else {
             throw new Error("Không thể thay đổi trạng thái.")
+        }
+    }
+
+    async _snapshot_risk_after_approve(order_id){
+        try{
+            const Risk = this.db.getModel('pu.order.risk', this.context);
+            await Risk.snapshot_on_approve(order_id);
+        }catch(e){
+            this.log.warn({err: e.message, order: order_id},
+                'pu.order.risk auto-snapshot khi duyệt thất bại — bỏ qua, không chặn duyệt');
         }
     }
 

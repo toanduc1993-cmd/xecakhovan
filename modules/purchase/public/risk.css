@@ -45,14 +45,32 @@
 .pu-kpi__d { font-size: 12px; color: var(--pu-muted); }
 
 /* --- tham số --- */
-.pu-params { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 6px 18px; }
-.pu-prm { display: flex; align-items: center; justify-content: space-between; gap: 10px;
-          border-bottom: 1px dashed var(--pu-hair); padding: 6px 0; }
+.pu-params { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 18px; }
+.pu-prm { position: relative; display: flex; align-items: center; justify-content: space-between;
+          gap: 8px; border-bottom: 1px dashed var(--pu-hair); padding: 6px 0; }
 .pu-prm label { font-size: 12.5px; color: var(--pu-ink2); flex: 1; margin: 0; }
 .pu-prm input { width: 84px; flex: none; text-align: right; font-variant-numeric: tabular-nums;
                 background: var(--pu-gold-wash); border: 1px solid var(--pu-hair2);
                 border-radius: 5px; padding: 3px 6px; font-size: 13px; }
 .pu-prm input:focus { outline: 2px solid var(--pu-gold); outline-offset: 0; }
+.pu-prm__info { flex: none; width: 18px; height: 18px; border-radius: 50%;
+                border: 1px solid var(--pu-hair2); background: #fff; color: var(--pu-ink2);
+                font-size: 11px; font-weight: 700; font-family: Georgia, serif; line-height: 1;
+                padding: 0; cursor: pointer; display: inline-flex; align-items: center;
+                justify-content: center; transition: all .15s; }
+.pu-prm__info:hover { background: var(--pu-gold); color: #fff; border-color: var(--pu-gold); }
+.pu-prm__desc { position: absolute; top: 100%; right: 0; z-index: 10; min-width: 240px;
+                max-width: 340px; margin-top: 4px; padding: 8px 10px;
+                background: #2b2b2b; color: #fff; border-radius: 4px;
+                font-size: 11.5px; line-height: 1.45;
+                box-shadow: 0 4px 12px rgba(0,0,0,.18);
+                opacity: 0; visibility: hidden; transform: translateY(-4px);
+                transition: opacity .15s, transform .15s, visibility .15s; }
+.pu-prm__desc::before { content: ''; position: absolute; top: -5px; right: 12px;
+                        border: 5px solid transparent; border-top: 0;
+                        border-bottom-color: #2b2b2b; }
+.pu-prm__info:hover ~ .pu-prm__desc,
+.pu-prm.is-open .pu-prm__desc { opacity: 1; visibility: visible; transform: translateY(0); }
 
 /* --- bảng 32 cột --- */
 .pu-tblwrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -113,4 +131,28 @@
   .pu-tbl td.why { min-width: 0; }
   .pu-signs { page-break-inside: avoid; }
   .pu-kpi { border-top-width: 2px; }
+  .pu-history { display: none !important; }
 }
+
+/* --- badge snapshot đã chốt --- */
+.pu-risk__saved { background: #e8f5e9; border-left: 3px solid var(--pu-good);
+                  border-radius: 4px; padding: 8px 14px; margin: 0 0 12px;
+                  font-size: 13px; color: var(--pu-ink); }
+.pu-risk__saved-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.pu-risk__saved-row i { color: var(--pu-good); font-size: 15px; }
+.pu-risk__saved-row b { font-weight: 600; }
+.pu-risk__saved-row--dim { color: var(--pu-ink2); font-size: 12px; opacity: .85; }
+.pu-risk__saved-row--dim i { color: var(--pu-ink2); }
+
+/* --- lịch sử mua hàng --- */
+.pu-hist__pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.pu-hist__chip { border: 1px solid var(--pu-hair2); background: #fff; color: var(--pu-ink2);
+                 border-radius: 14px; padding: 4px 12px; font-size: 12px; cursor: pointer;
+                 transition: all .12s; line-height: 1.4; }
+.pu-hist__chip small { color: var(--pu-muted); font-weight: 400; }
+.pu-hist__chip:hover { border-color: var(--pu-gold); color: var(--pu-gold-text); }
+.pu-hist__chip.is-on { background: var(--pu-gold); border-color: var(--pu-gold); color: #fff; }
+.pu-hist__chip.is-on small { color: rgba(255,255,255,.85); }
+.pu-hist__chip--clear { background: #fbe9e7; border-color: #f2c7c1; color: var(--pu-bad); }
+.pu-hist__chip--clear:hover { background: var(--pu-bad); border-color: var(--pu-bad); color: #fff; }
+.pu-hist__tbl { min-width: 800px; }

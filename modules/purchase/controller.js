@@ -97,6 +97,63 @@ ctrl.order_risk = async function (req, res, next) {
     }
 }
 
+/**
+ * Danh sách kế hoạch đặt hàng đã lưu (chủ hàng × kho × tháng).
+ * Từng dòng có link mở trang form để xem/sửa.
+ */
+ctrl.order_plan_list = async function (req, res, next) {
+    try {
+        req.required(_actions.PLAN_VIEW);
+        res.render('purchase:order/plan_list', {
+            can_save: req.allowTo(_actions.PLAN_SAVE),
+        });
+    } catch (e) {
+        next(e)
+    }
+}
+
+/**
+ * Trang form kế hoạch đặt hàng của một (chủ hàng × kho × tháng). Nhận qua query params
+ * ?owner=&warehouse=&month=YYYY-MM để prefill bộ lọc. Không có params → mở trắng.
+ */
+ctrl.order_plan = async function (req, res, next) {
+    try {
+        req.required(_actions.PLAN_VIEW);
+        res.render('purchase:order/plan', {
+            can_save: req.allowTo(_actions.PLAN_SAVE),
+            can_history: req.allowTo(_actions.PLAN_HISTORY),
+            preset: {
+                owner: parseInt(req.query.owner, 10) || 0,
+                warehouse: parseInt(req.query.warehouse, 10) || 0,
+                month: req.query.month || '',
+            },
+        });
+    } catch (e) {
+        next(e)
+    }
+}
+
+/**
+ * Trang so sánh kế hoạch với thực tế mua trong tháng. Nhận ?owner=&warehouse=&month=YYYY-MM.
+ * Dữ liệu do Vue gọi pu.order.plan.compare()/save_notes().
+ */
+ctrl.order_plan_compare = async function (req, res, next) {
+    try {
+        req.required(_actions.PLAN_VIEW);
+        res.render('purchase:order/plan_compare', {
+            can_save: req.allowTo(_actions.PLAN_SAVE),
+            can_history: req.allowTo(_actions.PLAN_HISTORY),
+            preset: {
+                owner: parseInt(req.query.owner, 10) || 0,
+                warehouse: parseInt(req.query.warehouse, 10) || 0,
+                month: req.query.month || '',
+            },
+        });
+    } catch (e) {
+        next(e)
+    }
+}
+
 ctrl.orders_return = async function (req, res, next) {
     try {
         const OrderReturn = req.db.getModel("pu.order.return", {user: req.user});

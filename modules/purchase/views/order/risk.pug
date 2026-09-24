@@ -36,6 +36,23 @@ block main
     .alert.alert-warning.pu-risk__alert(v-for="w in warnings") {{w}}
     .alert.alert-danger(v-if="error") {{error}}
 
+    //- badge trạng thái snapshot đã chốt
+    .pu-risk__saved(v-if="saved_info.approved_at || saved_info.computed_at")
+      .pu-risk__saved-row(v-if="saved_info.approved_at")
+        i.fa.fa-check-circle
+        span
+          | Đã snapshot khi duyệt đơn lúc&nbsp;
+          b {{datetime(saved_info.approved_at)}}
+          span(v-if="saved_info.approved_by")  · người duyệt:&nbsp;
+          b(v-if="saved_info.approved_by") {{saved_info.approved_by}}
+      .pu-risk__saved-row.pu-risk__saved-row--dim(v-if="saved_info.computed_at && (!saved_info.approved_at || saved_info.computed_at !== saved_info.approved_at)")
+        i.fa.fa-save
+        span
+          | Người mua lưu tay lần gần nhất:&nbsp;
+          b {{datetime(saved_info.computed_at)}}
+          span(v-if="saved_info.computed_by")  ·&nbsp;
+          b(v-if="saved_info.computed_by") {{saved_info.computed_by}}
+
     //- 4 con số quyết định
     .row.pu-risk__kpis
       .col-md-3.col-sm-6
@@ -77,9 +94,13 @@ block main
           | Sửa ở đây, toàn bộ bảng bên dưới tự tính lại. Đây là chính sách tồn kho của công ty,
           |  không phải cảm tính từng đơn. Lead time lấy từ ngày giao dự kiến trên đơn, sửa trên đơn mua.
         .pu-params
-          .pu-prm(v-for="p in param_defs", :key="p.k")
+          .pu-prm(v-for="p in param_defs", :key="p.k", :class="{'is-open': prm_open === p.k}")
             label {{p.lbl}}
+            button.pu-prm__info(v-if="p.desc", type="button",
+              @click.stop="prm_open = prm_open === p.k ? '' : p.k",
+              :aria-label="'Xem mô tả ' + p.lbl", title="Xem mô tả") !
             input(type="number", v-model.number="params[p.k]", @change="load")
+            .pu-prm__desc(v-if="p.desc") {{p.desc}}
         .pu-risk__src DOI = Days of Inventory, số ngày bán hết lượng tồn đang có theo tốc độ bán hiện tại.
 
     //- bảng chính
@@ -135,7 +156,9 @@ block main
                 th.l Giải trình người mua
             tbody
               tr(v-for="l in lines", :key="l.product", :class="'f-' + l.flag")
-                td.l {{l.code}}
+                td.l
+                  a(:href="url_product_base + '?id=' + l.product", target="_blank",
+                    title="Mở chi tiết sản phẩm") {{l.code}}
                 td.l
                   | {{l.name}}
                   span.pu-badge(v-if="l.is_combo") combo
@@ -191,6 +214,51 @@ block main
                 td {{summary.red_count}} ĐỎ
                 td.l DOI bình quân toàn đơn sau nhập
                 td
+
+    //- lịch sử mua hàng gần nhất
+    .kt-portlet.pu-history(v-if="lines.length")
+      .kt-portlet__head
+        .kt-portlet__head-label
+          h3.kt-portlet__head-title Lịch sử mua hàng gần nhất
+        .kt-portlet__head-toolbar
+          span.pu-risk__sub 5 lần mua gần nhất mỗi SKU · mọi NCC · chỉ đơn đã nhập kho trở lên
+      .kt-portlet__body
+        p.pu-risk__note
+          | Chọn 1 hoặc nhiều SKU từ đơn hiện tại để xem lịch sử mua. Bỏ chọn tất cả để ẩn bảng.
+        .pu-hist__pick
+          button.pu-hist__chip(v-for="l in lines", :key="'h-' + l.product",
+            :class="{'is-on': hist_sel.indexOf(l.product) >= 0}",
+            @click="toggle_hist(l.product)", type="button")
+            | {{l.code}}
+            small(v-if="l.name")  · {{l.name}}
+          button.pu-hist__chip.pu-hist__chip--clear(v-if="hist_sel.length",
+            @click="hist_sel = []; history = []", type="button") × Bỏ chọn
+        .pu-tblwrap(v-if="hist_sel.length")
+          table.pu-tbl.pu-hist__tbl
+            thead
+              tr.hdr
+                th.l Mã PO
+                th.l NCC
+                th ĐVT trên đơn
+                th SL (PO)
+                th Đơn giá (PO)
+                th SL (ĐVCB)
+                th.l Thời gian nhập kho
+            tbody
+              tr(v-if="hist_loading")
+                td.l(colspan="7") Đang tải...
+              tr(v-else-if="!history.length")
+                td.l(colspan="7") Chưa có lịch sử mua cho SKU đã chọn.
+              tr(v-else, v-for="h in history", :key="h.order_id + '-' + h.product")
+                td.l
+                  a(:href="url_order_base + '?id=' + h.order_id", target="_blank",
+                    title="Mở chi tiết đơn mua") {{h.po_code}}
+                td.l {{h.supplier_name || '—'}}
+                td {{h.unit_name || '—'}}
+                td {{num(h.qty_po)}}
+                td {{money(h.price)}}
+                td {{num(h.qty_base)}}
+                td.l {{date(h.receive_date)}}
 
     //- quy tắc + điểm cần quyết định
     .row
@@ -254,16 +322,23 @@ block script
         can_save: #{can_save ? 'true' : 'false'},
         can_view_price: #{can_view_price ? 'true' : 'false'},
         params_lead: 0,
+        prm_open: '',
+        url_product_base: '#{url("product-view")}',
+        url_order_base: '#{url("pu-orders-form")}',
+        hist_sel: [],
+        history: [],
+        hist_loading: false,
+        saved_info: {approved_at: null, approved_by: '', computed_at: null, computed_by: ''},
         param_defs: [
-          {k: 'doi_target', lbl: 'DOI mục tiêu (ngày)'},
-          {k: 'doi_red', lbl: 'Ngưỡng DOI cờ ĐỎ (ngày)'},
-          {k: 'price_up', lbl: 'Ngưỡng tăng giá (%)'},
-          {k: 'sell_thru', lbl: 'Tiêu thụ lô trước tối thiểu (%)'},
-          {k: 'trend_down', lbl: 'Ngưỡng giảm sức bán (%)'},
-          {k: 'dev_max', lbl: 'Ngưỡng lệch SL đề xuất (%)'},
-          {k: 'exp_max', lbl: 'Tỉ lệ cận date tối đa (%)'},
-          {k: 'exp_months', lbl: 'Cận date khi còn dưới (tháng)'},
-          {k: 'intransit_days', lbl: 'Hàng đang về coi là đủ (ngày)'}
+          {k: 'doi_target', lbl: 'DOI mục tiêu (ngày)', desc: 'Số ngày bán dự trữ hướng tới. SL nên mua = BQ bán/ngày × (DOI mục tiêu + Lead time) − Tồn khả dụng.'},
+          {k: 'doi_red', lbl: 'Ngưỡng DOI cờ ĐỎ (ngày)', desc: 'Nếu DOI sau nhập > ngưỡng này thì gắn cờ ĐỎ (không duyệt).'},
+          {k: 'price_up', lbl: 'Ngưỡng tăng giá (%)', desc: '% chênh giá nay so với giá lần nhập trước. Vượt ngưỡng → cờ. Công thức: (Giá nay / Giá trước) − 1.'},
+          {k: 'sell_thru', lbl: 'Tiêu thụ lô trước tối thiểu (%)', desc: 'SL đã bán từ lần nhập trước ÷ SL nhập trước. Dưới ngưỡng → cờ (lô cũ chưa tiêu hết).'},
+          {k: 'trend_down', lbl: 'Ngưỡng giảm sức bán (%)', desc: 'So sức bán T-1 với bình quân 3 tháng. Giảm > ngưỡng → cờ. Công thức: (Bán T-1 / BQ 3 tháng) − 1.'},
+          {k: 'dev_max', lbl: 'Ngưỡng lệch SL đề xuất (%)', desc: 'Chênh giữa SL đề xuất và SL nên mua. Vượt ngưỡng → cờ. Công thức: |SL đề xuất − SL nên mua| ÷ SL nên mua.'},
+          {k: 'exp_max', lbl: 'Tỉ lệ cận date tối đa (%)', desc: 'SL cận date ÷ Tồn hiện tại. Vượt ngưỡng → cờ (tồn có nguy cơ hết hạn).'},
+          {k: 'exp_months', lbl: 'Cận date khi còn dưới (tháng)', desc: 'Lô có hạn dùng còn dưới X tháng thì coi là cận date.'},
+          {k: 'intransit_days', lbl: 'Hàng đang về coi là đủ (ngày)', desc: 'Chỉ đếm "Hàng đang về" cho các đơn dự kiến giao trong X ngày tới.'}
         ]
       },
       computed: {
@@ -290,6 +365,9 @@ block script
         },
         date(v){
           return v ? moment(v).format('DD/MM/YYYY') : '—';
+        },
+        datetime(v){
+          return v ? moment(v).format('HH:mm DD/MM/YYYY') : '—';
         },
         over(v, threshold){
           return v !== null && v !== undefined && v > threshold / 100;
@@ -339,8 +417,15 @@ block script
           var vm = this;
           return this.$execute('pu.order.risk', 'by_order', [this.order_id]).then(function(res){
             if (!res.body.ok || !res.body.result) return;
+            var r = res.body.result;
+            vm.saved_info = {
+              approved_at: r.approved_at || null,
+              approved_by: r.approved_by || '',
+              computed_at: r.computed_at || null,
+              computed_by: r.computed_by || '',
+            };
             //chỉ lấy lại giải trình đã lưu, số liệu luôn tính mới
-            res.body.result.lines.forEach(function(l){
+            (r.lines || []).forEach(function(l){
               if (l.note) Vue.set(vm.notes, l.product, l.note);
             });
           });
@@ -359,6 +444,26 @@ block script
         },
         print(){
           window.print();
+        },
+        toggle_hist(pid){
+          var i = this.hist_sel.indexOf(pid);
+          if (i >= 0) this.hist_sel.splice(i, 1);
+          else this.hist_sel.push(pid);
+          this.load_history();
+        },
+        load_history(){
+          var vm = this;
+          if (!this.hist_sel.length){ this.history = []; return; }
+          if (!this.order.owner){ this.history = []; return; }
+          this.hist_loading = true;
+          return this.$execute('pu.order.risk', 'recent_purchases',
+            [this.order.owner, this.hist_sel.slice()]).then(function(res){
+            vm.hist_loading = false;
+            vm.history = (res.body.ok && res.body.result) || [];
+          }).catch(function(){
+            vm.hist_loading = false;
+            vm.history = [];
+          });
         }
       },
       created(){
@@ -368,5 +473,6 @@ block script
       mounted(){
         var vm = this;
         this.load().then(function(){ return vm.load_saved(); });
+        document.addEventListener('click', function(){ vm.prm_open = ''; });
       }
     });
