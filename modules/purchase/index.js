@@ -49,15 +49,15 @@ root.install = async function(db){
     const settings = [
         {id: 'pu.default_vat', name: 'VAT mặc định (%)', description: '', category: 'pu.default', module: 'pu',datatype:'number', _value: '10'},
         //chính sách tồn kho cho bảng kiểm soát rủi ro (views/order/risk.pug)
-        {id: 'pu.risk.doi_target', name: 'DOI mục tiêu (ngày)', description: 'Số ngày bán dự trữ hướng tới', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '45'},
-        {id: 'pu.risk.doi_red', name: 'Ngưỡng DOI cờ ĐỎ (ngày)', description: 'Vượt ngưỡng này thì không duyệt', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '90'},
-        {id: 'pu.risk.price_up', name: 'Ngưỡng tăng giá (%)', description: 'Giá nhập tăng quá mức này thì cảnh báo', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '5'},
-        {id: 'pu.risk.sell_thru', name: 'Tiêu thụ lô trước tối thiểu (%)', description: '', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '70'},
-        {id: 'pu.risk.trend_down', name: 'Ngưỡng giảm sức bán (%)', description: 'So tháng gần nhất với bình quân 3 tháng', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '30'},
-        {id: 'pu.risk.dev_max', name: 'Ngưỡng lệch SL đề xuất (%)', description: '', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '20'},
-        {id: 'pu.risk.exp_max', name: 'Tỉ lệ cận date tối đa (%)', description: '', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '10'},
-        {id: 'pu.risk.exp_months', name: 'Coi là cận date khi còn dưới (tháng)', description: '', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '3'},
-        {id: 'pu.risk.intransit_days', name: 'Hàng đang về coi là đủ (ngày)', description: '', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '30'},
+        {id: 'pu.risk.doi_target', name: 'DOI mục tiêu (ngày)', description: 'Số ngày bán dự trữ hướng tới. Dùng để tính SL nên mua = BQ bán/ngày × (DOI mục tiêu + Lead time) − Tồn khả dụng.', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '10'},
+        {id: 'pu.risk.doi_red', name: 'Ngưỡng DOI cờ ĐỎ (ngày)', description: 'Nếu DOI sau nhập > ngưỡng này thì gắn cờ ĐỎ (không duyệt).', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '20'},
+        {id: 'pu.risk.price_up', name: 'Ngưỡng tăng giá (%)', description: '% chênh giá nay so với giá lần nhập trước. Vượt ngưỡng → cờ vàng. Công thức: (Giá nay / Giá trước) − 1.', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '5'},
+        {id: 'pu.risk.sell_thru', name: 'Tiêu thụ lô trước tối thiểu (%)', description: 'SL đã bán từ lần nhập trước ÷ SL nhập trước. Dưới ngưỡng → cờ (lô cũ chưa tiêu hết, không nên nhập tiếp).', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '70'},
+        {id: 'pu.risk.trend_down', name: 'Ngưỡng giảm sức bán (%)', description: 'So sức bán tháng T-1 với bình quân 3 tháng. Giảm > ngưỡng → cờ. Công thức: (Bán T-1 / BQ 3 tháng) − 1.', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '30'},
+        {id: 'pu.risk.dev_max', name: 'Ngưỡng lệch SL đề xuất (%)', description: 'Chênh giữa SL đề xuất và SL nên mua. Vượt ngưỡng → cờ. Công thức: |SL đề xuất − SL nên mua| ÷ SL nên mua.', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '20'},
+        {id: 'pu.risk.exp_max', name: 'Tỉ lệ cận date tối đa (%)', description: 'SL cận date ÷ Tồn hiện tại. Vượt ngưỡng → cờ (tồn có nguy cơ hết hạn).', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '10'},
+        {id: 'pu.risk.exp_months', name: 'Coi là cận date khi còn dưới (tháng)', description: 'Lô có hạn dùng còn dưới X tháng thì coi là cận date để tính "SL cận date".', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '3'},
+        {id: 'pu.risk.intransit_days', name: 'Hàng đang về coi là đủ (ngày)', description: 'Chỉ đếm "Hàng đang về" cho các đơn dự kiến giao trong X ngày tới; đơn xa hơn không cộng vào tồn khả dụng.', category: 'pu.risk', module: 'pu', datatype: 'number', _value: '30'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});
