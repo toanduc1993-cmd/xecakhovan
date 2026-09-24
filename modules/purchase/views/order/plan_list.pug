@@ -1,0 +1,174 @@
+extends /layout
+block vars
+  - var title = 'Kế hoạch đặt hàng'
+  - var modelId = "pu.order.plan"
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/assets/purchase/plan.css')
+
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        if can_save
+          a.btn.btn-label-success.btn-bold(:href="url_new_computed")
+            i.fa.fa-plus
+            |  Kế hoạch mới
+        |&nbsp;
+        button.btn.btn-secondary(@click="load", :disabled="loading")
+          i.fa.fa-sync
+          |  Tải lại
+
+block main
+  .pu-plan
+    .alert.alert-danger(v-if="error") {{error}}
+
+    //- Bộ lọc nhanh trên bảng
+    .kt-portlet.pu-plan__filters
+      .kt-portlet__body
+        .row
+          .col-md-4
+            label Chủ hàng
+            model-select(model="wh.storer", label="name", method="list",
+              v-model="filter.owner", placeholder="Tất cả", clearable=true)
+          .col-md-4
+            label Kho
+            model-select(model="wh.warehouse.user", method="mine", label="name",
+              v-model="filter.warehouse", placeholder="Tất cả", clearable=true)
+          .col-md-4
+            label Tháng
+            input.form-control(type="month", v-model="filter.month")
+
+    .kt-portlet
+      .kt-portlet__head
+        .kt-portlet__head-label
+          h3.kt-portlet__head-title
+            | Danh sách kế hoạch
+            small  · {{filtered.length}} / {{rows.length}} kế hoạch
+      .kt-portlet__body.kt-portlet__body--fit
+        .kt-section
+          .kt-section__content.my-datatable.table-responsive
+            table.table.table-striped.table-hover
+              thead.my-datatable__head
+                tr.heading(role='row')
+                  th Tháng
+                  th Chủ hàng
+                  th Kho
+                  th.text-right Số SP
+                  th Cập nhật
+                  th Ghi chú
+                  th
+              tbody
+                tr(v-if="loading")
+                  td(colspan="7") Đang tải…
+                tr(v-else-if="!filtered.length")
+                  td(colspan="7")
+                    span.text-muted Chưa có kế hoạch phù hợp bộ lọc.
+                tr(v-for="r in filtered", :key="r.id")
+                  td
+                    a(:href="url_edit(r)", :title="'Mở kế hoạch tháng ' + monthLabel(r.month)")
+                      b {{ monthLabel(r.month) }}
+                  td {{ r.owner_name || ('#' + r.owner) }}
+                  td {{ r.warehouse_name || ('#' + r.warehouse) }}
+                  td.text-right {{ r.line_count }}
+                  td {{ datetime(r.updated_at) }}
+                  td.text-muted {{ r.note || '—' }}
+                  td.text-right
+                    a.btn.btn-sm.btn-primary(:href="url_edit(r)") Mở
+                    if can_save
+                      |&nbsp;
+                      button.btn.btn-sm.btn-clean(@click="remove(r)", title="Xóa kế hoạch") ×
+
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    new Vue({
+      el: '#vueapp',
+      data: {
+        rows: [],
+        loading: false,
+        error: '',
+        can_save: #{can_save ? 'true' : 'false'},
+        url_form_base: '#{url("pu-order-plan-form")}',
+        filter: {
+          owner: 0,
+          warehouse: 0,
+          month: '',
+        },
+      },
+      computed: {
+        filtered(){
+          var f = this.filter;
+          return this.rows.filter(function(r){
+            if (f.owner && Number(f.owner) !== Number(r.owner)) return false;
+            if (f.warehouse && Number(f.warehouse) !== Number(r.warehouse)) return false;
+            if (f.month){
+              var m = moment(r.month).format('YYYY-MM');
+              if (m !== f.month) return false;
+            }
+            return true;
+          });
+        },
+        url_new_computed(){
+          var qs = [];
+          if (this.filter.owner) qs.push('owner=' + this.filter.owner);
+          if (this.filter.warehouse) qs.push('warehouse=' + this.filter.warehouse);
+          if (this.filter.month) qs.push('month=' + this.filter.month);
+          return this.url_form_base + (qs.length ? '?' + qs.join('&') : '');
+        }
+      },
+      methods: {
+        monthLabel(v){
+          return v ? moment(v).format('MM/YYYY') : '—';
+        },
+        datetime(v){
+          return v ? moment(v).format('HH:mm DD/MM/YYYY') : '—';
+        },
+        url_edit(r){
+          return this.url_form_base
+            + '?owner=' + r.owner
+            + '&warehouse=' + r.warehouse
+            + '&month=' + moment(r.month).format('YYYY-MM');
+        },
+        async load(){
+          this.loading = true;
+          this.error = '';
+          try {
+            var res = await this.$execute('pu.order.plan', 'list', []);
+            if (!res.body.ok){
+              this.error = res.body.message || 'Không tải được danh sách';
+              return;
+            }
+            this.rows = res.body.result || [];
+          } catch (e) {
+            this.error = (e && e.message) || 'Lỗi tải danh sách';
+          } finally {
+            this.loading = false;
+          }
+        },
+        async remove(r){
+          if (!confirm('Xóa kế hoạch tháng ' + this.monthLabel(r.month)
+            + ' của chủ hàng ' + (r.owner_name || '#' + r.owner)
+            + ' · kho ' + (r.warehouse_name || '#' + r.warehouse) + '?')) return;
+          try {
+            var res = await this.$execute('pu.order.plan', 'remove_plan', [r.id]);
+            if (res.body.ok){
+              toastr.success('Đã xóa.');
+              this.load();
+            } else {
+              toastr.error(res.body.message || 'Xóa thất bại');
+            }
+          } catch (e) {
+            toastr.error((e && e.message) || 'Xóa thất bại');
+          }
+        }
+      },
+      mounted(){
+        this.load();
+      }
+    });

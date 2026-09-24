@@ -30,6 +30,10 @@ const arr = {
     RISK_VIEW: {text: "Xem kiểm soát rủi ro tồn kho", id: "pu_risk_view"},
     RISK_SAVE: {text: "Lưu giải trình rủi ro tồn kho", id: "pu_risk_save"},
 
+    PLAN_VIEW: {text: "Xem kế hoạch đặt hàng", id: "pu_plan_view"},
+    PLAN_SAVE: {text: "Lưu kế hoạch đặt hàng", id: "pu_plan_save"},
+    PLAN_HISTORY: {text: "Xem lịch sử thao tác kế hoạch", id: "pu_plan_history"},
+
     LIA_PAID: {text: "Thanh toán công nợ", id: "pu_lia_pay"},
     LIA_VIEW: {text: "Xem công nợ", id: "pu_liabilities_list"},
     LIA_UPDATE: {text: "Cập nhật công nợ", id: "pu_lia_update"},

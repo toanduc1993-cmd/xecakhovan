@@ -1,0 +1,342 @@
+extends /layout
+block vars
+  - var title = 'So sánh kế hoạch với thực tế mua'
+  - var modelId = "pu.order.plan"
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/assets/purchase/plan.css')
+
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(:href="url_form_computed")
+        i.flaticon2-back
+        |  Về kế hoạch
+      |&nbsp;
+      h3.kt-subheader__title #{title}
+      span.kt-subheader__desc(v-if="loaded_key")  · {{loaded_key}}
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-secondary(@click="load", :disabled="loading || !canLoad")
+          i.fa.fa-sync
+          |  Tải lại
+        |&nbsp;
+        if can_save
+          button.btn.btn-success(@click="save", :disabled="loading || !plan_id")
+            i.fa.fa-save
+            |  Lưu giải trình
+
+block main
+  .pu-plan
+    .alert.alert-danger(v-if="error") {{error}}
+    .alert.alert-warning(v-if="warn") {{warn}}
+
+    //- Bộ lọc
+    .kt-portlet.pu-plan__filters
+      .kt-portlet__body
+        .row
+          .col-md-4
+            label Chủ hàng
+            model-select(model="wh.storer", label="name", method="list",
+              v-model="filter.owner", placeholder="Chọn chủ hàng")
+          .col-md-4
+            label Kho
+            model-select(model="wh.warehouse.user", method="mine", label="name",
+              v-model="filter.warehouse", placeholder="Chọn kho")
+          .col-md-3
+            label Tháng
+            input.form-control(type="month", v-model="filter.month")
+          .col-md-1
+            label &nbsp;
+            button.btn.btn-primary.btn-block(@click="load", :disabled="loading || !canLoad") Tải
+
+    //- KPI tổng
+    .row.pu-plan__kpis(v-if="loaded")
+      .col-md-3.col-sm-6
+        .kt-portlet.kt-portlet--height-fluid.pu-kpi
+          .pu-kpi__l SP có so sánh
+          .pu-kpi__v {{lines.length}}
+          .pu-kpi__d {{countIn('in_plan')}} trong kế hoạch · {{countIn('in_actual')}} có nhập thực tế
+      .col-md-3.col-sm-6
+        .kt-portlet.kt-portlet--height-fluid.pu-kpi
+          .pu-kpi__l Tổng SL kế hoạch
+          .pu-kpi__v {{num(sumPlan)}}
+      .col-md-3.col-sm-6
+        .kt-portlet.kt-portlet--height-fluid.pu-kpi
+          .pu-kpi__l Tổng SL thực tế nhập
+          .pu-kpi__v {{num(sumActual)}}
+      .col-md-3.col-sm-6
+        .kt-portlet.kt-portlet--height-fluid.pu-kpi
+          .pu-kpi__l Chênh lệch
+          .pu-kpi__v(:class="deltaCls(sumActual - sumPlan)")
+            | {{signed(sumActual - sumPlan)}}
+          .pu-kpi__d {{pct(sumPlan ? (sumActual - sumPlan) / sumPlan : null)}}
+
+    //- Bảng chính
+    .kt-portlet(v-if="loaded")
+      .kt-portlet__head
+        .kt-portlet__head-label
+          h3.kt-portlet__head-title Chi tiết so sánh theo SP
+        .kt-portlet__head-toolbar
+          span.pu-plan__sub Sắp xếp theo |chênh lệch| giảm dần
+      .kt-portlet__body.kt-portlet__body--fit
+        .pu-tblwrap
+          table.pu-tbl
+            thead
+              tr.hdr
+                th.l Mã SP
+                th.l Tên SP
+                th SL kế hoạch
+                th SL thực tế
+                th Chênh lệch
+                th % chênh
+                th Đơn giá tham chiếu
+                th Đơn giá TB thực tế
+                th % chênh giá
+                th Giá trị chênh
+                th Trạng thái
+                th.l Giải trình
+            tbody
+              tr(v-if="!lines.length")
+                td.l(colspan="12") Không có SP nào trong kế hoạch hoặc có phát sinh nhập trong tháng này.
+              tr(v-for="l in lines", :key="l.product", :class="rowCls(l)")
+                td.l {{l.code}}
+                td.l {{l.name}}
+                td {{num(l.planned)}}
+                td {{num(l.actual)}}
+                td(:class="deltaCls(l.delta)") {{signed(l.delta)}}
+                td(:class="deltaCls(l.delta)") {{pct(l.delta_pct)}}
+                td.money {{num(l.last_price)}}
+                td.money {{ l.avg_actual_price === null ? '—' : num(l.avg_actual_price) }}
+                td(:class="priceDeltaCls(l)") {{ priceDeltaPct(l) }}
+                td.money(:class="deltaCls(l.delta)") {{num(l.delta * l.last_price)}}
+                td
+                  span.pu-badge(v-if="!l.in_plan") ngoài KH
+                  span.pu-badge(v-else-if="!l.in_actual") chưa nhập
+                  span.pu-badge.pu-badge--ok(v-else-if="l.delta === 0") khớp
+                  span.pu-badge(v-else) chênh
+                td.l
+                  input.form-control.form-control-sm(v-if="l.in_plan && can_save",
+                    v-model="notes[l.product]",
+                    placeholder="Giải trình chênh lệch")
+                  span.text-muted(v-else-if="!l.in_plan") — không thuộc kế hoạch
+                  span(v-else) {{ notes[l.product] || '—' }}
+            tfoot(v-if="lines.length")
+              tr.total
+                td.l(colspan="2") TỔNG
+                td {{num(sumPlan)}}
+                td {{num(sumActual)}}
+                td(:class="deltaCls(sumActual - sumPlan)") {{signed(sumActual - sumPlan)}}
+                td(:class="deltaCls(sumActual - sumPlan)") {{pct(sumPlan ? (sumActual - sumPlan) / sumPlan : null)}}
+                td
+                td
+                td
+                td.money {{num(sumValueDelta)}}
+                td(colspan="2")
+
+    //- Lịch sử thao tác trên kế hoạch này (chỉ user có PLAN_HISTORY)
+    .kt-portlet.pu-plan__history(v-if="plan_id && can_history")
+      .kt-portlet__head
+        .kt-portlet__head-label
+          h3.kt-portlet__head-title
+            | Lịch sử thao tác
+            small  · {{history.length}} bản ghi
+        .kt-portlet__head-toolbar
+          button.btn.btn-clean.btn-sm(@click="loadHistory", :disabled="history_loading")
+            i.fa.fa-sync
+            |  Làm mới
+      .kt-portlet__body
+        table.table.table-sm
+          thead
+            tr
+              th(style="width:180px") Thời gian
+              th(style="width:160px") Người dùng
+              th Hành động
+              th Chi tiết
+          tbody
+            tr(v-if="history_loading")
+              td(colspan="4") Đang tải…
+            tr(v-else-if="!history.length")
+              td(colspan="4")
+                span.text-muted Chưa có thao tác nào được ghi nhận.
+            tr(v-for="h in history", :key="h.id")
+              td {{ datetime(h.created_at) }}
+              td {{ h.username }}
+              td {{ h.action }}
+              td.text-muted(style="max-width:400px; word-break:break-word")
+                span(v-if="h.info") {{ compactInfo(h.info) }}
+                span(v-else) —
+
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    new Vue({
+      el: '#vueapp',
+      data: {
+        filter: {
+          owner: parseInt('#{preset.owner}', 10) || 0,
+          warehouse: parseInt('#{preset.warehouse}', 10) || 0,
+          month: '#{preset.month}' || moment().format('YYYY-MM'),
+        },
+        plan_id: 0,
+        lines: [],
+        notes: {},
+        loading: false,
+        loaded: false,
+        loaded_key: '',
+        error: '',
+        warn: '',
+        can_save: #{can_save ? 'true' : 'false'},
+        can_history: #{can_history ? 'true' : 'false'},
+        url_form_base: '#{url("pu-order-plan-form")}',
+        history: [],
+        history_loading: false,
+      },
+      computed: {
+        canLoad(){
+          return this.filter.owner > 0 && this.filter.warehouse > 0 && !!this.filter.month;
+        },
+        url_form_computed(){
+          var qs = [];
+          if (this.filter.owner) qs.push('owner=' + this.filter.owner);
+          if (this.filter.warehouse) qs.push('warehouse=' + this.filter.warehouse);
+          if (this.filter.month) qs.push('month=' + this.filter.month);
+          return this.url_form_base + (qs.length ? '?' + qs.join('&') : '');
+        },
+        sumPlan(){
+          return this.lines.reduce((s, l) => s + (Number(l.planned) || 0), 0);
+        },
+        sumActual(){
+          return this.lines.reduce((s, l) => s + (Number(l.actual) || 0), 0);
+        },
+        sumValueDelta(){
+          return this.lines.reduce((s, l) =>
+            s + (Number(l.delta) || 0) * (Number(l.last_price) || 0), 0);
+        }
+      },
+      methods: {
+        num(v){
+          if (v === null || v === undefined || isNaN(v)) return '—';
+          return Number(v).toLocaleString('vi-VN',
+            {minimumFractionDigits: 0, maximumFractionDigits: 2});
+        },
+        signed(v){
+          if (v === null || v === undefined || isNaN(v)) return '—';
+          var s = Number(v);
+          return (s > 0 ? '+' : '') + this.num(s);
+        },
+        pct(v){
+          if (v === null || v === undefined || isNaN(v)) return '—';
+          return (v > 0 ? '+' : '') + (v * 100).toLocaleString('vi-VN',
+            {minimumFractionDigits: 1, maximumFractionDigits: 1}) + '%';
+        },
+        deltaCls(v){
+          if (v === null || v === undefined || v === 0) return '';
+          return v > 0 ? 'is-warn' : 'is-bad';
+        },
+        priceDeltaPct(l){
+          if (!l.avg_actual_price || !l.last_price) return '—';
+          return this.pct((l.avg_actual_price - l.last_price) / l.last_price);
+        },
+        priceDeltaCls(l){
+          if (!l.avg_actual_price || !l.last_price) return '';
+          var d = (l.avg_actual_price - l.last_price) / l.last_price;
+          if (d > 0.02) return 'is-bad';   // giá thực tế cao hơn KH >2% → xấu
+          if (d < -0.02) return 'is-good'; // rẻ hơn >2% → tốt
+          return '';
+        },
+        rowCls(l){
+          if (!l.in_plan) return 'pu-plan__row--out';
+          if (!l.in_actual) return 'pu-plan__row--none';
+          return '';
+        },
+        countIn(field){
+          return this.lines.filter(function(l){ return l[field]; }).length;
+        },
+        keyLabel(){
+          return 'Chủ hàng #' + this.filter.owner + ' · Kho #' + this.filter.warehouse
+            + ' · Tháng ' + this.filter.month;
+        },
+        async load(){
+          if (!this.canLoad) return;
+          this.loading = true;
+          this.error = '';
+          this.warn = '';
+          try {
+            var res = await this.$execute('pu.order.plan', 'compare',
+              [this.filter.owner, this.filter.warehouse, this.filter.month + '-01']);
+            if (!res.body.ok){
+              this.error = res.body.message || 'Không tải được dữ liệu';
+              return;
+            }
+            var r = res.body.result;
+            this.plan_id = (r.plan && r.plan.id) || 0;
+            this.lines = r.lines || [];
+            this.notes = {};
+            for (var i = 0; i < this.lines.length; i++){
+              var l = this.lines[i];
+              if (l.in_plan) this.$set(this.notes, l.product, l.note || '');
+            }
+            this.loaded = true;
+            this.loaded_key = this.keyLabel();
+            if (!r.plan){
+              this.warn = 'Chưa có kế hoạch cho tháng này — chỉ hiện phần thực tế đã nhập.';
+            }
+            this.loadHistory();
+          } catch (e) {
+            this.error = (e && e.message) || 'Lỗi tải so sánh';
+          } finally {
+            this.loading = false;
+          }
+        },
+        async save(){
+          if (!this.plan_id) return;
+          this.loading = true;
+          try {
+            var map = {};
+            for (var pid in this.notes){
+              if (Object.prototype.hasOwnProperty.call(this.notes, pid)){
+                map[pid] = this.notes[pid] || '';
+              }
+            }
+            var res = await this.$execute('pu.order.plan', 'save_notes',
+              [this.plan_id, map]);
+            if (!res.body.ok) return toastr.error(res.body.message || 'Lưu thất bại');
+            toastr.success('Đã lưu giải trình.');
+            this.loadHistory();
+          } catch (e) {
+            toastr.error((e && e.message) || 'Lưu thất bại');
+          } finally {
+            this.loading = false;
+          }
+        },
+        datetime(v){
+          return v ? moment(v).format('HH:mm DD/MM/YYYY') : '—';
+        },
+        compactInfo(info){
+          try {
+            if (!info) return '';
+            var s = typeof info === 'string' ? info : JSON.stringify(info);
+            return s.length > 200 ? s.substring(0, 200) + '…' : s;
+          } catch (e) { return ''; }
+        },
+        async loadHistory(){
+          if (!this.plan_id || !this.can_history){ this.history = []; return; }
+          this.history_loading = true;
+          try {
+            var res = await this.$execute('pu.order.plan', 'history', [this.plan_id]);
+            this.history = (res.body.ok && res.body.result) || [];
+          } catch (e) {
+            this.history = [];
+          } finally {
+            this.history_loading = false;
+          }
+        }
+      },
+      mounted(){
+        if (this.canLoad) this.load();
+      }
+    });

@@ -1,0 +1,405 @@
+extends /layout
+block vars
+  - var title = 'Kế hoạch đặt hàng'
+  - var modelId = "pu.order.plan"
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/assets/purchase/plan.css')
+
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(:href="url_list")
+        i.flaticon2-back
+        |  Về danh sách
+      |&nbsp;
+      h3.kt-subheader__title #{title}
+      span.kt-subheader__desc(v-if="loaded_key")  · {{loaded_key}}
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-secondary(@click="load", :disabled="loading || !canLoad")
+          i.fa.fa-sync
+          |  Tải kế hoạch
+        |&nbsp;
+        a.btn.btn-info(:href="url_compare", v-if="canLoad")
+          i.fa.fa-chart-line
+          |  So sánh thực tế
+        |&nbsp;
+        if can_save
+          button.btn.btn-success(@click="save", :disabled="loading || !hasLines")
+            i.fa.fa-save
+            |  Lưu kế hoạch
+
+block main
+  .pu-plan
+    .alert.alert-danger(v-if="error") {{error}}
+    .alert.alert-info(v-if="notice") {{notice}}
+
+    //- Bộ lọc chọn phạm vi kế hoạch
+    .kt-portlet.pu-plan__filters
+      .kt-portlet__body
+        .row
+          .col-md-4
+            label Chủ hàng
+            model-select(model="wh.storer", label="name", method="list",
+              v-model="filter.owner", placeholder="Chọn chủ hàng")
+          .col-md-4
+            label Kho
+            model-select(model="wh.warehouse.user", method="mine", label="name",
+              v-model="filter.warehouse", placeholder="Chọn kho")
+          .col-md-3
+            label Tháng lập kế hoạch
+            input.form-control(type="month", v-model="filter.month")
+          .col-md-1
+            label &nbsp;
+            button.btn.btn-primary.btn-block(@click="load", :disabled="loading || !canLoad") Tải
+
+    //- Bảng chính
+    .kt-portlet(v-if="loaded")
+      .kt-portlet__head
+        .kt-portlet__head-label
+          h3.kt-portlet__head-title Bảng kế hoạch
+        .kt-portlet__head-toolbar
+          span.pu-plan__sub SL theo ĐVT của PO gần nhất · Giá trị = SL × Đơn giá
+      .kt-portlet__body.kt-portlet__body--fit
+        .pu-tblwrap
+          table.pu-tbl
+            thead
+              tr.grp
+                th(rowspan="2").l Mã SP
+                th(rowspan="2").l Tên SP
+                th(colspan="3") Tháng T-3
+                th(colspan="3") Tháng T-2
+                th(colspan="3") Tháng T-1
+                th(rowspan="2") Đơn giá mua gần nhất
+                th(rowspan="2") ĐVT theo PO
+                th(colspan="2") Tuần 1
+                th(colspan="2") Tuần 2
+                th(colspan="2") Tuần 3
+                th(colspan="2") Tuần 4
+                th(colspan="2") Tuần 5
+                th(colspan="2") Tổng tháng
+                if can_save
+                  th(rowspan="2")
+              tr.hdr
+                th Nhập
+                th Xuất
+                th Tồn cuối
+                th Nhập
+                th Xuất
+                th Tồn cuối
+                th Nhập
+                th Xuất
+                th Tồn cuối
+                th SL
+                th Giá trị
+                th SL
+                th Giá trị
+                th SL
+                th Giá trị
+                th SL
+                th Giá trị
+                th SL
+                th Giá trị
+                th SL
+                th Giá trị
+            tbody
+              tr(v-for="(l, i) in lines", :key="'l-' + l.product")
+                td.l {{l.code}}
+                td.l {{l.name}}
+                td {{num(l.m3.inbound)}}
+                td {{num(l.m3.outbound)}}
+                td {{num(l.m3.end)}}
+                td {{num(l.m2.inbound)}}
+                td {{num(l.m2.outbound)}}
+                td {{num(l.m2.end)}}
+                td {{num(l.m1.inbound)}}
+                td {{num(l.m1.outbound)}}
+                td {{num(l.m1.end)}}
+                td.money {{num(l.last_price)}}
+                td {{l.last_unit_name || '—'}}
+                template(v-for="w in [1,2,3,4,5]")
+                  td.qty
+                    input.form-control.form-control-sm(type="number", min="0", step="1",
+                      v-model.number="l['w' + w + '_qty']", :readonly="!can_save")
+                  td.money.calc {{num(weekValue(l, w))}}
+                td.qty.total {{num(totalQty(l))}}
+                td.money.total {{num(totalValue(l))}}
+                if can_save
+                  td
+                    button.btn.btn-sm.btn-clean.pu-plan__del(@click="removeLine(i)",
+                      title="Xóa dòng") ×
+              tr.pu-plan__add(v-if="can_save")
+                td.l(colspan="2")
+                  model-search(model="product", label="display_name",
+                    v-model="picker", @change="addProduct",
+                    placeholder="+ Chọn sản phẩm thêm vào kế hoạch")
+                td(:colspan="cols - 2") &nbsp;
+              tr(v-if="!lines.length && !can_save")
+                td.l(:colspan="cols") Kế hoạch chưa có dòng nào.
+            tfoot(v-if="lines.length")
+              tr.total
+                td.l(colspan="13") TỔNG {{lines.length}} SP
+    //- Lịch sử thao tác trên kế hoạch này (chỉ user có PLAN_HISTORY)
+    .kt-portlet.pu-plan__history(v-if="plan_id && can_history")
+      .kt-portlet__head
+        .kt-portlet__head-label
+          h3.kt-portlet__head-title
+            | Lịch sử thao tác
+            small  · {{history.length}} bản ghi
+        .kt-portlet__head-toolbar
+          button.btn.btn-clean.btn-sm(@click="loadHistory", :disabled="history_loading")
+            i.fa.fa-sync
+            |  Làm mới
+      .kt-portlet__body
+        table.table.table-sm
+          thead
+            tr
+              th(style="width:180px") Thời gian
+              th(style="width:160px") Người dùng
+              th Hành động
+              th Chi tiết
+          tbody
+            tr(v-if="history_loading")
+              td(colspan="4") Đang tải…
+            tr(v-else-if="!history.length")
+              td(colspan="4")
+                span.text-muted Chưa có thao tác nào được ghi nhận.
+            tr(v-for="h in history", :key="h.id")
+              td {{ datetime(h.created_at) }}
+              td {{ h.username }}
+              td {{ h.action }}
+              td.text-muted(style="max-width:400px; word-break:break-word")
+                span(v-if="h.info") {{ compactInfo(h.info) }}
+                span(v-else) —
+                template(v-for="w in [1,2,3,4,5]")
+                  td.qty {{num(sumWeekQty(w))}}
+                  td.money {{num(sumWeekValue(w))}}
+                td.qty {{num(sumTotalQty())}}
+                td.money {{num(sumTotalValue())}}
+                if can_save
+                  td
+
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    new Vue({
+      el: '#vueapp',
+      data: {
+        filter: {
+          owner: parseInt('#{preset.owner}', 10) || 0,
+          warehouse: parseInt('#{preset.warehouse}', 10) || 0,
+          month: '#{preset.month}' || moment().format('YYYY-MM'),
+        },
+        lines: [],
+        picker: 0,
+        loading: false,
+        loaded: false,
+        loaded_key: '',
+        error: '',
+        notice: '',
+        can_save: #{can_save ? 'true' : 'false'},
+        can_history: #{can_history ? 'true' : 'false'},
+        url_list: '#{url("pu-order-plan")}',
+        url_compare_base: '#{url("pu-order-plan-compare")}',
+        plan_id: 0,
+        history: [],
+        history_loading: false,
+      },
+      computed: {
+        url_compare(){
+          return this.url_compare_base
+            + '?owner=' + this.filter.owner
+            + '&warehouse=' + this.filter.warehouse
+            + '&month=' + this.filter.month;
+        },
+        canLoad(){
+          return this.filter.owner > 0 && this.filter.warehouse > 0 && !!this.filter.month;
+        },
+        hasLines(){
+          return this.lines.length > 0;
+        },
+        cols(){
+          // 2 (mã+tên) + 9 (T-3/T-2/T-1) + 2 (giá+ĐVT) + 10 (5 tuần × 2) + 2 (tổng)
+          return 25;
+        }
+      },
+      methods: {
+        num(v){
+          if (v === null || v === undefined || isNaN(v)) return '—';
+          var n = Number(v);
+          return n.toLocaleString('vi-VN', {minimumFractionDigits: 0, maximumFractionDigits: 2});
+        },
+        weekValue(l, w){
+          var q = Number(l['w' + w + '_qty']) || 0;
+          var p = Number(l.last_price) || 0;
+          return q * p;
+        },
+        totalQty(l){
+          return [1,2,3,4,5].reduce((s, w) => s + (Number(l['w' + w + '_qty']) || 0), 0);
+        },
+        totalValue(l){
+          return this.totalQty(l) * (Number(l.last_price) || 0);
+        },
+        sumWeekQty(w){
+          return this.lines.reduce((s, l) => s + (Number(l['w' + w + '_qty']) || 0), 0);
+        },
+        sumWeekValue(w){
+          return this.lines.reduce((s, l) => s + this.weekValue(l, w), 0);
+        },
+        sumTotalQty(){
+          return this.lines.reduce((s, l) => s + this.totalQty(l), 0);
+        },
+        sumTotalValue(){
+          return this.lines.reduce((s, l) => s + this.totalValue(l), 0);
+        },
+        monthStart(){
+          // YYYY-MM → YYYY-MM-01 (chuẩn hóa client, backend cũng chuẩn hóa lại)
+          return this.filter.month + '-01';
+        },
+        keyLabel(){
+          return 'Chủ hàng #' + this.filter.owner + ' · Kho #' + this.filter.warehouse
+            + ' · Tháng ' + this.filter.month;
+        },
+        async load(){
+          if (!this.canLoad) return;
+          this.loading = true;
+          this.error = '';
+          this.notice = '';
+          try {
+            // Lấy kế hoạch đã lưu (nếu có) để biết SP nào cần hiện + SL tuần cũ.
+            var saved = await this.$execute('pu.order.plan', 'by_key',
+              [this.filter.owner, this.filter.warehouse, this.monthStart()]);
+            var savedHead = (saved.body.ok && saved.body.result) || null;
+            this.plan_id = (savedHead && savedHead.id) || 0;
+            var savedLines = (savedHead && savedHead.lines) || [];
+            var wksMap = {};
+            savedLines.forEach(function(sl){
+              wksMap[sl.product] = {
+                w1: sl.w1_qty, w2: sl.w2_qty, w3: sl.w3_qty, w4: sl.w4_qty, w5: sl.w5_qty
+              };
+            });
+            var pids = savedLines.map(function(sl){ return sl.product; });
+
+            // Luôn tính lại Nhập/Xuất/Tồn/đơn giá (không dùng snapshot cũ khi hiển thị).
+            var res = await this.$execute('pu.order.plan', 'analyze',
+              [this.filter.owner, this.filter.warehouse, this.monthStart(), pids]);
+            if (!res.body.ok){
+              this.error = res.body.message || 'Không tải được kế hoạch';
+              this.loading = false;
+              return;
+            }
+            var fresh = res.body.result.lines || [];
+            for (var i = 0; i < fresh.length; i++){
+              var l = fresh[i];
+              var w = wksMap[l.product] || {};
+              l.w1_qty = Number(w.w1) || 0;
+              l.w2_qty = Number(w.w2) || 0;
+              l.w3_qty = Number(w.w3) || 0;
+              l.w4_qty = Number(w.w4) || 0;
+              l.w5_qty = Number(w.w5) || 0;
+            }
+            this.lines = fresh;
+            this.loaded = true;
+            this.loaded_key = this.keyLabel();
+            if (!savedLines.length){
+              this.notice = 'Chưa có kế hoạch đã lưu — hãy chọn sản phẩm và nhập SL cho từng tuần.';
+            }
+            this.loadHistory();
+          } catch (e) {
+            this.error = (e && e.message) || 'Lỗi tải kế hoạch';
+          } finally {
+            this.loading = false;
+          }
+        },
+        async addProduct(prod){
+          if (!prod || !prod.id) return;
+          if (this.lines.some(function(l){ return l.product === prod.id; })){
+            this.notice = 'Sản phẩm đã có trong bảng';
+            this.picker = 0;
+            return;
+          }
+          this.loading = true;
+          this.error = '';
+          try {
+            var pids = this.lines.map(function(l){ return l.product; }).concat([prod.id]);
+            var res = await this.$execute('pu.order.plan', 'analyze',
+              [this.filter.owner, this.filter.warehouse, this.monthStart(), [prod.id]]);
+            if (res.body.ok && res.body.result.lines.length){
+              var l = res.body.result.lines[0];
+              l.w1_qty = 0; l.w2_qty = 0; l.w3_qty = 0; l.w4_qty = 0; l.w5_qty = 0;
+              this.lines.push(l);
+              this.notice = '';
+            }
+          } catch (e) {
+            this.error = (e && e.message) || 'Không lấy được dữ liệu SP';
+          } finally {
+            this.loading = false;
+            this.picker = 0;
+          }
+        },
+        removeLine(i){
+          this.lines.splice(i, 1);
+        },
+        async save(){
+          if (!this.canLoad || !this.lines.length) return;
+          this.loading = true;
+          this.error = '';
+          try {
+            var payload = {
+              owner: this.filter.owner,
+              warehouse: this.filter.warehouse,
+              month: this.monthStart(),
+              lines: this.lines.map(function(l){
+                return {
+                  product: l.product,
+                  w1_qty: Number(l.w1_qty) || 0,
+                  w2_qty: Number(l.w2_qty) || 0,
+                  w3_qty: Number(l.w3_qty) || 0,
+                  w4_qty: Number(l.w4_qty) || 0,
+                  w5_qty: Number(l.w5_qty) || 0,
+                };
+              }),
+            };
+            var res = await this.$execute('pu.order.plan', 'save', [payload]);
+            if (!res.body.ok) return toastr.error(res.body.message || 'Lưu thất bại');
+            toastr.success('Đã lưu kế hoạch.');
+            // Nạp lại id + lịch sử sau khi lưu (kế hoạch mới sẽ có id mới)
+            if (res.body.result && res.body.result.id) this.plan_id = res.body.result.id;
+            this.loadHistory();
+          } catch (e) {
+            toastr.error((e && e.message) || 'Lưu thất bại');
+          } finally {
+            this.loading = false;
+          }
+        },
+        datetime(v){
+          return v ? moment(v).format('HH:mm DD/MM/YYYY') : '—';
+        },
+        compactInfo(info){
+          try {
+            if (!info) return '';
+            var s = typeof info === 'string' ? info : JSON.stringify(info);
+            return s.length > 200 ? s.substring(0, 200) + '…' : s;
+          } catch (e) { return ''; }
+        },
+        async loadHistory(){
+          if (!this.plan_id || !this.can_history){ this.history = []; return; }
+          this.history_loading = true;
+          try {
+            var res = await this.$execute('pu.order.plan', 'history', [this.plan_id]);
+            this.history = (res.body.ok && res.body.result) || [];
+          } catch (e) {
+            this.history = [];
+          } finally {
+            this.history_loading = false;
+          }
+        }
+      },
+      mounted(){
+        if (this.canLoad) this.load();
+      }
+    });

@@ -33,6 +33,8 @@ var root = {
         'pu.report02',
         'pu.order.risk',
         'pu.order.risk.line',
+        'pu.order.plan',
+        'pu.order.plan.line',
     ]
 };
 root.install = async function(db){
@@ -112,6 +114,9 @@ rt.get('pu-product', '/product', controller.product);
 rt.get('pu-import', '/import', controller.import);
 
 rt.get('pu-order-risk', '/order-risk', controller.order_risk);
+rt.get('pu-order-plan', '/order-plan', controller.order_plan_list);
+rt.get('pu-order-plan-form', '/order-plan-form', controller.order_plan);
+rt.get('pu-order-plan-compare', '/order-plan-compare', controller.order_plan_compare);
 
 rt.get('pu-returns', '/return/orders', controller.orders_return);
 rt.get('pu-return-form', '/return/order', controller.order_return_form);
@@ -135,6 +140,7 @@ rt.get('pu-get', '/:folder/:file', function(req, res, next){
 rt.build(root.router);
 nav.register([
     {parent: 'root', id: 'pu-orders', url: "pu-orders", text: 'Đơn mua', p: p.VIEW_ORDER},
+    {parent: 'root', id: 'pu-order-plan', url: "pu-order-plan", text: 'Kế hoạch đặt hàng', p: p.PLAN_VIEW},
     {parent: 'root', id: 'pu-product-fo', url: "pu-from-sale", text: 'Hàng cần gom', p: p.VIEW_ORDER},
     {parent: 'root', id: 'pu-product-info', url: "pu-product", text: 'Tra cứu SP', p: p.VIEW_ORDER},
     {parent: 'root', id: 'pu-returns', url: "pu-returns", text: 'Trả hàng', p: p.VIEW_ORDER},

@@ -1,0 +1,55 @@
+/*
+ * Kế hoạch đặt hàng — module Mua hàng.
+ * Style giới hạn trong .pu-plan để không đụng theme Metronic ngoài scope.
+ */
+.pu-plan {
+  --pu-ink: #23282E;
+  --pu-muted: #8B8470;
+  --pu-hair: #E5DCC2;
+  --pu-band: #F5EEDA;
+  --pu-band2: #FBF6E4;
+  --pu-blue: #2A5FB2;
+  --pu-blue-wash: #EAF1FB;
+}
+
+.pu-plan__filters .row > [class^="col"] { padding-top: 4px; padding-bottom: 4px; }
+.pu-plan__filters label { display: block; font-weight: 600; margin-bottom: 4px; color: var(--pu-ink); }
+.pu-plan__sub { color: var(--pu-muted); font-size: 12px; }
+
+.pu-tblwrap { overflow-x: auto; }
+
+.pu-tbl { width: 100%; border-collapse: collapse; font-size: 12px; color: var(--pu-ink); }
+.pu-tbl thead th { background: var(--pu-band); border: 1px solid var(--pu-hair);
+  padding: 6px 8px; text-align: center; white-space: nowrap; font-weight: 600; }
+.pu-tbl thead tr.grp th { background: var(--pu-blue-wash); color: var(--pu-blue); }
+.pu-tbl tbody td { border: 1px solid var(--pu-hair); padding: 4px 6px; text-align: right;
+  white-space: nowrap; vertical-align: middle; }
+.pu-tbl tbody td.l { text-align: left; }
+.pu-tbl tbody td.money { font-variant-numeric: tabular-nums; }
+.pu-tbl tbody td.calc { background: var(--pu-band2); }
+.pu-tbl tbody td.total { background: var(--pu-band); font-weight: 600; }
+.pu-tbl tbody td.qty input { width: 80px; text-align: right; }
+.pu-tbl tfoot td { background: var(--pu-band); border: 1px solid var(--pu-hair);
+  padding: 6px 8px; text-align: right; font-weight: 700; }
+.pu-tbl tfoot td.l { text-align: left; }
+
+.pu-plan__add td { background: var(--pu-blue-wash); padding: 8px; }
+.pu-plan__del { color: #B3392E; font-size: 16px; line-height: 1; padding: 2px 6px; }
+.pu-plan__del:hover { background: #FBE4E0; }
+
+.pu-plan .is-bad  { color: #B3392E; font-weight: 600; }
+.pu-plan .is-warn { color: #A06E00; font-weight: 600; }
+.pu-plan .is-good { color: #1E7A46; font-weight: 600; }
+
+.pu-plan__kpis { margin-top: 8px; margin-bottom: 8px; }
+.pu-kpi { padding: 12px 16px; }
+.pu-kpi__l { color: #8B8470; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.pu-kpi__v { font-size: 22px; font-weight: 700; color: #23282E; margin: 4px 0; }
+.pu-kpi__d { color: #8B8470; font-size: 12px; }
+
+.pu-badge { display: inline-block; padding: 2px 8px; border-radius: 10px;
+  background: #F1E4BB; color: #8F6A0A; font-size: 11px; font-weight: 600; }
+.pu-badge--ok { background: #DFEFE6; color: #1E7A46; }
+
+.pu-plan__row--out td { background: #FBF6E4; }
+.pu-plan__row--none td { background: #F5EEDA; opacity: .85; }
