@@ -1,125 +1,197 @@
 extends /layout
 block vars
   - var title = 'Báo cáo điểm tích lũy khách hàng'
+
+block css
+  link(rel='stylesheet', href='/assets/loyalty/report.css')
+
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
       h3.kt-subheader__title #{title}
+      span.ly-rep__meta(v-if="loaded")  · {{rows.length}} khách hàng
+      span.ly-rep__trunc.ml-3(v-if="meta.truncated") Đã cắt ở {{meta.limit}} dòng — hãy thu hẹp bộ lọc
     .kt-subheader__toolbar
-      span.mr-1.kt-font-muted(style="font-size:12px;") Kỳ
-      input.form-control.form-control-sm.mr-2(type="month", v-model="period", style="width:130px;", title="Chọn tháng — tự điền Từ/Đến ngày")
-      span.mr-1.kt-font-muted(style="font-size:12px;") Từ
-      input.form-control.form-control-sm.mr-1(type="date", v-model="from", style="width:140px;")
-      span.mr-1.kt-font-muted(style="font-size:12px;") đến
-      input.form-control.form-control-sm.mr-2(type="date", v-model="to", style="width:140px;")
-      select.form-control.form-control-sm.mr-2(v-model="owner", style="width:170px;", title="Chủ hàng")
-        option(value="") — Chọn chủ hàng —
-        option(v-for="s in storers", :value="s.id") {{s.name}}
-      select.form-control.form-control-sm.mr-2(v-model="point_type", style="width:160px;", title="Loại điểm tiêu dùng")
-        option(value="") — Loại điểm —
-        option(v-for="pt in point_types", :value="pt.id") {{pt.name}}
-      span.mr-1.kt-font-muted(style="font-size:12px;", title="Ngưỡng đủ ĐK tiêu điểm") ĐK >
-      input.form-control.form-control-sm.mr-1(type="number", v-model.number="min_days", style="width:70px;", title="Số ngày kích hoạt tối thiểu")
-      span.mr-1.kt-font-muted(style="font-size:12px;") ngày và >
-      input.form-control.form-control-sm.mr-2(type="number", v-model.number="min_points", style="width:80px;", title="Điểm khả dụng tối thiểu")
-      button.btn.btn-sm.btn-brand.mr-2(@click="load()", :disabled="!can_run || busy", :class="{'kt-spinner kt-spinner--sm kt-spinner--light kt-spinner--right': busy}") {{ busy ? 'Đang tải…' : 'Xem' }}
-      button.btn.btn-sm.btn-outline-brand(@click="_export", :disabled="!can_run || busy || exporting")
+      button.btn.btn-sm.btn-brand.mr-2(@click="load()",
+        :disabled="!can_run || busy",
+        :class="{'kt-spinner kt-spinner--sm kt-spinner--light kt-spinner--right': busy}")
+        i.fa.fa-sync(v-if="!busy")
+        span  {{ busy ? 'Đang tải…' : 'Xem báo cáo' }}
+      button.btn.btn-sm.btn-outline-brand(@click="_export",
+        :disabled="!can_run || busy || exporting")
         i.flaticon2-download-symbol
         span  {{exporting ? 'Đang xuất…' : 'Xuất Excel'}}
 
 block main
-  .row
-    .col-md-12
-      .kt-portlet
-        .kt-portlet__head.kt-portlet__head--lg
-          .kt-portlet__head-label(style="display:block;")
-            h3.kt-portlet__head-title(style="text-transform:uppercase;") ĐIỂM TÍCH LŨY KHÁCH HÀNG {{meta.owner_name || ''}}
-            .kt-font-muted(style="font-size:12px;") {{period_label}}
-              span(v-if="meta.point_type_name")  · Loại điểm: {{meta.point_type_name}}
-              span(v-if="meta.rank_point_type_name")  · Xét hạng: {{meta.rank_point_type_name}}
-              span(v-else-if="loaded")  · Chưa cấu hình loại điểm xét hạng
-          .kt-portlet__head-toolbar
-            span.kt-font-muted(style="font-size:12px;", v-if="loaded") {{rows.length}} khách hàng
-            span.kt-font-danger.ml-3(style="font-size:12px;", v-if="meta.truncated") Đã cắt ở {{meta.limit}} dòng — hãy thu hẹp bộ lọc
-        .kt-portlet__body.kt-portlet__body--fit
-          .table-responsive
-            table.table.table-sm.table-striped.table-hover(style="font-size:12px;")
-              thead.my-datatable__head
-                tr.heading
-                  th(rowspan="2") STT
-                  th(rowspan="2") Mã KH
-                  th(rowspan="2") Tên KH
-                  th(rowspan="2") SĐT
-                  th.text-center(colspan="3") Đến {{fmt_date(meta.before_date)}}
-                  th.text-center(colspan="2") Trong kỳ
-                  th.text-center(colspan="3") Đến {{fmt_date(meta.to)}}
-                  th(rowspan="2") Ngày mua đầu tiên
-                  th(rowspan="2") Ngày mua cuối
-                  th.text-right(rowspan="2") Thời gian kích hoạt TV (ngày)
-                  th.text-right(rowspan="2") Số ngày khách chưa quay lại
-                  th(rowspan="2") Nhóm KH
-                  th(rowspan="2") Hạng thành viên
-                  th(rowspan="2") Thành viên đủ ĐK tiêu điểm &gt;{{meta.min_days}} ngày và &gt;{{meta.min_points}} điểm
-                tr.heading
-                  th.text-right Khả dụng
-                  th.text-right Xét hạng
-                  th.text-right Năm
-                  th.text-right Tích lũy
-                  th.text-right Đã tiêu
-                  th.text-right Khả dụng
-                  th.text-right Xét hạng
-                  th.text-right Năm
-              tbody
-                tr.kt-font-bold(v-if="loaded", style="background:#f7f8fa;")
-                  td(colspan="4") TỔNG CỘNG
-                  td.text-right {{fmt_num(totals.available_before)}}
-                  td.text-right {{fmt_num(totals.rank_before)}}
-                  td.text-right {{fmt_num(totals.year_before)}}
-                  td.text-right.kt-font-success {{fmt_num(totals.earned_in)}}
-                  td.text-right.kt-font-danger {{fmt_num(totals.spent_in)}}
-                  td.text-right {{fmt_num(totals.available_after)}}
-                  td.text-right {{fmt_num(totals.rank_after)}}
-                  td.text-right {{fmt_num(totals.year_after)}}
-                  td(colspan="2") Tính đến hết {{fmt_date(meta.to)}}
-                  td
-                  td
-                  td
-                  td
-                  td
-                tr(v-for="r in paged_rows", :key="r.member")
-                  td {{r.index}}
-                  td {{r.customer_code}}
-                  td {{r.customer_name}}
-                  td {{r.phone}}
-                  td.text-right {{fmt_num(r.available_before)}}
-                  td.text-right {{fmt_num(r.rank_before)}}
-                  td.text-right {{fmt_num(r.year_before)}}
-                  td.text-right.kt-font-success {{fmt_num(r.earned_in)}}
-                  td.text-right.kt-font-danger {{fmt_num(r.spent_in)}}
-                  td.text-right {{fmt_num(r.available_after)}}
-                  td.text-right {{fmt_num(r.rank_after)}}
-                  td.text-right {{fmt_num(r.year_after)}}
-                  td {{fmt_date(r.first_order_at)}}
-                  td {{fmt_date(r.last_order_at)}}
-                  td.text-right {{r.days_active === null ? '' : r.days_active}}
-                  td.text-right {{r.days_idle === null ? '' : r.days_idle}}
-                  td {{r.group_name}}
-                  td
-                    span.kt-badge.kt-badge--inline.kt-badge--primary(v-if="r.tier_name") {{r.tier_name}}
-                  td
-                    span.kt-font-success(v-if="r.eligible") Đủ đk tiêu điểm
-                tr(v-if="loaded && rows.length === 0")
-                  td.text-center.kt-font-muted(colspan="19", style="padding:16px;") Không có dữ liệu cho bộ lọc đang chọn
-                tr(v-if="!loaded")
-                  td.text-center.kt-font-muted(colspan="19", style="padding:16px;") Chọn chủ hàng, loại điểm và kỳ rồi bấm "Xem"
-          .kt-portlet__foot.kt-portlet__foot--sm(v-if="total_pages > 1")
-            .row
-              .col-6.kt-font-muted(style="font-size:12px;") Trang {{page}} / {{total_pages}}
-              .col-6.text-right
-                button.btn.btn-sm.btn-secondary.mr-1(:disabled="page <= 1", @click="page = 1") «
-                button.btn.btn-sm.btn-secondary.mr-1(:disabled="page <= 1", @click="page--") ‹
-                button.btn.btn-sm.btn-secondary.mr-1(:disabled="page >= total_pages", @click="page++") ›
-                button.btn.btn-sm.btn-secondary(:disabled="page >= total_pages", @click="page = total_pages") »
+  .ly-rep
+    //- Bộ lọc — card riêng, có label cho từng field
+    .kt-portlet.ly-rep__filters
+      .kt-portlet__body
+        .row
+          .col-md-2
+            label Kỳ
+            input.form-control.form-control-sm(type="month", v-model="period",
+              title="Chọn tháng — tự điền Từ/Đến ngày")
+          .col-md-2
+            label Từ ngày
+            input.form-control.form-control-sm(type="date", v-model="from")
+          .col-md-2
+            label Đến ngày
+            input.form-control.form-control-sm(type="date", v-model="to")
+          .col-md-3
+            label Chủ hàng
+            select.form-control.form-control-sm(v-model="owner")
+              option(value="") — Chọn chủ hàng —
+              option(v-for="s in storers", :value="s.id") {{s.name}}
+          .col-md-3
+            label Loại điểm tiêu dùng
+            select.form-control.form-control-sm(v-model="point_type")
+              option(value="") — Loại điểm —
+              option(v-for="pt in point_types", :value="pt.id") {{pt.name}}
+        .row
+          .col-md-3
+            label Ngày kích hoạt tối thiểu
+            .input-group.input-group-sm
+              input.form-control(type="number", v-model.number="min_days")
+              .input-group-append
+                span.input-group-text ngày
+          .col-md-3
+            label Điểm khả dụng tối thiểu
+            .input-group.input-group-sm
+              input.form-control(type="number", v-model.number="min_points")
+              .input-group-append
+                span.input-group-text điểm
+          .col-md-6.d-flex.align-items-end
+            span.text-muted(style="font-size:12px;")
+              i.fa.fa-info-circle
+              |  Điều kiện tiêu điểm được đánh dấu khi khách kích hoạt &gt; {{min_days}} ngày và có &gt; {{fmt_num(min_points)}} điểm khả dụng.
+
+    //- KPI cards — chỉ hiện sau khi đã tải
+    .row.ly-rep__kpis(v-if="loaded")
+      .col-md-3.col-sm-6
+        .kt-portlet.kt-portlet--height-fluid.ly-kpi
+          .ly-kpi__l Khách hàng trong kỳ
+          .ly-kpi__v {{fmt_num(rows.length)}}
+          .ly-kpi__d {{eligible_count}} đủ đk tiêu điểm ({{eligible_pct}})
+      .col-md-3.col-sm-6
+        .kt-portlet.kt-portlet--height-fluid.ly-kpi.ly-kpi--good
+          .ly-kpi__l Điểm tích lũy trong kỳ
+          .ly-kpi__v {{fmt_num(totals.earned_in)}}
+          .ly-kpi__d Kỳ {{period_label}}
+      .col-md-3.col-sm-6
+        .kt-portlet.kt-portlet--height-fluid.ly-kpi.ly-kpi--bad
+          .ly-kpi__l Điểm đã tiêu trong kỳ
+          .ly-kpi__v {{fmt_num(totals.spent_in)}}
+          .ly-kpi__d Chênh so tích: {{fmt_num_signed(totals.earned_in - totals.spent_in)}}
+      .col-md-3.col-sm-6
+        .kt-portlet.kt-portlet--height-fluid.ly-kpi
+          .ly-kpi__l Khả dụng đến cuối kỳ
+          .ly-kpi__v {{fmt_num(totals.available_after)}}
+          .ly-kpi__d Xét hạng: {{fmt_num(totals.rank_after)}} · Năm: {{fmt_num(totals.year_after)}}
+
+    //- Bảng chính
+    .kt-portlet
+      .ly-rep__bar(v-if="loaded")
+        span.ly-rep__chip.ly-rep__chip--pri {{meta.owner_name || '—'}}
+        span.ly-rep__chip {{period_label}}
+        span.ly-rep__chip(v-if="meta.point_type_name")
+          i.fa.fa-coins.mr-1
+          | {{meta.point_type_name}}
+        span.ly-rep__chip(v-if="meta.rank_point_type_name")
+          i.fa.fa-trophy.mr-1
+          | Xét hạng: {{meta.rank_point_type_name}}
+        span.ly-rep__chip.ly-rep__chip--warn(v-else)
+          i.fa.fa-exclamation-triangle.mr-1
+          | Chưa cấu hình loại điểm xét hạng
+      .kt-portlet__body.kt-portlet__body--fit
+        .ly-tblwrap
+          table.ly-tbl
+            thead
+              tr
+                th.stk.stk-0(rowspan="2") STT
+                th.stk.stk-1(rowspan="2") Mã KH
+                th.stk.stk-2(rowspan="2") Tên KH
+                th(rowspan="2") SĐT
+                th.grp-before(colspan="3") Đến {{fmt_date(meta.before_date)}}
+                th.grp-in(colspan="2") Trong kỳ
+                th.grp-after(colspan="3") Đến {{fmt_date(meta.to)}}
+                th(rowspan="2") Ngày mua đầu
+                th(rowspan="2") Ngày mua cuối
+                th(rowspan="2") Thời gian kích hoạt (ngày)
+                th(rowspan="2") Số ngày chưa quay lại
+                th(rowspan="2") Nhóm KH
+                th(rowspan="2") Hạng
+                th(rowspan="2") Tiêu điểm
+              tr
+                th.grp-before Khả dụng
+                th.grp-before Xét hạng
+                th.grp-before Năm
+                th.grp-in Tích lũy
+                th.grp-in Đã tiêu
+                th.grp-after Khả dụng
+                th.grp-after Xét hạng
+                th.grp-after Năm
+            tbody
+              tr.total(v-if="loaded")
+                td.stk.stk-0.l(colspan="1")
+                td.stk.stk-1.l(colspan="1")
+                td.stk.stk-2.l TỔNG CỘNG
+                td
+                td {{fmt_num(totals.available_before)}}
+                td {{fmt_num(totals.rank_before)}}
+                td {{fmt_num(totals.year_before)}}
+                td.num-good {{fmt_num(totals.earned_in)}}
+                td.num-bad {{fmt_num(totals.spent_in)}}
+                td {{fmt_num(totals.available_after)}}
+                td {{fmt_num(totals.rank_after)}}
+                td {{fmt_num(totals.year_after)}}
+                td.l(colspan="2") Tính đến hết {{fmt_date(meta.to)}}
+                td
+                td
+                td
+                td
+                td
+              tr(v-for="r in paged_rows", :key="r.member")
+                td.stk.stk-0.c {{r.index}}
+                td.stk.stk-1.l {{r.customer_code}}
+                td.stk.stk-2.l {{r.customer_name}}
+                td.l {{r.phone}}
+                td {{fmt_num(r.available_before)}}
+                td {{fmt_num(r.rank_before)}}
+                td {{fmt_num(r.year_before)}}
+                td.num-good {{fmt_num(r.earned_in)}}
+                td.num-bad {{fmt_num(r.spent_in)}}
+                td {{fmt_num(r.available_after)}}
+                td {{fmt_num(r.rank_after)}}
+                td {{fmt_num(r.year_after)}}
+                td.c {{fmt_date(r.first_order_at)}}
+                td.c {{fmt_date(r.last_order_at)}}
+                td {{r.days_active === null ? '—' : r.days_active}}
+                td {{r.days_idle === null ? '—' : r.days_idle}}
+                td.l {{r.group_name || '—'}}
+                td.c
+                  span.ly-badge(v-if="r.tier_name") {{r.tier_name}}
+                  span.ly-badge.ly-badge--muted(v-else) —
+                td.c
+                  span.ly-badge.ly-badge--ok(v-if="r.eligible") Đủ ĐK
+                  span.ly-badge.ly-badge--muted(v-else) —
+              tr(v-if="loaded && rows.length === 0")
+                td.ly-rep__empty(colspan="20")
+                  i.flaticon2-search
+                  |  Không có dữ liệu cho bộ lọc đang chọn
+              tr(v-if="!loaded")
+                td.ly-rep__empty(colspan="20")
+                  i.fa.fa-hand-point-up
+                  |  Chọn chủ hàng, loại điểm và kỳ rồi bấm "Xem báo cáo"
+      .kt-portlet__foot.ly-rep__pager(v-if="total_pages > 1")
+        .row.align-items-center
+          .col-6.text-muted(style="font-size:12px;")
+            | Trang {{page}} / {{total_pages}} · {{paged_rows.length}} / {{rows.length}} dòng
+          .col-6.text-right
+            button.btn.btn-sm.btn-secondary.mr-1(:disabled="page <= 1", @click="page = 1") «
+            button.btn.btn-sm.btn-secondary.mr-1(:disabled="page <= 1", @click="page--") ‹
+            button.btn.btn-sm.btn-secondary.mr-1(:disabled="page >= total_pages", @click="page++") ›
+            button.btn.btn-sm.btn-secondary(:disabled="page >= total_pages", @click="page = total_pages") »
 
 block script
   script(src="/themes/metronic/app/components.js")
@@ -136,6 +208,7 @@ block script
         rows: [], totals: {}, meta: {},
         loaded: false, busy: false, exporting: false,
         page: 1, page_size: 50,
+        mock: false,
       },
       computed: {
         can_run: function(){ return !!this.owner && !!this.point_type && !!this.from && !!this.to; },
@@ -146,16 +219,21 @@ block script
         },
         period_label: function(){
           if (!this.meta.from || !this.meta.to) return '';
-          // Kỳ trọn 1 tháng -> "Tháng 08/2026" như mẫu; khoảng lẻ -> ghi rõ hai đầu.
           var f = moment(this.meta.from, 'YYYY-MM-DD'), t = moment(this.meta.to, 'YYYY-MM-DD');
           if (f.isSame(f.clone().startOf('month'), 'day') && t.isSame(f.clone().endOf('month'), 'day')) {
             return 'Tháng ' + f.format('MM/YYYY');
           }
           return 'Từ ' + f.format('DD/MM/YYYY') + ' đến ' + t.format('DD/MM/YYYY');
         },
+        eligible_count: function(){
+          return this.rows.filter(function(r){ return r.eligible; }).length;
+        },
+        eligible_pct: function(){
+          if (!this.rows.length) return '0%';
+          return ((this.eligible_count * 100) / this.rows.length).toFixed(1) + '%';
+        },
       },
       watch: {
-        // Đổi kỳ -> tự điền Từ/Đến. Người dùng vẫn sửa tay được sau đó (khoảng lẻ trong tháng).
         period: function(v){
           if (!v) return;
           var m = moment(v + '-01', 'YYYY-MM-DD');
@@ -163,10 +241,19 @@ block script
           this.from = m.startOf('month').format('YYYY-MM-DD');
           this.to = m.clone().endOf('month').format('YYYY-MM-DD');
         },
-        owner: function(){ this.point_type = ''; this.load_point_types(); },
+        owner: function(){
+          if (this.mock) return; // Mock mode giữ nguyên point_types giả, không gọi API
+          this.point_type = '';
+          this.load_point_types();
+        },
       },
       mounted: function(){
-        this.load_storers();
+        // Chế độ mockup: ?mock=1 → nhét dữ liệu giả để preview UI, KHÔNG gọi API.
+        if (window.location.search.indexOf('mock=1') >= 0) {
+          this.load_mock();
+        } else {
+          this.load_storers();
+        }
       },
       methods: {
         fmt_num: function(v){
@@ -175,10 +262,99 @@ block script
           if (!isFinite(n)) return '';
           return n.toLocaleString('vi-VN');
         },
+        fmt_num_signed: function(v){
+          if (v === null || v === undefined || v === '') return '';
+          var n = Number(v);
+          if (!isFinite(n)) return '';
+          return (n > 0 ? '+' : '') + n.toLocaleString('vi-VN');
+        },
         fmt_date: function(v){
           if (!v) return '';
           var m = moment(v);
           return m.isValid() ? m.format('DD/MM/YYYY') : '';
+        },
+        load_mock: function(){
+          this.mock = true;
+          // 3 chủ hàng + 2 loại điểm giả, khớp shape API thật để filter render đúng.
+          this.storers = [
+            {id: 38, name: 'BTNET'},
+            {id: 12, name: 'Liberico'},
+            {id: 45, name: 'DMS Phú Thọ'},
+          ];
+          this.owner = 38;
+          this.point_types = [
+            {id: 1, name: 'Điểm thưởng khách hàng'},
+            {id: 2, name: 'Điểm tích lũy VIP'},
+          ];
+          this.point_type = 1;
+          // Sinh 87 dòng khách hàng — phân bổ để bảng nhìn thật:
+          //   ~65% có tích/tiêu, 35% chỉ có tích, ~40% đủ ĐK tiêu điểm.
+          var GROUPS = ['Nhóm A', 'Nhóm B', 'Nhóm C', 'Khách lẻ', 'VIP'];
+          var TIERS = ['Đồng', 'Bạc', 'Vàng', 'Bạch Kim', 'Kim Cương', null];
+          var FIRST = ['Nguyễn','Trần','Lê','Phạm','Hoàng','Vũ','Đặng','Bùi','Đỗ','Ngô'];
+          var MID = ['Văn','Thị','Hữu','Đức','Minh','Thanh','Quang','Xuân','Bảo','Anh'];
+          var LAST = ['An','Bình','Châu','Dung','Đông','Giang','Hà','Khánh','Long','Mai',
+                      'Nam','Oanh','Phong','Quỳnh','Sơn','Tâm','Uyên','Vy','Yến','Hải'];
+          function pick(a){ return a[Math.floor(Math.random() * a.length)]; }
+          function num(min, max){ return Math.floor(Math.random() * (max - min + 1)) + min; }
+          var rows = [];
+          var totals = {
+            available_before: 0, rank_before: 0, year_before: 0,
+            earned_in: 0, spent_in: 0,
+            available_after: 0, rank_after: 0, year_after: 0,
+          };
+          for (var i = 1; i <= 87; i++){
+            var name = pick(FIRST) + ' ' + pick(MID) + ' ' + pick(LAST);
+            var code = 'KH' + String(10000 + i);
+            var phone = '09' + num(10000000, 99999999);
+            var av_b = num(0, 5000);
+            var rk_b = Math.round(av_b * (0.6 + Math.random() * 0.4));
+            var yr_b = Math.round(av_b * (0.8 + Math.random() * 0.4));
+            var earn = num(0, 3000);
+            var spend = Math.random() < 0.65 ? num(0, Math.min(av_b + earn, 2500)) : 0;
+            var av_a = av_b + earn - spend;
+            var rk_a = rk_b + earn;
+            var yr_a = yr_b + earn;
+            var days_active = num(15, 900);
+            var days_idle = num(0, 180);
+            var eligible = days_active > 60 && av_a > 100;
+            var tier = pick(TIERS);
+            var group = pick(GROUPS);
+            var last = moment().subtract(days_idle, 'days').format('YYYY-MM-DD');
+            var first = moment().subtract(days_active + days_idle, 'days').format('YYYY-MM-DD');
+            totals.available_before += av_b;
+            totals.rank_before += rk_b;
+            totals.year_before += yr_b;
+            totals.earned_in += earn;
+            totals.spent_in += spend;
+            totals.available_after += av_a;
+            totals.rank_after += rk_a;
+            totals.year_after += yr_a;
+            rows.push({
+              index: i, member: 1000 + i, customer_code: code, customer_name: name, phone: phone,
+              available_before: av_b, rank_before: rk_b, year_before: yr_b,
+              earned_in: earn, spent_in: spend,
+              available_after: av_a, rank_after: rk_a, year_after: yr_a,
+              first_order_at: first, last_order_at: last,
+              days_active: days_active, days_idle: days_idle,
+              group_name: group, tier_name: tier, eligible: eligible,
+            });
+          }
+          // Sắp xếp mock giống API thật: KH có tích lũy trong kỳ cao trước.
+          rows.sort(function(a, b){ return b.earned_in - a.earned_in; });
+          rows.forEach(function(r, idx){ r.index = idx + 1; });
+          this.rows = rows;
+          this.totals = totals;
+          this.meta = {
+            owner_name: 'BTNET',
+            point_type_name: 'Điểm thưởng khách hàng',
+            rank_point_type_name: 'Điểm xét hạng năm 2026',
+            from: this.from, to: this.to,
+            before_date: moment(this.from).subtract(1, 'days').format('YYYY-MM-DD'),
+            min_days: this.min_days, min_points: this.min_points,
+            truncated: false, limit: 5000,
+          };
+          this.loaded = true;
         },
         load_storers: function(){
           var vm = this;
@@ -239,7 +415,6 @@ block script
             window.URL.revokeObjectURL(url);
           }, function(res){
             vm.exporting = false;
-            // responseType blob -> thân lỗi cũng là Blob, phải đọc text mới lấy được message.
             var body = res && res.body;
             if (body && typeof body.text === 'function') {
               body.text().then(function(t){
