@@ -164,7 +164,7 @@ nav.register([
         {text: 'Chủ hàng', url:'wh-storer', id: 'wh-setting-storer'},
         {text: 'Sản phẩm', url:'product-list', id: 'wh-setting-product'},
         {text: 'Cài đặt', url:'wh-setting', id: 'wh-setting-general'},
-        {text: 'Gộp khách hàng trùng', url:'wh-customer-merge', id: 'wh-customer-merge'},
+        {text: 'Gộp khách hàng trùng', url:'wh-customer-merge', id: 'wh-customer-merge', p: p.CUST_MERGE},
     ]},
     {parent: 'root', id: 'inv-helps', url: "common-docs", params: {folder: 'warehouse', file: 'readme'}, text: 'Help', p: p.VIEW},
 ])

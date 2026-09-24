@@ -72,12 +72,13 @@ ctrl.customers = async function(req, res, next){
 }
 
 /**
- * Màn gộp khách hàng trùng. Chặn quyền ngay tại route (MANAGE) — trang này chỉ dựng UI,
- * mọi thao tác nặng đi qua wh.customer.merge_preview / merge_execute và được chặn lại lần nữa.
+ * Màn gộp khách hàng trùng. Chặn quyền ngay tại route (CUST_MERGE) — trang này chỉ dựng
+ * UI, mọi thao tác nặng đi qua wh.customer.merge_preview / merge_execute và được chặn
+ * lại lần nữa bằng cùng quyền này.
  */
 ctrl.customer_merge = async function(req, res, next){
     try{
-        req.required(_actions.MANAGE);
+        req.required(_actions.CUST_MERGE);
         return res.render('warehouse:customer_merge', {max_pairs: customer_merge.MAX_PAIRS});
     }catch(e){
         next(e);
