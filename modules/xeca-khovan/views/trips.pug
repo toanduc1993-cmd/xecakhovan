@@ -1,0 +1,103 @@
+extends /layout
+block vars
+  - var title = "Chuyến giao bưu điện"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      input.form-control.form-control-sm.mr-2(type="date", v-model="date", style="width:160px;", @change="load")
+block main
+  .row
+    .col-lg-4
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Tạo chuyến
+        .kt-portlet__body
+          .form-group
+            label Ngày giao
+            input.form-control(type="date", v-model="form.delivery_date")
+          .form-group
+            label Tài xế (Sao Nghệ)
+            select.form-control(v-model.number="form.driver")
+              option(v-for="d in drivers", :value="d.id") {{d.name}}
+          .form-group
+            label Xe
+            select.form-control(v-model.number="form.vehicle")
+              option(value="") —
+              option(v-for="v in vehicles", :value="v.id") {{v.name}} {{v.license_plate}} ({{v.weight_capacity}} kg)
+          .form-group
+            label Tải trọng (kg, để trống = theo xe)
+            input.form-control(type="number", v-model="form.capacity_kg")
+          .form-group
+            label Ghi chú (hướng tuyến)
+            input.form-control(v-model="form.note")
+          button.btn.btn-brand(@click="create", :disabled="busy") Tạo chuyến
+    .col-lg-8
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Chuyến ngày {{date}}
+        .kt-portlet__body.kt-portlet__body--fit
+          table.table.table-striped
+            thead
+              tr
+                th Mã
+                th Tài xế
+                th(style="text-align:right;") Tải (kg)
+                th Trạng thái
+                th Ghi chú
+                th
+            tbody
+              tr(v-for="t in trips", :key="t.id")
+                td {{t.code}}
+                td {{driverName(t.driver)}}
+                td(style="text-align:right;") {{t.capacity_kg || '∞'}}
+                td {{t.status === 'draft' ? 'Nháp' : 'Đã chốt'}}
+                td {{t.note}}
+                td
+                  button.btn.btn-sm.btn-outline-brand(v-if="t.status === 'draft'", @click="close(t)") Chốt chuyến
+              tr(v-if="!trips.length")
+                td.kt-font-muted(colspan="6") Chưa có chuyến. Gán yêu cầu chặng 2 vào chuyến tại màn chi tiết yêu cầu.
+block script
+  script.
+    // Ngày hôm nay theo giờ máy người dùng (toISOString là UTC -> trước 7h sáng ra ngày hôm qua).
+    function todayLocal(){ var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        date: todayLocal(), trips: [], drivers: [], vehicles: [], busy: false,
+        form: {delivery_date: todayLocal(), driver: null, vehicle: '', capacity_kg: '', note: ''}
+      },
+      created: function(){
+        var vm = this;
+        vm.call('kv.request', 'drivers', ['3pl']).then(function(r){ vm.drivers = r; });
+        vm.call('kv.trip', 'vehicles', []).then(function(r){ vm.vehicles = r; }).catch(function(){});
+        vm.load();
+      },
+      methods: {
+        call: function(model, method, args){
+          return this.$http.post('#{url("common-model-execute")}', {model: model, method: method, args: args})
+            .then(function(res){ if (!res.body.ok) throw new Error(res.body.message); return res.body.result; });
+        },
+        load: function(){
+          var vm = this;
+          vm.call('kv.trip', 'search', [[['delivery_date', '=', vm.date]], {limit: 200}]).then(function(r){ vm.trips = r; })
+            .catch(function(e){ toastr.error(e.message); });
+        },
+        create: function(){
+          var vm = this, f = Object.assign({}, vm.form);
+          if (!f.vehicle) delete f.vehicle;
+          if (f.capacity_kg === '') delete f.capacity_kg;
+          vm.busy = true;
+          vm.call('kv.trip', 'write', [f]).then(function(){ toastr.success('Đã tạo chuyến'); vm.date = f.delivery_date; vm.load(); })
+            .catch(function(e){ toastr.error(e.message); }).finally(function(){ vm.busy = false; });
+        },
+        close: function(t){
+          var vm = this;
+          vm.call('kv.trip', 'close', [t.id]).then(function(){ vm.load(); }).catch(function(e){ toastr.error(e.message); });
+        },
+        driverName: function(id){ var d = this.drivers.find(function(x){ return x.id === id; }); return d ? d.name : id; }
+      }
+    });

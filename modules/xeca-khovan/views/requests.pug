@@ -1,0 +1,95 @@
+extends /layout
+block vars
+  - var title = "Yêu cầu vận chuyển"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      select.form-control.form-control-sm.mr-2(v-model="leg", style="width:190px;")
+        option(value="") Tất cả chặng
+        option(value="1") Chặng 1 · Kho tổng → Kho SN
+        option(value="2") Chặng 2 · Kho SN → Bưu điện
+      select.form-control.form-control-sm.mr-2(v-model="status", style="width:200px;")
+        option(value="") Tất cả trạng thái
+        option(v-for="(text, key) in statusText", :value="key") {{text}}
+      input.form-control.form-control-sm.mr-2(v-model="q", placeholder="Mã yêu cầu / mã nguồn", style="width:180px;", @keyup.enter="load(0)")
+      button.btn.btn-sm.btn-brand(@click="load(0)", :disabled="busy") Lọc
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title {{total}} yêu cầu
+        .kt-portlet__body.kt-portlet__body--fit
+          .table-responsive
+            table.table.table-striped.table-hover
+              thead
+                tr
+                  th Mã
+                  th Chặng
+                  th Nguồn (BTCOM)
+                  th Ngày yêu cầu
+                  th Điểm giao
+                  th(style="text-align:right;") Kg
+                  th Trạng thái
+                  th Cập nhật
+              tbody
+                tr(v-for="r in rows", :key="r.id")
+                  td
+                    a(:href=`'${url('kv-request')}?id=' + r.id`) {{r.code}}
+                  td {{r.leg}}
+                  td {{r.source_code || r.source_id}}
+                  td {{r.requested_date ? r.requested_date.slice(0, 10) : ''}}
+                  td {{r.drop_point && r.drop_point.name}}
+                  td(style="text-align:right;") {{r.total_weight}}
+                  td
+                    span.kt-badge.kt-badge--inline(:class="badge(r.status)") {{r.status_text}}
+                  td {{fmt(r.updated_at)}}
+                tr(v-if="!rows.length && !busy")
+                  td.kt-font-muted(colspan="8") Không có yêu cầu nào
+          .d-flex.justify-content-between.p-3
+            button.btn.btn-sm.btn-secondary(@click="load(page - 1)", :disabled="page === 0 || busy") ‹ Trước
+            span.kt-font-muted Trang {{page + 1}} / {{Math.max(1, Math.ceil(total / size))}}
+            button.btn.btn-sm.btn-secondary(@click="load(page + 1)", :disabled="(page + 1) * size >= total || busy") Sau ›
+block script
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        statusText: !{JSON.stringify(kv.statusText)},
+        leg: '', status: '', q: '', rows: [], total: 0, page: 0, size: 50, busy: false
+      },
+      created: function(){ this.load(0); },
+      methods: {
+        domains: function(){
+          var d = [];
+          if (this.leg) d.push(['leg', '=', parseInt(this.leg, 10)]);
+          if (this.status) d.push(['status', '=', this.status]);
+          if (this.q){ d.push('|'); d.push(['code', 'ILIKE', '%' + this.q + '%']); d.push(['source_code', 'ILIKE', '%' + this.q + '%']); }
+          return d;
+        },
+        call: function(method, args){
+          return this.$http.post('#{url("common-model-execute")}', {model: 'kv.request', method: method, args: args})
+            .then(function(res){ if (!res.body.ok) throw new Error(res.body.message); return res.body.result; });
+        },
+        load: function(page){
+          var vm = this;
+          vm.busy = true; vm.page = page;
+          Promise.all([
+            vm.call('search', [vm.domains(), {limit: vm.size, offset: page * vm.size, orderBy: ['updated_at', 'DESC']}]),
+            vm.call('count', [vm.domains(), {}])
+          ]).then(function(r){ vm.rows = r[0]; vm.total = r[1]; })
+            .catch(function(e){ toastr.error(e.message); })
+            .finally(function(){ vm.busy = false; });
+        },
+        badge: function(s){
+          if (['closed', 'archived', 'completed'].indexOf(s) >= 0) return 'kt-badge--success';
+          if (['rejected', 'handover_refused', 'returned', 'cancelled'].indexOf(s) >= 0) return 'kt-badge--danger';
+          if (s === 'waiting_confirm') return 'kt-badge--warning';
+          return 'kt-badge--info';
+        },
+        fmt: function(ts){ return ts ? new Date(ts).toLocaleString('vi-VN') : ''; }
+      }
+    });

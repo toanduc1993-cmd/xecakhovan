@@ -1,0 +1,350 @@
+# SPEC — Module `xeca-khovan` v1 (XECA Kho vận)
+
+- **Ngày:** 2026-09-28 · **Trạng thái:** Draft (chờ Arch Lead)
+- **Căn cứ:**
+  - URD `XECA-URD-3PL-SN` v1.2, với các quyết định 28/09 ghi trong NCKT mục 6;
+  - ADR XK-0001..0005.
+- **Vai trò** (URD đã sửa):
+
+  | Mã | Vai trò | Quyền |
+  |---|---|---|
+  | SYS | Hệ thống | — |
+  | SRC | Lilog BTCOM qua tích hợp | `kv_integration` |
+  | OPS3 | Vận hành Sao Nghệ | `kv_ops_3pl` |
+  | OPSX | Vận hành XECA | `kv_ops_xeca` |
+  | DRV-HN | Tài xế XECA chặng Hà Nội | `kv_driver`, là `hn_driver` của yêu cầu |
+  | DRV-SN | Tài xế Sao Nghệ | `kv_driver`, là `sn_driver` hoặc tài xế của chuyến |
+
+## 1. Phạm vi v1
+**Trong phạm vi:**
+- Backend module `xeca-khovan`: model, state machine, API ingest, outbox, thông báo Telegram, quy tắc SLA.
+- Web vận hành tối thiểu: danh sách và chi tiết yêu cầu, chuyến giao.
+
+**Ngoài phạm vi v1 (spec riêng):**
+- App tài xế (fork shipperapp).
+- Phần sửa phía Lilog BTCOM.
+- FCM: §6.1.
+- Chế độ ngoại tuyến phía app. Server đã hỗ trợ `client_time` / `op_id` / `late_sync`.
+- Bảng kê đối soát (MV).
+- Tách dòng khi bị từ chối một phần tại bến.
+
+## 2. Dữ liệu (model `kv.*` + `lib/schema.js`, tạo bằng `setup.js db --sync -M xeca-khovan`)
+
+### `kv_request` — yêu cầu vận chuyển, 1 bản ghi cho mỗi chặng
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| id | UUID PK | |
+| code | VARCHAR(30) UNIQUE | `KV{leg}-{YYMMDD}-{seq 5 số}`, lấy từ sequence `kv_request_code_seq` |
+| leg | SMALLINT | 1 = Kho HN → Kho SN; 2 = Kho SN → bưu điện |
+| status | VARCHAR(30) | Xem mục 3 |
+| version | INTEGER | Optimistic lock, tăng mỗi lần chuyển trạng thái |
+| source_system, source_id | VARCHAR(50) | UNIQUE cùng nhau (id vận đơn Lilog) |
+| source_code, source_inv_id, source_inv_code | VARCHAR(50) | |
+| owner | INTEGER → wh_storer | Ranh giới chủ hàng |
+| pickup, drop_point | JSONB | `{name, address, lat, lng, contact}` |
+| requested_date | DATE | Ngày mong muốn / ngày giao yêu cầu |
+| sn_driver | INTEGER → res_party | Chặng 1 b3 |
+| pickup_time | TIMESTAMPTZ | Chặng 1 b4: giờ có mặt tại bến |
+| hn_driver | INTEGER → res_party | Chặng 1 b5 |
+| hn_arrive_time | TIMESTAMPTZ | Chặng 1 b5 |
+| trip | UUID → kv_trip | Chặng 2 b16 |
+| total_weight | NUMERIC(13,3) | kg, tính từ dòng |
+| meta | JSONB `{}` | handover, printed_at, flags… |
+
+### `kv_request_line` — dòng hàng, chỉ đọc
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| id | UUID PK | |
+| request | UUID → kv_request | |
+| source_line_id | VARCHAR(50) | |
+| product_code, product_name, unit | | |
+| qty | NUMERIC(13,3) | |
+| weight | NUMERIC(13,3) | kg cả dòng |
+| lot, expired_date | | Chặng 2, do BTCOM chọn |
+| sort_order | | |
+
+### `kv_checkpoint` — mốc bước, chỉ thêm
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| id | UUID PK | |
+| request | UUID → kv_request | |
+| step | SMALLINT | 1..20 |
+| action | VARCHAR(40) | |
+| from_status, to_status | | |
+| actor | VARCHAR(50) | username |
+| actor_party | INTEGER | |
+| client_time | TIMESTAMPTZ | Mốc thời gian thiết bị |
+| server_time | TIMESTAMPTZ | Lúc máy chủ nhận |
+| late_sync | BOOLEAN | `server_time − client_time > 120 s` |
+| lat, lng | NUMERIC(9,6) | |
+| device | VARCHAR(100) | |
+| photos | JSONB `[{url, kind}]` | kind ∈ goods, receipt, damage, other |
+| notes | TEXT | |
+| reason | VARCHAR(250) | |
+| confirm_method | VARCHAR(20) | pin, otp, signature |
+| confirm_by | VARCHAR(250) | Tên thủ kho / người nhận VNPOST |
+| op_id | VARCHAR(100) UNIQUE | Idempotency thao tác từ app |
+| meta | JSONB | |
+
+### Các bảng còn lại
+
+| Bảng | Cột |
+|---|---|
+| `kv_checkpoint_line` | id, checkpoint, request_line, qty, reason, lot, expired_date, mfg_date |
+| `kv_trip` | id, code, delivery_date, driver → res_party, vehicle → tp_vehicle, capacity_kg, status (`draft`, `closed`), note |
+| `kv_outbox` | id, event_id UNIQUE, event_type, request, seq, payload JSONB, status (`pending`, `sent`, `dead`), attempts, last_error, sent_at |
+| `kv_inbox` | event_id PK, event_type, source, request, result JSONB |
+
+Mọi bảng có `created_at`, `updated_at` (TIMESTAMPTZ); FK và `created_at` có index.
+
+## 3. State machine
+
+Nguồn duy nhất: `lib/state-machine.js`. Mỗi action là `{from[], to, roles, step, guard}`. `transition(id, action, input, ctx)`:
+1. Khoá dòng (`SELECT … FOR UPDATE`) và kiểm `version` (nếu client gửi).
+2. Kiểm `from`, vai trò, `guard`.
+3. Ghi `status`, `version + 1`, checkpoint, checkpoint lines, outbox.
+4. Commit, rồi mới enqueue outbox và notify.
+
+Nếu `op_id` đã tồn tại thì trả lại kết quả cũ, không làm lại (idempotent).
+
+### 3.1. Chặng 1
+
+| Action | Bước | Từ | Sang | Vai trò | Guard |
+|---|---|---|---|---|---|
+| ingest | 1–2 | — | waiting_confirm | SRC | Schema hợp lệ; ≥ 1 dòng; qty, kg > 0 |
+| confirm | 3 | waiting_confirm | confirmed | OPS3 | `sn_driver` là `tp.driver` |
+| reject | 3 | waiting_confirm | rejected | OPS3 | `reason` bắt buộc |
+| reassign_sn | 3 | confirmed, scheduled | confirmed | OPS3 | `sn_driver` mới; xoá `pickup_time` |
+| schedule | 4 | confirmed | scheduled | DRV-SN (= sn_driver) | `pickup_time ≥ now + 4h`. Ngoài `requested_date ± 1 ngày` thì phải có `reason` |
+| assign_hn | 5 | scheduled | hn_assigned | OPSX | `hn_driver` là `tp.driver`; `hn_arrive_time ≤ pickup_time − 30 phút` |
+| accept_hn | 6 | hn_assigned | hn_accepted | DRV-HN (= hn_driver) | |
+| decline_hn | 6 | hn_assigned | scheduled | DRV-HN | `reason`; xoá `hn_driver` |
+| pick_up | 7 | hn_accepted | picked_up | DRV-HN | Đủ mọi dòng; lệch thì phải có `reason`; ≥ 1 ảnh; `confirm_method` + `confirm_by` (thủ kho BTCOM). **Khoá sửa nguồn** |
+| request_handover | 8 | picked_up | awaiting_handover | DRV-HN | Trong 500 m quanh `xeca-khovan.geo.station`, hoặc có `reason`. Sinh mã 6 số vào `meta.handover` |
+| receive_handover | 9 | awaiting_handover | handed_over | DRV-SN | Đủ dòng; `qty ≤` số b7; lệch thì cần `reason` + ảnh; nếu gửi `handover_code` thì phải khớp |
+| refuse_handover | 9 | awaiting_handover | handover_refused | DRV-SN | `reason` + ≥ 1 ảnh |
+| start_transit | 10 | handed_over | in_transit | DRV-SN | |
+| request_stock_in | 11 | in_transit | awaiting_stock_in | DRV-SN | Trong 500 m quanh `xeca-khovan.geo.warehouse`, hoặc có `reason` |
+| stock_in | 12–13 | awaiting_stock_in | closed | OPS3 | Đủ dòng; `qty ≤` số b9; `lot` + `expired_date` bắt buộc; lệch thì cần `reason` + ảnh. Ghi 2 checkpoint (12, 13) |
+| cancel | — | mọi trạng thái trước picked_up | cancelled | SRC | |
+
+### 3.2. Chặng 2
+
+| Action | Bước | Từ | Sang | Vai trò | Guard |
+|---|---|---|---|---|---|
+| ingest | 14 | — | waiting_confirm | SRC | Dòng có `lot` |
+| confirm | 15 | waiting_confirm | confirmed | OPS3 | |
+| reject | 15 | waiting_confirm | rejected | OPS3 | `reason` |
+| propose_lot_change | 15 | confirmed, assigned | (không đổi) | OPS3 | `lines[{request_line, reason, suggested_lot?}]` + ảnh. Chỉ tạo checkpoint + outbox |
+| assign_trip | 16 | confirmed | assigned | OPS3 | Trip `draft`; tổng kg của trip ≤ `capacity_kg` |
+| unassign_trip | 16 | assigned | confirmed | OPS3 | |
+| mark_printed | 17 | assigned | (không đổi) | OPS3 | Đặt `meta.printed_at` |
+| ship | 17 | assigned | shipped | DRV-SN (= trip.driver) | Đã in phiếu; đủ dòng; `qty ≤` yêu cầu. **Khoá sửa nguồn** |
+| deliver | 18 | shipped | delivered | DRV-SN | `confirm_by` (người nhận) bắt buộc; `qty ≤` số b17; toạ độ. Tổng giao = 0 thì sang `returned` |
+| complete | 19 | delivered | completed | DRV-SN | ≥ 1 ảnh `receipt` + ≥ 1 ảnh `goods` |
+| archive | 20 | completed | archived | OPS3 | |
+| cancel | — | trước shipped | cancelled | SRC | |
+
+**Cập nhật từ nguồn** (`transport_request.updated`):
+- Chỉ nhận khi yêu cầu còn trước bước khoá sửa.
+- Thay toàn bộ dòng. Nếu đang `rejected` thì chuyển về `waiting_confirm`.
+- Sau khoá sửa thì trả lỗi `409 LOCKED`.
+
+## 4. API
+
+### 4.1. Ingest (SRC)
+`POST /api/v2/kv.request/ingest`, body `[envelope]`. Envelope:
+
+```json
+{
+  "event_type": "transport_request.created|transport_request.updated|transport_request.cancelled",
+  "event_id": "uuid", "timestamp": "ISO8601", "source": "lilog-btcom", "version": "v1",
+  "payload": {
+    "source_id": "123", "source_code": "VD0001", "inventory_id": "456", "inventory_code": "PX0001",
+    "leg": 1, "owner_code": "BTCOM", "requested_date": "2026-10-01",
+    "pickup": {"name": "Kho tổng BTCOM", "address": "...", "lat": 21.0, "lng": 105.8},
+    "drop_point": {"name": "Kho Sao Nghệ", "address": "..."},
+    "lines": [{"source_line_id": "789", "product_code": "SP01", "product_name": "...", "unit": "Thùng",
+               "qty": 10, "weight": 120.5, "lot": "L01", "expired_date": "2027-01-01"}]
+  }
+}
+```
+
+Kết quả `{data: {request_id, code, status, duplicate}}`. Nếu `event_id` đã xử lý thì trả `duplicate: true` cùng kết quả cũ.
+
+### 4.2. Action
+`POST /api/v2/kv.request/act`, body `[id, action, input, ctx]`:
+- `input`: dữ liệu nghiệp vụ theo action, ví dụ `lines[{request_line, qty, reason, lot, expired_date, mfg_date}]`, `photos`, `reason`, `sn_driver`…
+- `ctx`: `{op_id, client_time, lat, lng, device, expected_version}`.
+
+Kết quả `{id, status, version, checkpoint_id}`.
+
+Lỗi (`error.message` ở dạng mã):
+
+| Mã | Ý nghĩa |
+|---|---|
+| `INVALID_TRANSITION` | Trạng thái hiện tại không cho phép action |
+| `FORBIDDEN_ROLE` | Người gọi không đúng vai trò |
+| `VERSION_CONFLICT` | `version` đã đổi |
+| `VALIDATION` | Dữ liệu không đạt guard. `details` là danh sách lỗi |
+
+### 4.3. Đọc
+- `kv.request/search` (đã áp cách ly), `kv.request/detail [id]`: kèm dòng, checkpoint, số thực tế theo bước.
+- `kv.trip/search`, `kv.trip/write` (OPS3).
+
+## 5. Sự kiện ra (outbox → Lilog BTCOM)
+
+Envelope chuẩn với `source` = `xeca-khovan`. `payload` gồm:
+- `request_code`, `source_id`, `leg`, `step`, `status`, `occurred_at` (lấy `client_time`, nếu không có thì `server_time`), `late_sync`, `actor`;
+- `lines[{source_line_id, qty, reason, lot, expired_date, mfg_date}]` khi bước có ghi số;
+- `photos[]`, `confirm_by`, `reason` khi có.
+
+| event_type | Khi |
+|---|---|
+| transport_request.accepted | confirm (b3, b15) |
+| transport_request.rejected | reject |
+| transport_request.picked_up | b7 |
+| transport_request.handed_over | b9 |
+| transport_request.handover_refused | b9 từ chối |
+| transport_request.stocked_in | b12 |
+| transport_request.shipped | b17 |
+| transport_request.delivered | b18 |
+| transport_request.returned | b18, tổng giao = 0 |
+| transport_request.completed | b19 |
+| lot_change.proposed | đề xuất đổi lô |
+
+**Gửi đi:**
+- Queue `kv-outbox`, gửi tuần tự theo `(request, seq)`. Nếu còn `seq` nhỏ hơn đang `pending` thì hoãn.
+- Gửi qua Service Provider `xeca-lilog-btcom` (cấu hình mã hoá trong `sys_service_provider`, không nằm trong `config/`):
+  - `mode = log` chỉ ghi log;
+  - `mode = http` thì `POST {url}`, header `Authorization: Bearer {token}`, `Idempotency-Key: {event_id}`;
+  - chưa có bản ghi provider thì báo lỗi `PROVIDER_NOT_CONFIGURED`.
+- Retry 10 lần, backoff luỹ thừa bắt đầu 60 giây. Hết lượt thì chuyển `dead` và báo Telegram.
+
+## 6. Thông báo (XK-0005)
+- Sau commit, mỗi checkpoint enqueue `kv-notify`, gửi tin vào nhóm Telegram vận hành qua Service Provider class `telegram` (bản ghi chọn bằng `xeca-khovan.telegram.provider`, nhóm là `xeca-khovan.telegram.ops_group`). Nội dung được escape Markdown.
+- Nội dung: mã yêu cầu, bước, trạng thái, người thực hiện, tóm tắt lệch số lượng. **Không có PII.**
+- Mỗi adapter (Telegram, FCM) chạy độc lập: adapter này lỗi thì chỉ ghi log, không chặn adapter kia và không làm job gửi lại lặp tin.
+
+### 6.1. Thông báo đẩy về app tài xế (FCM)
+- **Dependency:** `firebase-admin` (server). Duyệt ngày 2026-09-29 theo yêu cầu triển khai.
+- **Cấu hình:**
+  - Service Provider class **`xeca-fcm`** (System → Service Providers). Config lưu mã hoá: `{mode: 'log'|'fcm', service_account: <JSON service account của Firebase project>}`.
+  - Bản ghi dùng được chọn bằng setting **`xeca-khovan.fcm.provider`** (mặc định `xeca-fcm`).
+  - Mặc định `mode: 'log'`: chỉ ghi log, **không** coi là đã gửi.
+  - Không để key trong `config/`.
+- **Thiết bị:** bảng **`kv_device`** (tạo bằng `setup.js db --sync -m kv.device`):
+  - cột: `id` UUID, `username`, `party_id`, `token`, `platform`, `app_version`, `last_seen_at`, timestamps;
+  - `UNIQUE(token, username)`: một máy lưu nhiều tài khoản (§4.6 SPEC app) thì mỗi tài khoản một dòng.
+  - Model `kv.device`: `register(token, platform, app_version)` / `unregister(token)`, luôn gắn vào tài khoản đang gọi; quyền `kv_view`.
+- **Ai nhận:** tài xế **có việc cần làm tiếp**. Sau mỗi lần chuyển trạng thái:
+  1. Với từng vai trò tài xế của yêu cầu, xác định người được gán:
+     - `drv_hn` = `hn_driver`;
+     - `drv_sn` = `sn_driver` ở chặng 1, tài xế chuyến ở chặng 2.
+  2. Nếu vai trò đó có thao tác khả dụng (`availableActions`), gửi *"Cần làm: <thao tác>"* tới mọi thiết bị của các tài khoản thuộc party đó.
+  3. Yêu cầu bị **huỷ** hoặc **Sao Nghệ từ chối**: báo mọi tài xế đang được gán.
+- **Nội dung:**
+  - Tiêu đề = mã yêu cầu; thân = việc cần làm hoặc trạng thái mới. **Không PII.**
+  - `data = {type: 'kv_request', request_id, code, username}`. `username` cho app biết tài khoản nhận, để chuyển tài khoản khi mở thông báo.
+- **Token hỏng:** FCM báo `registration-token-not-registered` / `invalid-registration-token` thì xoá dòng `kv_device` đó.
+- **Ngoài phạm vi:** thông báo đẩy cho vận hành (vận hành dùng web + Telegram).
+
+### 6.2. Nhắc lại và "đã xem" (URD 8.2)
+- Mỗi lần §6.1 báo một tài xế có việc cần làm, server ghi một **`kv_notice`**:
+  - cột: `request`, `party_id`, `role`, `action`, `body`, `status_at_send`, `sent_at`, `seen_at`, `reminded_at`, `escalated_at`;
+  - ghi **cả khi tài xế chưa có máy đăng ký**, để vẫn nhắc được người dự phòng.
+- **Đã xem:** tài xế mở **chi tiết** yêu cầu (`kv.request.detail`, kể cả mở từ thông báo) thì mọi `kv_notice` chưa xem của party đó trên yêu cầu đó được ghi `seen_at`.
+- **Sau 5 phút** (job trễ `kv-remind`): chưa xem **và** yêu cầu vẫn ở `status_at_send` thì gửi lại push **một lần**, thân tin thêm tiền tố "Nhắc lại: ".
+- **Sau 15 phút:** chưa xem và trạng thái chưa đổi thì báo **người dự phòng của bên đó**:
+  - tin vào **nhóm Telegram vận hành**: mã yêu cầu, tên tài xế, việc cần làm;
+  - push tới **các tài khoản dự phòng** trong setting (tách bằng dấu phẩy): `xeca-khovan.notify.backup.xeca` cho tài xế XECA, `xeca-khovan.notify.backup.3pl` cho tài xế Sao Nghệ.
+- Tài xế đã làm việc đó (trạng thái đổi) thì không nhắc nữa, dù chưa mở chi tiết.
+- Chi tiết yêu cầu cho vận hành hiện danh sách thông báo: gửi lúc, xem lúc, nhắc lúc, báo dự phòng lúc.
+
+### 6.3. Server hỗ trợ app ngoại tuyến (URD 8.1)
+- **Thao tác đồng bộ trễ:**
+  - Chống ghi trùng theo `op_id` (đã có).
+  - Giờ thao tác lấy theo `client_time` của máy; server gắn `late_sync` khi nhận muộn (đã có).
+  - Thao tác gửi từ hàng đợi **không kèm** `expected_version`: server kiểm điều kiện tại thời điểm nhận, như URD quy định.
+- **Mã bàn giao b8:**
+  - `request_handover` nhận `input.handover_code` (6 số, app tự sinh để hiện được cả khi ngoại tuyến). Không có thì server tự sinh như cũ.
+- **Hai bên cùng ngoại tuyến tại bến (b8 → b9):**
+  - `receive_handover` đến khi yêu cầu còn `picked_up` (b8 của tài xế XECA chưa đồng bộ) thì trả lỗi **`WAITING_COUNTERPART`** thay cho `INVALID_TRANSITION`.
+  - App giữ thao tác trong hàng đợi và gửi lại. Khi b8 lên, b9 được nhận và đối chiếu mã.
+
+### 6.4. Tờ khai gửi hàng hóa điện tử (URD b9, quyết định D11)
+- **Căn cứ:**
+  - Luật Đường bộ 2024 Điều 68: hàng ký gửi theo xe ô tô khách phải có tờ khai gồm tên, số lượng, khối lượng hàng; tên, địa chỉ, số định danh cá nhân của người gửi và người nhận. Lập **02 bản**, mỗi bên giữ 01 bản. Đơn vị vận tải kiểm tra hàng theo tờ khai và **xác nhận**.
+  - Thông tư 36/2024/TT-BGTVT: đơn vị vận tải yêu cầu họ tên, địa chỉ, số CCCD, số điện thoại của người gửi và người nhận; không nhận hàng cấm, dễ cháy nổ…
+  - Chưa có mẫu chính thức. XECA dựng mẫu theo đúng các trường trên.
+- **Sinh tự động:**
+  - Khi `receive_handover` (b9) thành công, trong cùng transaction, server chụp dữ liệu vào `kv_request.meta.tokhai`: số tờ khai, thời điểm, ba bên, biển số xe, tuyến, dòng hàng theo **số thực nhận b9**, người giao (tài xế XECA), người nhận (tài xế Sao Nghệ).
+  - Bản chụp không đổi về sau, kể cả khi cấu hình các bên thay đổi.
+- **Thông tin các bên (D11):** setting `xeca-khovan.tokhai.*`, sửa trên web:
+  - người gửi (BTCOM): tên, địa chỉ, số định danh / MST, điện thoại;
+  - người nhận (Kho Sao Nghệ): như trên;
+  - đơn vị vận tải (Sao Nghệ): tên, địa chỉ, điện thoại;
+  - tuyến.
+- **Biển số xe khách:** app b9 có ô `vehicle_plate`, không bắt buộc.
+- **In:**
+  - Dùng hạ tầng mẫu in có sẵn: bảng `res_printable`, file mẫu `.xlsx` + JSON ánh xạ ô, danh mục **`xk.printable.tokhai`**.
+  - Module mang theo mẫu mặc định `modules/xeca-khovan/print-templates/to-khai-gui-hang.xlsx` và tạo bản ghi mẫu in **chỉ khi chưa có**. Người dùng có quyền `sys_printable` sửa hoặc thay mẫu ở Cài đặt hệ thống → Mẫu In.
+  - Trang chi tiết yêu cầu có nút **"In tờ khai"**, xuất PDF hoặc Excel, có QR mã yêu cầu. Nút chỉ hiện khi đã có tờ khai.
+
+## 7. SLA (`lib/sla.js`, job mỗi 5 phút)
+- Giờ làm việc 07:00–19:00, Asia/Ho_Chi_Minh. Ngoài giờ thì tính từ 07:00 hôm sau.
+- Quy tắc: xem bảng. Mỗi cảnh báo gửi một lần cho mỗi `(request, rule)`, lưu dấu vào `meta.sla`.
+
+| Quy tắc | Điều kiện | Mức |
+|---|---|---|
+| confirm_2h / confirm_4h | `waiting_confirm` quá 2 giờ / 4 giờ làm việc (b3, b15) | nhắc / cảnh báo XECA |
+| schedule_2h | `confirmed` chặng 1 quá 2 giờ | nhắc tài xế SN + OPS3 |
+| handover_30m | `awaiting_handover` quá 30 phút | cảnh báo |
+| transit_18h | `in_transit` quá 18 giờ (giờ thực) | cảnh báo |
+| archive_2d | `completed` quá 2 ngày | cảnh báo XECA |
+
+## 8. Cấu hình (`res.setting`, module xeca-khovan)
+| Khoá | Ý nghĩa |
+|---|---|
+| `xeca-khovan.geo.station` | lat,lng văn phòng Sao Nghệ, bến Nước Ngầm |
+| `xeca-khovan.geo.warehouse` | lat,lng Kho SN Nghi Lộc |
+| `xeca-khovan.geo.radius_m` | Mặc định 500 |
+| `xeca-khovan.telegram.ops_group` | chat_id nhóm Telegram vận hành |
+| `xeca-khovan.owner.default` | Mã chủ hàng mặc định (`BTCOM`) |
+| `xeca-khovan.lilog.provider` | ID bản ghi Service Provider gửi sự kiện về Lilog (mặc định `xeca-lilog-btcom`) |
+| `xeca-khovan.telegram.provider` | ID bản ghi Service Provider Telegram (mặc định `telegram`) |
+
+Thông tin kết nối (url, token) **không** nằm trong `config/` hay `res.setting`. Chúng nằm trong System → Service Providers, lưu mã hoá.
+
+## 8b. Role mặc định (tự tạo trong `install()`)
+
+Module tạo 3 role khi khởi động. Chạy lại nhiều lần an toàn: chỉ bổ sung quyền còn thiếu, không xoá quyền người vận hành tự thêm. Code ở `lib/roles.js`.
+
+| Role | Quyền | Gán cho |
+|---|---|---|
+| `XECA - Tài xế XECA` | `kv_view`, `kv_driver`, `kv_driver_xeca` | Tài xế XECA chặng Hà Nội — bước 6–8 |
+| `XECA - Tài xế Sao Nghệ` | `kv_view`, `kv_driver`, `kv_driver_3pl` | Tài xế Sao Nghệ — bước 4, 9–11, 17–19 |
+| `XECA - Lilog BTCOM` | `kv_integration`, `kv_view` | Tài khoản dịch vụ mà Lilog BTCOM dùng để gửi yêu cầu |
+
+**Loại tài xế được kiểm ở hai nơi:**
+- **Khi vận hành gán việc** (`lib/drivers.js`):
+  - b3 (confirm / reassign_sn) chỉ chọn được Tài xế Sao Nghệ;
+  - b5 (assign_hn) chỉ chọn được Tài xế XECA;
+  - chuyến giao bưu điện (`kv.trip`) chỉ chọn được Tài xế Sao Nghệ.
+- **Khi tài xế thao tác** (`access.rolesFor`): vai trò DRV_HN cần `kv_driver_xeca`, DRV_SN cần `kv_driver_3pl`. Bị gán nhầm loại cũng không làm được bước của loại kia.
+
+Role cũ `XECA - Tài xế` (chỉ có `kv_driver`) không còn thao tác được bước nào. Nếu role này đang được gán cho người dùng, `install()` ghi cảnh báo trong log.
+
+## 9. Test bắt buộc
+- **State machine:**
+  - mọi action hợp lệ;
+  - action sai trạng thái;
+  - sai vai trò: tài xế khác người được gán thì bị từ chối;
+  - guard: thiếu dòng, lệch mà không có lý do, qty vượt bước trước, thiếu ảnh, geofence, mã bàn giao sai.
+- **Idempotency:** trùng `op_id`, trùng `event_id`.
+- **Optimistic lock:** `VERSION_CONFLICT`.
+- **Cách ly:** OPS3 không thấy chủ hàng khác; tài xế không thấy việc không được gán.
+- **SLA:** tính giờ làm việc qua đêm và qua ngày.

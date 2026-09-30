@@ -1,0 +1,17 @@
+# Hạ tầng dev cho XECA Kho vận (XK-0001). Không dùng cho production.
+services:
+  xk-pg:
+    image: postgres:16-alpine
+    container_name: xk-pg
+    environment:
+      POSTGRES_USER: ${XK_PG_USER:-xk}
+      POSTGRES_PASSWORD: ${XK_PG_PASSWORD:-xk_dev_only}
+      POSTGRES_DB: ${XK_PG_DB:-xeca_khovan}
+    ports: ["127.0.0.1:5442:5432"]
+    volumes: ["xk-pg-data:/var/lib/postgresql/data"]
+  xk-redis:
+    image: redis:7-alpine
+    container_name: xk-redis
+    ports: ["127.0.0.1:6392:6379"]
+volumes:
+  xk-pg-data:
