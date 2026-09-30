@@ -170,6 +170,7 @@ v2Router.use(limitBodySize(API_MAX_BODY));
 const v2Routes = new RouteBuilder('/v2');
 v2Routes.post('api-v2-login', '/login', [apiLoginRateLimit, validateBody(validateLogin), authentication.login]);
 v2Routes.post('api-v2-refresh-token', '/refresh-token', [validateBody(validateRefreshToken), authentication.refreshToken]);
+v2Routes.post('api-v2-logout', '/logout', [validateBody(validateRefreshToken), authentication.logout]);
 // scope ('v2-execute') must stay distinct from v1 scope — they cache different response shapes
 // under the same Idempotency-Key. See v1_adapter.js.
 // /execute (dạng body {model, method, args}) và /upload là API vận hành nội bộ — không nằm

@@ -74,6 +74,26 @@ function injectJpegApp1(outBuf, app1Seg) {
     return Buffer.concat([outBuf.slice(0, 2), normalized, outBuf.slice(2)]);
 }
 
+/**
+ * XECA: xác định định dạng ảnh từ magic bytes thay vì Content-Type client gửi. Client Dart `http`
+ * (app tài xế) gửi mọi file là application/octet-stream → bị từ chối oan; header cũng không đáng tin.
+ * Trả null nếu không phải JPEG / PNG / WebP.
+ */
+async function sniffImageMime(filePath) {
+    const head = Buffer.alloc(12);
+    const fd = await fs.open(filePath, 'r');
+    let n;
+    try {
+        ({ bytesRead: n } = await fs.read(fd, head, 0, 12, 0));
+    } finally {
+        await fs.close(fd);
+    }
+    if (n >= 3 && head[0] === 0xFF && head[1] === 0xD8 && head[2] === 0xFF) return 'image/jpeg';
+    if (n >= 8 && head.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))) return 'image/png';
+    if (n >= 12 && head.toString('ascii', 0, 4) === 'RIFF' && head.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+    return null;
+}
+
 async function compressInPlace(file) {
     const originalBuf = await fs.readFile(file.path);
     const isJpeg = file.mimetype === 'image/jpeg';
@@ -114,6 +134,7 @@ async function handler(req, res, next) {
 
         const results = [];
         for (const file of files) {
+            file.mimetype = await sniffImageMime(file.path) || 'application/octet-stream';
             validateImageMime(file);
             await compressInPlace(file);
             const { url, safename } = await moveToPublic(app, file);
@@ -134,4 +155,4 @@ async function handler(req, res, next) {
     }
 }
 
-module.exports = { middleware, handler };
+module.exports = { middleware, handler, sniffImageMime };

@@ -48,28 +48,29 @@ function makeRes() {
 }
 
 // ─── login ───
+// Handler trả envelope v2 `{data, error, meta}` (template-core/lib/response) — đọc kết quả ở `res._body.data`.
 describe('authentication.login', () => {
     it('should return JWT token on valid credentials', async () => {
         const req = makeLoginReq({ username: 'admin', password: 'secret' });
         const res = makeRes();
         await authentication.login(req, res, () => {});
-        assert.ok(res._body.token);
-        assert.ok(typeof res._body.exp === 'number');
+        assert.ok(res._body.data.token);
+        assert.ok(typeof res._body.data.exp === 'number');
     });
 
     it('should return null refreshToken when no device provided', async () => {
         const req = makeLoginReq({ username: 'admin', password: 'secret' });
         const res = makeRes();
         await authentication.login(req, res, () => {});
-        assert.equal(res._body.refreshToken, null);
+        assert.equal(res._body.data.refreshToken, null);
     });
 
     it('should return refreshToken when device is provided', async () => {
         const req = makeLoginReq({ username: 'admin', password: 'secret', device: 'mobile-app-v1' });
         const res = makeRes();
         await authentication.login(req, res, () => {});
-        assert.ok(res._body.refreshToken);
-        assert.ok(res._body.refreshToken.startsWith('42.'));
+        assert.ok(res._body.data.refreshToken);
+        assert.ok(res._body.data.refreshToken.startsWith('42.'));
     });
 
     it('should return 401 when user not found', async () => {
@@ -77,6 +78,8 @@ describe('authentication.login', () => {
         const res = makeRes();
         await authentication.login(req, res, () => {});
         assert.equal(res._status, 401);
+        assert.equal(res._body.error.code, 'UNAUTHENTICATED');
+        assert.equal(res._body.data, null);
     });
 
     it('should return 401 when password wrong', async () => {
@@ -100,7 +103,7 @@ describe('authentication.login', () => {
         });
         const res = makeRes();
         await authentication.login(req, res, () => {});
-        assert.ok(res._body.token, 'should still return token');
+        assert.ok(res._body.data.token, 'should still return token');
         assert.ok(rehashed, 'should have called _write to store new hash');
     });
 
@@ -108,7 +111,7 @@ describe('authentication.login', () => {
         const req = makeLoginReq({ username: 'admin', password: 'secret', device: 'abc' });
         const res = makeRes();
         await authentication.login(req, res, () => {});
-        assert.equal(res._body.refreshToken, null);
+        assert.equal(res._body.data.refreshToken, null);
     });
 });
 
@@ -142,8 +145,8 @@ describe('authentication.refreshToken', () => {
         });
         const res = makeRes();
         await authentication.refreshToken(req, res, () => {});
-        assert.ok(res._body.token);
-        assert.ok(res._body.refreshToken);
+        assert.ok(res._body.data.token);
+        assert.ok(res._body.data.refreshToken);
     });
 
     it('should return 401 when refreshToken is missing', async () => {
@@ -191,5 +194,39 @@ describe('authentication.refreshToken', () => {
         const res = makeRes();
         await authentication.refreshToken(req, res, () => {});
         assert.equal(res._status, 401);
+    });
+});
+
+// ─── logout (XECA — SPEC app tài xế B3) ───
+describe('authentication.logout', () => {
+    function makeLogoutReq(body, stored){
+        const store = new Map(Object.entries(stored));
+        return {
+            store,
+            body,
+            db: {redis: {
+                get: async k => store.get(k) ?? null,
+                del: async k => { store.delete(k); return 1; },
+            }},
+            core: {logger: {error: () => {}}},
+        };
+    }
+
+    it('should delete refresh token when it matches user + device', async () => {
+        const req = makeLogoutReq({refreshToken: '42.abc', device: 'device-1'},
+            {'refresh_token:42:device-1': '42.abc', 'refresh_token:43:device-1': '43.xyz'});
+        const res = makeRes();
+        await authentication.logout(req, res, () => {});
+        assert.deepEqual(res._body, {data: {logged_out: true}, error: null, meta: {}});
+        assert.equal(req.store.has('refresh_token:42:device-1'), false);
+        assert.equal(req.store.get('refresh_token:43:device-1'), '43.xyz', 'phiên của user khác trên cùng máy giữ nguyên');
+    });
+
+    it('should NOT delete another session when token does not match, but still return ok', async () => {
+        const req = makeLogoutReq({refreshToken: '42.forged', device: 'device-1'}, {'refresh_token:42:device-1': '42.abc'});
+        const res = makeRes();
+        await authentication.logout(req, res, () => {});
+        assert.equal(res._status, 200);
+        assert.equal(req.store.get('refresh_token:42:device-1'), '42.abc');
     });
 });

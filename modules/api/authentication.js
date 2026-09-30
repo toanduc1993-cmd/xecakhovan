@@ -69,6 +69,23 @@ const ctrl = {
             req.core.logger.error({msg: e.message, stack: e.stack, request_id: req.id}, "Failed to refresh token");
             res.status(401).json(fail('UNAUTHENTICATED', 'Unauthenticated', {request_id: req.id}));
         }
+    },
+
+    /**
+     * XECA (SPEC app tài xế B3): huỷ refresh token của đúng cặp user + device. Chỉ xoá khi token khớp;
+     * luôn trả ok để không lộ phiên nào đang tồn tại. Access token (15 phút) tự hết hạn.
+     */
+    async logout(req, res, next){
+        const {refreshToken, device} = req.body;
+        try{
+            const userId = refreshToken.split(".")[0];
+            const key = `refresh_token:${userId}:${device}`;
+            if (await req.db.redis.get(key) === refreshToken) await req.db.redis.del(key);
+            res.json(ok({logged_out: true}));
+        }catch(e){
+            req.core.logger.error({msg: e.message, stack: e.stack, request_id: req.id}, "Failed to logout");
+            next(e);
+        }
     }
 }
 
