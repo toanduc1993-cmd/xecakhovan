@@ -57,6 +57,10 @@ var rt = new RouteBuilder(root.prefix);
 root.nav = nav;
 root.build_menu = async function(req){
     //load dynamic menu
+    // Module report có thể không được nạp (vd bản clone XECA Kho vận) -> chỉ dựng menu tĩnh.
+    if (!req.db.hasModel('rp.basic')){
+        return nav.build_pages(nav.pages, req);
+    }
     try {
         const Report = req.db.getModel('rp.basic');
         let reports = await Report.search([['group_label', '=', 'Vận đơn']], {orderBy: 'display_index DESC'});

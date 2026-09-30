@@ -40,6 +40,17 @@ class WhReport extends Model {
     }
     async _drop(){};
     async init(){
+        // Module purchase có thể không được nạp (vd bản clone XECA Kho vận) -> không có pu_order_line:
+        // giữ nguyên cột của view, giá mua để NULL.
+        if (!this.db.hasModel('pu.order.line')){
+            await this.pool.query(`DROP VIEW IF EXISTS wh_report_002;
+            CREATE VIEW wh_report_002 AS
+            SELECT t1.*, (now()::date - t1.receive_date::date) as age,
+                NULL::numeric as purchase_price, NULL::numeric as purchase_instock_value
+            FROM wh_inventory_line t1
+            WHERE receive_date IS NOT NULL AND qty_instock > 0 AND status = 3`);
+            return;
+        }
         const view_sql = `DROP VIEW IF EXISTS wh_report_002;
         CREATE VIEW wh_report_002 AS
         SELECT

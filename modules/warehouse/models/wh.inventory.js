@@ -2053,15 +2053,17 @@ class WhInventory extends Model {
         for(let s of Object.values(this.statuses)){
             map[s.id] = s;
         }
-        const OrderInv = this.db.getModel("sale.order.return.inventory", this.context);
-        const OrderReturn = this.db.getModel("sale.order.return", this.context);
+        // Module sale có thể không được nạp (vd bản clone XECA Kho vận) -> bỏ qua tra cứu trả hàng.
+        const has_sale_return = this.db.hasModel("sale.order.return.inventory");
+        const OrderInv = has_sale_return ? this.db.getModel("sale.order.return.inventory", this.context) : null;
+        const OrderReturn = has_sale_return ? this.db.getModel("sale.order.return", this.context) : null;
         const Address = this.db.getModel('res.address');
         for(let row of rows){
             if (!row.meta){
                 row.meta = {};
             }
             //nhập trả lại
-            if (row.type == 12 && (!row.meta || !row.meta.sale_order_return)){
+            if (has_sale_return && row.type == 12 && (!row.meta || !row.meta.sale_order_return)){
                 let map = await OrderInv.first([['inventory', '=', row.id]]);
                 if (map){
                     let order = await OrderReturn.findById(map.id);

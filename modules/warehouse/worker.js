@@ -7,9 +7,16 @@ const V3_DA_NHAN_HANG = 18;
 
 const root = {
     listen: async function(db){
-        btcomv3 = new BtcomV3(db.app.config.btcom_v3);
+        // Đồng bộ BTCOM v3 chỉ bật khi có config.btcom_v3.url. Bản clone XECA Kho vận không khai
+        // báo -> không khởi tạo client, không xử lý/không đẩy job (ADR XK-0001).
+        const v3_enabled = !!(db.app.config.btcom_v3 && db.app.config.btcom_v3.url);
+        if (v3_enabled){
+            btcomv3 = new BtcomV3(db.app.config.btcom_v3);
+        }else{
+            db.app.logger.info('btcom_v3 not configured, inventory sync to BTCOM v3 disabled');
+        }
         const SyncQueue = db.queue('btcomv3');
-        SyncQueue.process(async (job) => {
+        if (v3_enabled) SyncQueue.process(async (job) => {
             try {
                 const Inv = db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
                 const InvLine = db.getModel("wh.inventory.line");
@@ -268,10 +275,19 @@ const root = {
         }
 
         async function on_inventory_status_changed(data){
+            // Listener của EventEmitter: lỗi không bắt ở đây là unhandled rejection -> sập tiến trình
+            // (vd sự kiện model:change của hệ thống khác dùng chung Redis, phiếu không có trong DB này).
+            try {
+                await _on_inventory_status_changed(data);
+            } catch (e){
+                db.app.logger.error({err: e.message, id: data && data.id}, 'warehouse worker: inventory status handler failed');
+            }
+        }
+        async function _on_inventory_status_changed(data){
             if (data.meta.changed.includes('status')){
                 const Inv = db.getModel('wh.inventory', {user: {admin: true, username: 'sys'}});
                 const inv = await Inv.findById(data.id);
-                db.addJob(SyncQueue, data, {
+                if (v3_enabled) db.addJob(SyncQueue, data, {
                     attempts: 5,
                     jobId: `sync-btcom-inventory-${data.id}-${inv.status}`,
                     removeOnFail: true,

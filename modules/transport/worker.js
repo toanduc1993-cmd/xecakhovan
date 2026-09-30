@@ -31,7 +31,8 @@ const helpers = {
 const root = {
     listen: async function (db) {
         async function on_tporder_status_changed(data) {
-            if (data.meta.changed.includes('status')) {
+            // SMS/ZNS chỉ gửi cho vận đơn của đơn bán -> không có module sale thì không có gì để gửi.
+            if (data.meta.changed.includes('status') && db.hasModel('sale.order')) {
                 try {
                     const TpOrder = db.getModel('tp.order', { user: { admin: true } });
                     const SaleOrder = db.getModel('sale.order', { user: { admin: true } });

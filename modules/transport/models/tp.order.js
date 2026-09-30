@@ -244,6 +244,8 @@ class TpOrder extends Model {
                 {to: 'wh.inventory.line', by: 'inventory_line', column: 'id', as: 'il'}
             ]
         });
+        // Module sale có thể không được nạp (vd bản clone XECA Kho vận) -> không có công nợ để cập nhật.
+        if (!this.db.hasModel('sale.liability')) return;
         const Lia = this.db.getModel('sale.liability');
         for(let id of inventories){
             let lia = await Lia.search([['inventory', '=', id.il_inventory]]);
@@ -553,8 +555,10 @@ class TpOrder extends Model {
         let new_lines = lines.filter(l => l.quantity > 0);
         const TpOrderWh = this.db.getModel('tp.order.wh');
         const InvLine = this.db.getModel('wh.inventory.line');
-        const SOLine = this.db.getModel('sale.order.line');
-        const SO_TP_Map = this.db.getModel('sale.tp.order');
+        // Module sale có thể không được nạp -> bỏ qua ánh xạ vận đơn ↔ đơn bán.
+        const has_sale = this.db.hasModel('sale.tp.order');
+        const SOLine = has_sale ? this.db.getModel('sale.order.line') : null;
+        const SO_TP_Map = has_sale ? this.db.getModel('sale.tp.order') : null;
         let _client = options._client;
         let should_commit = true;
         if (options._client){
@@ -608,7 +612,7 @@ class TpOrder extends Model {
                         inv_lines.add(sl.id);
 
                         //map to sale order
-                        if (invline.order_line_id > 0 && options.for_purchase_order !== true){
+                        if (has_sale && invline.order_line_id > 0 && options.for_purchase_order !== true){
                             let soline = await SOLine.findById(invline.order_line_id);
                             //avoid dupplicate
                             let exist = await SO_TP_Map.count([['tp_order', '=', order.id], ['sale_order', '=', soline.order_id]], {_client});
@@ -637,7 +641,7 @@ class TpOrder extends Model {
             let changes = '';
             if (order.meta.is_update && order.meta.row_count == 1){
                 //nếu có cập nhật carrier thì update ở đơn hàng.
-                if (order.meta.changed.includes('carrier')){
+                if (has_sale && order.meta.changed.includes('carrier')){
                     const Map = this.db.getModel('sale.tp.order');
                     let map = await Map.first([['tp_order', '=', order.id]]);
                     if (map){

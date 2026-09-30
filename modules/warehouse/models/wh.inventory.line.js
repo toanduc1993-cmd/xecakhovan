@@ -150,9 +150,10 @@ class WhInventoryLine extends Model {
     async search(domains, opts){
         let lines = await super.search(domains, opts);
         const Inv = this.db.getModel('wh.inventory', this.context);
-        const PO = this.db.getModel('pu.order', this.context);
+        // Module purchase có thể không được nạp (vd bản clone XECA Kho vận) -> không có PO OEM.
+        const PO = this.db.hasModel('pu.order') ? this.db.getModel('pu.order', this.context) : null;
         let hidePrice = false;
-        if (opts && !opts._get_oem_price && lines[0]) {
+        if (PO && opts && !opts._get_oem_price && lines[0]) {
             let inventory = await Inv.first([["id", "=", lines[0].inventory]], { _client: opts._client });
             if (inventory) {
                 let purchase = await PO.first([["code", "=", inventory.reference]]);

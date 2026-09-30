@@ -14,7 +14,13 @@ const user = encodeURIComponent(pg.user || '');
 const pass = encodeURIComponent(pg.password || '');
 const dbname = pg.database || '';
 const auth = user ? `${user}:${pass}@` : '';
-const databaseUrl = `postgresql://${auth}${host}:${port}/${dbname}`;
+// SSL: CLI node-pg-migrate đọc DATABASE_URL (không đọc `ssl` bên dưới) -> phải mã hoá vào sslmode.
+// ssl.rejectUnauthorized === false -> 'no-verify' (chứng chỉ tự ký), còn lại -> 'require'.
+let sslmode = '';
+if (pg.ssl){
+    sslmode = (typeof pg.ssl === 'object' && pg.ssl.rejectUnauthorized === false) ? '?sslmode=no-verify' : '?sslmode=require';
+}
+const databaseUrl = `postgresql://${auth}${host}:${port}/${dbname}${sslmode}`;
 
 module.exports = {
     databaseUrl,

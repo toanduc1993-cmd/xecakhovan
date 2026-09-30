@@ -39,6 +39,7 @@ const config = {
         issuer: 'http://localhost:3403/sso/oidc',
     },
     session: {
+        name: 'xk.sid', // cookie riêng của XECA Kho vận — không trùng 'connect.sid' của Lilog
         store: "redis", //pg
         options: {prefix: 'sess:'} //tableName
     },
@@ -64,6 +65,8 @@ const config = {
         skip_models: [],
         single_flight_ttl_ms: 10000
     },
-    modules: ['system', 'portal', 'vehicle', 'website/admin', 'sso', 'website/frontend'] //frontend module must alway be loaded last
+    // XECA Kho vận (ADR XK-0001): chỉ nạp các module kho + vận + dùng chung. Module khác tắt
+    // bằng cách KHÔNG liệt kê ở đây (không xoá thư mục để dễ merge upstream Lilog).
+    modules: ['assets', 'system', 'portal', 'product', 'warehouse', 'transport', 'api', 'telegram', 'xeca-khovan', 'nofrontend'], //frontend module must alway be loaded last
 }
 module.exports = config;

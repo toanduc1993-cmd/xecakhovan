@@ -193,11 +193,23 @@ class Db extends EventEmitter {
             await model._drop();
         }
     }
-    async initialize(){
-        //get all models, for each model, call init
+    /**
+     * Thứ tự tạo bảng: theo _depends_on, nhưng sys.log LUÔN đứng đầu — model nào seed dữ liệu
+     * trong init()/sync() (vd res.unit.category) đều ghi sys_log ngay, DB trống sẽ lỗi
+     * 'relation "sys_log" does not exist' nếu bảng log chưa có.
+     */
+    _ordered_models(){
         let files = this.models.sort((a, b) => {
             return -this[a].compare(this[b]);
         });
+        if (files.includes('sys.log')){
+            files = ['sys.log'].concat(files.filter(f => f !== 'sys.log'));
+        }
+        return files;
+    }
+    async initialize(){
+        //get all models, for each model, call init
+        let files = this._ordered_models();
         //drop all table backwards
         for(let i=files.length-1; i>=0; i--){
             let model = this[files[i]];
@@ -217,15 +229,15 @@ class Db extends EventEmitter {
      */
     dryrun_skip(model){
         const {Model} = require('./models/base');
-        return this.dryrun === true && model.sync !== Model.prototype.sync;
+        // sync() tự viết có thể ghi DB -> bỏ qua khi dry-run, trừ khi nó tự xử lý dry-run (đánh dấu dryrunSafe,
+        // vd modules/xeca-khovan/lib/schema.js: gọi sync gốc rồi chỉ IN lệnh index/sequence còn thiếu).
+        return this.dryrun === true && model.sync !== Model.prototype.sync && !model.sync.dryrunSafe;
     }
 
     async sync(){
         //get all models, for each model, call init
         //order by dependency
-        let files = this.models.sort((a, b) => {
-            return -this[a].compare(this[b]);
-        });
+        let files = this._ordered_models();
         for(let i=0; i<files.length; i++){
             let model = this[files[i]];
             if (this.dryrun_skip(model)) continue;

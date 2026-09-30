@@ -145,6 +145,10 @@ SagaApp.prototype.startExpress = function(db, router){
     }
     const isProduction = config.env === 'production';
     app.use(session({
+        // Tên cookie cấu hình được: cookie phân biệt theo domain, KHÔNG theo cổng -> hai app cùng
+        // chạy trên một host (vd localhost:3413 và localhost:3407) mà cùng tên 'connect.sid' sẽ ghi
+        // đè session của nhau.
+        name: config.session.name || 'connect.sid',
         secret: config.security.secret,
         resave: false,
         saveUninitialized: false,
