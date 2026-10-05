@@ -1,0 +1,28 @@
+node_modules
+npm-debug.log
+*.log
+.git
+.gitignore
+.github
+.env
+.env.*
+.vscode
+.idea
+.claude
+coverage
+test
+docs
+*.md
+
+# Cấu hình môi trường: mount lúc chạy (/app/config/runtime.js), không đóng vào image
+config/dev.js
+config/runtime.js
+
+# Dữ liệu chạy — giữ bằng volume, không đóng vào image
+media
+public/upload
+public/attachments
+assets/print-templates
+
+# Test của module (không cần trong image chạy)
+modules/*/test
