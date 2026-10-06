@@ -7,7 +7,8 @@ const auth = require('../auth');
 
 const DEFAULT_ROLES = [
     {name: 'XECA - Tài xế XECA', grants: [auth.VIEW.id, auth.DRIVER.id, auth.DRIVER_XECA.id]},
-    {name: 'XECA - Tài xế Sao Nghệ', grants: [auth.VIEW.id, auth.DRIVER.id, auth.DRIVER_3PL.id]},
+    // Tài xế của đối tác trung chuyển (Sao Nghệ, Văn Minh…) — ADR XK-0006. Đổi tên từ role cũ, giữ người đang gán.
+    {name: 'XECA - Tài xế đối tác', renamedFrom: ['XECA - Tài xế Sao Nghệ'], grants: [auth.VIEW.id, auth.DRIVER.id, auth.DRIVER_3PL.id]},
     {name: 'XECA - Lilog BTCOM', grants: [auth.INTEGRATION.id, auth.VIEW.id]},
 ];
 
@@ -23,11 +24,20 @@ function mergeGrants(current, add){
     return list.join(',');
 }
 
-/** @returns [{name, status: 'create'|'update'|'exists'}] */
+/** @returns [{name, status: 'create'|'rename'|'update'|'exists'}] */
 async function ensureRoles(pool, roles = DEFAULT_ROLES){
     const result = [];
     for (const r of roles){
-        const cur = (await pool.query('SELECT id, granted FROM role WHERE name = $1 ORDER BY id LIMIT 1', [r.name])).rows[0];
+        let cur = (await pool.query('SELECT id, granted FROM role WHERE name = $1 ORDER BY id LIMIT 1', [r.name])).rows[0];
+        if (!cur && r.renamedFrom){
+            // Đổi tên role cũ thay vì tạo role mới: tài khoản đang gán giữ nguyên quyền.
+            const old = (await pool.query('SELECT id, granted FROM role WHERE name = ANY($1) ORDER BY id LIMIT 1', [r.renamedFrom])).rows[0];
+            if (old){
+                await pool.query('UPDATE role SET name = $2, updated_at = NOW() WHERE id = $1', [old.id, r.name]);
+                result.push({name: r.name, status: 'rename'});
+                cur = old;
+            }
+        }
         if (!cur){
             await pool.query('INSERT INTO role (name, granted, created_at, updated_at) VALUES ($1, $2, NOW(), NOW())',
                 [r.name, r.grants.join(',')]);

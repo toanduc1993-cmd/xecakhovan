@@ -32,11 +32,12 @@ class KvRequest extends Model {
             pickup: {datatype: DATATYPES.JSONB, label: 'Điểm lấy'},
             drop_point: {datatype: DATATYPES.JSONB, label: 'Điểm giao'},
             requested_date: {datatype: DATATYPES.DATE, label: 'Ngày yêu cầu'},
-            sn_driver: {datatype: DATATYPES.INTEGER, label: 'Tài xế Sao Nghệ', relationship: {model: 'res.party'}},
+            sn_driver: {datatype: DATATYPES.INTEGER, label: 'Tài xế đối tác', relationship: {model: 'res.party'}},
             pickup_time: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Giờ nhận tại bến'},
             hn_driver: {datatype: DATATYPES.INTEGER, label: 'Tài xế XECA', relationship: {model: 'res.party'}},
             hn_arrive_time: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Giờ tài xế XECA có mặt tại bến'},
             trip: {datatype: 'UUID', label: 'Chuyến giao', relationship: {model: 'kv.trip', ondelete: 'SET NULL'}},
+            hub: {datatype: 'UUID', label: 'Kho trung chuyển', relationship: {model: 'kv.hub', ondelete: 'SET NULL'}},
             total_weight: {datatype: DATATYPES.DECIMAL_3, label: 'Tổng kg'},
             meta: {datatype: DATATYPES.JSONB, label: 'Meta'},
         }, db);
@@ -67,9 +68,11 @@ class KvRequest extends Model {
         const scope = await this._scope();
         const scoped = domains.concat(access.scopeDomains(scope));
         const rows = await super.search(scoped, options);
+        const hubOf = rows.length && rows[0].hub !== undefined ? await this._hubsOf(rows) : new Map();
         for (const r of rows){
             r.status_text = sm.STATUS_TEXT[r.status] || r.status;
             normalizeDates(r, ['requested_date']);
+            if (r.hub !== undefined) r.hub_info = hubOf.get(r.hub) || null;
         }
         return rows;
     }
@@ -82,7 +85,7 @@ class KvRequest extends Model {
         const rows = await this.search(domains);
         return rows.map(r => {
             const tk = r.meta && r.meta.tokhai;
-            if (!tk) throw new KvError(CODES.VALIDATION, `${r.code} chưa có tờ khai gửi hàng (sinh khi Sao Nghệ nhận tại bến — b9)`);
+            if (!tk) throw new KvError(CODES.VALIDATION, `${r.code} chưa có tờ khai gửi hàng (sinh khi đối tác nhận tại bến — b9)`);
             return Object.assign({id: r.id, code: tk.no}, tk);
         });
     }
@@ -131,6 +134,7 @@ class KvRequest extends Model {
         }
         return {
             request: req, lines, checkpoints, trip, roles, notices,
+            hub: (await this._hubsOf([req])).get(req.hub) || null,
             actions: sm.availableActions(req, roles),
             // App tài xế chỉ hiện các nút này (server là nguồn duy nhất quyết định).
             driver_actions: sm.availableActions(req, access.driverRoles(roles)),
@@ -167,6 +171,7 @@ class KvRequest extends Model {
         const rows = await super.search(statusCond.concat(access.scopeDomains(scope)),
             {limit: 100, orderBy: ['updated_at', 'DESC']});
         const can = perm => this.db.app.auth.user_can(u, perm);
+        const hubOf = await this._hubsOf(rows);
         return rows.map(r => {
             normalizeDates(r, ['requested_date']);
             const roles = access.driverRoles(access.rolesFor(u, can, r, r.trip ? tripDriver.get(r.trip) : null));
@@ -175,8 +180,17 @@ class KvRequest extends Model {
                 pickup: r.pickup, drop_point: r.drop_point, requested_date: r.requested_date,
                 pickup_time: r.pickup_time, hn_arrive_time: r.hn_arrive_time, trip: r.trip, total_weight: r.total_weight,
                 my_roles: roles, actions: sm.availableActions(r, roles), updated_at: r.updated_at,
+                hub: hubOf.get(r.hub) || null,
             };
         });
+    }
+
+    /** Kho trung chuyển (mã, tên, đối tác) của các yêu cầu — hiển thị tên đối tác cụ thể (ADR XK-0006). */
+    async _hubsOf(rows){
+        const ids = [...new Set(rows.map(r => r.hub).filter(Boolean))];
+        if (!ids.length) return new Map();
+        const rs = await this.pool.query('SELECT id, code, name, partner FROM kv_hub WHERE id = ANY($1)', [ids]);
+        return new Map(rs.rows.map(h => [h.id, {code: h.code, name: h.name, partner: h.partner}]));
     }
 
     /**

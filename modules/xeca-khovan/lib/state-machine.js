@@ -38,19 +38,19 @@ const S = {
 };
 
 const STATUS_TEXT = {
-    waiting_confirm: 'Chờ Sao Nghệ xác nhận',
-    confirmed: 'Sao Nghệ đã xác nhận',
-    rejected: 'Sao Nghệ từ chối',
+    waiting_confirm: 'Chờ đối tác xác nhận',
+    confirmed: 'Đối tác đã xác nhận',
+    rejected: 'Đối tác từ chối',
     scheduled: 'Đã có lịch nhận',
     hn_assigned: 'Đã phân công tài xế XECA',
     hn_accepted: 'Tài xế XECA đã nhận việc',
     picked_up: 'Đang chuyển ra bến',
-    awaiting_handover: 'Chờ Sao Nghệ nhận tại bến',
-    handed_over: 'Sao Nghệ đã nhận tại bến',
+    awaiting_handover: 'Chờ đối tác nhận tại bến',
+    handed_over: 'Đối tác đã nhận tại bến',
     handover_refused: 'Từ chối nhận tại bến',
-    in_transit: 'Đang về kho Sao Nghệ',
+    in_transit: 'Đang về kho trung chuyển',
     awaiting_stock_in: 'Chờ nhập kho',
-    closed: 'Đã nhập kho Sao Nghệ',
+    closed: 'Đã nhập kho trung chuyển',
     assigned: 'Đã gán tài xế giao',
     shipped: 'Đã xuất kho – đang giao',
     delivered: 'Đã giao – chờ biên bản',
@@ -67,10 +67,10 @@ const LOCKED_FROM = {
 };
 
 const ROLE = {
-    OPS3: 'ops3',       // Vận hành Sao Nghệ
+    OPS3: 'ops3',       // Vận hành đối tác
     OPSX: 'opsx',       // Vận hành XECA
     DRV_HN: 'drv_hn',   // Tài xế XECA chặng Hà Nội (= hn_driver)
-    DRV_SN: 'drv_sn',   // Tài xế Sao Nghệ (= sn_driver chặng 1, = trip.driver chặng 2)
+    DRV_SN: 'drv_sn',   // Tài xế đối tác (= sn_driver chặng 1, = trip.driver chặng 2)
 };
 
 const PHOTO_KINDS = ['goods', 'receipt', 'damage', 'other'];
@@ -174,14 +174,14 @@ function def(leg, name, spec){
     ACTIONS[`${leg}:${name}`] = Object.assign({leg, name}, spec);
 }
 
-// Chặng 1: Kho tổng BTCOM (HN) -> bến Nước Ngầm -> Kho Sao Nghệ
+// Chặng 1: Kho tổng BTCOM (HN) -> bến Nước Ngầm -> Kho trung chuyển
 def(LEG.HN_TO_SN, 'confirm', {
     step: 3, from: [S.WAITING_CONFIRM], to: S.CONFIRMED, roles: [ROLE.OPS3], event: 'transport_request.accepted',
     driverType: '3pl',
     guard: (req, input, deps) => {
         const errors = [];
-        if (!input.sn_driver) errors.push('Phải chọn tài xế Sao Nghệ nhận hàng tại bến');
-        else if (!deps.drivers_ok) errors.push('Người được chọn không phải Tài xế Sao Nghệ (cần role "XECA - Tài xế Sao Nghệ")');
+        if (!input.sn_driver) errors.push('Phải chọn tài xế đối tác nhận hàng tại bến');
+        else if (!deps.drivers_ok) errors.push('Người được chọn không phải Tài xế đối tác (cần role "XECA - Tài xế đối tác")');
         return {errors, patch: {sn_driver: input.sn_driver}};
     },
 });
@@ -194,8 +194,8 @@ def(LEG.HN_TO_SN, 'reassign_sn', {
     driverType: '3pl',
     guard: (req, input, deps) => {
         const errors = [];
-        if (!input.sn_driver) errors.push('Phải chọn tài xế Sao Nghệ mới');
-        else if (!deps.drivers_ok) errors.push('Người được chọn không phải Tài xế Sao Nghệ (cần role "XECA - Tài xế Sao Nghệ")');
+        if (!input.sn_driver) errors.push('Phải chọn tài xế đối tác mới');
+        else if (!deps.drivers_ok) errors.push('Người được chọn không phải Tài xế đối tác (cần role "XECA - Tài xế đối tác")');
         return {errors, patch: {sn_driver: input.sn_driver, pickup_time: null}};
     },
 });
@@ -232,7 +232,7 @@ def(LEG.HN_TO_SN, 'assign_hn', {
         if (!t || Number.isNaN(t.getTime())){
             errors.push('Phải nhập giờ tài xế XECA có mặt tại bến');
         } else if (req.pickup_time && t.getTime() > new Date(req.pickup_time).getTime() - 30 * MINUTE){
-            errors.push('Giờ có mặt tại bến phải sớm hơn giờ tài xế Sao Nghệ nhận ít nhất 30 phút');
+            errors.push('Giờ có mặt tại bến phải sớm hơn giờ tài xế đối tác nhận ít nhất 30 phút');
         }
         return {errors, patch: {hn_driver: input.hn_driver, hn_arrive_time: t ? t.toISOString() : null}};
     },
@@ -293,7 +293,7 @@ def(LEG.HN_TO_SN, 'start_transit', {
 def(LEG.HN_TO_SN, 'request_stock_in', {
     step: 11, from: [S.IN_TRANSIT], to: S.AWAITING_STOCK_IN, roles: [ROLE.DRV_SN], event: null,
     guard: (req, input, deps, ctx) => ({
-        errors: checkGeofence(deps.geo.warehouse, input, ctx, deps.geo.radius_m, 'kho Sao Nghệ'),
+        errors: checkGeofence(deps.geo.warehouse, input, ctx, deps.geo.radius_m, deps.geo.hub_name || 'kho trung chuyển'),
     }),
 });
 def(LEG.HN_TO_SN, 'stock_in', {
@@ -306,7 +306,7 @@ def(LEG.HN_TO_SN, 'stock_in', {
     },
 });
 
-// Chặng 2: Kho Sao Nghệ -> bưu điện huyện (VNPOST)
+// Chặng 2: Kho trung chuyển -> bưu điện huyện (VNPOST)
 def(LEG.SN_TO_POST, 'confirm', {
     step: 15, from: [S.WAITING_CONFIRM], to: S.CONFIRMED, roles: [ROLE.OPS3], event: 'transport_request.accepted',
     guard: () => ({errors: []}),

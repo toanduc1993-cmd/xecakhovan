@@ -10,9 +10,9 @@ const {getProvider, readSetting, SETTING} = require('./providers');
 const queues = require('./queues');
 
 const STEP_TEXT = {
-    1: 'BTCOM cập nhật yêu cầu', 2: 'Yêu cầu mới từ BTCOM', 3: 'Sao Nghệ xác nhận/từ chối', 4: 'Tài xế Sao Nghệ chốt lịch',
+    1: 'BTCOM cập nhật yêu cầu', 2: 'Yêu cầu mới từ BTCOM', 3: 'Đối tác xác nhận/từ chối', 4: 'Tài xế đối tác chốt lịch',
     5: 'XECA phân công tài xế', 6: 'Tài xế XECA nhận việc', 7: 'Đã nhận hàng tại kho tổng', 8: 'Yêu cầu bàn giao tại bến',
-    9: 'Bàn giao tại bến', 10: 'Bắt đầu vận chuyển về kho', 11: 'Yêu cầu nhập kho', 12: 'Đã nhập kho Sao Nghệ',
+    9: 'Bàn giao tại bến', 10: 'Bắt đầu vận chuyển về kho', 11: 'Yêu cầu nhập kho', 12: 'Đã nhập kho trung chuyển',
     14: 'Lệnh giao bưu điện mới', 15: 'Xác nhận lệnh giao', 16: 'Gán chuyến giao', 17: 'Xuất kho',
     18: 'Đã giao bưu điện', 19: 'Hoàn tất giao', 20: 'Đã lưu biên bản',
 };
@@ -32,10 +32,10 @@ function formatMessage(n){
 const DRIVER_ACTION_TEXT = {
     schedule: 'Chốt lịch nhận hàng tại bến', accept_hn: 'Nhận việc', pick_up: 'Nhận hàng tại kho tổng',
     request_handover: 'Yêu cầu bàn giao tại bến', receive_handover: 'Nhận hàng tại bến',
-    start_transit: 'Bắt đầu vận chuyển về kho', request_stock_in: 'Yêu cầu nhập kho Sao Nghệ',
+    start_transit: 'Bắt đầu vận chuyển về kho', request_stock_in: 'Yêu cầu nhập kho trung chuyển',
     ship: 'Nhận hàng xuất kho', deliver: 'Giao cho bưu điện', complete: 'Hoàn tất giao',
 };
-const STOP_TEXT = {[S.CANCELLED]: 'Yêu cầu đã huỷ — dừng thực hiện', [S.REJECTED]: 'Sao Nghệ từ chối yêu cầu — dừng thực hiện'};
+const STOP_TEXT = {[S.CANCELLED]: 'Yêu cầu đã huỷ — dừng thực hiện', [S.REJECTED]: 'Đối tác từ chối yêu cầu — dừng thực hiện'};
 
 /**
  * Ai nhận push và nội dung (SPEC §6.1): tài xế có việc cần làm tiếp; huỷ/từ chối thì mọi tài xế đang được gán.

@@ -42,6 +42,15 @@ const ingestSchema = {
                 requested_date: date,
                 pickup: point,
                 drop_point: point,
+                // Kho trung chuyển của đối tác (ADR XK-0006)
+                hub: {
+                    type: 'object', required: ['code'], additionalProperties: false,
+                    properties: {
+                        code: {type: 'string', minLength: 1, maxLength: 50}, name: {type: 'string', maxLength: 250},
+                        partner: {type: 'string', maxLength: 50}, address: {type: 'string', maxLength: 1000},
+                        lat: {type: 'number', minimum: -90, maximum: 90}, lng: {type: 'number', minimum: -180, maximum: 180},
+                    },
+                },
                 reason: {type: 'string', maxLength: 250},
                 lines: {
                     type: 'array', minItems: 1, maxItems: 500,

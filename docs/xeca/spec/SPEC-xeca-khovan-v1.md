@@ -100,6 +100,21 @@
 
 Mọi bảng có `created_at`, `updated_at` (TIMESTAMPTZ); FK và `created_at` có index.
 
+## 2b. Kho trung chuyển — `kv_hub` (ADR XK-0006)
+- **Cột:**
+  - `id` UUID, `code` (duy nhất, = mã kho Lilog), `name`, `partner`, `address`, `lat`, `lng`;
+  - `station_name`, `station_lat`, `station_lng`, `radius_m`;
+  - `receiver_name`, `receiver_address`, `receiver_id_no`, `receiver_phone`;
+  - `carrier_name`, `carrier_address`, `carrier_phone`;
+  - `route`, `active`.
+- **Ingest:** `payload.hub = {code, name, partner, address, lat, lng}` **bắt buộc** khi tạo → upsert theo `code`, chỉ các trường đó; `kv_request.hub` = id hub. Thiếu hub → `VALIDATION`.
+- **Geofence:**
+  - b8 dùng `station_lat/lng`, b11 dùng `lat/lng`, bán kính `radius_m` (mặc định 500);
+  - hub chưa có toạ độ thì không kiểm tra. **Không** fallback về setting.
+- **Tờ khai b9** (§6.4): người nhận, đơn vị vận tải, tuyến **chỉ** lấy từ hub (đơn vị vận tải trống → "Nhà xe <đối tác>"). Người gửi là setting `xeca-khovan.tokhai.sender.*` (BTCOM).
+- **Web:** menu *Kho trung chuyển*, quyền `kv_manage`. Sửa điểm bàn giao, bán kính, thông tin tờ khai; cột "Thiếu cấu hình" cảnh báo hub chưa đủ.
+- **Nhãn:** giao diện dùng "đối tác" / "kho trung chuyển"; tên cụ thể lấy từ `hub.partner`, `hub.name`. Vai trò "XECA - Tài xế đối tác" (tự đổi tên từ "XECA - Tài xế Sao Nghệ" khi cài).
+
 ## 3. State machine
 
 Nguồn duy nhất: `lib/state-machine.js`. Mỗi action là `{from[], to, roles, step, guard}`. `transition(id, action, input, ctx)`:
@@ -123,11 +138,11 @@ Nếu `op_id` đã tồn tại thì trả lại kết quả cũ, không làm l�
 | accept_hn | 6 | hn_assigned | hn_accepted | DRV-HN (= hn_driver) | |
 | decline_hn | 6 | hn_assigned | scheduled | DRV-HN | `reason`; xoá `hn_driver` |
 | pick_up | 7 | hn_accepted | picked_up | DRV-HN | Đủ mọi dòng; lệch thì phải có `reason`; ≥ 1 ảnh; `confirm_method` + `confirm_by` (thủ kho BTCOM). **Khoá sửa nguồn** |
-| request_handover | 8 | picked_up | awaiting_handover | DRV-HN | Trong 500 m quanh `xeca-khovan.geo.station`, hoặc có `reason`. Sinh mã 6 số vào `meta.handover` |
+| request_handover | 8 | picked_up | awaiting_handover | DRV-HN | Trong `radius_m` quanh điểm bàn giao của hub (`kv_hub.station_lat/lng`), hoặc có `reason`. Sinh mã 6 số vào `meta.handover` |
 | receive_handover | 9 | awaiting_handover | handed_over | DRV-SN | Đủ dòng; `qty ≤` số b7; lệch thì cần `reason` + ảnh; nếu gửi `handover_code` thì phải khớp |
 | refuse_handover | 9 | awaiting_handover | handover_refused | DRV-SN | `reason` + ≥ 1 ảnh |
 | start_transit | 10 | handed_over | in_transit | DRV-SN | |
-| request_stock_in | 11 | in_transit | awaiting_stock_in | DRV-SN | Trong 500 m quanh `xeca-khovan.geo.warehouse`, hoặc có `reason` |
+| request_stock_in | 11 | in_transit | awaiting_stock_in | DRV-SN | Trong `radius_m` quanh kho của hub (`kv_hub.lat/lng`), hoặc có `reason` |
 | stock_in | 12–13 | awaiting_stock_in | closed | OPS3 | Đủ dòng; `qty ≤` số b9; `lot` + `expired_date` bắt buộc; lệch thì cần `reason` + ảnh. Ghi 2 checkpoint (12, 13) |
 | cancel | — | mọi trạng thái trước picked_up | cancelled | SRC | |
 
@@ -309,13 +324,12 @@ Envelope chuẩn với `source` = `xeca-khovan`. `payload` gồm:
 ## 8. Cấu hình (`res.setting`, module xeca-khovan)
 | Khoá | Ý nghĩa |
 |---|---|
-| `xeca-khovan.geo.station` | lat,lng văn phòng Sao Nghệ, bến Nước Ngầm |
-| `xeca-khovan.geo.warehouse` | lat,lng Kho SN Nghi Lộc |
-| `xeca-khovan.geo.radius_m` | Mặc định 500 |
 | `xeca-khovan.telegram.ops_group` | chat_id nhóm Telegram vận hành |
 | `xeca-khovan.owner.default` | Mã chủ hàng mặc định (`BTCOM`) |
 | `xeca-khovan.lilog.provider` | ID bản ghi Service Provider gửi sự kiện về Lilog (mặc định `xeca-lilog-btcom`) |
 | `xeca-khovan.telegram.provider` | ID bản ghi Service Provider Telegram (mặc định `telegram`) |
+
+Toạ độ kho, điểm bàn giao, bán kính geofence và bên nhận trên tờ khai nằm trong bảng `kv_hub` (§2b), không trong setting.
 
 Thông tin kết nối (url, token) **không** nằm trong `config/` hay `res.setting`. Chúng nằm trong System → Service Providers, lưu mã hoá.
 

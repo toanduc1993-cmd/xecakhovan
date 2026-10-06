@@ -1,19 +1,11 @@
 /**
  * Tờ khai gửi hàng hóa điện tử tại b9 (SPEC §6.4; Luật Đường bộ 2024 Điều 68; TT 36/2024/TT-BGTVT).
- * Chụp dữ liệu 1 lần khi Sao Nghệ nhận hàng tại bến -> kv_request.meta.tokhai (không đổi về sau).
- * Thông tin các bên lấy từ setting xeca-khovan.tokhai.* (quyết định D11 — hệ thống không tự quyết pháp nhân).
+ * Chụp dữ liệu 1 lần khi đối tác nhận hàng tại bến -> kv_request.meta.tokhai (không đổi về sau).
+ * Người gửi lấy từ setting xeca-khovan.tokhai.sender.*; người nhận / đơn vị vận tải / tuyến từ kho trung chuyển (kv_hub).
  */
-const PARTY_FIELDS = {
-    sender: ['name', 'address', 'id_no', 'phone'],
-    receiver: ['name', 'address', 'id_no', 'phone'],
-    carrier: ['name', 'address', 'phone'],
-};
-const DEFAULTS = {
-    'sender.name': 'Công ty BTCOM',
-    'receiver.name': 'Kho Sao Nghệ',
-    'carrier.name': 'Nhà xe Sao Nghệ',
-    route: 'Bến xe Nước Ngầm (Hà Nội) → Kho Sao Nghệ (Nghi Lộc, Nghệ An)',
-};
+// Chỉ người gửi (BTCOM) nằm trong setting; người nhận / đơn vị vận tải / tuyến thuộc kho trung chuyển (kv_hub, ADR XK-0006).
+const PARTY_FIELDS = {sender: ['name', 'address', 'id_no', 'phone']};
+const DEFAULTS = {'sender.name': 'Công ty BTCOM'};
 const LABEL = {
     sender: 'Người gửi', receiver: 'Người nhận', carrier: 'Đơn vị vận tải',
     name: 'tên', address: 'địa chỉ', id_no: 'số định danh cá nhân / MST', phone: 'điện thoại',
@@ -29,18 +21,14 @@ function settingDefs(){
                 description: 'In trên tờ khai gửi hàng hóa tại b9 (Luật Đường bộ 2024 Điều 68)', _value: DEFAULTS[key] || '-'});
         }
     }
-    out.push({id: 'xeca-khovan.tokhai.route', name: 'Tờ khai gửi hàng — tuyến', description: 'Điểm nhận hàng → điểm đến', _value: DEFAULTS.route});
     return out;
 }
 
-async function loadParties(client){
-    const rs = await client.query("SELECT id, _value FROM res_setting WHERE id LIKE 'xeca-khovan.tokhai.%'");
+/** Người gửi (BTCOM) từ setting xeca-khovan.tokhai.sender.*. */
+async function loadSender(client){
+    const rs = await client.query("SELECT id, _value FROM res_setting WHERE id LIKE 'xeca-khovan.tokhai.sender.%'");
     const v = Object.fromEntries(rs.rows.map(r => [r.id.replace('xeca-khovan.tokhai.', ''), r._value === '-' ? '' : r._value]));
-    const out = {route: v.route || DEFAULTS.route};
-    for (const [party, fields] of Object.entries(PARTY_FIELDS)){
-        out[party] = Object.fromEntries(fields.map(f => [f, v[`${party}.${f}`] ?? DEFAULTS[`${party}.${f}`] ?? '']));
-    }
-    return out;
+    return Object.fromEntries(PARTY_FIELDS.sender.map(f => [f, v[`sender.${f}`] ?? DEFAULTS[`sender.${f}`] ?? '']));
 }
 
 const pad = n => String(n).padStart(2, '0');
@@ -82,13 +70,14 @@ function buildToKhai(p){
     };
 }
 
-/** Chụp tờ khai trong transaction b9. */
+/** Chụp tờ khai trong transaction b9. Người nhận / vận tải / tuyến theo kho trung chuyển của yêu cầu (ADR XK-0006). */
 async function snapshot(client, {req, lines, received, user, input, at}){
-    const parties = await loadParties(client);
+    const hubs = require('./hubs');
+    const parties = hubs.partiesFor(await hubs.loadHub(client, req.hub), await loadSender(client));
     const names = await client.query('SELECT id, name FROM res_party WHERE id = ANY($1)', [[req.hn_driver, user.party_id].filter(Boolean)]);
     const nameOf = id => (names.rows.find(r => r.id === id) || {}).name || '';
     return buildToKhai({req, lines, received, parties, at, vehiclePlate: input.vehicle_plate,
         handedBy: nameOf(req.hn_driver), receivedBy: nameOf(user.party_id) || user.username});
 }
 
-module.exports = {settingDefs, loadParties, buildToKhai, snapshot, vnTime, PRINT_CATEGORY: 'xk.printable.tokhai'};
+module.exports = {settingDefs, loadSender, buildToKhai, snapshot, vnTime, PRINT_CATEGORY: 'xk.printable.tokhai'};

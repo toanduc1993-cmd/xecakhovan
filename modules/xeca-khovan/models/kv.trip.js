@@ -57,7 +57,7 @@ class KvTrip extends Model {
         const data = Object.assign({}, args);
         delete data.status;
         if (data.driver !== undefined && !(await driverHasType(this.pool, data.driver, '3pl'))){
-            throw new KvError(CODES.VALIDATION, 'Tài xế chuyến giao phải là Tài xế Sao Nghệ (role "XECA - Tài xế Sao Nghệ")');
+            throw new KvError(CODES.VALIDATION, 'Tài xế chuyến giao phải là Tài xế đối tác (role "XECA - Tài xế đối tác")');
         }
         if (data.vehicle && (data.capacity_kg === undefined || data.capacity_kg === null || data.capacity_kg === '')){
             const v = await this.pool.query('SELECT weight_capacity FROM tp_vehicle WHERE id = $1', [data.vehicle]);

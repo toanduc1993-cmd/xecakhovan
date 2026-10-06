@@ -1,0 +1,119 @@
+extends /layout
+block vars
+  - var title = "Kho trung chuyển"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+      span.kt-subheader__desc Kho của đối tác. Mã, tên, địa chỉ, toạ độ kho do Lilog gửi sang; điểm bàn giao và thông tin tờ khai nhập ở đây (ADR XK-0006)
+block main
+  .row
+    .col-lg-5
+      .kt-portlet
+        .kt-portlet__body.kt-portlet__body--fit
+          table.table.table-hover.mb-0
+            thead
+              tr
+                th Đối tác
+                th Kho
+                th Thiếu cấu hình
+            tbody
+              tr(v-for="h in hubs", :key="h.id", @click="select(h)", style="cursor:pointer;", :class="{'kt-bg-light-brand': form && form.id === h.id}")
+                td {{h.partner || '—'}}
+                td
+                  div {{h.name}}
+                  small.kt-font-muted {{h.code}}{{h.active ? '' : ' · ngưng'}}
+                td(style="font-size:12px;")
+                  span.kt-font-danger(v-for="m in missing(h)") {{m}}<br>
+              tr(v-if="!hubs.length")
+                td.kt-font-muted(colspan="3") Chưa có kho trung chuyển — tự tạo khi Lilog gửi yêu cầu đầu tiên tới kho đó
+    .col-lg-7(v-if="form")
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title {{form.partner || ''}} · {{form.name}}
+        .kt-portlet__body
+          p.kt-font-muted(style="font-size:12px;") {{form.address || 'Chưa có địa chỉ'}} · toạ độ kho: {{form.lat ? form.lat + ', ' + form.lng : 'chưa có (sửa địa chỉ kho trên Lilog)'}}
+          h6 Điểm bàn giao tại bến (b8/b9)
+          .row
+            .col-md-6.form-group
+              label Tên điểm
+              input.form-control(v-model="form.station_name", placeholder="vd: Văn phòng tại bến xe Nước Ngầm")
+            .col-md-3.form-group
+              label Vĩ độ
+              input.form-control(v-model="form.station_lat")
+            .col-md-3.form-group
+              label Kinh độ
+              input.form-control(v-model="form.station_lng")
+          .row
+            .col-md-4.form-group
+              label Bán kính geofence (m)
+              input.form-control(type="number", v-model.number="form.radius_m", placeholder="500")
+            .col-md-4.form-group
+              label Hoạt động
+              div
+                input(type="checkbox", v-model="form.active")
+          h6 Tờ khai gửi hàng (b9)
+          .row
+            .col-md-6.form-group
+              label Người nhận
+              input.form-control(v-model="form.receiver_name", :placeholder="form.name")
+            .col-md-6.form-group
+              label Số định danh / MST người nhận
+              input.form-control(v-model="form.receiver_id_no")
+            .col-md-8.form-group
+              label Địa chỉ người nhận
+              input.form-control(v-model="form.receiver_address", :placeholder="form.address")
+            .col-md-4.form-group
+              label SĐT người nhận
+              input.form-control(v-model="form.receiver_phone")
+            .col-md-6.form-group
+              label Đơn vị vận tải
+              input.form-control(v-model="form.carrier_name", :placeholder="form.partner ? 'Nhà xe ' + form.partner : ''")
+            .col-md-6.form-group
+              label SĐT đơn vị vận tải
+              input.form-control(v-model="form.carrier_phone")
+            .col-md-12.form-group
+              label Địa chỉ đơn vị vận tải
+              input.form-control(v-model="form.carrier_address")
+            .col-md-12.form-group
+              label Tuyến
+              input.form-control(v-model="form.route", placeholder="vd: Bến xe Nước Ngầm (Hà Nội) → Kho Nghi Lộc (Nghệ An)")
+          button.btn.btn-brand(:disabled="busy", @click="save") Lưu
+block script
+  script.
+    var FIELDS = ['station_name', 'station_lat', 'station_lng', 'radius_m', 'receiver_name', 'receiver_address', 'receiver_id_no',
+      'receiver_phone', 'carrier_name', 'carrier_address', 'carrier_phone', 'route', 'active'];
+    var app = new Vue({
+      el: '#vueapp',
+      data: {hubs: [], form: null, busy: false},
+      created: function(){ this.load(); },
+      methods: {
+        call: function(method, args){
+          return this.$http.post('#{url("common-model-execute")}', {model: 'kv.hub', method: method, args: args})
+            .then(function(res){ if (!res.body.ok) throw new Error(res.body.message); return res.body.result; });
+        },
+        load: function(){
+          var vm = this;
+          vm.call('search', [[], {orderBy: ['partner', 'ASC'], limit: 200}]).then(function(r){ vm.hubs = r; })
+            .catch(function(e){ toastr.error(e.message); });
+        },
+        missing: function(h){
+          var m = [];
+          if (!h.lat) m.push('toạ độ kho');
+          if (!h.station_lat) m.push('điểm bàn giao');
+          if (!h.receiver_id_no) m.push('MST người nhận');
+          if (!h.route) m.push('tuyến');
+          return m;
+        },
+        select: function(h){ this.form = JSON.parse(JSON.stringify(h)); },
+        save: function(){
+          var vm = this, data = {id: vm.form.id};
+          FIELDS.forEach(function(k){ data[k] = vm.form[k]; });
+          vm.busy = true;
+          vm.call('write', [data]).then(function(){ toastr.success('Đã lưu'); vm.load(); })
+            .catch(function(e){ toastr.error(e.message); })
+            .then(function(){ vm.busy = false; });
+        }
+      }
+    });

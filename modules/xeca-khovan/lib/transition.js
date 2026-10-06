@@ -11,9 +11,9 @@ const crypto = require('crypto');
 const sm = require('./state-machine');
 const access = require('./access');
 const tokhai = require('./tokhai');
+const hubs = require('./hubs');
 const {assertValid} = require('./validators');
 const {KvError, CODES} = require('./errors');
-const {parsePoint} = require('./geo');
 const queues = require('./queues');
 const auth = require('../auth');
 const {driverHasType} = require('./drivers');
@@ -43,17 +43,6 @@ async function loadScope(client, db, user){
     return access.buildScope(user, can, owners, trips);
 }
 
-async function loadSettings(client){
-    const rs = await client.query(
-        "SELECT id, _value FROM res_setting WHERE id IN ('xeca-khovan.geo.station', 'xeca-khovan.geo.warehouse', 'xeca-khovan.geo.radius_m')");
-    const map = Object.fromEntries(rs.rows.map(r => [r.id, r._value]));
-    const radius = parseInt(map['xeca-khovan.geo.radius_m'], 10);
-    return {
-        station: parsePoint(map['xeca-khovan.geo.station']),
-        warehouse: parsePoint(map['xeca-khovan.geo.warehouse']),
-        radius_m: Number.isFinite(radius) && radius > 0 ? radius : 500,
-    };
-}
 
 async function loadRefQty(client, requestId, step){
     const ref = new Map();
@@ -199,7 +188,8 @@ async function act(db, user, id, action, input = {}, ctx = {}){
             trip,
             trip_weight: trip ? Number((await client.query(
                 'SELECT COALESCE(SUM(total_weight), 0) AS w FROM kv_request WHERE trip = $1 AND id <> $2', [trip.id, id])).rows[0].w) : 0,
-            geo: await loadSettings(client),
+            // Geofence theo kho trung chuyển của yêu cầu (ADR XK-0006).
+            geo: hubs.geoFor(await hubs.loadHub(client, req.hub)),
             now: new Date(),
         };
 

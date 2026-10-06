@@ -37,6 +37,8 @@ let db;
 const U = {};
 const P = {};
 const OWNER = {};
+// Kho trung chuyển của đối tác (ADR XK-0006) — payload tạo yêu cầu bắt buộc có hub.
+const HUB = {code: 'IT_HUB_SN', name: 'Kho Nghi Lộc', partner: 'Sao Nghệ', address: 'Nghi Lộc, Nghệ An'};
 
 function user(name, party, perms){
     return {username: name, party_id: party, admin: false, perms};
@@ -118,16 +120,22 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13)
         const e = env('transport_request.created', {
             source_id: 'VD-1001', source_code: 'VD1001', inventory_id: 501, inventory_code: 'PCK501', leg: 1,
             owner_code: 'BTCOM', requested_date: ymd(pickupAt),
-            pickup: {name: 'Kho tổng BTCOM', address: 'Hà Nội'}, drop_point: {name: 'Kho Sao Nghệ', address: 'Nghi Lộc'},
+            pickup: {name: 'Kho tổng BTCOM', address: 'Hà Nội'}, drop_point: {name: 'Kho Sao Nghệ', address: 'Nghi Lộc'}, hub: HUB,
             lines: [
                 {source_line_id: 1, product_code: 'GAO25', product_name: 'Gạo 25kg', unit: 'Bao', qty: 40, weight: 1000},
                 {source_line_id: 2, product_code: 'DAU1L', product_name: 'Dầu ăn 1L', unit: 'Thùng', qty: 10, weight: 120},
             ],
         });
+        const noHub = JSON.parse(JSON.stringify(e));
+        delete noHub.payload.hub;
+        noHub.event_id = crypto.randomUUID();
+        await rejects(model(U.src).ingest(noHub), 'VALIDATION');
         const r = await model(U.src).ingest(e);
         assert.equal(r.status, S.WAITING_CONFIRM);
         assert.match(r.code, /^KV1-\d{6}-\d{5}$/);
         t.id = r.request_id;
+        const hub = (await q('SELECT h.code, h.partner FROM kv_request r JOIN kv_hub h ON h.id = r.hub WHERE r.id = $1', [t.id]))[0];
+        assert.deepEqual(hub, {code: 'IT_HUB_SN', partner: 'Sao Nghệ'}, 'yêu cầu gắn kho trung chuyển');
         const again = await model(U.src).ingest(e);
         assert.equal(again.duplicate, true);
         assert.equal(again.request_id, t.id);
@@ -294,7 +302,7 @@ describe('Chặng 2 — Kho Sao Nghệ → bưu điện huyện (b14–b20)', ()
 
     it('should require BTCOM-selected lots on leg-2 lines (b14)', async () => {
         const payload = {source_id: 'VD-2001', leg: 2, owner_code: 'BTCOM', requested_date: ymd(new Date()),
-            pickup: {name: 'Kho Sao Nghệ'}, drop_point: {name: 'Bưu điện Nghi Lộc'},
+            pickup: {name: 'Kho Sao Nghệ'}, drop_point: {name: 'Bưu điện Nghi Lộc'}, hub: HUB,
             lines: [{source_line_id: 11, product_code: 'GAO25', product_name: 'Gạo 25kg', qty: 20, weight: 500}]};
         await rejects(model(U.src).ingest(env('transport_request.created', payload)), 'VALIDATION');
         payload.lines[0].lot = 'G2610';
@@ -346,7 +354,7 @@ describe('Chặng 2 — Kho Sao Nghệ → bưu điện huyện (b14–b20)', ()
     });
 
     it('should cancel from source before lock and reopen rejected requests on update', async () => {
-        const base = {leg: 2, owner_code: 'BTCOM', requested_date: ymd(new Date()), pickup: {name: 'Kho SN'}, drop_point: {name: 'BĐ'},
+        const base = {leg: 2, owner_code: 'BTCOM', requested_date: ymd(new Date()), pickup: {name: 'Kho SN'}, drop_point: {name: 'BĐ'}, hub: HUB,
             lines: [{source_line_id: 21, product_code: 'X', product_name: 'X', qty: 1, weight: 1, lot: 'L'}]};
         const a = await model(U.src).ingest(env('transport_request.created', Object.assign({source_id: 'VD-3001'}, base)));
         await act(U.sn_ops, a.request_id, 'reject', {reason: 'Thiếu tồn'});

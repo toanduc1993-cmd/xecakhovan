@@ -19,7 +19,7 @@ block main
             label Ngày giao
             input.form-control(type="date", v-model="form.delivery_date")
           .form-group
-            label Tài xế (Sao Nghệ)
+            label Tài xế (đối tác)
             select.form-control(v-model.number="form.driver")
               option(v-for="d in drivers", :value="d.id") {{d.name}}
           .form-group
