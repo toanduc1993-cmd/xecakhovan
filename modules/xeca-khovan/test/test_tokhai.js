@@ -39,11 +39,9 @@ describe('Tờ khai gửi hàng hóa (Luật Đường bộ 2024 Điều 68)', (
         assert.equal(vnTime(new Date('2026-12-31T17:30:00Z')), '01/01/2027 00:30');
     });
 
-    it('should expose editable settings for all parties with URD defaults (D11)', () => {
+    it('should keep only the sender (BTCOM) in settings — receiver/carrier/route belong to the hub (ADR XK-0006)', () => {
         const ids = settingDefs().map(s => s.id);
-        for (const k of ['sender.name', 'sender.id_no', 'receiver.address', 'carrier.phone', 'route']){
-            assert.ok(ids.includes(`xeca-khovan.tokhai.${k}`), k);
-        }
+        assert.deepEqual(ids.sort(), ['address', 'id_no', 'name', 'phone'].map(f => `xeca-khovan.tokhai.sender.${f}`).sort());
         assert.equal(settingDefs().find(s => s.id === 'xeca-khovan.tokhai.sender.name')._value, 'Công ty BTCOM');
     });
 

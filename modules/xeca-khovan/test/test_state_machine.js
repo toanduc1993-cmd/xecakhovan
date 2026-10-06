@@ -52,7 +52,7 @@ describe('KvRequest state machine — định nghĩa', () => {
 describe('KvRequest chặng 1 — guard', () => {
     it('should reject confirm when sn_driver missing', () => {
         const r = run(1, 'confirm', {}, {});
-        assert.match(r.errors[0], /tài xế Sao Nghệ/);
+        assert.match(r.errors[0], /tài xế đối tác/);
     });
 
     it('should reject reject-without-reason', () => {

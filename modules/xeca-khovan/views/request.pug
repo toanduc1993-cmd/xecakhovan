@@ -6,7 +6,7 @@ block subheader
     .kt-subheader__main
       a.btn.btn-sm.btn-clean.mr-2(href=url('kv-requests')) ‹ Danh sách
       h3.kt-subheader__title {{r.code || '…'}}
-      span.kt-subheader__desc(v-if="r.code") Chặng {{r.leg}} · {{statusText[r.status]}} · v{{r.version}}
+      span.kt-subheader__desc(v-if="r.code") Chặng {{r.leg}}{{hub ? ' · ' + hub.partner + ' (' + hub.name + ')' : ''}} · {{statusText[r.status]}} · v{{r.version}}
     //- Tờ khai gửi hàng hóa sinh tại b9 (SPEC §6.4) — mẫu sửa ở Cài đặt hệ thống → Mẫu In (danh mục xk.printable.tokhai)
     .kt-subheader__toolbar(v-if="r.meta && r.meta.tokhai")
       a.btn.btn-sm.btn-brand.mr-2(:href="printUrl('pdf')", target="_blank") In tờ khai gửi hàng (PDF)
@@ -126,10 +126,10 @@ block main
             h3.kt-portlet__head-title {{actionText[form.action]}}
         .kt-portlet__body
           .form-group(v-if="needs('sn_driver')")
-            label Tài xế Sao Nghệ
+            label Tài xế đối tác
             select.form-control(v-model.number="form.input.sn_driver")
               option(v-for="d in drivers3pl", :value="d.id") {{d.name}}
-            small.kt-font-muted(v-if="!drivers3pl.length") Chưa có tài khoản nào có role "XECA - Tài xế Sao Nghệ"
+            small.kt-font-muted(v-if="!drivers3pl.length") Chưa có tài khoản nào có role "XECA - Tài xế đối tác"
           .form-group(v-if="needs('hn_driver')")
             label Tài xế XECA
             select.form-control(v-model.number="form.input.hn_driver")
@@ -174,7 +174,7 @@ block main
 block script
   script.
     var ACTION_TEXT = {
-      confirm: 'Xác nhận', reject: 'Từ chối', reassign_sn: 'Đổi tài xế Sao Nghệ', assign_hn: 'Phân công tài xế XECA',
+      confirm: 'Xác nhận', reject: 'Từ chối', reassign_sn: 'Đổi tài xế đối tác', assign_hn: 'Phân công tài xế XECA',
       stock_in: 'Nhập kho (lô, hạn dùng)', propose_lot_change: 'Đề xuất đổi lô / báo thiếu', assign_trip: 'Gán vào chuyến giao',
       unassign_trip: 'Gỡ khỏi chuyến', mark_printed: 'Đã in phiếu giao', archive: 'Đã nhận biên bản giấy'
     };
@@ -187,7 +187,7 @@ block script
       data: {
         id: new URLSearchParams(location.search).get('id'),
         statusText: !{JSON.stringify(kv.statusText)}, actionText: ACTION_TEXT,
-        r: {}, lines: [], checkpoints: [], notices: [], trip: null, actions: [], drivers: [], drivers3pl: [], driversXeca: [], trips: [],
+        r: {}, lines: [], checkpoints: [], notices: [], hub: null, trip: null, actions: [], drivers: [], drivers3pl: [], driversXeca: [], trips: [],
         form: {action: null, input: {}, hn_arrive_local: ''}, errors: [], busy: false
       },
       computed: {
@@ -211,6 +211,7 @@ block script
           vm.api('detail', [vm.id]).then(function(d){
             vm.r = d.request; vm.lines = d.lines; vm.checkpoints = d.checkpoints; vm.trip = d.trip; vm.actions = d.actions;
             vm.notices = d.notices || [];
+            vm.hub = d.hub || null;
           }).catch(function(e){ toastr.error(e.message); });
         },
         loadDrivers: function(){

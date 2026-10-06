@@ -1,5 +1,5 @@
 /**
- * Loại tài xế (XECA / Sao Nghệ) theo quyền của tài khoản gắn với party tài xế.
+ * Loại tài xế (XECA / đối tác) theo quyền của tài khoản gắn với party tài xế.
  * Dùng khi vận hành GÁN việc (b3, b5, b16) để không gán nhầm loại, và để lọc danh sách chọn tài xế.
  * Tài xế = có bản ghi tp_driver + tài khoản đang hoạt động có quyền loại tương ứng (admin: mọi loại).
  */
@@ -7,7 +7,7 @@ const auth = require('../auth');
 
 const DRIVER_TYPE = {
     xeca: {perm: auth.DRIVER_XECA.id, label: 'Tài xế XECA'},
-    '3pl': {perm: auth.DRIVER_3PL.id, label: 'Tài xế Sao Nghệ'},
+    '3pl': {perm: auth.DRIVER_3PL.id, label: 'Tài xế đối tác'},
 };
 
 // So quyền trong role.granted (CSV) — chuẩn hoá bỏ khoảng trắng, bọc dấu phẩy để khớp nguyên từ.

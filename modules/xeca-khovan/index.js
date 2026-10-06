@@ -12,7 +12,7 @@ const sm = require('./lib/state-machine');
 const {ensureRoles, legacyRolesInUse} = require('./lib/roles');
 
 /**
- * Module XECA Kho vận (ADR XK-0001..0005). Nghiệp vụ luồng 20 bước BTCOM → Sao Nghệ → VNPOST.
+ * Module XECA Kho vận (ADR XK-0001..0005). Nghiệp vụ luồng 20 bước BTCOM → đối tác trung chuyển → VNPOST.
  * Thứ tự model quan trọng: kv.trip trước kv.request (quan hệ trip), kv.request trước line/checkpoint.
  */
 const root = {
@@ -24,6 +24,7 @@ const root = {
     startpage: 'kv-requests',
     router: core.Router(),
     models: [
+        'kv.hub',
         'kv.trip',
         'kv.request',
         'kv.request.line',
@@ -39,29 +40,26 @@ const root = {
 root.install = async function(db){
     const Setting = db.getModel('res.setting');
     const settings = [
-        {id: 'xeca-khovan.geo.station', name: 'Toạ độ điểm bàn giao tại bến (lat,lng)', description: 'Văn phòng Sao Nghệ tại bến xe Nước Ngầm', _value: '-'},
-        {id: 'xeca-khovan.geo.warehouse', name: 'Toạ độ kho Sao Nghệ (lat,lng)', description: 'Kho Nghi Lộc', _value: '-'},
-        {id: 'xeca-khovan.geo.radius_m', name: 'Bán kính geofence (m)', description: 'Mặc định 500 m', _value: '500'},
         {id: 'xeca-khovan.telegram.ops_group', name: 'Chat ID nhóm Telegram vận hành', description: 'Nhóm nhận tin — gửi qua provider xeca-khovan.telegram.provider', _value: '-'},
         {id: 'xeca-khovan.owner.default', name: 'Mã chủ hàng mặc định', description: 'Khi yêu cầu nguồn không gửi owner_code', _value: 'BTCOM'},
         {id: 'xeca-khovan.lilog.provider', name: 'Service Provider gửi sự kiện về Lilog BTCOM', description: 'ID bản ghi System → Service Providers (class xeca-lilog-btcom)', _value: 'xeca-lilog-btcom'},
         {id: 'xeca-khovan.telegram.provider', name: 'Service Provider Telegram', description: 'ID bản ghi System → Service Providers (class telegram)', _value: 'telegram'},
         {id: 'xeca-khovan.fcm.provider', name: 'Service Provider thông báo app (FCM)', description: 'ID bản ghi System → Service Providers (class xeca-fcm)', _value: 'xeca-fcm'},
         {id: 'xeca-khovan.notify.backup.xeca', name: 'Người dự phòng — tài xế XECA', description: 'Username (cách nhau dấu phẩy) nhận push khi tài xế XECA chưa xem việc sau 15 phút (URD 8.2)', _value: '-'},
-        {id: 'xeca-khovan.notify.backup.3pl', name: 'Người dự phòng — tài xế Sao Nghệ', description: 'Username (cách nhau dấu phẩy) nhận push khi tài xế Sao Nghệ chưa xem việc sau 15 phút (URD 8.2)', _value: '-'},
+        {id: 'xeca-khovan.notify.backup.3pl', name: 'Người dự phòng — tài xế đối tác', description: 'Username (cách nhau dấu phẩy) nhận push khi tài xế đối tác chưa xem việc sau 15 phút (URD 8.2)', _value: '-'},
     ];
     for (const s of settings.concat(tokhai.settingDefs())){
         await Setting.write(Object.assign({category: 'xeca-khovan', module: 'xeca-khovan', datatype: 'string'}, s), {write_only: true});
     }
     await ensureToKhaiTemplate(db);
-    // Role mặc định: "XECA - Tài xế XECA", "XECA - Tài xế Sao Nghệ" (app tài xế), "XECA - Lilog BTCOM" (tích hợp).
+    // Role mặc định: "XECA - Tài xế XECA", "XECA - Tài xế đối tác" (app tài xế), "XECA - Lilog BTCOM" (tích hợp).
     const created = await ensureRoles(db.pool);
     for (const r of created.filter(x => x.status !== 'exists')){
         db.app.logger.info({role: r.name, status: r.status}, 'xeca-khovan: role mặc định');
     }
     for (const r of await legacyRolesInUse(db.pool)){
         db.app.logger.warn({role: r.name, users: r.users},
-            'xeca-khovan: role cũ chỉ có kv_driver không còn thao tác được — chuyển người dùng sang "XECA - Tài xế XECA" hoặc "XECA - Tài xế Sao Nghệ"');
+            'xeca-khovan: role cũ chỉ có kv_driver không còn thao tác được — chuyển người dùng sang "XECA - Tài xế XECA" hoặc "XECA - Tài xế đối tác"');
     }
     // Bản ghi provider mặc định ở mode 'log' (chưa gửi thật) — đổi sang 'http' + url/token trên UI khi
     // phía Lilog sẵn sàng. Không ghi đè nếu đã có (cấu hình đã mã hoá do người vận hành nhập).
@@ -147,6 +145,7 @@ function jsonCall(method){
 rt.get('kv-requests', '/', render('requests', p.VIEW));
 rt.get('kv-request', '/request', render('request', p.VIEW));
 rt.get('kv-trips', '/trips', render('trips', p.VIEW));
+rt.get('kv-hubs', '/hubs', render('hubs', p.MANAGE));
 rt.post('kv-api-detail', '/api/detail', jsonCall('detail'));
 rt.post('kv-api-act', '/api/act', jsonCall('act'));
 rt.build(root.router);
@@ -154,6 +153,7 @@ rt.build(root.router);
 nav.register([
     {parent: 'root', id: 'kv-requests', url: 'kv-requests', text: 'Yêu cầu vận chuyển', p: p.VIEW},
     {parent: 'root', id: 'kv-trips', url: 'kv-trips', text: 'Chuyến giao bưu điện', p: p.VIEW},
+    {parent: 'root', id: 'kv-hubs', url: 'kv-hubs', text: 'Kho trung chuyển', p: p.MANAGE},
 ]);
 
 root.init = function(app){

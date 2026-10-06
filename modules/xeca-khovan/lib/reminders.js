@@ -10,7 +10,7 @@ const {getProvider, readSetting, SETTING} = require('./providers');
 const {pushToParty, escapeMarkdown} = require('./notifier');
 
 const BACKUP_SETTING = {[ROLE.DRV_HN]: 'xeca-khovan.notify.backup.xeca', [ROLE.DRV_SN]: 'xeca-khovan.notify.backup.3pl'};
-const ROLE_TEXT = {[ROLE.DRV_HN]: 'tài xế XECA', [ROLE.DRV_SN]: 'tài xế Sao Nghệ'};
+const ROLE_TEXT = {[ROLE.DRV_HN]: 'tài xế XECA', [ROLE.DRV_SN]: 'tài xế đối tác'};
 
 /** Danh sách username trong setting ("a, b" -> ['a','b']). */
 function parseUsernames(v){

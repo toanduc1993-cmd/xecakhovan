@@ -114,14 +114,14 @@ Chỉ cần sai một chỗ, như quên chủ hàng (sự cố TO.2609.0001) hay
 
 ### 7.3. Form
 
-| Trường | Chặng 1 — b1: Kho tổng → Kho SN | Chặng 2 — b14: Kho SN → Bưu điện |
+| Trường | Chặng 1 — b1: Kho tổng → kho trung chuyển | Chặng 2 — b14: kho trung chuyển → Bưu điện |
 |---|---|---|
 | Chủ hàng | Chọn trong các chủ hàng được gán (mặc định BTCOM). **Dùng chung cho phiếu và vận đơn** | như chặng 1 |
-| Kho nguồn | Chọn trong các kho người dùng có quyền tạo phiếu | Cố định = Kho SN (`integ.xeca.sn_warehouse`) |
-| Nơi nhận | Cố định = Kho SN | Điểm VNPOST (D-A) |
+| Kho nguồn | Chọn trong các kho người dùng có quyền tạo phiếu | Kho của hub đã chọn (`xeca_hub.warehouse`) |
+| Nơi nhận | Kho của hub đã chọn | Điểm VNPOST (D-A) |
 | Ngày mong muốn | `planned_date` | `planned_date` |
 | Dòng hàng | Sản phẩm, đơn vị, số lượng. Hiện tồn khả dụng tại kho nguồn | Sản phẩm, đơn vị, số lượng + **lô** (D-B). Hiện tồn theo lô, hạn dùng |
-| Người nhận (tên, SĐT) | Mặc định từ cấu hình Kho SN, sửa được | Mặc định từ điểm VNPOST, sửa được |
+| Người nhận (tên, SĐT) | Mặc định từ kho của hub, sửa được | Mặc định từ điểm VNPOST, sửa được |
 | Ghi chú | → phiếu + vận đơn | như chặng 1 |
 
 Hệ thống tự điền, người dùng không chọn:
@@ -167,3 +167,21 @@ Model mới `xeca.request.create(data)`, gọi qua `/system/model/execute`, vali
 | D-A | Nơi nhận chặng 2 lấy từ đâu | Chọn trong khách hàng là **điểm VNPOST** (`rt_customer_ext.pos_type = 'vnpost'`). Địa chỉ, tên, SĐT lấy từ khách hàng |
 | D-B | Chọn lô chặng 2 | **Hệ thống đề xuất FEFO** (hạn gần trước). BTCOM xem và sửa lô từng dòng trước khi gửi (quyết định D3: BTCOM chọn lô) |
 | D-C | Hỏng sau khi đã tạo phiếu + vận đơn (bước 3–4) | **Giữ nháp, cho "Thử lại"** từ màn Liên kết: tiếp tục giữ lô rồi chuyển Sẵn sàng. Không tự xoá, vì xoá tự động phiếu kho dễ sai hơn |
+
+## 8. Kho trung chuyển `xeca_hub` (ADR XK-0006)
+- **Cột:**
+  - `id` UUID, `warehouse` (FK `wh_warehouse`, duy nhất), `receive_location` (FK `wh_location`);
+  - `partner` (tên đối tác: Sao Nghệ, Văn Minh…), `active`.
+- **Nhận ra chặng** (`payload.detectLeg`):
+  - INTERNAL có kho đến thuộc hub đang hoạt động → chặng 1;
+  - SHIP có kho xuất thuộc hub → chặng 2.
+- **b12 `receive`:** dùng `receive_location` của hub ứng với kho đến của phiếu.
+- **Payload:** thêm `hub = {code, name, partner, address, lat, lng}` (kho + `res_address` của kho).
+- **Màn Tạo yêu cầu XECA:**
+  - chặng 1: chọn **hub đến**;
+  - chặng 2: chọn **hub xuất**;
+  - chỉ có một hub thì tự chọn.
+- **Quản lý:**
+  - menu Vận chuyển → XECA → *Kho trung chuyển*, quyền `integ_xeca_manage`;
+  - không có setting / seed: tạo hub trên màn này hoặc bằng `scripts/setup-xeca.js`. Chưa có hub thì màn Tạo yêu cầu XECA báo lỗi.
+

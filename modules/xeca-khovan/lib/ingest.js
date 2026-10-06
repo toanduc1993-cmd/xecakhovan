@@ -6,6 +6,7 @@
  * Idempotent theo event_id (kv_inbox) và (source_system, source_id).
  */
 const crypto = require('crypto');
+const {upsertHub} = require('./hubs');
 const moment = require('moment');
 const sm = require('./state-machine');
 const {assertValid} = require('./validators');
@@ -79,7 +80,7 @@ async function resolveOwner(client, code){
 
 async function handleCreated(client, env, user){
     const p = env.payload;
-    const missing = ['leg', 'requested_date', 'pickup', 'drop_point', 'lines'].filter(k => p[k] === undefined);
+    const missing = ['leg', 'requested_date', 'pickup', 'drop_point', 'lines', 'hub'].filter(k => p[k] === undefined);
     if (missing.length) throw new KvError(CODES.VALIDATION, missing.map(k => `Thiếu ${k}`));
     const lotErrors = checkLeg2Lots(p.leg, p.lines);
     if (lotErrors.length) throw new KvError(CODES.VALIDATION, lotErrors);
@@ -91,18 +92,19 @@ async function handleCreated(client, env, user){
         return {request_id: r.id, code: r.code, status: r.status, existed: true};
     }
     const owner = await resolveOwner(client, p.owner_code);
+    const hub = await upsertHub(client, p.hub);
     const seq = (await client.query("SELECT nextval('kv_request_code_seq') AS n")).rows[0].n;
     const code = `KV${p.leg}-${moment().format('YYMMDD')}-${String(seq).padStart(5, '0')}`;
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     await client.query(
         `INSERT INTO kv_request (id, code, leg, status, version, source_system, source_id, source_code, source_inv_id,
-            source_inv_code, owner, pickup, drop_point, requested_date, total_weight, meta, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,1,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NOW(),NOW())`,
+            source_inv_code, owner, pickup, drop_point, requested_date, total_weight, meta, hub, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,1,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,NOW(),NOW())`,
         [id, code, p.leg, sm.S.WAITING_CONFIRM, env.source, String(p.source_id), p.source_code || null,
             p.inventory_id !== undefined ? String(p.inventory_id) : null, p.inventory_code || null, owner,
             JSON.stringify(p.pickup), JSON.stringify(p.drop_point), p.requested_date, totalWeight(p.lines),
-            JSON.stringify({status_at: now})]);
+            JSON.stringify({status_at: now}), hub]);
     await insertLines(client, id, p.lines);
     if (p.leg === sm.LEG.HN_TO_SN){
         await checkpoint(client, id, 1, 'ingest', null, 'created', user.username, {meta: {event_id: env.event_id}});
@@ -137,12 +139,13 @@ async function handleUpdated(client, env, user){
     if (to !== req.status) meta.status_at = new Date().toISOString();
     if (req.leg === sm.LEG.SN_TO_POST) meta.printed_at = null; // phiếu giao phải in lại theo dữ liệu mới
     const weight = p.lines ? totalWeight(p.lines) : req.total_weight;
+    const hub = p.hub ? await upsertHub(client, p.hub) : null;
     await client.query(
         `UPDATE kv_request SET status=$2, version=version+1, requested_date=COALESCE($3, requested_date),
             pickup=COALESCE($4, pickup), drop_point=COALESCE($5, drop_point), total_weight=$6, meta=$7,
-            source_code=COALESCE($8, source_code), updated_at=NOW() WHERE id=$1`,
+            source_code=COALESCE($8, source_code), hub=COALESCE($9, hub), updated_at=NOW() WHERE id=$1`,
         [req.id, to, p.requested_date || null, p.pickup ? JSON.stringify(p.pickup) : null,
-            p.drop_point ? JSON.stringify(p.drop_point) : null, weight, JSON.stringify(meta), p.source_code || null]);
+            p.drop_point ? JSON.stringify(p.drop_point) : null, weight, JSON.stringify(meta), p.source_code || null, hub]);
     await checkpoint(client, req.id, req.leg === 1 ? 1 : 14, 'source_update', req.status, to, user.username,
         {reason: p.reason, meta: {event_id: env.event_id}});
     return {request_id: req.id, code: req.code, status: to, notify: {step: req.leg === 1 ? 1 : 14, action: 'source_update'}};

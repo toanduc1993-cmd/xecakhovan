@@ -8,8 +8,8 @@ block subheader
     .kt-subheader__toolbar
       select.form-control.form-control-sm.mr-2(v-model="leg", style="width:190px;")
         option(value="") Tất cả chặng
-        option(value="1") Chặng 1 · Kho tổng → Kho SN
-        option(value="2") Chặng 2 · Kho SN → Bưu điện
+        option(value="1") Chặng 1 · Kho tổng → Kho trung chuyển
+        option(value="2") Chặng 2 · Kho trung chuyển → Bưu điện
       select.form-control.form-control-sm.mr-2(v-model="status", style="width:200px;")
         option(value="") Tất cả trạng thái
         option(v-for="(text, key) in statusText", :value="key") {{text}}
@@ -29,6 +29,7 @@ block main
                 tr
                   th Mã
                   th Chặng
+                  th Đối tác
                   th Nguồn (BTCOM)
                   th Ngày yêu cầu
                   th Điểm giao
@@ -40,6 +41,7 @@ block main
                   td
                     a(:href=`'${url('kv-request')}?id=' + r.id`) {{r.code}}
                   td {{r.leg}}
+                  td {{r.hub_info ? r.hub_info.partner + ' · ' + r.hub_info.name : '—'}}
                   td {{r.source_code || r.source_id}}
                   td {{r.requested_date ? r.requested_date.slice(0, 10) : ''}}
                   td {{r.drop_point && r.drop_point.name}}
@@ -48,7 +50,7 @@ block main
                     span.kt-badge.kt-badge--inline(:class="badge(r.status)") {{r.status_text}}
                   td {{fmt(r.updated_at)}}
                 tr(v-if="!rows.length && !busy")
-                  td.kt-font-muted(colspan="8") Không có yêu cầu nào
+                  td.kt-font-muted(colspan="9") Không có yêu cầu nào
           .d-flex.justify-content-between.p-3
             button.btn.btn-sm.btn-secondary(@click="load(page - 1)", :disabled="page === 0 || busy") ‹ Trước
             span.kt-font-muted Trang {{page + 1}} / {{Math.max(1, Math.ceil(total / size))}}

@@ -15,7 +15,7 @@ const UNIQUE_CONSTRAINTS = {
 
 const INDEXES = {
     kv_trip: [{columns: ['driver']}, {columns: ['vehicle']}, {columns: ['created_at']}, {columns: ['delivery_date']}],
-    kv_request: [{columns: ['owner']}, {columns: ['sn_driver']}, {columns: ['hn_driver']}, {columns: ['trip']},
+    kv_request: [{columns: ['owner']}, {columns: ['sn_driver']}, {columns: ['hn_driver']}, {columns: ['trip']}, {columns: ['hub']},
         {columns: ['created_at']}, {columns: ['status', 'leg']}],
     kv_request_line: [{columns: ['request']}, {columns: ['created_at']}],
     kv_checkpoint: [{columns: ['request', 'step']}, {columns: ['created_at']}],
@@ -23,6 +23,7 @@ const INDEXES = {
     kv_outbox: [{columns: ['request', 'seq'], unique: true}, {columns: ['status']}, {columns: ['created_at']}],
     kv_inbox: [{columns: ['request']}, {columns: ['created_at']}],
     // ON CONFLICT (token, username) trong kv.device.register cần UNIQUE này.
+    kv_hub: [{columns: ['created_at']}],
     kv_device: [{columns: ['token', 'username'], unique: true}, {columns: ['party_id']}, {columns: ['created_at']}],
     // (request, party, version) duy nhất: job kv-notify chạy lại không tạo trùng thông báo / lịch nhắc.
     kv_notice: [{columns: ['request', 'party_id', 'version_at_send'], unique: true}, {columns: ['party_id']},

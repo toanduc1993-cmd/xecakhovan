@@ -35,11 +35,11 @@ function workingMsBetween(start, end){
  */
 const RULES = [
     {id: 'confirm_2h', level: 'remind', working: true, limit_ms: 2 * HOUR,
-        applies: r => r.status === S.WAITING_CONFIRM, text: 'Sao Nghệ chưa xác nhận sau 2 giờ làm việc'},
+        applies: r => r.status === S.WAITING_CONFIRM, text: 'Đối tác chưa xác nhận sau 2 giờ làm việc'},
     {id: 'confirm_4h', level: 'alert', working: true, limit_ms: 4 * HOUR,
-        applies: r => r.status === S.WAITING_CONFIRM, text: 'Sao Nghệ chưa xác nhận sau 4 giờ làm việc — XECA liên hệ'},
+        applies: r => r.status === S.WAITING_CONFIRM, text: 'Đối tác chưa xác nhận sau 4 giờ làm việc — XECA liên hệ'},
     {id: 'schedule_2h', level: 'remind', working: true, limit_ms: 2 * HOUR,
-        applies: r => r.leg === LEG.HN_TO_SN && r.status === S.CONFIRMED, text: 'Tài xế Sao Nghệ chưa chốt lịch nhận sau 2 giờ'},
+        applies: r => r.leg === LEG.HN_TO_SN && r.status === S.CONFIRMED, text: 'Tài xế đối tác chưa chốt lịch nhận sau 2 giờ'},
     {id: 'handover_30m', level: 'alert', working: false, limit_ms: 30 * MINUTE,
         applies: r => r.status === S.AWAITING_HANDOVER, text: 'Chờ bàn giao tại bến quá 30 phút'},
     {id: 'transit_18h', level: 'alert', working: false, limit_ms: 18 * HOUR,
