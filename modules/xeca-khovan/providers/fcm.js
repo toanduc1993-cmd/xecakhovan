@@ -63,19 +63,20 @@ class XecaFcmProvider extends BaseProvider {
      * Gửi 1 thông báo tới nhiều token.
      * @param {string[]} tokens
      * @param {{title: string, body: string, data?: object}} message data: giá trị phải là chuỗi (FCM)
-     * @returns {{sent: number, failed: number, invalid: string[], mode: string}} invalid = token cần xoá
+     * @returns {{sent: number, failed: number, invalid: string[], errors: string[], mode: string}} invalid = token cần xoá,
+     *   errors = các mã lỗi FCM khác nhau (ghi kv_notice.push_error)
      */
     async send(tokens, message){
         const list = [...new Set((tokens || []).filter(Boolean))];
-        if (!list.length) return {sent: 0, failed: 0, invalid: [], mode: this.opts.mode};
+        if (!list.length) return {sent: 0, failed: 0, invalid: [], errors: [], mode: this.opts.mode};
         if (this.opts.mode === 'log'){
             this._log('info', {tokens: list.length, title: message.title}, 'xeca-fcm (mode=log) — không gửi đi');
-            return {sent: 0, failed: 0, invalid: [], mode: 'log'};
+            return {sent: 0, failed: 0, invalid: [], errors: [], mode: 'log'};
         }
         if (!this.isConfigured()) throw new Error('Provider xeca-fcm chưa cấu hình service_account (mode=fcm)');
         const data = {};
         for (const [k, v] of Object.entries(message.data || {})) data[k] = v == null ? '' : String(v);
-        const out = {sent: 0, failed: 0, invalid: [], mode: 'fcm'};
+        const out = {sent: 0, failed: 0, invalid: [], errors: [], mode: 'fcm'};
         for (let i = 0; i < list.length; i += MAX_TOKENS){
             const batch = list.slice(i, i + MAX_TOKENS);
             const res = await this._getMessaging().sendEachForMulticast({
@@ -88,7 +89,9 @@ class XecaFcmProvider extends BaseProvider {
             out.sent += res.successCount;
             out.failed += res.failureCount;
             res.responses.forEach((r, j) => {
-                if (!r.success && r.error && INVALID_TOKEN.includes(r.error.code)) out.invalid.push(batch[j]);
+                if (r.success || !r.error) return;
+                if (INVALID_TOKEN.includes(r.error.code)) out.invalid.push(batch[j]);
+                if (!out.errors.includes(r.error.code)) out.errors.push(r.error.code);
             });
         }
         return out;

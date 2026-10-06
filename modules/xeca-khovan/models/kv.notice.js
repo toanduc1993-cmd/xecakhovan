@@ -7,7 +7,7 @@ const required = true;
 /**
  * kv.notice — mỗi lần báo một tài xế có việc cần làm (SPEC §6.2): theo dõi đã xem, nhắc lại 5 phút,
  * báo người dự phòng 15 phút. Ghi bởi lib/notifier.js (adapter fcm) và lib/reminders.js; "đã xem" ghi khi tài xế
- * mở chi tiết (kv.request.detail).
+ * mở chi tiết (kv.request.detail). push_* = kết quả lần gửi đầu (SPEC §6.1), để thấy lỗi FCM trên web.
  */
 class KvNotice extends Model {
     constructor(db){
@@ -24,6 +24,10 @@ class KvNotice extends Model {
             seen_at: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Xem lúc'},
             reminded_at: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Nhắc lại lúc'},
             escalated_at: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Báo dự phòng lúc'},
+            push_status: {datatype: 'VARCHAR(20)', label: 'Kết quả push'},
+            push_sent: {datatype: DATATYPES.INTEGER, label: 'Số máy nhận'},
+            push_error: {datatype: 'VARCHAR(255)', label: 'Lỗi push'},
+            pushed_at: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Push lúc'},
         }, db);
     }
 

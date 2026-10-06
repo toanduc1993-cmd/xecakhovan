@@ -126,7 +126,8 @@ class KvRequest extends Model {
         if (access.driverRoles(roles).length) await markSeen(this.pool, id, this.user.party_id);
         const isOps = roles.includes(sm.ROLE.OPS3) || roles.includes(sm.ROLE.OPSX);
         const notices = isOps ? (await this.pool.query(
-            `SELECT n.role, n.body, n.sent_at, n.seen_at, n.reminded_at, n.escalated_at, p.name AS driver_name
+            `SELECT n.role, n.body, n.sent_at, n.seen_at, n.reminded_at, n.escalated_at, n.push_status, n.push_sent, n.push_error,
+                    p.name AS driver_name
              FROM kv_notice n LEFT JOIN res_party p ON p.id = n.party_id WHERE n.request = $1 ORDER BY n.sent_at`, [id])).rows : undefined;
         // Mã bàn giao chỉ hiển thị cho bên giao (tài xế XECA) và vận hành.
         if (req.meta && req.meta.handover && !roles.includes(sm.ROLE.DRV_HN) && !roles.includes(sm.ROLE.OPSX)){

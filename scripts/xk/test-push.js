@@ -53,6 +53,7 @@ async function main(){
         console.log(`Máy: ${devices.map(d => `${d.platform || '?'} ${d.app_version || ''}`.trim()).join(', ')}`);
         console.log(`mode=${res.mode} gửi được=${res.sent} lỗi=${res.failed}` +
             (res.invalid.length ? ` token hỏng=${res.invalid.length} (sẽ tự xoá ở lần gửi thật)` : ''));
+        if ((res.errors || []).length) console.log(`Mã lỗi FCM: ${res.errors.join(', ')}`);
         if (res.mode === 'log') console.log('Provider đang mode=log — đổi sang "fcm" để gửi thật');
     } finally {
         await db.pool.end();
