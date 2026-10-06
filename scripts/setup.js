@@ -64,6 +64,74 @@ const user = {
     }
 }
 
+/** Mật khẩu ngẫu nhiên 16 ký tự, đủ chữ hoa/thường/số/ký tự đặc biệt (qua chính sách mật khẩu mặc định). */
+function randomPassword(){
+    const crypto = require('crypto');
+    const sets = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789', '!@#$%^&*-_=+'];
+    const all = sets.join('');
+    const pick = s => s[crypto.randomInt(s.length)];
+    const chars = sets.map(pick);
+    while (chars.length < 16) chars.push(pick(all));
+    for (let i = chars.length - 1; i > 0; i--){
+        const j = crypto.randomInt(i + 1);
+        [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    return chars.join('');
+}
+
+const passwd = {
+    command: 'passwd',
+    desc: 'Đặt lại mật khẩu user (mở khoá đăng nhập sai, huỷ refresh token API)',
+    builder: (yargs) => yargs
+        .option('username', {alias: 'u', desc: 'Username', type: 'string', demandOption: true})
+        .option('password', {alias: 'p', desc: 'Mật khẩu mới (bỏ trống = tự sinh ngẫu nhiên, in ra 1 lần)', type: 'string'})
+        .option('force-change', {desc: 'Bắt đổi mật khẩu ở lần đăng nhập tới', type: 'boolean', default: false})
+        .option('keep-sessions', {desc: 'Không huỷ refresh token API (app/thiết bị vẫn đăng nhập)', type: 'boolean', default: false})
+        .example('$0 passwd -u taixe.sn01', 'tự sinh mật khẩu mới')
+        .example('$0 passwd -u admin -p "MatKhauMoi@2026" --force-change', 'đặt mật khẩu cho trước, bắt đổi lần sau'),
+    handler: async (argv) => {
+        argv._handled = true;
+        try {
+            const path = require('path');
+            const _path = path.join('../modules', 'system');
+            for (const file of require(_path).models){
+                app.db.register(file, require(path.join(_path, 'models', file)));
+            }
+            const username = String(argv.username).trim();
+            // Không dùng findForAuth (chỉ lấy user active): reset được cả tài khoản đang bị khoá/tắt.
+            const found = (await app.db.pool.query('SELECT id, username, active FROM account WHERE username = $1', [username])).rows[0];
+            if (!found){
+                console.error(`Không có user "${username}"`);
+                process.exit(1);
+            }
+            const generated = !argv.password;
+            const password = argv.password || randomPassword();
+            // user.write: kiểm tra chính sách mật khẩu (sys.password.policy.*) + băm argon2.
+            await app.db.getModel('user').write({id: found.id, password, login_failure_count: 0,
+                force_change_password: Boolean(argv['force-change'])});
+
+            let revoked = 0;
+            if (!argv['keep-sessions'] && app.db.redis){
+                // Refresh token API lưu theo refresh_token:<userId>:<device> (modules/api/authentication.js).
+                let cursor = '0';
+                do {
+                    const [next, keys] = await app.db.redis.scan(cursor, 'MATCH', `refresh_token:${found.id}:*`, 'COUNT', 200);
+                    cursor = next;
+                    if (keys.length) revoked += await app.db.redis.del(...keys);
+                } while (cursor !== '0');
+            }
+            console.log(`Đã đặt lại mật khẩu cho ${found.username} (id ${found.id})${found.active ? '' : ' — LƯU Ý: tài khoản đang TẮT (active=false)'}`);
+            if (generated) console.log(`Mật khẩu mới: ${password}`);
+            console.log(argv['keep-sessions'] ? 'Giữ nguyên phiên API.' : `Đã huỷ ${revoked} phiên API (refresh token) — app phải đăng nhập lại.`);
+            if (argv['force-change']) console.log('Người dùng phải đổi mật khẩu ở lần đăng nhập tới.');
+        } catch (e) {
+            console.error('Lỗi:', e.message);
+            process.exit(1);
+        }
+        process.exit(0);
+    }
+};
+
 const database = {
     command: 'db',
     desc: 'Quan ly database',
@@ -600,6 +668,7 @@ async function init() {
 
         const argv = await require('yargs')
             .command(user)
+            .command(passwd)
             .command(database)
             .command(install)
             .command(btcom)
