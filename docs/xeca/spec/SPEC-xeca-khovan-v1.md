@@ -265,11 +265,23 @@ Envelope chuẩn với `source` = `xeca-khovan`. `payload` gồm:
   - Tiêu đề = mã yêu cầu; thân = việc cần làm hoặc trạng thái mới. **Không PII.**
   - `data = {type: 'kv_request', request_id, code, username}`. `username` cho app biết tài khoản nhận, để chuyển tài khoản khi mở thông báo.
 - **Token hỏng:** FCM báo `registration-token-not-registered` / `invalid-registration-token` thì xoá dòng `kv_device` đó.
+- **Kết quả gửi** ghi vào `kv_notice` của lần báo đó (§6.2), để vận hành thấy trên web mà không phải xem log server:
+  - `push_status`:
+    - `sent`: ít nhất một máy nhận;
+    - `failed`: FCM từ chối mọi máy;
+    - `error`: lỗi khi gọi FCM (mạng, chứng thực…). Job `kv-notify` vẫn retry, mỗi lần chạy lại ghi đè kết quả;
+    - `no_device`: tài xế chưa đăng ký máy;
+    - `actor`: chỉ có máy của chính người vừa thao tác, nên không gửi;
+    - `logged`: provider đang `mode: 'log'`;
+    - `no_provider`: chưa có Service Provider `xeca-fcm`.
+  - `push_sent` (số máy nhận), `push_error` (mã lỗi FCM hoặc thông điệp lỗi, tối đa 255 ký tự, không PII), `pushed_at`.
+  - Thiếu provider vẫn ghi `kv_notice` và lịch nhắc như bình thường, nhờ đó vẫn báo được người dự phòng qua Telegram.
+  - Chỉ ghi cho lần gửi đầu. Push nhắc lại (5 phút) và push báo dự phòng (15 phút) không ghi kết quả.
 - **Ngoài phạm vi:** thông báo đẩy cho vận hành (vận hành dùng web + Telegram).
 
 ### 6.2. Nhắc lại và "đã xem" (URD 8.2)
 - Mỗi lần §6.1 báo một tài xế có việc cần làm, server ghi một **`kv_notice`**:
-  - cột: `request`, `party_id`, `role`, `action`, `body`, `status_at_send`, `sent_at`, `seen_at`, `reminded_at`, `escalated_at`;
+  - cột: `request`, `party_id`, `role`, `action`, `body`, `status_at_send`, `sent_at`, `seen_at`, `reminded_at`, `escalated_at`, `push_status`, `push_sent`, `push_error`, `pushed_at` (§6.1);
   - ghi **cả khi tài xế chưa có máy đăng ký**, để vẫn nhắc được người dự phòng.
 - **Đã xem:** tài xế mở **chi tiết** yêu cầu (`kv.request.detail`, kể cả mở từ thông báo) thì mọi `kv_notice` chưa xem của party đó trên yêu cầu đó được ghi `seen_at`.
 - **Sau 5 phút** (job trễ `kv-remind`): chưa xem **và** yêu cầu vẫn ở `status_at_send` thì gửi lại push **một lần**, thân tin thêm tiền tố "Nhắc lại: ".
@@ -277,7 +289,7 @@ Envelope chuẩn với `source` = `xeca-khovan`. `payload` gồm:
   - tin vào **nhóm Telegram vận hành**: mã yêu cầu, tên tài xế, việc cần làm;
   - push tới **các tài khoản dự phòng** trong setting (tách bằng dấu phẩy): `xeca-khovan.notify.backup.xeca` cho tài xế XECA, `xeca-khovan.notify.backup.3pl` cho tài xế Sao Nghệ.
 - Tài xế đã làm việc đó (trạng thái đổi) thì không nhắc nữa, dù chưa mở chi tiết.
-- Chi tiết yêu cầu cho vận hành hiện danh sách thông báo: gửi lúc, xem lúc, nhắc lúc, báo dự phòng lúc.
+- Chi tiết yêu cầu cho vận hành hiện danh sách thông báo: gửi lúc, kết quả push (kèm lỗi), xem lúc, nhắc lúc, báo dự phòng lúc.
 
 ### 6.3. Server hỗ trợ app ngoại tuyến (URD 8.1)
 - **Thao tác đồng bộ trễ:**

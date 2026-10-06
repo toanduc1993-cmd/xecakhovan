@@ -1,7 +1,7 @@
 const {describe, it} = require('node:test');
 const assert = require('node:assert/strict');
 const FcmProvider = require('../providers/fcm');
-const {planPush, notifyOne, notify} = require('../lib/notifier');
+const {planPush, notifyOne, notify, pushOutcome} = require('../lib/notifier');
 const queues = require('../lib/queues');
 const {S} = require('../lib/state-machine');
 
@@ -37,14 +37,20 @@ describe('FCM — ai nhận thông báo (planPush)', () => {
 /** DB giả cho adapter fcm. */
 function fcmDb({req, devices}){
     const deleted = [];
+    const pushes = [];
     return {
         deleted,
+        pushes,
         app: {logger: silent},
         hasModel: () => false,
         pool: {query: async (sql, params) => {
             if (sql.startsWith('SELECT id, code, leg, status')) return {rows: req ? [req] : []};
             if (sql.startsWith('SELECT token, username FROM kv_device WHERE party_id')){
-                return {rows: devices.filter(d => d.party_id === params[0] && d.username !== params[1])};
+                return {rows: devices.filter(d => d.party_id === params[0])};
+            }
+            if (sql.startsWith('UPDATE kv_notice SET push_status')){
+                pushes.push({party: params[1], status: params[3], sent: params[4], error: params[5]});
+                return {rowCount: 1, rows: []};
             }
             if (sql.startsWith('INSERT INTO kv_notice')) return {rowCount: 0, rows: []};
             if (sql.startsWith('DELETE FROM kv_device')){ deleted.push(...params[0]); return {rowCount: params[0].length}; }
@@ -71,6 +77,7 @@ describe('FCM — adapter gửi', () => {
         assert.equal(sent[0].msg.body, 'Cần làm: Nhận hàng tại bến');
         assert.deepEqual(db.deleted, ['tok-sn-old']);
         assert.equal(out.invalid, 1);
+        assert.deepEqual(db.pushes, [{party: SN, status: 'sent', sent: 1, error: '1 máy lỗi'}]);
     });
 
     it('should not push the actor who just acted', async () => {
@@ -78,6 +85,35 @@ describe('FCM — adapter gửi', () => {
         const sent = [];
         await notifyOne(db, 'fcm', {request_id: 'r1', actor: 'taixe.xeca'}, {send: async t => { sent.push(t); return {sent: 1, failed: 0, invalid: []}; }});
         assert.equal(sent.length, 0);
+        assert.deepEqual(db.pushes.map(p => p.status), ['actor']);
+    });
+
+    it('should record no_device / no_provider so ops see why a driver got nothing', async () => {
+        const noDev = fcmDb({req, devices: []});
+        await notifyOne(noDev, 'fcm', {request_id: 'r1', actor: 'x'}, {send: async () => ({sent: 0, failed: 0, invalid: [], errors: []})});
+        assert.deepEqual(noDev.pushes.map(p => p.status), ['no_device']);
+        const noProv = fcmDb({req, devices: [{token: 'tok-sn', username: 'taixe.sn01', party_id: SN}]});
+        const out = await notifyOne(noProv, 'fcm', {request_id: 'r1', actor: 'x'}); // hasModel = false -> không có provider
+        assert.equal(out.skipped, true);
+        assert.deepEqual(noProv.pushes.map(p => p.status), ['no_provider']);
+    });
+
+    // Sự cố 06/10/2026: staging không đẩy được, lỗi chỉ nằm trong log container.
+    it('should record the error message on kv_notice and still rethrow for Bull retry', async () => {
+        const db = fcmDb({req, devices: [{token: 'tok-sn', username: 'taixe.sn01', party_id: SN}]});
+        await assert.rejects(notifyOne(db, 'fcm', {request_id: 'r1', actor: 'x'},
+            {send: async () => { throw new Error('connect ETIMEDOUT oauth2.googleapis.com:443'); }}), /ETIMEDOUT/);
+        assert.deepEqual(db.pushes, [{party: SN, status: 'error', sent: 0, error: 'connect ETIMEDOUT oauth2.googleapis.com:443'}]);
+    });
+
+    it('should classify push results', () => {
+        const base = {devices: 1, excluded: 0, sent: 0, failed: 0, errors: [], mode: 'fcm'};
+        assert.equal(pushOutcome(Object.assign({}, base, {mode: 'log'})).status, 'logged');
+        assert.deepEqual(pushOutcome(Object.assign({}, base, {failed: 1, errors: ['messaging/third-party-auth-error']})),
+            {status: 'failed', sent: 0, error: 'messaging/third-party-auth-error'});
+        assert.deepEqual(pushOutcome(Object.assign({}, base, {sent: 1})), {status: 'sent', sent: 1, error: null});
+        assert.equal(pushOutcome(Object.assign({}, base, {devices: 2, excluded: 2})).status, 'actor');
+        assert.equal(pushOutcome(Object.assign({}, base, {devices: 0})).status, 'no_device');
     });
 
     it('should skip SLA / outbox alerts without request_id', async () => {
@@ -108,7 +144,7 @@ describe('Provider xeca-fcm', () => {
 
     it('should only log in mode=log', async () => {
         const p = new FcmProvider({mode: 'log', logger: silent, _messaging: {sendEachForMulticast: async () => { throw new Error('không được gọi'); }}});
-        assert.deepEqual(await p.send(['a'.repeat(30)], {title: 't', body: 'b'}), {sent: 0, failed: 0, invalid: [], mode: 'log'});
+        assert.deepEqual(await p.send(['a'.repeat(30)], {title: 't', body: 'b'}), {sent: 0, failed: 0, invalid: [], errors: [], mode: 'log'});
     });
 
     it('should batch 500 tokens, stringify data and report only token errors as invalid', async () => {
@@ -126,6 +162,7 @@ describe('Provider xeca-fcm', () => {
         assert.deepEqual(batches[0].data, {n: '1', x: ''});
         assert.deepEqual(r.invalid, ['token-0', 'token-500']);
         assert.equal(r.failed, 4);
+        assert.deepEqual(r.errors, ['messaging/registration-token-not-registered', 'messaging/internal-error'], 'mã lỗi không lặp');
     });
 
     it('should refuse mode=fcm without service account', async () => {

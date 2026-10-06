@@ -98,6 +98,7 @@ block main
                 th Tài xế
                 th Nội dung
                 th Gửi
+                th Push
                 th Đã xem
                 th Nhắc lại
                 th Báo dự phòng
@@ -106,6 +107,9 @@ block main
                 td {{n.driver_name}}
                 td {{n.body}}
                 td {{fmt(n.sent_at)}}
+                td
+                  span(:class="pushClass(n.push_status)") {{pushText(n)}}
+                  div.kt-font-muted(v-if="n.push_error", style="font-size:11px; word-break:break-all;") {{n.push_error}}
                 td
                   span.kt-font-success(v-if="n.seen_at") {{fmt(n.seen_at)}}
                   span.kt-font-danger(v-else) chưa xem
@@ -296,6 +300,16 @@ block script
           }).finally(function(){ vm.busy = false; });
         },
         num: function(v){ return Number(v).toLocaleString('vi-VN'); },
-        fmt: function(ts){ return ts ? new Date(ts).toLocaleString('vi-VN') : '—'; }
+        fmt: function(ts){ return ts ? new Date(ts).toLocaleString('vi-VN') : '—'; },
+        // Kết quả push lần đầu (SPEC §6.1)
+        pushText: function(n){
+          var t = {sent: 'Đã gửi (' + n.push_sent + ' máy)', failed: 'FCM từ chối', error: 'Lỗi gửi', no_device: 'Chưa đăng ký máy',
+            actor: 'Không gửi (người thao tác)', logged: 'Chỉ ghi log (mode=log)', no_provider: 'Chưa cấu hình xeca-fcm'};
+          return t[n.push_status] || '—';
+        },
+        pushClass: function(s){
+          return s === 'sent' ? 'kt-font-success' : (s === 'failed' || s === 'error' || s === 'no_provider' || s === 'logged') ? 'kt-font-danger'
+            : s === 'no_device' ? 'kt-font-warning' : 'kt-font-muted';
+        }
       }
     });

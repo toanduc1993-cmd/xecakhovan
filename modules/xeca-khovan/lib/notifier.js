@@ -84,28 +84,37 @@ const adapters = {
     },
     async fcm(db, n, provider){
         if (!n.request_id) return {skipped: true}; // cảnh báo SLA / outbox dead: chỉ gửi Telegram vận hành
-        const fcm = provider || await getProvider(db, SETTING.FCM);
-        if (!fcm){
-            db.app.logger.warn({code: n.code}, 'kv notify: chưa có Service Provider xeca-fcm');
-            return {skipped: true};
-        }
         const req = (await db.pool.query('SELECT id, code, leg, status, version, hn_driver, sn_driver, trip FROM kv_request WHERE id = $1',
             [n.request_id])).rows[0];
         if (!req) return {skipped: true};
         const trip = req.trip ? (await db.pool.query('SELECT driver FROM kv_trip WHERE id = $1', [req.trip])).rows[0] : null;
         const plan = planPush(req, trip && trip.driver);
         if (!plan.length) return {skipped: true};
+        const fcm = provider || await getProvider(db, SETTING.FCM);
+        if (!fcm) db.app.logger.warn({code: n.code}, 'kv notify: chưa có Service Provider xeca-fcm');
         const out = {sent: 0, failed: 0, invalid: 0, notices: 0};
+        let failure = null;
         for (const item of plan){
-            // Việc cần làm -> ghi kv_notice + lịch nhắc 5/15 phút (§6.2), ghi cả khi tài xế chưa có máy đăng ký.
+            // Việc cần làm -> ghi kv_notice + lịch nhắc 5/15 phút (§6.2), ghi cả khi tài xế chưa có máy / chưa có provider.
             if (item.action && await recordNotice(db, req, item)) out.notices += 1;
-            // Không đẩy cho chính người vừa thao tác (họ đang cầm app).
-            const r = await pushToParty(db, fcm, req, item.party, item.body, {excludeUsername: n.actor});
-            out.sent += r.sent;
-            out.failed += r.failed;
-            out.invalid += r.invalid;
+            let result = {status: 'no_provider'};
+            if (fcm){
+                try {
+                    // Không đẩy cho chính người vừa thao tác (họ đang cầm app).
+                    const r = await pushToParty(db, fcm, req, item.party, item.body, {excludeUsername: n.actor});
+                    out.sent += r.sent;
+                    out.failed += r.failed;
+                    out.invalid += r.invalid;
+                    result = pushOutcome(r);
+                } catch (e){
+                    failure = failure || e;
+                    result = {status: 'error', error: e.message};
+                }
+            }
+            if (item.action) await recordPush(db, req, item.party, result);
         }
-        return out;
+        if (failure) throw failure; // Bull retry job này; lần chạy lại ghi đè kết quả push
+        return fcm ? out : Object.assign({skipped: true}, out);
     },
 };
 
@@ -127,25 +136,48 @@ async function recordNotice(db, req, item){
 }
 
 /**
+ * Kết quả gửi cho 1 tài xế -> push_status / push_sent / push_error (SPEC §6.1).
+ * @param {{devices: number, excluded: number, sent: number, failed: number, errors: string[], mode?: string}} r kết quả pushToParty
+ */
+function pushOutcome(r){
+    if (!r.devices) return {status: 'no_device', sent: 0};
+    if (r.devices === r.excluded) return {status: 'actor', sent: 0};
+    if (r.mode === 'log') return {status: 'logged', sent: 0};
+    const codes = r.errors.join(', ');
+    if (r.sent > 0) return {status: 'sent', sent: r.sent, error: r.failed ? `${r.failed} máy lỗi${codes ? ': ' + codes : ''}` : null};
+    return {status: 'failed', sent: 0, error: codes || `${r.failed} máy lỗi`};
+}
+
+/** Ghi kết quả push vào kv_notice của lần báo (request, party, version). */
+async function recordPush(db, req, party, result){
+    await db.pool.query(
+        `UPDATE kv_notice SET push_status = $4, push_sent = $5, push_error = $6, pushed_at = NOW(), updated_at = NOW()
+         WHERE request = $1 AND party_id = $2 AND version_at_send = $3`,
+        [req.id, party, req.version, result.status, result.sent || 0, result.error ? String(result.error).slice(0, 255) : null]);
+}
+
+/**
  * Đẩy 1 tin tới mọi máy của các tài khoản thuộc party (gom theo tài khoản để data.username đúng người nhận).
  * @param {{excludeUsername?: string, usernames?: string[]}} opts usernames: gửi theo danh sách tài khoản thay cho party
  */
 async function pushToParty(db, fcm, req, party, body, opts = {}){
-    const devices = opts.usernames
+    const all = opts.usernames
         ? (await db.pool.query('SELECT token, username FROM kv_device WHERE username = ANY($1)', [opts.usernames])).rows
-        : (await db.pool.query('SELECT token, username FROM kv_device WHERE party_id = $1 AND username <> $2',
-            [party, opts.excludeUsername || ''])).rows;
+        : (await db.pool.query('SELECT token, username FROM kv_device WHERE party_id = $1', [party])).rows;
+    const devices = all.filter(d => d.username !== opts.excludeUsername);
     const byUser = new Map();
     for (const d of devices){
         if (!byUser.has(d.username)) byUser.set(d.username, []);
         byUser.get(d.username).push(d.token);
     }
-    const out = {sent: 0, failed: 0, invalid: 0};
+    const out = {devices: all.length, excluded: all.length - devices.length, sent: 0, failed: 0, invalid: 0, errors: [], mode: null};
     for (const [username, tokens] of byUser){
         const r = await fcm.send(tokens, {title: `XECA · ${req.code}`, body,
             data: {type: 'kv_request', request_id: req.id, code: req.code, username}});
         out.sent += r.sent;
         out.failed += r.failed;
+        out.mode = r.mode || out.mode;
+        for (const c of r.errors || []) if (!out.errors.includes(c)) out.errors.push(c);
         if (r.invalid.length){
             out.invalid += r.invalid.length;
             await db.pool.query('DELETE FROM kv_device WHERE token = ANY($1)', [r.invalid]);
@@ -180,4 +212,5 @@ async function notify(db, n, providers = {}){
     return out;
 }
 
-module.exports = {notify, notifyOne, ADAPTERS, formatMessage, escapeMarkdown, planPush, pushToParty, recordNotice, DRIVER_ACTION_TEXT};
+module.exports = {notify, notifyOne, ADAPTERS, formatMessage, escapeMarkdown, planPush, pushToParty, pushOutcome, recordNotice, recordPush,
+    DRIVER_ACTION_TEXT};
