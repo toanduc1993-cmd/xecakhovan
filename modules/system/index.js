@@ -116,8 +116,19 @@ rt.register('res-party', '/res/party', rt.GET, resources.party);
 rt.get('res-quicksearch', '/res/quicksearch', resources.quick_search);
 
 const elfinder = require('./elfinder');
-rt.get('fileman', '/fileman', elfinder.fm);
-rt.get('fileman-mce', '/fileman-mce', elfinder.fm_mce);
+// XECA (ADR XK-0007): elFinder chỉ làm việc với đĩa local — tắt khi file lưu ở object storage
+async function elfinderGuard(req, res, next){
+    try {
+        if (await req.db.app.storage.isRemote()){
+            return res.status(409).json({error: 'Trình quản lý file tắt khi lưu trữ ngoài (object storage)'});
+        }
+        next();
+    } catch (e) {
+        next(e);
+    }
+}
+rt.get('fileman', '/fileman', [elfinderGuard, elfinder.fm]);
+rt.get('fileman-mce', '/fileman-mce', [elfinderGuard, elfinder.fm_mce]);
 const elFinder = require("./elfinder-connector");
 
 const roots = [
@@ -129,7 +140,7 @@ const roots = [
         permissions: { read:1, write: 1, lock: 0 }
     }
 ];
-root.router.use( "/elconnector", elFinder( roots ) );
+root.router.use( "/elconnector", elfinderGuard, elFinder( roots ) );
 
 const schedule = require('./schedule');
 rt.register('sys-schedule', '/schedule', rt.GET, schedule.list);
@@ -166,6 +177,7 @@ providers.register_file(path.resolve(__dirname, './providers/mattermost'));
 providers.register_file(path.resolve(__dirname, './providers/telegram'));
 providers.register_file(path.resolve(__dirname, './providers/meinvoice'));
 providers.register_file(path.resolve(__dirname, './providers/minio'));
+providers.register_file(path.resolve(__dirname, './providers/object-storage')); // XECA (ADR XK-0007): lưu file GCS/S3/MinIO
 providers.register_file(path.resolve(__dirname, './providers/btcom26')); // C3 — tồn kho VNPOST
 
 root.init = function(app){

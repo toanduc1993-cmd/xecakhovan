@@ -14,6 +14,7 @@ const Auth = require('./auth'),
 const View = require('./lib/view'), 
     Tasks = require('./services/tasks');
 const {File} = require('./services/fs');
+const {Storage} = require('./services/storage');
 
 var saga = {
     appdir: path.resolve('.'),
@@ -34,6 +35,8 @@ function SagaApp(config) {
     this.working_dir = path.resolve('.');
     this.app_dir = path.join(__dirname, '../');
     this.fs = new File(this);
+    // XECA (ADR XK-0007): file người dùng ghi qua app.storage — đĩa local hoặc GCS/S3/MinIO
+    this.storage = new Storage(this);
 }
 
 const { AsyncLocalStorage } = require('node:async_hooks');
@@ -124,6 +127,8 @@ SagaApp.prototype.startExpress = function(db, router){
     app.use(bodyParser.json({limit: '10mb'}));
     app.use(bodyParser.urlencoded({ extended: true }));
     app.use(cookieParser());
+    // XECA (ADR XK-0007): khi lưu object storage, /attachments/* và /content/* chuyển sang URL ký tạm
+    app.get(/^\/(attachments|content)\/./, this.storage.middleware());
     app.use(express.static(path.join(__dirname, '../public')));
     //setup session
     const session = require('express-session');

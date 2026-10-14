@@ -1798,12 +1798,15 @@ Vue.component('cleave', {
 })
 
 Vue.component("file-input", {
-  template: '<div class="input-group"><input type="text" v-model="val" class="form-control" @change="onchange"/><div class="input-group-append"><button @click="browse" class="btn btn-primary">Chọn file</button></div></div>',
+  // XECA (ADR XK-0007): tải thẳng lên /system/upload (lưu qua app.storage) thay cho elFinder —
+  // elFinder chỉ chạy trên đĩa local, tắt khi lưu object storage.
+  template: '<div class="input-group"><input type="text" v-model="val" class="form-control" @change="onchange"/><input type="file" ref="file" accept="image/*" style="display:none" @change="upload"/><div class="input-group-append"><button type="button" @click="browse" class="btn btn-primary" :disabled="uploading">{{ uploading ? \'Đang tải…\' : \'Chọn file\' }}</button></div></div>',
   props: ['value'],
   data: function(){
     return {
       val: this.value,
-      file: {url: this.value}
+      file: {url: this.value},
+      uploading: false
     }
   },
   watch: {
@@ -1816,12 +1819,23 @@ Vue.component("file-input", {
       this.$emit('input', this.val);
     },
     browse: function(){
-      var vm = this;
-      KTUtil.fileManager(function(file){
-        vm.val = file.url;
-        vm.file = file;
-        vm.onchange();
-      })
+      this.$refs.file.click();
+    },
+    upload: function(ev){
+      var vm = this, f = ev.target.files[0];
+      if (!f) return;
+      var fd = new FormData();
+      fd.append('file', f);
+      vm.uploading = true;
+      fetch('/system/upload?type=image', {method: 'POST', body: fd, credentials: 'same-origin'})
+        .then(function(r){ return r.json().then(function(body){ if (!r.ok) throw new Error(body.message || 'Tải file thất bại'); return body; }); })
+        .then(function(body){
+          vm.val = body.url;
+          vm.file = body;
+          vm.onchange();
+        })
+        .catch(function(e){ if (window.toastr) toastr.error(e.message); else alert(e.message); })
+        .then(function(){ vm.uploading = false; ev.target.value = ''; });
     }
     //end of methods
   }
