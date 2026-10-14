@@ -215,7 +215,7 @@ Lỗi (`error.message` ở dạng mã):
 Envelope chuẩn với `source` = `xeca-khovan`. `payload` gồm:
 - `request_code`, `source_id`, `leg`, `step`, `status`, `occurred_at` (lấy `client_time`, nếu không có thì `server_time`), `late_sync`, `actor`;
 - `lines[{source_line_id, qty, reason, lot, expired_date, mfg_date}]` khi bước có ghi số;
-- `photos[]`, `confirm_by`, `reason` khi có.
+- `photos[]`, `confirm_by`, `reason` khi có. `photos[].url` là **URL đầy đủ** `{xeca-khovan.public_url}/attachments/…` (§10.6); DB vẫn lưu đường dẫn tương đối.
 
 | event_type | Khi |
 |---|---|
@@ -340,6 +340,7 @@ Envelope chuẩn với `source` = `xeca-khovan`. `payload` gồm:
 | `xeca-khovan.owner.default` | Mã chủ hàng mặc định (`BTCOM`) |
 | `xeca-khovan.lilog.provider` | ID bản ghi Service Provider gửi sự kiện về Lilog (mặc định `xeca-lilog-btcom`) |
 | `xeca-khovan.telegram.provider` | ID bản ghi Service Provider Telegram (mặc định `telegram`) |
+| `xeca-khovan.public_url` | Địa chỉ gốc của web XECA Kho vận, không có `/` cuối (vd `https://khovan.xeca.vn`). Dùng ghép URL ảnh đầy đủ trong sự kiện gửi Lilog (§5, §10.6) |
 
 Toạ độ kho, điểm bàn giao, bán kính geofence và bên nhận trên tờ khai nằm trong bảng `kv_hub` (§2b), không trong setting.
 
@@ -374,3 +375,77 @@ Role cũ `XECA - Tài xế` (chỉ có `kv_driver`) không còn thao tác đư�
 - **Optimistic lock:** `VERSION_CONFLICT`.
 - **Cách ly:** OPS3 không thấy chủ hàng khác; tài xế không thấy việc không được gán.
 - **SLA:** tính giờ làm việc qua đêm và qua ngày.
+- **Lưu trữ file (§10):** chạy cả nhánh đĩa local và nhánh object storage (client S3 giả lập).
+
+## 10. Lưu trữ file (ADR XK-0007)
+
+### 10.1. Chọn nơi lưu
+- Lớp chung `core/services/storage.js`, gắn vào `app.storage`.
+- **Mặc định: đĩa local.** Không cần cấu hình gì.
+- **Object storage:** có bản ghi Service Provider **id `file-storage`**, class **`object-storage`**, cấu hình đủ (`isConfigured()`).
+  - Kết quả tra cứu được nhớ **60 giây** cho mỗi process. Thêm, sửa hay xoá bản ghi thì tối đa 60 giây sau mọi pod đổi theo.
+  - Đã cấu hình mà lỗi kết nối: thao tác báo lỗi, **không** quay về đĩa local.
+
+### 10.2. Provider `object-storage`
+Dùng thư viện `minio` (API S3) cho cả 3 loại. Config (lưu mã hoá):
+
+| Trường | Ý nghĩa | Mặc định theo `driver` |
+|---|---|---|
+| `driver` | `gcs` \| `s3` \| `minio` | — |
+| `endPoint` | Máy chủ | `gcs`: `storage.googleapis.com`; `s3`: `s3.<region>.amazonaws.com`; `minio`: bắt buộc nhập |
+| `port`, `useSSL` | | `443`, `true` |
+| `region` | | `gcs`: `auto`; `s3`: bắt buộc; `minio`: `us-east-1` |
+| `accessKey`, `secretKey` | `gcs`: khoá HMAC của service account; `s3`/`minio`: access key | — |
+| `bucket` | Bucket đã tạo sẵn (provider **không** tự tạo bucket) | — |
+| `prefix` | Tiền tố key trong bucket, vd `prod/` (để trống nếu bucket riêng) | `''` |
+| `signedUrlTtl` | Thời hạn URL ký tạm (giây) | `900` |
+
+- Nút **Test**: ghi → đọc → ký URL → xoá một object `_healthcheck/<uuid>.txt`, báo lỗi ở bước nào hỏng.
+- Provider `minio` cũ (ảnh sản phẩm, ADR-0003 của Lilog) giữ nguyên.
+
+### 10.3. Key và đường dẫn local
+
+| Nhóm key | Nội dung | Đường dẫn khi lưu local |
+|---|---|---|
+| `attachments/<2>/<2>/<uuid>-<tên>.<ext>` | Ảnh, file đính kèm | `public/attachments/…` |
+| `content/…` | File elFinder (chỉ khi lưu local) | `public/content/…` |
+| `print-templates/<id>.<ext>` | Mẫu in tải lên | `assets/print-templates/…` |
+| `tmp/imports/<tên multer>` | File Excel chờ nhập (xem trước → nhập) | `assets/tmp/imports/…` |
+
+- Key mới có UUID để hai file trùng tên không ghi đè nhau. `<tên>` là tên gốc đã lọc còn `[a-z0-9_-]`, tối đa 60 ký tự.
+- Key không được chứa `..`, `\` hay bắt đầu bằng `/`.
+- `res_printable.template` vẫn lưu `assets/print-templates/<id>.<ext>` (tương thích bản ghi cũ). Mẫu đi kèm code (vd `modules/xeca-khovan/print-templates/…`) luôn đọc từ đĩa.
+- Bucket GCS đặt lifecycle xoá `tmp/` sau 1 ngày. Khi lưu local, file trong `assets/tmp/imports` bị xoá ngay sau khi nhập xong.
+
+### 10.4. Đọc file
+- Route `GET /attachments/*` và `GET /content/*` đặt **trước** `express.static`:
+  - lưu local: chuyển cho `express.static` như cũ;
+  - object storage: nếu file còn trên đĩa local (dữ liệu cũ chưa đồng bộ) thì vẫn phục vụ từ đĩa; không thì **302 sang URL ký tạm**.
+- Không cần đăng nhập (giữ hành vi hiện tại).
+- Mẫu in: trước khi in, `storage.toLocalFile(key)` tải về `os.tmpdir()/xk-storage-cache/`, nhớ theo `etag` để không tải lại mỗi lần. Aspose đọc file local này.
+- Tải mẫu in (`/system/res/printable/template`): stream từ storage.
+
+### 10.5. Các chỗ ghi file
+
+| Chỗ | Thay đổi |
+|---|---|
+| `POST /api/v1/upload`, `/api/v2/upload` (ảnh tài xế) | Nén như cũ rồi `storage.put` |
+| `POST /system/upload` (ghi chú, thông báo, ảnh checkpoint trên web, ô chọn file) | `storage.put` **ngay trong request này**. `res.notes.write` không còn chuyển file. Sửa lỗi ảnh checkpoint trên web bị 404 |
+| Ảnh qua bot Telegram | `storage.put` thay `mv_to_public` |
+| Lưu mẫu in | `storage.put('print-templates/<id>.<ext>')`, ghi xong mới trả kết quả |
+| Nhập Excel 2 bước | Xem trước: `storage.put('tmp/imports/…')`. Nhập: `storage.toLocalFile`, xong thì xoá |
+| elFinder (`/system/elconnector`, `/system/fileman*`) | Khi dùng object storage: trả 409 "Trình quản lý file tắt khi lưu trữ ngoài" |
+| `file-input` (ảnh đại diện) | Luôn tải thẳng lên `/system/upload?type=image`, không mở elFinder |
+
+Mọi thao tác ghi đều chờ ghi xong mới ghi DB hoặc trả kết quả.
+
+### 10.6. URL ảnh trong sự kiện gửi Lilog
+- Khi tạo bản ghi outbox, `photos[].url` tương đối được ghép thành `{xeca-khovan.public_url}{url}`. URL đã đầy đủ (`http://`, `https://`) giữ nguyên.
+- Setting chưa đặt (`-` hoặc rỗng): giữ URL tương đối và ghi log cảnh báo một lần mỗi process.
+
+### 10.7. Đồng bộ dữ liệu cũ
+`node scripts/xk/storage-sync.js [--dryrun]`:
+- đẩy `public/attachments`, `public/content`, `assets/print-templates` lên provider `file-storage`;
+- bỏ qua object đã có cùng kích thước; chạy lại nhiều lần an toàn;
+- in số file đẩy, bỏ qua, lỗi.
+

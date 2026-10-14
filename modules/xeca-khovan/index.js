@@ -45,6 +45,7 @@ root.install = async function(db){
         {id: 'xeca-khovan.lilog.provider', name: 'Service Provider gửi sự kiện về Lilog BTCOM', description: 'ID bản ghi System → Service Providers (class xeca-lilog-btcom)', _value: 'xeca-lilog-btcom'},
         {id: 'xeca-khovan.telegram.provider', name: 'Service Provider Telegram', description: 'ID bản ghi System → Service Providers (class telegram)', _value: 'telegram'},
         {id: 'xeca-khovan.fcm.provider', name: 'Service Provider thông báo app (FCM)', description: 'ID bản ghi System → Service Providers (class xeca-fcm)', _value: 'xeca-fcm'},
+        {id: 'xeca-khovan.public_url', name: 'Địa chỉ web XECA Kho vận', description: 'Vd https://khovan.xeca.vn (không có / cuối) — ghép URL ảnh đầy đủ trong sự kiện gửi Lilog', _value: '-'},
         {id: 'xeca-khovan.notify.backup.xeca', name: 'Người dự phòng — tài xế XECA', description: 'Username (cách nhau dấu phẩy) nhận push khi tài xế XECA chưa xem việc sau 15 phút (URD 8.2)', _value: '-'},
         {id: 'xeca-khovan.notify.backup.3pl', name: 'Người dự phòng — tài xế đối tác', description: 'Username (cách nhau dấu phẩy) nhận push khi tài xế đối tác chưa xem việc sau 15 phút (URD 8.2)', _value: '-'},
     ];

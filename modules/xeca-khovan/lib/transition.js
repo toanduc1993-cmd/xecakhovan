@@ -55,7 +55,31 @@ async function loadRefQty(client, requestId, step){
     return ref;
 }
 
-function envelope(eventType, req, cp, lines, linesById, seq){
+/**
+ * URL ảnh đầy đủ cho sự kiện gửi Lilog (SPEC §10.6): ghép {xeca-khovan.public_url} vào URL tương đối.
+ * URL đã có http(s):// giữ nguyên. Thiếu baseUrl thì trả nguyên (bên gọi ghi cảnh báo).
+ */
+function absolutePhotos(photos, baseUrl){
+    if (!Array.isArray(photos) || !photos.length) return photos;
+    const base = String(baseUrl || '').replace(/\/+$/, '');
+    if (!base) return photos;
+    return photos.map(p => (p && typeof p.url === 'string' && p.url.startsWith('/') && !p.url.startsWith('//'))
+        ? Object.assign({}, p, {url: base + p.url}) : p);
+}
+
+let warnedNoPublicUrl = false;
+async function loadPublicUrl(client, logger){
+    const rs = await client.query("SELECT _value FROM res_setting WHERE id = 'xeca-khovan.public_url'");
+    const v = rs.rowCount ? String(rs.rows[0]._value || '').trim() : '';
+    if (/^https?:\/\//.test(v)) return v;
+    if (!warnedNoPublicUrl && logger){
+        warnedNoPublicUrl = true;
+        logger.warn('xeca-khovan.public_url chưa đặt — URL ảnh gửi Lilog là đường dẫn tương đối');
+    }
+    return '';
+}
+
+function envelope(eventType, req, cp, lines, linesById, seq, publicUrl){
     return {
         event_type: eventType,
         event_id: crypto.randomUUID(),
@@ -76,7 +100,7 @@ function envelope(eventType, req, cp, lines, linesById, seq){
             actor: cp.actor,
             reason: cp.reason || undefined,
             confirm_by: cp.confirm_by || undefined,
-            photos: cp.photos && cp.photos.length ? cp.photos : undefined,
+            photos: cp.photos && cp.photos.length ? absolutePhotos(cp.photos, publicUrl) : undefined,
             lines: lines.length ? lines.map(l => ({
                 source_line_id: linesById.get(l.request_line).source_line_id,
                 product_code: linesById.get(l.request_line).product_code,
@@ -242,7 +266,8 @@ async function act(db, user, id, action, input = {}, ctx = {}){
 
         if (eventType){
             const linesById = new Map(lines.map(l => [l.id, l]));
-            const env = envelope(eventType, updated, cp, cpLines, linesById, Number(await nextSeq(client, id)));
+            const publicUrl = cp.photos && cp.photos.length ? await loadPublicUrl(client, db.app && db.app.logger) : '';
+            const env = envelope(eventType, updated, cp, cpLines, linesById, Number(await nextSeq(client, id)), publicUrl);
             post.outbox.push(await insertOutbox(client, id, env));
         }
 
@@ -271,4 +296,4 @@ async function act(db, user, id, action, input = {}, ctx = {}){
     return result;
 }
 
-module.exports = {act, loadScope, REF_STEP};
+module.exports = {act, loadScope, absolutePhotos, REF_STEP};
