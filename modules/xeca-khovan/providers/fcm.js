@@ -9,8 +9,20 @@ const {BaseProvider} = require('template-core/services/providers');
  * config:
  *   mode            : 'log' — chỉ ghi log (mặc định, khi chưa có Firebase project) | 'fcm' — gửi thật
  *   service_account : JSON service account của Firebase project (chuỗi JSON hoặc object)
+ *   timeout_ms      : chờ tối đa mỗi lần gọi FCM (mặc định 20000)
  */
 const MAX_TOKENS = 500; // giới hạn sendEachForMulticast
+// Tường lửa bỏ gói (DROP) tới googleapis.com làm firebase-admin chờ mãi -> job kv-notify treo không báo lỗi (sự cố lab 06/10/2026).
+const DEFAULT_TIMEOUT_MS = 20000;
+
+/** Chặn chờ vô hạn: quá ms thì ném lỗi (lời gọi gốc vẫn chạy nền, kết quả bị bỏ). */
+function withTimeout(promise, ms, what){
+    let timer;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${what}: quá ${ms / 1000}s không phản hồi — kiểm tra kết nối ra oauth2.googleapis.com, fcm.googleapis.com`)), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 // Chỉ các mã chắc chắn do token (invalid-argument có thể do nội dung tin — không xoá token vì nó).
 const INVALID_TOKEN = ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'];
 
@@ -79,13 +91,13 @@ class XecaFcmProvider extends BaseProvider {
         const out = {sent: 0, failed: 0, invalid: [], errors: [], mode: 'fcm'};
         for (let i = 0; i < list.length; i += MAX_TOKENS){
             const batch = list.slice(i, i + MAX_TOKENS);
-            const res = await this._getMessaging().sendEachForMulticast({
+            const res = await withTimeout(this._getMessaging().sendEachForMulticast({
                 tokens: batch,
                 notification: {title: message.title, body: message.body},
                 data,
                 android: {priority: 'high', notification: {channelId: 'xeca_jobs', sound: 'default'}},
                 apns: {payload: {aps: {sound: 'default'}}},
-            });
+            }), Number(this.opts.timeout_ms) || DEFAULT_TIMEOUT_MS, 'FCM');
             out.sent += res.successCount;
             out.failed += res.failureCount;
             res.responses.forEach((r, j) => {
@@ -104,4 +116,5 @@ class XecaFcmProvider extends BaseProvider {
     }
 }
 
+XecaFcmProvider.withTimeout = withTimeout;
 module.exports = XecaFcmProvider;

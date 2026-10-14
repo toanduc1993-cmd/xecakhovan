@@ -165,6 +165,13 @@ describe('Provider xeca-fcm', () => {
         assert.deepEqual(r.errors, ['messaging/registration-token-not-registered', 'messaging/internal-error'], 'mã lỗi không lặp');
     });
 
+    // Sự cố lab 06/10/2026: tường lửa bỏ gói tới googleapis.com -> sendEachForMulticast chờ mãi, job kv-notify treo.
+    it('should fail with a timeout instead of hanging when FCM never answers', async () => {
+        const p = new FcmProvider({mode: 'fcm', service_account: '{}', timeout_ms: 30, logger: silent,
+            _messaging: {sendEachForMulticast: () => new Promise(() => {})}});
+        await assert.rejects(p.send(['a'.repeat(30)], {title: 't', body: 'b'}), /FCM: quá 0.03s không phản hồi.*googleapis/);
+    });
+
     it('should refuse mode=fcm without service account', async () => {
         const p = new FcmProvider({mode: 'fcm', logger: silent});
         await assert.rejects(p.send(['a'.repeat(30)], {title: 't', body: 'b'}), /service_account/);

@@ -250,6 +250,7 @@ Envelope chuẩn với `source` = `xeca-khovan`. `payload` gồm:
   - Service Provider class **`xeca-fcm`** (System → Service Providers). Config lưu mã hoá: `{mode: 'log'|'fcm', service_account: <JSON service account của Firebase project>}`.
   - Bản ghi dùng được chọn bằng setting **`xeca-khovan.fcm.provider`** (mặc định `xeca-fcm`).
   - Mặc định `mode: 'log'`: chỉ ghi log, **không** coi là đã gửi.
+  - `timeout_ms` (mặc định 20000): mỗi lần gọi FCM chờ tối đa chừng đó rồi báo lỗi. Nếu không, tường lửa bỏ gói tới `googleapis.com` sẽ làm job treo mà không báo lỗi.
   - Không để key trong `config/`.
 - **Thiết bị:** bảng **`kv_device`** (tạo bằng `setup.js db --sync -m kv.device`):
   - cột: `id` UUID, `username`, `party_id`, `token`, `platform`, `app_version`, `last_seen_at`, timestamps;
