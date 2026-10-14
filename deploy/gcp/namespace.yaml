@@ -4,3 +4,5 @@ metadata:
   name: xeca-khovan
   labels:
     app.kubernetes.io/part-of: xeca-khovan
+    # Cho phép gắn HTTPRoute vào Gateway dùng chung xeca-gateway/xeca (ADR XK-0008)
+    xeca.vn/gateway-access: "true"

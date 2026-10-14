@@ -1,0 +1,54 @@
+# Cần trước (gcloud, xem deploy/gcp/README.md):
+#  - cụm bật Gateway API (--gateway-api=standard);
+#  - IP tĩnh global `xeca-gateway`;
+#  - Certificate Manager map `xeca-gateway` (entry khovan.xeca.vn → chứng chỉ wildcard star-xeca).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: xeca
+  annotations:
+    networking.gke.io/certmap: xeca-gateway
+spec:
+  gatewayClassName: gke-l7-global-external-managed
+  addresses:
+    - type: NamedAddress
+      value: xeca-gateway
+  listeners:
+    # HTTPS: chứng chỉ lấy từ certificate map (không khai tls ở đây).
+    # Chỉ namespace có nhãn xeca.vn/gateway-access=true được gắn route — chặn namespace lạ tự giành domain.
+    - name: https
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              xeca.vn/gateway-access: "true"
+    # HTTP: chỉ route chuyển hướng HTTPS bên dưới được gắn vào
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
+        namespaces:
+          from: Same
+---
+# Mọi request HTTP → HTTPS (301), cho mọi hostname
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: http-to-https
+spec:
+  parentRefs:
+    - name: xeca
+      sectionName: http
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301

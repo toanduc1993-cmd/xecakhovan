@@ -30,6 +30,9 @@ async function main(){
         console.error('Dùng: node scripts/xk/test-push.js <username> [request_id]');
         process.exit(2);
     }
+    // In từng bước để biết treo ở đâu (DB / FCM); tự thoát nếu quá lâu.
+    setTimeout(() => { console.error('Lỗi: quá 60s chưa xong — xem bước cuối cùng in ra ở trên'); process.exit(1); }, 60000).unref();
+    console.log('1/3 Kết nối DB, Redis…');
     const app = await boot();
     const db = app.db;
     const q = async (sql, params) => (await db.pool.query(sql, params)).rows;
@@ -40,11 +43,13 @@ async function main(){
             process.exitCode = 1;
             return;
         }
+        console.log(`2/3 Đọc provider xeca-fcm (${devices.length} máy của ${username})…`);
         const sp = (await q("SELECT config FROM sys_service_provider WHERE id = 'xeca-fcm'"))[0];
         if (!sp) throw new Error('Chưa có Service Provider xeca-fcm');
         const cfg = JSON.parse(db.getModel('sys.service.provider').decipher(sp.config));
         const provider = new XecaFcmProvider(Object.assign({}, cfg, {logger: app.logger}));
         const req = requestId ? (await q('SELECT id, code FROM kv_request WHERE id = $1', [requestId]))[0] : null;
+        console.log(`3/3 Gửi FCM (mode=${cfg.mode})…`);
         const res = await provider.send(devices.map(d => d.token), {
             title: req ? `XECA · ${req.code}` : 'XECA · Thử thông báo',
             body: req ? 'Thử thông báo — bấm để mở yêu cầu' : `Thông báo thử cho ${username}`,

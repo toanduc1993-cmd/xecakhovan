@@ -1,0 +1,51 @@
+# khovan.xeca.vn gắn vào Gateway dùng chung xeca-gateway/xeca (ADR XK-0008).
+# Chứng chỉ: entry khovan.xeca.vn trong Certificate Manager map xeca-gateway (wildcard star-xeca).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: xeca-khovan
+spec:
+  parentRefs:
+    - name: xeca
+      namespace: xeca-gateway
+      sectionName: https
+  hostnames:
+    - khovan.xeca.vn
+  rules:
+    - backendRefs:
+        - name: xeca-khovan
+          port: 80
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: xeca-khovan
+spec:
+  default:
+    checkIntervalSec: 10
+    timeoutSec: 5
+    healthyThreshold: 1
+    unhealthyThreshold: 3
+    config:
+      type: HTTP
+      httpHealthCheck:
+        requestPath: /health
+  targetRef:
+    group: ""
+    kind: Service
+    name: xeca-khovan
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: xeca-khovan
+spec:
+  default:
+    # In mẫu / xuất Excel có thể quá 30 giây mặc định của LB
+    timeoutSec: 120
+    connectionDraining:
+      drainingTimeoutSec: 30
+  targetRef:
+    group: ""
+    kind: Service
+    name: xeca-khovan
