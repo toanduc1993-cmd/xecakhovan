@@ -70,7 +70,8 @@ const multer = require('multer');
 const storage = multer.diskStorage({
     destination: "/tmp/multer",
 })
-const upload = multer({ storage });
+// XECA: tên file từ trình duyệt là UTF-8 — mặc định latin1 của multer làm hỏng tiếng Việt
+const upload = multer({ storage, defParamCharset: 'utf8' });
 
 const common = require('./common');
 rt.post('common-model-search', '/model/search', common.search);
