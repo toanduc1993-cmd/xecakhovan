@@ -56,7 +56,8 @@ describe('upload — nhận diện định dạng ảnh theo nội dung', () => 
         await handler({ files: [file], db: { app: { app_dir: dir } } }, res, () => {});
         assert.equal(res._status, 200, JSON.stringify(res._body));
         assert.equal(res._body[0].mimetype, 'image/jpeg');
-        assert.match(res._body[0].url, /^\/attachments\/ab\/cd\/scaled_photo\.jpg$/);
+        assert.match(res._body[0].url, /^\/attachments\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{32}-scaled_photo\.jpg$/);
+        assert.ok(await fs.pathExists(path.join(dir, 'public', res._body[0].url)), 'ảnh phải nằm trên đĩa local khi chưa cấu hình object storage');
     });
 
     it('should reject a non-image even when client claims image/jpeg', async () => {

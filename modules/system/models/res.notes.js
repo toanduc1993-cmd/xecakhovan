@@ -1,6 +1,5 @@
 const { Model, DATATYPES } = require('template-core').models;
 const marked = require('marked');
-const fs = require('fs-extra'), path = require('path');
 const sanitizeHtml = require('sanitize-html');
 const auth = require('../auth');
 
@@ -85,17 +84,8 @@ class ResNotes extends Model {
         args.who = this.user.party_id;
         args.content = sanitizeHtml(args.content);
         let rs = await this._write(args, opts, {no_db_log: true});
-        if (args.attachments){
-            for(let attach of args.attachments){
-                let dest = path.join(this.db.app.app_dir, 'public/attachments', attach.filename.substr(0, 2), attach.filename.substr(2, 2));
-                if (!fs.existsSync(dest)){
-                    fs.mkdirSync(dest, {recursive: true});
-                }
-                fs.move(path.join('/tmp/multer', attach.filename), path.join(dest, attach.safename), e => {
-                    if (e) this.log.error({err: e.message, file: attach.filename}, 'attachment move failed');
-                });
-            }
-        }
+        // XECA (ADR XK-0007): file đính kèm đã được /system/upload lưu vào app.storage ngay khi tải lên,
+        // không còn chuyển từ /tmp/multer ở đây (với nhiều pod, file tạm nằm ở pod khác).
         opts = opts || {};
         args._url = opts.url;
         this.might_follow(args, this.user);

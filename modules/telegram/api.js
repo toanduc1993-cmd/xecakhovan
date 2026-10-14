@@ -1,5 +1,6 @@
 const moment = require('moment');
 const axios = require('axios');
+const {attachmentKey} = require('template-core/services/storage');
 
 let log;
 
@@ -206,7 +207,8 @@ async function handle_photo(req, token, message){
                 async function process_orders(orders, file_path){
                     if (orders.length == 1){
                         //create notes for this orders.
-                        const file = await req.db.app.fs.mv_to_public(file_path, "attachments");
+                        // XECA (ADR XK-0007): lưu qua app.storage (đĩa local hoặc object storage)
+                        const {url: file} = await req.db.app.storage.put(attachmentKey(path.basename(file_path)), {file: file_path});
                         await Notes.write({
                             oid: 'tp.order:' + orders[0].id,
                             content: `![${path.basename(file)}](${file})`,

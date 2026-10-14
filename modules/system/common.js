@@ -3,6 +3,7 @@ stringify = require('csv-stringify'),
 moment = require('moment');
 const fs = require('fs-extra');
 const {AppError, UserError} = require('template-core/errors');
+const {attachmentKey, printTemplateKey} = require('template-core/services/storage');
 
 var ctrl = {};
 ctrl.check_permision = async function (req, res, next) {
@@ -261,6 +262,24 @@ ctrl.read = async function(req, res, next){
 }
 
 const path = require('path');
+
+/**
+ * XECA (ADR XK-0007): đường dẫn local của mẫu in để Aspose mở. Mẫu tải lên nằm trong app.storage
+ * (object storage thì tải về cache theo etag); mẫu đi kèm code đọc thẳng từ đĩa như cũ.
+ */
+/** Key của file Excel chờ nhập. Chỉ nhận tên do multer sinh (32 hex). */
+function importKey(filename){
+    if (!/^[0-9a-f]{32}$/.test(String(filename || ''))){
+        throw new Error('File nhập không hợp lệ, hãy tải lại file');
+    }
+    return `tmp/imports/${filename}`;
+}
+
+async function templateFile(req, template){
+    const key = printTemplateKey(template);
+    if (key) return req.db.app.storage.toLocalFile(key);
+    return path.resolve(path.join("./", template));
+}
 ctrl.print = async function(req, res, next){
     try {
         let model = req.db.getModel(req.query.model || req.body.model, {user: req.user});
@@ -291,7 +310,7 @@ ctrl.print = async function(req, res, next){
         }
         
         res.cookie('dlid', req.query.dlid || req.query.id);
-        printTemplate.template = path.resolve(path.join("./", printTemplate.template));
+        printTemplate.template = await templateFile(req, printTemplate.template);
         print.printToRes(res, printTemplate, record, {
             format: req.query.format,
             filename: `${encodeURIComponent(req.query.name || printTemplate.name)}-${encodeURIComponent(record.code || record.name || record.id)}`
@@ -357,7 +376,7 @@ ctrl.print_post = async function(req, res, next){
         let opts = printTemplate.read_options || {};
         args.push(opts);
         let record = await Model[method](...args);// ._read_for_print([['id', '=', req.query.id]], opts, req);
-        printTemplate.template = path.resolve(path.join("./", printTemplate.template));
+        printTemplate.template = await templateFile(req, printTemplate.template);
         Print.printToRes(res, printTemplate, record, {
             format: payload.format,
             filename,
@@ -415,7 +434,7 @@ ctrl.export_excel = async function(req, res, next){
         }
         if (payload.template){
             let template = await Print.findById(payload.template);
-            template.template = path.resolve(path.join("./", template.template));
+            template.template = await templateFile(req, template.template);
 
             let meta = {};
             if (typeof Model[method + "_meta"] == 'function'){
@@ -633,6 +652,9 @@ ctrl.import_preview = async function(req, res, next){
                 }
                 previews.push(row);
             }
+            // XECA (ADR XK-0007): lưu file chờ nhập vào app.storage — bước nhập có thể rơi vào pod khác
+            await req.db.app.storage.put(importKey(req.file.filename), {file: req.file.path});
+            await fs.remove(req.file.path);
             res.json({
                 file: req.file.filename,
                 headers,
@@ -694,7 +716,11 @@ ctrl.import = async function(req, res, next){
         if (permission.write !== true){
             req.required(permission.write, permission.import);
         }
-        let file = path.join('/tmp/multer', req.body.file);
+        // XECA (ADR XK-0007): file chờ nhập nằm trong app.storage (tmp/imports/<tên multer>).
+        // importKey chỉ nhận tên multer (32 hex) — trước đây req.body.file ghép thẳng vào đường dẫn.
+        const storage = req.db.app.storage;
+        const key = importKey(req.body.file);
+        let file = await storage.toLocalFile(key);
         let wb = new Cell.Workbook(file);
         let cells = wb.getWorksheets().get(0).getCells();
         
@@ -748,7 +774,13 @@ ctrl.import = async function(req, res, next){
             }
         }
         res.json({ok: true, success, failed});
+        await storage.remove(key);
+        if (await storage.isRemote()) await fs.remove(file);
     }catch(e){
+        if (res.headersSent){
+            req.core.logger.error({err: e.message}, 'import cleanup failed');
+            return;
+        }
         res.status(500).json({message: e.message});
     }
 }
@@ -789,11 +821,13 @@ ctrl.upload = async function(req, res, next){
                     }
                     break;
             }
-            let ext = path.extname(req.file.originalname);
-            let name = req.file.originalname.slice(0, -1 * ext.length);
-            let safename = name.replace(/[^a-z0-9]/gi, '_').toLowerCase() + ext;
-
-            let url = `/attachments/${req.file.filename.substr(0,2)}/${req.file.filename.substr(2, 2)}/${safename}`;
+            // XECA (ADR XK-0007): lưu vào app.storage NGAY trong request này. Trước đây file nằm ở
+            // /tmp/multer chờ request sau (res.notes) chuyển đi — với 2 pod request sau có thể rơi vào pod
+            // khác; ảnh checkpoint trên web thì không bao giờ được chuyển (404).
+            const {key, url} = await req.db.app.storage.put(attachmentKey(req.file.originalname),
+                {file: req.file.path}, {contentType: req.file.mimetype});
+            await fs.remove(req.file.path);
+            let safename = path.basename(key);
             res.json({
                 originalname: req.file.originalname,
                 safename,

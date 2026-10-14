@@ -1,6 +1,7 @@
 const core = require('template-core');
 const fs = require('fs-extra'), 
       path = require('path');
+const {printTemplateKey} = require('template-core/services/storage');
 var ctrl = {};
 const _actions = require('./auth');
 const nav = new core.NavigationBuilder();
@@ -25,7 +26,16 @@ ctrl.get_print_template = async function(req, res, next){
     try {
         const Printable = req.db.getModel("res.printable");
         let m = await Printable.findById(req.query.id);
-        res.download(path.resolve(m.template), `${m.name.toLowerCase()}-template-${m.id}.${path.extname(m.template)}`);
+        const filename = `${m.name.toLowerCase()}-template-${m.id}${path.extname(m.template)}`;
+        // XECA (ADR XK-0007): mẫu tải lên nằm trong app.storage (đĩa local hoặc object storage)
+        const key = printTemplateKey(m.template);
+        if (!key){
+            return res.download(path.resolve(m.template), filename);
+        }
+        const stream = await req.db.app.storage.createReadStream(key);
+        res.attachment(filename);
+        stream.on('error', next);
+        stream.pipe(res);
     } catch (error) {
         next(error);
     }
@@ -50,15 +60,12 @@ ctrl.printable_save = async function(req, res, next){
             if (ext != ".xlsx" && ext != ".xls"){
                 throw new Error("Chỉ hỗ trợ file excel");
             }
-            if (!fs.existsSync(data.template)){
-                fs.mkdirSync(data.template);
-            }
-            let fullname = path.join(data.template, rs.id + ext);
+            // XECA (ADR XK-0007): lưu qua app.storage và CHỜ ghi xong rồi mới cập nhật DB.
+            // res_printable.template vẫn là assets/print-templates/<id>.<ext> (tương thích bản ghi cũ).
+            let fullname = path.posix.join(data.template, rs.id + ext);
+            await req.db.app.storage.put(printTemplateKey(fullname), {file: req.file.path});
+            await fs.remove(req.file.path);
             await printable.write({id: rs.id, template: fullname});
-            
-            fs.move(req.file.path, fullname, {overwrite: true}, (e) => {
-                if (e) req.core.logger.error({err: e.message}, 'printable file move failed');
-            });
         }
 
         res.json({message: "Thành công"});

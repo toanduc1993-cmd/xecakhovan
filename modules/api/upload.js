@@ -7,8 +7,8 @@ const {
     MAX_SIZE,
     MAX_FILES,
     validateImageMime,
-    buildPublicUrl,
 } = require('template-core/lib/upload');
+const { Storage, attachmentKey } = require('template-core/services/storage');
 
 const TMP_DIR = '/tmp/multer';
 
@@ -114,12 +114,15 @@ async function compressInPlace(file) {
     file.size = outBuf.length;
 }
 
-async function moveToPublic(app, file) {
-    const { url, safename, relativeDir } = buildPublicUrl(file);
-    const destDir = path.join(app.app_dir, relativeDir);
-    await fs.ensureDir(destDir);
-    await fs.move(file.path, path.join(destDir, safename), { overwrite: true });
-    return { url, safename };
+/**
+ * XECA (ADR XK-0007): ghi qua app.storage — đĩa local hoặc GCS/S3/MinIO khi chạy nhiều pod.
+ * Key có UUID (attachments/<2>/<2>/<uuid>-<tên>) để hai ảnh trùng tên không ghi đè nhau.
+ */
+async function saveToStorage(app, file) {
+    const storage = app.storage || new Storage(app);
+    const { key, url } = await storage.put(attachmentKey(file.originalname), { file: file.path }, { contentType: file.mimetype });
+    await fs.remove(file.path);
+    return { url, safename: path.basename(key) };
 }
 
 async function handler(req, res, next) {
@@ -137,7 +140,7 @@ async function handler(req, res, next) {
             file.mimetype = await sniffImageMime(file.path) || 'application/octet-stream';
             validateImageMime(file);
             await compressInPlace(file);
-            const { url, safename } = await moveToPublic(app, file);
+            const { url, safename } = await saveToStorage(app, file);
             results.push({
                 url,
                 safename,
