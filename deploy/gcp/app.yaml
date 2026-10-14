@@ -1,0 +1,123 @@
+# App XECA Kho vận: 2 pod, file người dùng ở object storage (ADR XK-0007) nên pod không gắn đĩa.
+# Config: Secret `xeca-khovan-config` (file runtime.js), mount đúng 1 file vào /app/config/runtime.js.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: xeca-khovan
+  labels:
+    app: xeca-khovan
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: xeca-khovan
+  template:
+    metadata:
+      labels:
+        app: xeca-khovan
+    spec:
+      imagePullSecrets:
+        - name: regcred
+      # Đợi request đang chạy xong (app tự đóng sau tối đa 20s khi nhận SIGTERM)
+      terminationGracePeriodSeconds: 40
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: xeca-khovan
+      containers:
+        - name: app
+          image: xeca-khovan
+          ports:
+            - name: http
+              containerPort: 3403
+          env:
+            - name: SA_CONFIG
+              value: runtime
+          # /health kiểm cả DB và Redis: dùng cho readiness (ngừng nhận traffic khi DB/Redis lỗi).
+          # Liveness chỉ kiểm cổng — DB chập chờn không được làm pod bị khởi động lại hàng loạt.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              # LB cần vài giây để gỡ pod khỏi backend trước khi app ngừng nhận kết nối
+              exec:
+                command: ["sleep", "10"]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 768Mi
+            limits:
+              memory: 1536Mi
+          volumeMounts:
+            - name: config
+              mountPath: /app/config/runtime.js
+              subPath: runtime.js
+              readOnly: true
+      volumes:
+        - name: config
+          secret:
+            secretName: xeca-khovan-config
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: xeca-khovan
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: xeca-khovan
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: xeca-khovan
+  annotations:
+    cloud.google.com/neg: '{"ingress": true}'
+    cloud.google.com/backend-config: '{"default": "xeca-khovan"}'
+spec:
+  type: ClusterIP
+  selector:
+    app: xeca-khovan
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: xeca-khovan
+spec:
+  # In mẫu / xuất Excel có thể quá 30 giây mặc định của LB
+  timeoutSec: 120
+  connectionDraining:
+    drainingTimeoutSec: 30
+  healthCheck:
+    type: HTTP
+    requestPath: /health
+    port: 3403
+    checkIntervalSec: 10
+    timeoutSec: 5
