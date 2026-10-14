@@ -24,14 +24,14 @@
 |---|---|
 | `Deployment/xeca-khovan` | 2 replica; `RollingUpdate` `maxSurge: 1`, `maxUnavailable: 0`; `podAntiAffinity` theo hostname; `readinessProbe` và `livenessProbe` `GET /health` |
 | `PodDisruptionBudget` | `minAvailable: 1` |
-| `Service/xeca-khovan` | NodePort, cổng 3403, `BackendConfig` (health check `/health`, `timeoutSec: 120`) |
+| `Service/xeca-khovan` | ClusterIP + NEG (container-native LB), `BackendConfig` (health check `/health`, `timeoutSec: 120`) |
 | `Ingress/xeca-khovan` | class `gce`, IP tĩnh `xeca-khovan`, ManagedCertificate `khovan-xeca-vn`, `FrontendConfig` chuyển HTTP → HTTPS |
 | `StatefulSet/redis` + `Service/redis` | 1 replica, `appendonly yes`, PVC 1 GiB |
-| `NetworkPolicy` | Redis chỉ nhận kết nối từ pod `app=xeca-khovan` |
+| `NetworkPolicy` | Redis chỉ nhận kết nối từ pod `app=xeca-khovan`. Cụm **chưa bật** network policy nên hiện chưa có tác dụng; bảo vệ thực tế là `requirepass` |
 | `Secret/xeca-khovan-config` | file `runtime.js`, mount `subPath` vào `/app/config/runtime.js`. Tạo bằng `kubectl create secret` từ máy người deploy |
 | `Secret/redis` | mật khẩu Redis |
 
-Tài nguyên khởi điểm mỗi pod app: request `500m` CPU / `1Gi` RAM, limit `1Gi` RAM (Aspose dùng nhiều bộ nhớ khi in). Điều chỉnh sau khi đo.
+Tài nguyên khởi điểm mỗi pod app: request `250m` CPU / `768Mi` RAM, limit `1536Mi` RAM (Aspose dùng nhiều bộ nhớ khi in). Điều chỉnh sau khi đo. Readiness `GET /health` (kiểm DB + Redis); liveness chỉ kiểm cổng, để DB chập chờn không làm pod khởi động lại hàng loạt.
 
 ## 3. Cấu hình `runtime.js` (không commit)
 - `port: 3403`, `proxy_mode: 1` (sau GCE LB), cookie phiên `xk.sid` `secure`.
@@ -52,10 +52,12 @@ Tài nguyên khởi điểm mỗi pod app: request `500m` CPU / `1Gi` RAM, limit
 8. Bấm Test trên provider `file-storage`; tải thử 1 ảnh qua app tài xế và in thử tờ khai có QR.
 
 ## 5. Deploy và rollback (`deploy/gcp/deploy.sh`)
-1. Kiểm tra: đang ở nhánh `prod`, working tree sạch, đã `git pull`, context `kubectl` là `gke_xeca-prd-21092023_asia-southeast1-a_xeca-prd-gke`.
+1. Kiểm tra: đang ở nhánh **`main`** (nhánh phát hành production; tạo từ `dev` khi lên production lần đầu), working tree sạch, trùng `origin/main`, context `kubectl` là `gke_xeca-prd-21092023_asia-southeast1-a_xeca-prd-gke`.
 2. `docker build` với `GIT_HASH`, `BUILD_TIME`; tag `prod-<sha ngắn>`; push lên Artifact Registry.
-3. Ghi image đang chạy và lệnh rollback vào `deploy/gcp/deploy.log` (gitignored).
+3. Ghi image đang chạy và lệnh rollback vào `~/.xeca-khovan/deploy.log` (ngoài repo, không lọt vào image).
 4. Hỏi y/n → `kubectl -n xeca-khovan set image deployment/xeca-khovan app=<image>` → `kubectl rollout status`.
+
+Các bước dựng lần đầu chi tiết (lệnh cụ thể): `deploy/gcp/README.md`.
 5. Rollback: chạy lệnh đã ghi ở bước 3, hoặc `kubectl -n xeca-khovan rollout undo deployment/xeca-khovan`.
 
 Đổi cấu trúc (thêm biến, sửa tài nguyên…) dùng `kubectl apply -k deploy/gcp`; tag image trong git không phải bản đang chạy — bản đang chạy do `deploy.sh` đặt.

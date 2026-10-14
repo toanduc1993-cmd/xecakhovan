@@ -45,6 +45,8 @@ Hệ thống thực thi vận chuyển và bàn giao cho luồng BTCOM → Sao N
 - Tên file `kebab-case.js` trong `lib/`. Model theo quy ước Lilog: `models/kv.<entity>.js`.
 - Không log PII (số điện thoại người nhận).
 - **Kết nối ngoài (Lilog BTCOM, Telegram…) dùng cơ chế Service Provider** (`sys.service.provider`, cấu hình mã hoá trong DB, sửa trên UI). Không đặt URL/token trong `config/`, không hardcode. Provider của module nằm ở `modules/xeca-khovan/providers/`.
+- **File người dùng** (ảnh, đính kèm, mẫu in) ghi/đọc qua `app.storage` (`core/services/storage.js`, ADR XK-0007): đĩa local mặc định, object storage khi có Service Provider `file-storage`. Không ghi thẳng `public/attachments` hay `assets/`.
+- Manifest triển khai production nằm ở `deploy/gcp/` (kustomize). Không commit secret (`runtime.js`, mật khẩu).
 - Không thêm dependency mới khi chưa được duyệt (`firebase-admin` đã duyệt 29/09/2026 cho thông báo app — ADR XK-0005).
 
 ## Lệnh
@@ -60,6 +62,7 @@ npm run test:xeca-khovan                                    # unit test module x
 SA_CONFIG=<config DB *_test> npm run test:xeca-khovan:it     # integration — chỉ trên DB *_test cục bộ (xem khối chung)
 node scripts/xk/test-push.js <username> [request_id]        # gửi thử thông báo đẩy
 npm run lint
+deploy/gcp/deploy.sh [--rollback]                          # phát hành production GKE, chạy tay từ nhánh main (deploy/gcp/README.md)
 ```
 
 ## Cấm

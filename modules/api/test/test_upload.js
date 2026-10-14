@@ -5,7 +5,12 @@ const path = require('path');
 const fs = require('fs-extra');
 const Jimp = require('jimp');
 
-const { handler, sniffImageMime } = require('../upload');
+const http = require('http');
+const express = require('express');
+const { Blob } = require('node:buffer');
+const { FormData } = globalThis;
+
+const { middleware, handler, sniffImageMime } = require('../upload');
 
 let dir;
 
@@ -71,3 +76,27 @@ describe('upload — nhận diện định dạng ảnh theo nội dung', () => 
         assert.match(res._body.message, /Định dạng ảnh không hợp lệ/);
     });
 });
+
+// Hồi quy: multer mặc định đọc tên file theo latin1 → "Ảnh thử.jpg" thành "áº¢nh thá»­.jpg"
+// (trình duyệt và app Dart gửi tên file UTF-8). Chạy qua multer thật bằng một request multipart.
+describe('upload — tên file tiếng Việt', () => {
+    it('should giữ đúng tên UTF-8 và tạo key không dấu dễ đọc', async () => {
+        const app = express();
+        app.post('/upload', (req, res, next) => { req.db = { app: { app_dir: dir } }; next(); }, middleware, handler);
+        const server = http.createServer(app);
+        await new Promise(r => server.listen(0, '127.0.0.1', r));
+        try {
+            const jpeg = await new Jimp(8, 8, 0x0000ffff).getBufferAsync(Jimp.MIME_JPEG);
+            const fd = new FormData();
+            fd.append('files', new Blob([jpeg], { type: 'image/jpeg' }), 'Ảnh thử lưu trữ.jpg');
+            const r = await fetch(`http://127.0.0.1:${server.address().port}/upload`, { method: 'POST', body: fd });
+            const body = await r.json();
+            assert.equal(r.status, 200, JSON.stringify(body));
+            assert.equal(body[0].originalname, 'Ảnh thử lưu trữ.jpg');
+            assert.match(body[0].url, /^\/attachments\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{32}-anh_thu_luu_tru\.jpg$/);
+        } finally {
+            server.close();
+        }
+    });
+});
+

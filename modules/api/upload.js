@@ -15,6 +15,8 @@ const TMP_DIR = '/tmp/multer';
 const storage = multer.diskStorage({ destination: TMP_DIR });
 const middleware = multer({
     storage,
+    // XECA: tên file từ trình duyệt và app Dart là UTF-8 — mặc định latin1 của multer làm hỏng tiếng Việt
+    defParamCharset: 'utf8',
     limits: { fileSize: MAX_SIZE, files: MAX_FILES },
 }).array('files', MAX_FILES);
 
