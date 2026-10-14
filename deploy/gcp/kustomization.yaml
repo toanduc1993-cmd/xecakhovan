@@ -9,7 +9,7 @@ resources:
   - namespace.yaml
   - redis.yaml
   - app.yaml
-  - ingress.yaml
+  - route.yaml
 images:
   - name: xeca-khovan
     newName: asia-southeast1-docker.pkg.dev/xeca-prd-21092023/xeca-prd-registry/production/xeca-khovan

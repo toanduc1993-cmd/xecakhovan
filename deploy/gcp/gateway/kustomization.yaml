@@ -1,0 +1,9 @@
+# Gateway dùng chung cho domain XECA trên xeca-prd-gke (ADR XK-0008).
+# Tài nguyên hạ tầng dùng chung — sửa thư mục này cần Arch Lead duyệt.
+#   kubectl apply -k deploy/gcp/gateway
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: xeca-gateway
+resources:
+  - namespace.yaml
+  - gateway.yaml

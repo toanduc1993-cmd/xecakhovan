@@ -1,13 +1,14 @@
 # Triển khai XECA Kho vận lên GCP (production)
 
-Đặc tả: [SPEC-trien-khai-gcp](../../docs/xeca/spec/SPEC-trien-khai-gcp.md). Lưu trữ file: [ADR XK-0007](../../docs/xeca/adr/XK-0007-luu-tru-file-object-storage.md).
+Đặc tả: [SPEC-trien-khai-gcp](../../docs/xeca/spec/SPEC-trien-khai-gcp.md). Lưu trữ file: [ADR XK-0007](../../docs/xeca/adr/XK-0007-luu-tru-file-object-storage.md). Gateway dùng chung: [ADR XK-0008](../../docs/xeca/adr/XK-0008-gateway-dung-chung.md).
 
 | File | Nội dung |
 |---|---|
 | `kustomization.yaml` | Gom manifest, namespace `xeca-khovan` |
-| `app.yaml` | Deployment 2 pod, PDB, Service (NEG), BackendConfig |
+| `app.yaml` | Deployment 2 pod, PDB, Service |
 | `redis.yaml` | Redis 1 pod (AOF, PVC 1 GiB), NetworkPolicy |
-| `ingress.yaml` | Ingress `khovan.xeca.vn`, ManagedCertificate, chuyển HTTP → HTTPS |
+| `route.yaml` | `HTTPRoute` `khovan.xeca.vn` gắn vào Gateway dùng chung; `HealthCheckPolicy` (`/health`), `GCPBackendPolicy` (timeout 120s) |
+| `gateway/` | **Dùng chung, cần Arch Lead duyệt khi sửa**: namespace `xeca-gateway`, Gateway `xeca` (IP `xeca-gateway`, certmap `xeca-gateway`), route HTTP → HTTPS |
 | `runtime.example.js` | Mẫu config — bản thật **không commit** |
 | `deploy.sh` | Phát hành / rollback, chạy tay |
 
@@ -46,14 +47,29 @@ gcloud storage hmac create xeca-khovan-storage@$PROJECT.iam.gserviceaccount.com 
 
 Nếu bucket dùng `prefix` (vd `prod/`) thì lifecycle phải là `prod/tmp/`.
 
-**3. IP tĩnh + DNS:**
+**3. Gateway dùng chung** (một lần cho cả cụm — ADR XK-0008):
 
 ```bash
-gcloud compute addresses create xeca-khovan --global --project=$PROJECT
-gcloud compute addresses describe xeca-khovan --global --project=$PROJECT --format='value(address)'
+# Bật Gateway API: chỉ cài CRD + GatewayClass, không tạo lại node. Nên làm giờ thấp điểm.
+gcloud container clusters update xeca-prd-gke --zone asia-southeast1-a --project=$PROJECT --gateway-api=standard
+kubectl --context $CTX get gatewayclass   # phải thấy gke-l7-global-external-managed
+
+# IP tĩnh global cho Gateway
+gcloud compute addresses create xeca-gateway --global --project=$PROJECT
+gcloud compute addresses describe xeca-gateway --global --project=$PROJECT --format='value(address)'
+
+# Certificate map: khovan.xeca.vn dùng lại chứng chỉ wildcard star-xeca (Google quản lý, tự gia hạn)
+gcloud certificate-manager maps create xeca-gateway --project=$PROJECT
+gcloud certificate-manager maps entries create khovan-xeca-vn --map=xeca-gateway \
+  --hostname=khovan.xeca.vn --certificates=star-xeca --project=$PROJECT
+
+kubectl --context $CTX apply -k deploy/gcp/gateway
+kubectl --context $CTX -n xeca-gateway get gateway xeca   # PROGRAMMED=True, ADDRESS = IP trên
 ```
 
-Thêm bản ghi **A `khovan.xeca.vn` → IP trên**, để **DNS only** (không bật proxy Cloudflare) tới khi chứng chỉ Active.
+DNS (Cloudflare của `xeca.vn`): bản ghi **A `khovan.xeca.vn` → IP `xeca-gateway`**. Chứng chỉ có sẵn nên không phải chờ cấp, bật proxy Cloudflare (mây cam) cũng được — khi đó đặt SSL/TLS của Cloudflare là **Full (strict)**.
+
+Hệ thống khác gắn domain vào Gateway này: gắn nhãn `xeca.vn/gateway-access=true` cho namespace, thêm entry vào map `xeca-gateway`, khai `HTTPRoute` trong namespace của mình.
 
 **4. Namespace, secret, manifest:**
 
@@ -85,7 +101,7 @@ kubectl --context $CTX -n $NS exec -it deploy/xeca-khovan -- node scripts/setup.
 kubectl --context $CTX -n $NS rollout restart deployment/xeca-khovan
 ```
 
-**7. Chứng chỉ:** `kubectl --context $CTX -n $NS get managedcertificate khovan-xeca-vn` → chờ `Active` (15–60 phút sau khi DNS trỏ đúng).
+**7. Kiểm tra route:** `kubectl --context $CTX -n $NS get httproute xeca-khovan -o yaml` → `status.parents[].conditions` có `Accepted=True`, `ResolvedRefs=True`; `curl -I https://khovan.xeca.vn/health` trả 200 (LB mất vài phút để nhận backend lần đầu).
 
 **8. Cấu hình trên web** (`https://khovan.xeca.vn`, tài khoản admin):
 - Service Provider `file-storage`, class `object-storage`: `driver: gcs`, `bucket: xeca-khovan-files-prd`, `accessKey`/`secretKey` = HMAC → bấm **Test**.
