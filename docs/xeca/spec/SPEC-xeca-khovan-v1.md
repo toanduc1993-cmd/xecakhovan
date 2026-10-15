@@ -378,6 +378,35 @@ yêu cầu (`/admin/xeca-khovan/request?id=…`).
 - Nội dung: mã yêu cầu, bước, trạng thái mới, việc cần làm, kho trung chuyển. Không có PII.
 - Chưa làm: nhắc lại sau 5 phút nếu chưa đọc (URD b2) — cần job trễ đọc `is_read`.
 
+### 6.6. Tìm chat_id nhóm Telegram (15/10/2026)
+Vận hành không phải tự tra chat_id: màn *Kho trung chuyển* có nút **Tìm nhóm** cạnh ô "Nhóm Telegram".
+
+- **Cơ chế:** gọi `getUpdates` của bot (provider chọn bằng `xeca-khovan.telegram.provider`). **Không dùng webhook.**
+  - Gọi với `offset = -100`: lấy 100 update mới nhất, Telegram bỏ các update cũ hơn. Bot XECA không đọc update ở chỗ nào khác
+    nên bỏ update cũ không ảnh hưởng gì. Telegram chỉ giữ update trong 24 giờ.
+  - Bot đang đặt webhook (lỗi 409) thì báo rõ lỗi, **không tự gọi `deleteWebhook`** (có thể đang dùng chung bot với module `telegram` cũ).
+- **Nhóm đã có bot từ trước:** nhóm chỉ hiện khi bot nhận được update của nhóm trong 24 giờ qua. Bot bật privacy mode chỉ nhận lệnh
+  nên màn hình hướng dẫn: gõ `/chatid@<tên bot>` trong nhóm (lệnh bất kỳ đều được), rồi bấm **Tìm nhóm** lại. Thêm bot vào nhóm
+  (`my_chat_member`) cũng tạo update.
+- **Kết quả** (chỉ nhóm `group` / `supergroup` / `channel`, bỏ chat riêng): `{id, title, type, last_at, active, migrated_to, used_by}`.
+  - Nhóm thường nâng lên supergroup (`migrate_to_chat_id`): chat_id đổi. Nhóm cũ hiện `migrated_to` = id mới; chọn id mới.
+  - Bot bị xoá khỏi nhóm (`my_chat_member` trạng thái `left` / `kicked`): `active = false`.
+  - `used_by`: nhóm đang được dùng bởi nhóm vận hành XECA (`xeca-khovan.telegram.ops_group`) và kho trung chuyển nào.
+- Bấm **Chọn** điền chat_id vào ô; vẫn phải bấm **Lưu**. Chat_id của nhóm vận hành XECA chép từ danh sách này sang setting.
+- **Quyền:** `kv_manage` (method `kv.hub.telegram_chats`). Không ghi dữ liệu; tên nhóm không phải PII.
+
+**Ghép nhóm (pair) — tự gán, không phải chọn tay:**
+1. Bấm **Ghép nhóm** trên kho → server sinh mã 6 số (`crypto.randomInt`), lưu Redis `kv:tg-pair:<mã>` =
+   `{hub, user, created_at}`, **TTL 10 phút**. Màn hình hiện lệnh `/pair@<tên bot> <mã>` kèm nút sao chép.
+2. Người dùng dán lệnh vào nhóm (bot đã có trong nhóm, hoặc thêm bot vào trước). Privacy mode vẫn nhận vì là lệnh gửi đích danh bot.
+3. Màn hình hỏi lại mỗi 3 giây (`kv.hub.telegram_pair_check(mã)`); mỗi lần đọc `getUpdates` như trên, tìm tin trong nhóm
+   (`group` / `supergroup`) có lệnh `/pair` (có hoặc không có `@bot`) đúng mã và **gửi sau lúc tạo mã**.
+4. Khớp ⇒ ghi `kv_hub.telegram_chat` = chat_id của nhóm, xoá mã (dùng một lần), ghi audit log `kv.hub.telegram_pair`
+   (ai, kho, chat_id cũ → mới), bot **trả lời ngay tin `/pair`** trong nhóm (`reply_to_message_id`) "✅ Đã ghép nhóm này với kho trung chuyển …"; tin `/pair` đã bị xoá thì gửi tin thường. Gửi trả lời lỗi chỉ ghi log, không huỷ việc ghép.
+- Mã sai / hết hạn / thuộc kho khác ⇒ báo "Mã ghép đã hết hạn" và dừng hỏi. Tạo mã mới cho cùng kho thì mã cũ vẫn chạy tới khi hết hạn.
+- Chỉ ghép kho trung chuyển. Nhóm vận hành XECA vẫn chép chat_id từ danh sách **Tìm nhóm** sang setting.
+- Quyền: `kv_manage` (`telegram_pair_start`, `telegram_pair_check`).
+
 ### 6.4. Tờ khai gửi hàng hóa điện tử (URD b9, quyết định D11)
 - **Căn cứ:**
   - Luật Đường bộ 2024 Điều 68: hàng ký gửi theo xe ô tô khách phải có tờ khai gồm tên, số lượng, khối lượng hàng; tên, địa chỉ, số định danh cá nhân của người gửi và người nhận. Lập **02 bản**, mỗi bên giữ 01 bản. Đơn vị vận tải kiểm tra hàng theo tờ khai và **xác nhận**.

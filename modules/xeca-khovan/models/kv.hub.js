@@ -4,6 +4,7 @@ const {withSchema} = require('../lib/schema');
 const auth = require('../auth');
 const {KvError, CODES} = require('../lib/errors');
 const {hubsOfParty} = require('../lib/hubs');
+const {findChats, pairStart, pairCheck} = require('../lib/telegram-chats');
 const required = true;
 
 /** Trường vận hành XECA nhập trên web (ingest không ghi đè). code/name/partner/address/lat/lng do Lilog gửi. */
@@ -45,7 +46,8 @@ class KvHub extends Model {
 
     permissions(){
         return {read: auth.VIEW.id, write: auth.MANAGE.id, members: auth.MANAGE.id, set_members: auth.MANAGE.id,
-            member_candidates: auth.MANAGE.id, for_me: auth.VIEW.id};
+            member_candidates: auth.MANAGE.id, telegram_chats: auth.MANAGE.id,
+            telegram_pair_start: auth.MANAGE.id, telegram_pair_check: auth.MANAGE.id, for_me: auth.VIEW.id};
     }
 
     /** Kho trung chuyển người đang đăng nhập dùng được: kho được gán (SPEC §2c), không gán thì mọi kho đang hoạt động. */
@@ -104,9 +106,25 @@ class KvHub extends Model {
         } finally {
             client.release();
         }
+        // Không truyền objectid: sys_log.objectid là INTEGER, id kho là UUID (lỗi "Object ID NaN không phải là số") — id nằm trong info.
         await this.db.log(this.user && this.user.username, 'Đổi người thuộc kho trung chuyển', 'kv.hub.members',
-            {hub, before, after: want.sort((a, b) => a - b)}, hub);
+            {hub, before, after: want.sort((a, b) => a - b)});
         return this.members(hub);
+    }
+
+    /** Nhóm Telegram bot đã nhận update trong 24 giờ qua — chọn chat_id (SPEC §6.6). Chỉ đọc. */
+    async telegram_chats(){
+        return findChats(this.db);
+    }
+
+    /** Ghép nhóm: tạo mã, người dùng dán "/pair@bot <mã>" vào nhóm (SPEC §6.6). */
+    async telegram_pair_start(hub){
+        return pairStart(this.db, hub, this.user);
+    }
+
+    /** Màn hình hỏi lại mỗi 3 giây: khớp thì gán telegram_chat cho kho. */
+    async telegram_pair_check(hub, code){
+        return pairCheck(this.db, hub, code, this.user);
     }
 
     /** Sửa trường vận hành của hub có sẵn; tạo tay (trước khi Lilog gửi) cần code + name. */

@@ -49,3 +49,18 @@ describe('Kho trung chuyển — ingest', () => {
         for (const ops of ['station_lat', 'receiver_id_no', 'carrier_name', 'route', 'radius_m']) assert.doesNotMatch(sql, new RegExp(ops));
     });
 });
+
+describe('Kho trung chuyển — người thuộc kho (regression: sys_log.objectid)', () => {
+    it('should NOT pass the hub UUID as sys_log.objectid (INTEGER) when saving members', async () => {
+        const KvHub = require('../models/kv.hub');
+        const logs = [];
+        const client = {query: async sql => (/SELECT id FROM kv_hub/.test(sql) ? {rowCount: 1, rows: [{id: 'h1'}]} : {rowCount: 0, rows: []}),
+            release(){}};
+        const pool = {connect: async () => client, query: async () => ({rows: []})};
+        // Gọi method với this giả: khởi tạo model thật cần cả app Lilog.
+        const hub = {pool, user: {username: 'vh.xeca'}, db: {log: async (...a) => { logs.push(a); }}, members: async () => []};
+        await KvHub.prototype.set_members.call(hub, '3f2b8a3e-0000-4000-8000-000000000001', [5]);
+        assert.equal(logs[0][2], 'kv.hub.members');
+        assert.equal(logs[0][4], undefined);
+    });
+});
