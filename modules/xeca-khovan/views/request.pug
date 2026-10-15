@@ -68,7 +68,9 @@ block main
                   td(style="text-align:right;") {{num(l.qty)}}
                   td(v-for="s in qtySteps", style="text-align:right;", :title="stepLine(s, l.id).reason || ''")
                     span(:class="{'kt-font-danger kt-font-bold': stepLine(s, l.id).reason}") {{stepLine(s, l.id).qty === undefined ? '—' : num(stepLine(s, l.id).qty)}}
-                    div(v-if="stepLine(s, l.id).lot", style="font-size:11px;") {{stepLine(s, l.id).lot}}
+                    div.kt-font-muted(v-if="stepLine(s, l.id).lot || stepLine(s, l.id).expired_date", style="font-size:11px; white-space:nowrap;")
+                      span(v-if="stepLine(s, l.id).lot") Lô: {{stepLine(s, l.id).lot}}
+                      span(v-if="stepLine(s, l.id).expired_date") {{stepLine(s, l.id).lot ? ' · ' : ''}}HSD: {{stepLine(s, l.id).expired_date}}
       .kt-portlet
         .kt-portlet__head
           .kt-portlet__head-label
