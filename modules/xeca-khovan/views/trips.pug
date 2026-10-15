@@ -92,7 +92,10 @@ block script
       methods: {
         loadDrivers: function(){
           var vm = this;
-          vm.call('kv.request', 'drivers', ['trip', vm.form.hub || null]).then(function(r){ vm.drivers = r; });
+          vm.call('kv.request', 'drivers', ['trip', vm.form.hub || null]).then(function(r){
+            vm.drivers = r;
+            if (r.length === 1) vm.form.driver = r[0].id; // một tài xế thì tự chọn
+          });
         },
         call: function(model, method, args){
           return this.$http.post('#{url("common-model-execute")}', {model: model, method: method, args: args})
@@ -105,6 +108,7 @@ block script
         },
         create: function(){
           var vm = this, f = Object.assign({}, vm.form);
+          if (!f.driver){ toastr.error('Chọn tài xế cho chuyến'); return; }
           if (!f.vehicle) delete f.vehicle;
           if (f.capacity_kg === '') delete f.capacity_kg;
           vm.busy = true;

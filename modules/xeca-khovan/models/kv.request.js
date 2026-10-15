@@ -8,7 +8,7 @@ const transition = require('../lib/transition');
 const {ingest} = require('../lib/ingest');
 const {KvError, CODES} = require('../lib/errors');
 const {normalizeDates} = require('../lib/dates');
-const {listDrivers} = require('../lib/drivers');
+const {listDrivers, HUB_TYPES} = require('../lib/drivers');
 const {hubsOfParty} = require('../lib/hubs');
 const required = true;
 
@@ -136,8 +136,12 @@ class KvRequest extends Model {
         if (req.meta && req.meta.handover && !can(auth.KV_B08_REQUEST_HANDOVER.id) && !can(auth.KV_B05_ASSIGN_HN.id)){
             req.meta = Object.assign({}, req.meta, {handover: Object.assign({}, req.meta.handover, {code: undefined})});
         }
+        // Tên tài xế đang gán trên yêu cầu — màn chi tiết không phải tải cả danh sách tài xế (SPEC §2c).
+        const assigned = [req.hn_driver, req.sn_driver, trip && trip.driver].filter(Boolean);
+        const driver_names = assigned.length ? Object.fromEntries((await this.pool.query(
+            'SELECT id, name FROM res_party WHERE id = ANY($1::int[])', [assigned])).rows.map(r => [r.id, r.name])) : {};
         return {
-            request: req, lines, checkpoints, trip, roles, notices,
+            request: req, lines, checkpoints, trip, roles, notices, driver_names,
             hub: (await this._hubsOf([req])).get(req.hub) || null,
             actions: sm.availableActions(req, null, permOk),
             // App tài xế chỉ hiện nút của các bước tài xế (server là nguồn duy nhất quyết định).
@@ -204,8 +208,18 @@ class KvRequest extends Model {
      * Danh mục tài xế để chọn khi phân công — không đòi quyền của module transport.
      * type: 'xeca' (b5) | '3pl' (b3, chuyến giao) — chỉ trả đúng loại; bỏ trống = tất cả.
      */
-    /** Tài xế để chọn; [hub]: chỉ tài xế đối tác / chuyến của kho trung chuyển đó (SPEC §2c). */
+    /**
+     * Tài xế để chọn; [hub]: chỉ tài xế đối tác / chuyến của kho trung chuyển đó (SPEC §2c).
+     * Người được gán hub (vận hành đối tác) chỉ thấy tài xế đối tác / chuyến của hub mình — không thấy tài xế XECA hay đối tác khác.
+     */
     async drivers(type, hub){
+        const myHubs = await hubsOfParty(this.pool, this.user && this.user.party_id);
+        if (myHubs.length){
+            if (!HUB_TYPES.includes(type)) return [];
+            const h = hub || (myHubs.length === 1 ? myHubs[0] : null);
+            if (!h || !myHubs.includes(h)) return [];
+            return listDrivers(this.pool, type, h);
+        }
         return listDrivers(this.pool, type || null, hub || null);
     }
 

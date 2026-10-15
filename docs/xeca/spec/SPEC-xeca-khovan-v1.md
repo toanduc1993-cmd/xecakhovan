@@ -136,11 +136,19 @@ Vận hành XECA không gán hub nên thấy mọi đối tác. Người của �
 chủ hàng như trước (giữ tương thích khi chưa cấu hình).
 
 **Chọn tài xế** (danh sách + kiểm khi ghi): tài xế đối tác (b3 `sn_driver`) và tài xế chuyến (b16) phải **thuộc hub** của yêu cầu /
-chuyến. Tài xế chưa gán hub nào coi như dùng chung (tương thích). Tài xế XECA (b5) không lọc theo hub.
+chuyến. Chỉ khi hub **chưa gán tài xế nào** (chưa cấu hình) mới cho chọn tài xế chưa thuộc hub nào (tương thích). Tài xế XECA (b5) không
+lọc theo hub.
+
+**Vận hành đối tác chỉ thấy tài xế của mình** (15/10/2026): người được gán hub gọi danh sách tài xế chỉ nhận tài xế đối tác / chuyến của
+hub mình; danh sách tài xế XECA và danh sách "tất cả" trả rỗng. Tên tài xế đang gán trên một yêu cầu trả kèm `detail()` (`driver_names`),
+màn chi tiết không tải cả danh sách tài xế.
 
 **Chuyến giao bưu điện:** thêm cột `kv_trip.hub` (→ `kv_hub.id`, index). Người có gán hub tạo chuyến thì hub bắt buộc là một trong các
 hub của mình (gán 1 hub thì tự điền). b16 gắn yêu cầu vào chuyến: `kv_request.hub` phải trùng `kv_trip.hub` (chuyến chưa có hub — dữ liệu
 cũ — thì bỏ qua). Chuyến chưa có hub chỉ người không gán hub thấy.
+Màn chi tiết yêu cầu, form b16: danh sách chuyến nháp chỉ hiện chuyến cùng kho; có **"Tạo chuyến mới"** ngay tại form (ngày giao, tài xế
+chuyến của kho, ghi chú; kho = kho của yêu cầu) — chưa có chuyến nháp phù hợp thì tự mở, tạo xong tự chọn. Tạo chuyến thiếu tài xế / ngày
+giao trả `VALIDATION` rõ ràng; kho chỉ có một tài xế thì tự chọn.
 
 **Test cách ly (bắt buộc 100%):** người của hub A không thấy, không thao tác được (`NOT_FOUND`) yêu cầu và chuyến của hub B, kể cả khi có
 `kv_view_all`; danh sách tài xế b3/b16 không có tài xế hub khác; gán chéo hub bị từ chối; người không gán hub giữ phạm vi cũ.

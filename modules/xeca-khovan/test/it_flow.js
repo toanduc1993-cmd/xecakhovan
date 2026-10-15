@@ -438,15 +438,27 @@ describe('Cách ly theo kho trung chuyển — Sao Nghệ / Văn Minh (SPEC §2c
         const forVM = (await model(U.vm_ops).drivers('3pl', v.hubVM)).map(d => d.id);
         assert.ok(forVM.includes(P.vm_drv));
         assert.ok(!forVM.includes(P.sn_drv), 'không có tài xế Sao Nghệ');
-        assert.ok(forVM.includes(P.sn_drv2), 'tài xế chưa gán hub nào dùng chung (tương thích)');
+        assert.ok(!forVM.includes(P.sn_drv2), 'hub đã gán tài xế thì tài xế chưa thuộc hub nào không được chọn');
         await rejects(act(U.vm_ops, v.vm, 'confirm', {sn_driver: P.sn_drv}), 'VALIDATION');
+        await rejects(act(U.vm_ops, v.vm, 'confirm', {sn_driver: P.sn_drv2}), 'VALIDATION');
+        // Vận hành đối tác không thấy tài xế XECA, tài xế hub khác, hay danh sách tất cả.
+        assert.deepEqual(await model(U.vm_ops).drivers('xeca'), []);
+        assert.deepEqual(await model(U.vm_ops).drivers(), []);
+        assert.deepEqual(await model(U.vm_ops).drivers('3pl', v.hubSN), []);
+        assert.deepEqual((await model(U.vm_ops).drivers('3pl')).map(d => d.id), [P.vm_drv], 'một hub thì tự lấy hub của mình');
+        assert.ok((await model(U.xeca_ops).drivers('xeca')).length > 0, 'vận hành XECA vẫn thấy tài xế XECA');
         assert.equal((await act(U.vm_ops, v.vm, 'confirm', {sn_driver: P.vm_drv})).status, S.CONFIRMED);
+        const d = await model(U.vm_ops).detail(v.vm);
+        assert.equal(d.driver_names[P.vm_drv], 'it_vm_drv', 'tên tài xế đang gán trả kèm chi tiết');
     });
 
     it('should isolate trips by hub and refuse cross-hub trip drivers', async () => {
         const Trip = u => db.getModel('kv.trip', {user: u});
         await rejects(Trip(U.vm_ops).write({delivery_date: ymd(new Date()), driver: P.sn_drv}), 'VALIDATION');
+        await assert.rejects(Trip(U.vm_ops).write({delivery_date: ymd(new Date())}),
+            e => e.code === 'VALIDATION' && /Chọn tài xế cho chuyến/.test(e.details.join(' ')), 'thiếu tài xế báo rõ, không phải lỗi DB');
         const t = await Trip(U.vm_ops).write({delivery_date: ymd(new Date()), driver: P.vm_drv});
+        assert.match(t.code, /^KVT-/, 'kết quả tạo chuyến có mã để màn chi tiết báo lại');
         const row = (await q('SELECT hub FROM kv_trip WHERE id = $1', [t.id]))[0];
         assert.equal(row.hub, v.hubVM, 'gán một hub thì chuyến tự nhận hub đó');
         assert.ok(!ids(await Trip(U.sn_ops).search([])).includes(t.id), 'Sao Nghệ không thấy chuyến của Văn Minh');
