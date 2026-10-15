@@ -1,0 +1,390 @@
+# HƯỚNG DẪN SỬ DỤNG — MODULE XECA TRÊN LILOG BTCOM
+
+**Phiên bản:** 1.0 · **Ngày:** 14/10/2026
+
+---
+
+## MỤC LỤC
+
+1. [Giới thiệu](#1-giới-thiệu)
+2. [Truy cập và quyền](#2-truy-cập-và-quyền)
+3. [Tạo yêu cầu XECA — Chặng 1 (Kho tổng → Kho trung chuyển)](#3-tạo-yêu-cầu-xeca--chặng-1)
+4. [Tạo yêu cầu XECA — Chặng 2 (Kho trung chuyển → Bưu điện)](#4-tạo-yêu-cầu-xeca--chặng-2)
+5. [Theo dõi vận đơn gửi XECA](#5-theo-dõi-vận-đơn-gửi-xeca)
+6. [Xử lý khi đối tác từ chối](#6-xử-lý-khi-đối-tác-từ-chối)
+7. [Chốt chênh lệch số lượng](#7-chốt-chênh-lệch-số-lượng)
+8. [Duyệt đề xuất đổi lô](#8-duyệt-đề-xuất-đổi-lô)
+9. [Quản lý kho trung chuyển](#9-quản-lý-kho-trung-chuyển)
+10. [Sự kiện XECA trả về và ảnh hưởng lên tồn kho](#10-sự-kiện-xeca-trả-về)
+11. [Xử lý lỗi và gửi lại](#11-xử-lý-lỗi-và-gửi-lại)
+12. [Phụ lục: Chuẩn bị dữ liệu ban đầu](#phụ-lục-chuẩn-bị-dữ-liệu-ban-đầu)
+
+---
+
+## 1. Giới thiệu
+
+Module XECA trên Lilog BTCOM cho phép nhân viên BTCOM:
+- **Tạo yêu cầu vận chuyển** gửi sang hệ thống XECA Kho vận chỉ bằng **một nút bấm** (thay vì 4 bước cũ: tạo phiếu kho → tạo vận đơn → gắn dòng → chuyển Sẵn sàng).
+- **Theo dõi** trạng thái vận chuyển do XECA cập nhật (nhận hàng, bàn giao, nhập kho, giao bưu điện…).
+- **Duyệt** chênh lệch số lượng và đề xuất đổi lô từ phía đối tác.
+
+**Nguyên tắc:**
+- Lilog BTCOM là **chủ tồn kho, lô, hạn dùng**. XECA chỉ thực thi vận chuyển.
+- Mọi thay đổi tồn kho (xuất, nhập, trả) được hệ thống xử lý **tự động** khi nhận sự kiện từ XECA.
+- Kết nối giữa Lilog và XECA qua **REST API + queue**, không truy cập cơ sở dữ liệu của nhau.
+
+### Quy trình tóm tắt
+
+```
+BTCOM tạo yêu cầu trên Lilog (b1, b14)
+  → Hệ thống tự tạo phiếu kho + vận đơn + gửi sang XECA
+  → XECA vận hành 20 bước
+  → Sự kiện trả về Lilog → tự xuất/nhập kho, cập nhật vận đơn
+```
+
+---
+
+## 2. Truy cập và quyền
+
+### Menu
+
+Vào menu **Vận chuyển → XECA**. Các mục con:
+
+| Mục menu | Chức năng | Quyền |
+|---|---|---|
+| **Tạo yêu cầu XECA** | Tạo yêu cầu chặng 1 hoặc chặng 2 | `integ_xeca_create` |
+| **Vận đơn gửi XECA** | Theo dõi trạng thái, xem lỗi, gửi lại | `integ_xeca_view` |
+| **Kho trung chuyển** | Quản lý kho trung chuyển (Sao Nghệ, Văn Minh…) | `integ_xeca_manage` |
+
+### Quyền cần có
+
+Ngoài quyền XECA, người dùng còn cần các quyền Lilog tiêu chuẩn:
+- `wh_inv_create` / `wh_inv_itf` tại kho nguồn (tạo phiếu kho).
+- `wh_inv_ship` tại kho trung chuyển (giữ lô chặng 2).
+- `tp_create_torder`, `tp_status_20` (tạo và chuyển trạng thái vận đơn).
+- Được gán chủ hàng BTCOM (`wh.storer.user`).
+
+---
+
+## 3. Tạo yêu cầu XECA — Chặng 1 (Kho tổng → Kho trung chuyển)
+
+**Đường dẫn:** Vận chuyển → XECA → Tạo yêu cầu XECA
+
+Chặng 1 chuyển hàng từ kho tổng BTCOM (Hà Nội) về kho trung chuyển (Sao Nghệ, Văn Minh…) qua bến xe.
+
+### Các bước thực hiện
+
+1. Vào **Vận chuyển → XECA → Tạo yêu cầu XECA**.
+2. Chọn **Chặng 1** (nếu form yêu cầu chọn chặng).
+3. Điền thông tin:
+
+| Trường | Mô tả | Ghi chú |
+|---|---|---|
+| **Chủ hàng** | Chọn trong danh sách chủ hàng được gán | Mặc định BTCOM. Dùng chung cho cả phiếu kho và vận đơn |
+| **Kho nguồn** | Kho xuất hàng | Chọn trong các kho người dùng có quyền |
+| **Kho trung chuyển đến** | Kho đối tác sẽ nhận hàng | Chọn trong danh sách kho trung chuyển đang hoạt động. Nếu chỉ có 1 kho thì tự chọn |
+| **Ngày mong muốn** | Ngày dự kiến giao hàng | |
+| **Dòng hàng** | Sản phẩm, đơn vị, số lượng | Hệ thống hiển thị tồn khả dụng tại kho nguồn. Phải có ít nhất 1 dòng |
+| **Người nhận** | Tên, số điện thoại | Mặc định từ kho trung chuyển, sửa được |
+| **Ghi chú** | | Ghi vào phiếu kho và vận đơn |
+
+4. Nhấn **"Tạo và gửi XECA"**.
+
+### Hệ thống tự động xử lý
+
+Khi bấm nút, hệ thống thực hiện **tự động** (BTCOM không cần làm gì thêm):
+
+1. **Kiểm tra:** đủ tồn kho, đủ cấu hình kho trung chuyển, đủ thông tin.
+2. **Tạo phiếu kho** loại INTERNAL (chuyển kho nội bộ), Kho tổng HN → Kho trung chuyển.
+3. **Tạo vận đơn** với đơn vị vận chuyển = XECA, gắn đúng dòng phiếu.
+4. Chuyển vận đơn sang **Sẵn sàng** (READY).
+5. **Gửi yêu cầu** sang hệ thống XECA.
+6. Chuyển sang trang **Liên kết** của vận đơn, hiển thị mã XECA và trạng thái gửi.
+
+### Kết quả
+
+- Trên Lilog: phiếu kho INTERNAL + vận đơn XECA được tạo.
+- Trên XECA: yêu cầu vận chuyển chặng 1 được tạo, mã dạng `KV1-YYMMDD-XXXXX`.
+
+---
+
+## 4. Tạo yêu cầu XECA — Chặng 2 (Kho trung chuyển → Bưu điện)
+
+**Đường dẫn:** Vận chuyển → XECA → Tạo yêu cầu XECA
+
+Chặng 2 giao hàng từ kho trung chuyển đến bưu điện huyện (VNPOST).
+
+### Các bước thực hiện
+
+1. Vào **Vận chuyển → XECA → Tạo yêu cầu XECA**.
+2. Chọn **Chặng 2**.
+3. Điền thông tin:
+
+| Trường | Mô tả | Ghi chú |
+|---|---|---|
+| **Chủ hàng** | Chọn trong danh sách chủ hàng được gán | Mặc định BTCOM |
+| **Kho trung chuyển xuất** | Kho đối tác xuất hàng | Chọn trong danh sách kho trung chuyển |
+| **Điểm VNPOST** | Bưu điện huyện sẽ nhận hàng | Chọn trong danh sách điểm VNPOST (`pos_type = 'vnpost'`). Tên, địa chỉ, SĐT lấy từ thông tin khách hàng |
+| **Ngày mong muốn** | | |
+| **Dòng hàng** | Sản phẩm, đơn vị, số lượng + **lô** | Hệ thống hiển thị tồn theo lô, hạn dùng. **Hệ thống đề xuất FEFO** (hạn gần trước). BTCOM xem và sửa lô từng dòng trước khi gửi |
+| **Người nhận** | Tên, SĐT | Mặc định từ điểm VNPOST, sửa được |
+| **Ghi chú** | | |
+
+4. Nhấn **"Tạo và gửi XECA"**.
+
+### Điểm khác biệt so với chặng 1
+
+- **Phiếu kho:** loại SHIP (xuất hàng), không phải INTERNAL.
+- **Chọn lô bắt buộc:** mỗi dòng hàng phải chọn lô cụ thể. Hệ thống đề xuất FEFO (hạn dùng gần nhất trước), BTCOM có thể sửa.
+- **Giữ lô tự động:** hệ thống tự giữ lô (`hold` + `_allocated`) để đảm bảo không bị xuất cho đơn khác.
+- **Tổng lô phải bằng số lượng:** tổng số lượng các lô chọn cho mỗi dòng phải bằng số lượng yêu cầu.
+- **Một dòng nhiều lô:** nếu một sản phẩm lấy từ nhiều lô, hệ thống tự tách thành nhiều dòng XECA (mỗi dòng 1 lô).
+
+---
+
+## 5. Theo dõi vận đơn gửi XECA
+
+**Đường dẫn:** Vận chuyển → XECA → Vận đơn gửi XECA
+
+### Danh sách vận đơn XECA
+
+Màn hình hiển thị tất cả vận đơn có đơn vị vận chuyển XECA:
+
+| Cột | Mô tả |
+|---|---|
+| Mã vận đơn | Mã vận đơn Lilog |
+| Mã XECA | Mã yêu cầu bên XECA (VD: `KV1-261001-00001`) |
+| Chặng | 1 hoặc 2 |
+| Trạng thái XECA | Trạng thái hiện tại trên XECA (chờ xác nhận, đang giao, hoàn tất…) |
+| Trạng thái vận đơn | Trạng thái phiếu trên Lilog (DRAFT, READY, PICKED, COMPLETED…) |
+| Lỗi | Hiển thị lỗi nếu gửi XECA thất bại |
+
+### Chi tiết vận đơn
+
+Nhấn vào vận đơn để xem chi tiết:
+- **Thông tin XECA:** mã yêu cầu, trạng thái hiện tại, lịch sử trạng thái.
+- **Dòng hàng:** số lượng yêu cầu và số lượng thực tế theo từng bước (nhận b7, bàn giao b9, nhập kho b12, giao b18).
+- **Sự kiện:** danh sách sự kiện đã nhận từ XECA (thời điểm, loại, kết quả xử lý).
+- **Lỗi:** nếu sự kiện xử lý lỗi, hiển thị mã lỗi và mô tả.
+
+---
+
+## 6. Xử lý khi đối tác từ chối
+
+Khi vận hành đối tác (Sao Nghệ) **từ chối** yêu cầu (bước 3 hoặc bước 15), Lilog nhận sự kiện `transport_request.rejected`:
+
+1. Hệ thống ghi lịch sử vận đơn và gửi **thông báo** cho người tạo vận đơn.
+2. Trạng thái XECA chuyển thành `rejected`.
+3. Thông báo hiện lý do từ chối của đối tác.
+
+### Cách xử lý
+
+1. Xem lý do từ chối trên trang **Vận đơn gửi XECA**.
+2. Sửa thông tin vận đơn (số lượng, dòng hàng, ngày…) nếu cần.
+3. Chuyển vận đơn về **Nháp** (DRAFT).
+4. Sửa xong, chuyển lại **Sẵn sàng** (READY).
+5. Hệ thống tự gửi `transport_request.updated` sang XECA.
+6. Trên XECA, yêu cầu quay lại trạng thái *Chờ đối tác xác nhận* để đối tác duyệt lại.
+
+---
+
+## 7. Chốt chênh lệch số lượng
+
+Trong quá trình vận chuyển, số lượng thực tế có thể **lệch** so với yêu cầu ở các bước:
+- **Bước 7** (tài xế XECA nhận tại kho tổng): nhận thiếu → phần thiếu vẫn ở kho tổng.
+- **Bước 9** (tài xế đối tác nhận tại bến): nhận thiếu so với b7.
+- **Bước 12** (nhập kho trung chuyển): nhập thiếu so với b9.
+- **Bước 18** (giao bưu điện): giao thiếu → tạo phiếu nhập trả phần chênh.
+
+### Khi nào cần chốt
+
+- Sau bước 7 hoặc bước 12, nếu số nhận < số gửi, phần chênh lệch nằm ở trạng thái **đang vận chuyển** trên phiếu kho (SHIPPED nhưng chưa RECEIVED).
+- Phiếu kho sẽ **treo ở IN_RECEIVING** cho đến khi BTCOM chốt chênh lệch.
+
+### Cách chốt
+
+1. Mở vận đơn trên trang **Vận đơn gửi XECA** (hoặc trực tiếp phiếu kho liên quan).
+2. Hệ thống hiển thị:
+   - **Số phiếu:** số lượng theo phiếu kho ban đầu.
+   - **Số XECA báo:** số lượng thực tế mà XECA xác nhận ở mỗi bước.
+   - **Chênh lệch:** phần cần chốt.
+3. Nhấn **"Chốt chênh lệch"**.
+4. Hệ thống xử lý phần thiếu thành **hao hụt**: tách dòng, trạng thái CANCELED, ghi lịch sử.
+5. Phiếu kho chuyển về **COMPLETED**.
+
+**Quyền cần có:** `INV_CLOSE_SHORTAGE` (quyền mới). Thao tác được ghi audit log.
+
+---
+
+## 8. Duyệt đề xuất đổi lô
+
+Ở chặng 2, vận hành đối tác có thể **đề xuất đổi lô** khi phát hiện lô hàng có vấn đề (hết hạn, hỏng, thiếu…). Đề xuất được gửi từ XECA về Lilog qua sự kiện `lot_change.proposed`.
+
+### Khi nào nhận được đề xuất
+
+- Sau bước 15 (đối tác xác nhận) hoặc trong quá trình chuẩn bị giao.
+- Hệ thống tạo bản ghi đề xuất đổi lô và gửi thông báo cho BTCOM.
+
+### Xem đề xuất
+
+1. Vào trang **Vận đơn gửi XECA**, mở vận đơn có đề xuất đổi lô.
+2. Hoặc xem danh sách đề xuất (nếu có mục riêng).
+3. Mỗi đề xuất gồm:
+   - **Dòng hàng** bị đề xuất đổi.
+   - **Lý do** đổi lô (bắt buộc từ phía đối tác).
+   - **Lô đề xuất thay thế** (nếu đối tác gợi ý).
+   - **Ảnh minh chứng** (bắt buộc).
+
+### Duyệt
+
+1. Nhấn **"Duyệt"** trên đề xuất.
+2. Chọn **lô mới** để thay thế (nếu lô đề xuất không phù hợp, chọn lô khác).
+3. Hệ thống tự động:
+   - **Trả lô cũ** (`release`): bỏ giữ lô đã đặt trước.
+   - **Giữ lô mới** (`hold` + `_allocated`).
+   - Gửi `transport_request.updated` sang XECA với thông tin lô mới.
+4. Trạng thái đề xuất chuyển thành **Đã duyệt** (`approved`).
+
+### Từ chối
+
+1. Nhấn **"Từ chối"**.
+2. Nhập lý do.
+3. Hệ thống gửi thông tin từ chối sang XECA. Đối tác phải giao theo lô ban đầu.
+4. Trạng thái đề xuất chuyển thành **Đã từ chối** (`rejected`).
+
+---
+
+## 9. Quản lý kho trung chuyển
+
+**Đường dẫn:** Vận chuyển → XECA → Kho trung chuyển
+**Quyền cần có:** `integ_xeca_manage`
+
+### Kho trung chuyển là gì
+
+Kho trung chuyển (hub) là kho của đối tác (Sao Nghệ, Văn Minh…) dùng làm điểm trung gian giữa kho tổng BTCOM và bưu điện. Mỗi hub gắn với một **kho Lilog** (`wh_warehouse`) và một **vị trí nhận hàng** (`wh_location`).
+
+### Danh sách kho trung chuyển
+
+Màn hình hiển thị các kho trung chuyển đã tạo:
+
+| Cột | Mô tả |
+|---|---|
+| Kho | Kho Lilog liên kết (ví dụ: Kho Sao Nghệ) |
+| Đối tác | Tên đối tác (Sao Nghệ, Văn Minh…) |
+| Vị trí nhận hàng | Vị trí trong kho để nhận hàng nhập (ví dụ: SN-01) |
+| Trạng thái | Hoạt động / Không hoạt động |
+
+### Tạo kho trung chuyển
+
+1. Nhấn **Tạo mới**.
+2. Chọn **Kho** (từ danh sách kho Lilog).
+3. Chọn **Vị trí nhận hàng** (vị trí trong kho, dùng khi hệ thống nhập kho tự động ở bước 12).
+4. Nhập **Tên đối tác**.
+5. Đánh dấu **Hoạt động**.
+6. Nhấn **Lưu**.
+
+### Lưu ý
+
+- Mỗi kho Lilog chỉ gắn với **một** kho trung chuyển (duy nhất).
+- Chưa có kho trung chuyển nào → màn **Tạo yêu cầu XECA** sẽ báo lỗi.
+- Khi gửi yêu cầu sang XECA, hệ thống tự gửi kèm thông tin kho (mã, tên, đối tác, địa chỉ, toạ độ). XECA tự tạo/cập nhật kho tương ứng.
+- Kho không hoạt động sẽ không hiển thị khi tạo yêu cầu.
+
+### Xác định chặng tự động
+
+Hệ thống tự xác định chặng dựa trên phiếu kho:
+- Phiếu **INTERNAL** có kho đến thuộc hub → **chặng 1**.
+- Phiếu **SHIP** có kho xuất thuộc hub → **chặng 2**.
+
+---
+
+## 10. Sự kiện XECA trả về và ảnh hưởng lên tồn kho
+
+Khi XECA thực hiện các bước vận chuyển, sự kiện được gửi về Lilog tự động. **BTCOM không cần thao tác gì** — hệ thống xử lý hoàn toàn tự động:
+
+### Chặng 1
+
+| Sự kiện | Bước | Lilog xử lý tự động |
+|---|---|---|
+| `accepted` | b3 | Ghi lịch sử vận đơn |
+| `rejected` | b3 | Thông báo BTCOM sửa lại (xem mục 6) |
+| **`picked_up`** | b7 | **Xuất kho** (`ship`) phiếu chuyển kho theo số thực nhận. Hàng chuyển "đang vận chuyển". Vận đơn → PICKED. Phần thiếu: cảnh báo BTCOM |
+| `handed_over` | b9 | Ghi lịch sử (theo dõi chuỗi bàn giao) |
+| `handover_refused` | b9 | Cảnh báo khẩn BTCOM, xử lý tay |
+| **`stocked_in`** | b12 | **Nhập kho** (`receive`) phiếu chuyển kho tại kho trung chuyển với lô, hạn dùng từ XECA. Vận đơn → COMPLETED. Chênh lệch: hiện ở "Chốt chênh lệch" (mục 7) |
+
+### Chặng 2
+
+| Sự kiện | Bước | Lilog xử lý tự động |
+|---|---|---|
+| `accepted` | b15 | Ghi lịch sử |
+| `rejected` | b15 | Thông báo BTCOM sửa lại |
+| **`shipped`** | b17 | **Xuất kho** (`ship`) phiếu xuất, đúng lô đã giữ. Vận đơn → PICKED |
+| **`delivered`** | b18 | Vận đơn → DELIVERED. Giao thiếu: tạo **phiếu nhập trả** phần chênh vào kho trung chuyển, đúng lô |
+| **`returned`** | b18 | Bưu điện từ chối toàn bộ: tạo phiếu **nhập trả toàn bộ**. Vận đơn → DELIVERY_FAILED. Thông báo BTCOM quyết định giao lại hay thu hồi |
+| `completed` | b19 | Vận đơn → COMPLETED. Lưu URL ảnh biên bản vào ghi chú vận đơn |
+| `lot_change.proposed` | b15 | Tạo đề xuất đổi lô (xem mục 8) |
+
+### Nguyên tắc
+
+- Mọi sự kiện xử lý **idempotent**: gửi trùng không gây tác động kép.
+- Sự kiện đến theo **thứ tự** (`seq`). Nếu thiếu sự kiện trước đó, Lilog từ chối và XECA gửi lại.
+- Tồn kho Lilog luôn phản ánh đúng thực tế: hàng đã xuất kho = hàng đã rời kho vật lý.
+
+---
+
+## 11. Xử lý lỗi và gửi lại
+
+### Gửi XECA thất bại
+
+Khi vận đơn chuyển READY nhưng gửi sang XECA lỗi (mạng, XECA không phản hồi…):
+
+1. Hệ thống **tự thử lại** 10 lần, cách nhau 60 giây (luỹ thừa).
+2. Nếu hết 10 lần:
+   - Ghi lỗi lên vận đơn.
+   - Gửi thông báo cho người tạo.
+   - Hiện nút **"Gửi lại XECA"** trên trang Liên kết của vận đơn.
+3. Nhấn **"Gửi lại XECA"** để thử lại.
+
+### Lỗi nghiệp vụ
+
+| Mã lỗi | Ý nghĩa | Cách xử lý |
+|---|---|---|
+| `VALIDATION` | Dữ liệu không hợp lệ (thiếu dòng, thiếu kho trung chuyển…) | Sửa dữ liệu, chuyển DRAFT → READY lại |
+| `LOCKED` | XECA đã nhận hàng, không sửa/huỷ được | Liên hệ vận hành XECA xử lý |
+
+### Sự kiện nhận từ XECA lỗi
+
+- Sự kiện xử lý lỗi được ghi trong bảng `xeca_event_inbox` với trạng thái `failed` và mã lỗi.
+- Lỗi hiện ở trang **Vận đơn gửi XECA** trong cột sự kiện.
+- Khi XECA gửi lại sự kiện (retry), hệ thống xử lý tiếp.
+- Nếu lỗi kéo dài, liên hệ quản trị viên kiểm tra log và bảng `xeca_event_inbox`.
+
+### Huỷ yêu cầu
+
+- Huỷ vận đơn (chuyển CANCELLED) **trước khi XECA nhận hàng** → hệ thống gửi `transport_request.cancelled` sang XECA.
+- **Sau khi XECA nhận hàng** (bước 7 chặng 1, bước 17 chặng 2): hệ thống trả lỗi `LOCKED`, không huỷ được.
+
+---
+
+## Phụ lục: Chuẩn bị dữ liệu ban đầu
+
+Trước khi dùng module XECA, quản trị viên cần chuẩn bị:
+
+| # | Việc | Nơi thực hiện | Ghi chú |
+|---|---|---|---|
+| 1 | Tạo **Kho trung chuyển** (ví dụ: Kho Sao Nghệ) trong Lilog | Kho → Danh sách kho | Loại `warehouse`, có địa chỉ và toạ độ |
+| 2 | Tạo **vị trí** trong kho trung chuyển (ví dụ: SN-01) | Kho → Vị trí | Bắt buộc cho nhập kho tự động (bước 12) |
+| 3 | Tạo đơn vị vận chuyển **XECA** | Vận chuyển → Đơn vị vận chuyển | Provider = `xeca`. Chỉ vận đơn có carrier này mới được gửi XECA |
+| 4 | Tạo **kho trung chuyển** (hub) trong module XECA | Vận chuyển → XECA → Kho trung chuyển | Gắn kho ở mục 1 + vị trí ở mục 2, nhập tên đối tác |
+| 5 | Tạo tài khoản dịch vụ **`svc-xeca`** | Hệ thống → Người dùng | Quyền: xuất/nhập kho tổng HN và kho trung chuyển, chuyển trạng thái vận đơn, gán chủ hàng BTCOM. **Không cấp ALL_WAREHOUSE / ALL_STORER** |
+| 6 | Cấu hình **Service Provider** `xeca-khovan` | Hệ thống → Service Providers | `baseUrl`, `username`, `password` (tài khoản `svc-lilog-btcom` trên XECA), `webhookToken` (để XECA gửi sự kiện về) |
+| 7 | Cấp quyền `integ_xeca_create` cho nhân viên BTCOM | Hệ thống → Vai trò | Thêm vào vai trò hiện có của nhân viên BTCOM |
+
+**Tắt tính năng:** Chưa tạo carrier XECA hoặc chưa có Service Provider → Lilog chạy bình thường, module XECA không ảnh hưởng.
+
+**Rollback khi cần:** Bỏ carrier XECA khỏi vận đơn mới. Đặt provider XECA về `mode = log`. Vận đơn đang chạy xử lý tay theo nhật ký `xeca_event_inbox`.
+
+---
+
+*Tài liệu sinh từ SPEC-lilog-btcom-tich-hop.md và PLAN-lilog-btcom-tich-hop-xeca.md.*
