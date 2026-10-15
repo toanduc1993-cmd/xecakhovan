@@ -37,11 +37,13 @@ async function loadScope(client, db, user){
     const party = user && user.party_id;
     let owners = [];
     let trips = [];
-    if (party && !can(auth.MANAGE.id) && !can(auth.OPS_XECA.id)){
+    // Kho trung chuyển được gán (SPEC §2c) — tra cả khi có kv_view_all: người của đối tác vẫn chỉ trong hub của mình.
+    const hubList = await hubs.hubsOfParty(client, party);
+    if (party && (hubList.length || !can(auth.VIEW_ALL.id))){
         owners = (await client.query('SELECT storer FROM wh_storer_user WHERE party = $1', [party])).rows.map(r => r.storer);
         trips = (await client.query('SELECT id FROM kv_trip WHERE driver = $1', [party])).rows.map(r => r.id);
     }
-    return access.buildScope(user, can, owners, trips);
+    return access.buildScope(user, can, owners, trips, hubList);
 }
 
 
@@ -218,10 +220,10 @@ async function act(db, user, id, action, input = {}, ctx = {}){
         if (tripId){
             trip = (await client.query('SELECT * FROM kv_trip WHERE id = $1', [tripId])).rows[0] || null;
         }
+        // Phân quyền CHỈ theo quyền của action (ADR XK-0009); phạm vi xem đã kiểm ở trên (inScope).
         const can = canFn(db, user);
-        const roles = access.rolesFor(user, can, req, req.trip && trip ? trip.driver : null);
-        if (!def.roles.some(r => roles.includes(r))){
-            throw new KvError(CODES.FORBIDDEN_ROLE, `Thao tác ${action} cần vai trò ${def.roles.join('/')}`);
+        if (!access.canAct(def, can)){
+            throw new KvError(CODES.FORBIDDEN_ROLE, `Thiếu quyền "${auth.STEP_TEXT[auth.stepPermId(def)] || auth.stepPermId(def)}"`);
         }
         if (afterPickup(def)) await assertPickupSynced(client, id);
 
@@ -230,7 +232,8 @@ async function act(db, user, id, action, input = {}, ctx = {}){
         const deps = {
             lines,
             ref_qty: await loadRefQty(client, id, REF_STEP[action]),
-            drivers_ok: driverId && def.driverType ? await driverHasType(client, driverId, def.driverType) : false,
+            // Tài xế đối tác phải thuộc kho trung chuyển của yêu cầu (SPEC §2c).
+            drivers_ok: driverId && def.driverType ? await driverHasType(client, driverId, def.driverType, req.hub) : false,
             trip,
             trip_weight: trip ? Number((await client.query(
                 'SELECT COALESCE(SUM(total_weight), 0) AS w FROM kv_request WHERE trip = $1 AND id <> $2', [trip.id, id])).rows[0].w) : 0,

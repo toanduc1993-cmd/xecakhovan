@@ -58,4 +58,18 @@ function partiesFor(hub, sender){
     };
 }
 
-module.exports = {upsertHub, loadHub, geoFor, partiesFor};
+/**
+ * Kho trung chuyển [party] được gán (kv_hub_user — SPEC §2c). Bảng chưa sync (42P01) thì coi như chưa gán: code mới chạy
+ * trước khi chạy `setup.js db --sync -m kv.hub.user` không làm hỏng cả app, người dùng giữ phạm vi cũ.
+ */
+async function hubsOfParty(client, party){
+    if (!party) return [];
+    try {
+        return (await client.query('SELECT hub FROM kv_hub_user WHERE party = $1', [party])).rows.map(r => r.hub);
+    } catch (e){
+        if (e.code === '42P01') return [];
+        throw e;
+    }
+}
+
+module.exports = {upsertHub, loadHub, geoFor, partiesFor, hubsOfParty};

@@ -19,6 +19,11 @@ block main
             label Ngày giao
             input.form-control(type="date", v-model="form.delivery_date")
           .form-group
+            label Kho trung chuyển
+            select.form-control(v-model="form.hub")
+              option(:value="null") —
+              option(v-for="h in hubs", :value="h.id") {{h.partner}} · {{h.name}}
+          .form-group
             label Tài xế (đối tác)
             select.form-control(v-model.number="form.driver")
               option(v-for="d in drivers", :value="d.id") {{d.name}}
@@ -67,16 +72,28 @@ block script
     var app = new Vue({
       el: '#vueapp',
       data: {
-        date: todayLocal(), trips: [], drivers: [], vehicles: [], busy: false,
-        form: {delivery_date: todayLocal(), driver: null, vehicle: '', capacity_kg: '', note: ''}
+        date: todayLocal(), trips: [], drivers: [], vehicles: [], hubs: [], busy: false,
+        form: {delivery_date: todayLocal(), hub: null, driver: null, vehicle: '', capacity_kg: '', note: ''}
       },
       created: function(){
         var vm = this;
-        vm.call('kv.request', 'drivers', ['3pl']).then(function(r){ vm.drivers = r; });
+        // Kho trung chuyển của người dùng (SPEC §2c): 1 kho thì tự chọn; tài xế chuyến lọc theo kho đã chọn.
+        vm.call('kv.hub', 'for_me', []).then(function(r){
+          vm.hubs = r;
+          if (r.length === 1) vm.form.hub = r[0].id;
+          vm.loadDrivers();
+        }).catch(function(e){ toastr.error(e.message); });
         vm.call('kv.trip', 'vehicles', []).then(function(r){ vm.vehicles = r; }).catch(function(){});
         vm.load();
       },
+      watch: {
+        'form.hub': function(){ this.form.driver = null; this.loadDrivers(); }
+      },
       methods: {
+        loadDrivers: function(){
+          var vm = this;
+          vm.call('kv.request', 'drivers', ['trip', vm.form.hub || null]).then(function(r){ vm.drivers = r; });
+        },
         call: function(model, method, args){
           return this.$http.post('#{url("common-model-execute")}', {model: model, method: method, args: args})
             .then(function(res){ if (!res.body.ok) throw new Error(res.body.message); return res.body.result; });

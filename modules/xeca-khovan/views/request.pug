@@ -130,7 +130,7 @@ block main
             h3.kt-portlet__head-title {{actionText[form.action]}}
         .kt-portlet__body
           .form-group(v-if="needs('sn_driver')")
-            label Tài xế đối tác
+            label Tài xế xác nhận (đối tác 3PL)
             select.form-control(v-model.number="form.input.sn_driver")
               option(v-for="d in drivers3pl", :value="d.id") {{d.name}}
             small.kt-font-muted(v-if="!drivers3pl.length") Chưa có tài khoản nào có role "XECA - Tài xế đối tác"
@@ -198,7 +198,7 @@ block script
         webActions: function(){ var self = this; return this.actions.filter(function(a){ return self.actionText[a]; }); },
         qtySteps: function(){ return this.r.leg === 1 ? [7, 9, 12] : [17, 18]; }
       },
-      created: function(){ this.load(); this.loadDrivers(); },
+      created: function(){ this.load(); },
       methods: {
         printUrl: function(format){
           return '#{url("common-model-print")}?model=kv.request&pcat=xk.printable.tokhai&format=' + format + '&id=' + this.r.id;
@@ -216,14 +216,16 @@ block script
             vm.r = d.request; vm.lines = d.lines; vm.checkpoints = d.checkpoints; vm.trip = d.trip; vm.actions = d.actions;
             vm.notices = d.notices || [];
             vm.hub = d.hub || null;
+            // Tài xế đối tác lọc theo kho trung chuyển của yêu cầu (SPEC §2c) — nạp sau khi biết hub.
+            vm.loadDrivers(d.request.hub);
           }).catch(function(e){ toastr.error(e.message); });
         },
-        loadDrivers: function(){
+        loadDrivers: function(hub){
           var vm = this;
-          // Tất cả (để hiện tên) + theo loại (để chọn đúng loại khi gán).
+          // Tất cả (để hiện tên) + theo loại (để chọn đúng loại khi gán); tài xế đối tác chỉ của kho trung chuyển này.
           var call = function(args){ return vm.$http.post('#{url("common-model-execute")}', {model: 'kv.request', method: 'drivers', args: args}); };
           call([]).then(function(res){ vm.drivers = res.body.result || []; });
-          call(['3pl']).then(function(res){ vm.drivers3pl = res.body.result || []; });
+          call(['3pl', hub || null]).then(function(res){ vm.drivers3pl = res.body.result || []; });
           call(['xeca']).then(function(res){ vm.driversXeca = res.body.result || []; });
         },
         loadTrips: function(){

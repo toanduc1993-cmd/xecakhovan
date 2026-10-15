@@ -9,6 +9,7 @@ const {ingest} = require('../lib/ingest');
 const {KvError, CODES} = require('../lib/errors');
 const {normalizeDates} = require('../lib/dates');
 const {listDrivers} = require('../lib/drivers');
+const {hubsOfParty} = require('../lib/hubs');
 const required = true;
 
 /**
@@ -51,8 +52,8 @@ class KvRequest extends Model {
             read: auth.VIEW.id,
             detail: auth.VIEW.id,
             count: auth.VIEW.id,
-            act: true,          // vai trò kiểm theo từng action trong lib/transition.js
-            ingest: auth.INTEGRATION.id,
+            act: true,          // quyền theo từng action (kv_bNN_<action>) kiểm trong lib/transition.js
+            ingest: auth.INGEST.id,
             drivers: auth.VIEW.id,
             me: auth.VIEW.id,
             my_jobs: auth.DRIVER.id,
@@ -121,24 +122,26 @@ class KvRequest extends Model {
             trip = normalizeDates((await this.pool.query('SELECT * FROM kv_trip WHERE id = $1', [req.trip])).rows[0] || null, ['delivery_date']);
         }
         const can = perm => this.db.app.auth.user_can(this.user, perm);
-        const roles = access.rolesFor(this.user, can, req, trip ? trip.driver : null);
-        // Tài xế mở chi tiết = đã xem thông báo việc của yêu cầu này (URD 8.2, SPEC §6.2).
-        if (access.driverRoles(roles).length) await markSeen(this.pool, id, this.user.party_id);
-        const isOps = roles.includes(sm.ROLE.OPS3) || roles.includes(sm.ROLE.OPSX);
+        const hasAny = role => (access.PERMS_BY_ROLE[role] || []).some(can);
+        const permOk = def => access.canAct(def, can);
+        const roles = access.assignedRoles(this.user, req, trip ? trip.driver : null);
+        // Tài xế được gán mở chi tiết = đã xem thông báo việc của yêu cầu này (URD 8.2, SPEC §6.2).
+        if (roles.length) await markSeen(this.pool, id, this.user.party_id);
+        const isOps = hasAny(sm.ROLE.OPS3) || hasAny(sm.ROLE.OPSX) || can(auth.VIEW_ALL.id);
         const notices = isOps ? (await this.pool.query(
             `SELECT n.role, n.body, n.sent_at, n.seen_at, n.reminded_at, n.escalated_at, n.push_status, n.push_sent, n.push_error,
                     p.name AS driver_name
              FROM kv_notice n LEFT JOIN res_party p ON p.id = n.party_id WHERE n.request = $1 ORDER BY n.sent_at`, [id])).rows : undefined;
-        // Mã bàn giao chỉ hiển thị cho bên giao (tài xế XECA) và vận hành.
-        if (req.meta && req.meta.handover && !roles.includes(sm.ROLE.DRV_HN) && !roles.includes(sm.ROLE.OPSX)){
+        // Mã bàn giao chỉ hiển thị cho bên giao: người có quyền b8 (tài xế XECA) hoặc b5 (vận hành XECA) — bên nhận (b9) phải hỏi.
+        if (req.meta && req.meta.handover && !can(auth.KV_B08_REQUEST_HANDOVER.id) && !can(auth.KV_B05_ASSIGN_HN.id)){
             req.meta = Object.assign({}, req.meta, {handover: Object.assign({}, req.meta.handover, {code: undefined})});
         }
         return {
             request: req, lines, checkpoints, trip, roles, notices,
             hub: (await this._hubsOf([req])).get(req.hub) || null,
-            actions: sm.availableActions(req, roles),
-            // App tài xế chỉ hiện các nút này (server là nguồn duy nhất quyết định).
-            driver_actions: sm.availableActions(req, access.driverRoles(roles)),
+            actions: sm.availableActions(req, null, permOk),
+            // App tài xế chỉ hiện nút của các bước tài xế (server là nguồn duy nhất quyết định).
+            driver_actions: sm.availableActions(req, access.DRIVER_ROLES, permOk),
         };
     }
 
@@ -146,12 +149,14 @@ class KvRequest extends Model {
     async me(){
         const u = this.user || {};
         const can = perm => this.db.app.auth.user_can(u, perm);
+        const hasAny = role => (access.PERMS_BY_ROLE[role] || []).some(can);
         const party = u.party_id ? (await this.pool.query('SELECT name FROM res_party WHERE id = $1', [u.party_id])).rows[0] : null;
         return {
             username: u.username, name: (party && party.name) || u.name || u.username, party_id: u.party_id || null,
-            is_driver: !!(u.party_id && can(auth.DRIVER.id) && (can(auth.DRIVER_XECA.id) || can(auth.DRIVER_3PL.id))),
-            driver_types: [can(auth.DRIVER_XECA.id) && 'xeca', can(auth.DRIVER_3PL.id) && '3pl'].filter(Boolean),
-            is_ops: can(auth.OPS_3PL.id) || can(auth.OPS_XECA.id) || can(auth.MANAGE.id),
+            is_driver: !!(u.party_id && can(auth.DRIVER.id) && (hasAny(sm.ROLE.DRV_HN) || hasAny(sm.ROLE.DRV_SN))),
+            // Loại tài xế suy từ quyền bước (ADR XK-0009): có bước của tài xế XECA / tài xế đối tác.
+            driver_types: [hasAny(sm.ROLE.DRV_HN) && 'xeca', hasAny(sm.ROLE.DRV_SN) && '3pl'].filter(Boolean),
+            is_ops: hasAny(sm.ROLE.OPS3) || hasAny(sm.ROLE.OPSX) || can(auth.VIEW_ALL.id) || can(auth.MANAGE.id),
         };
     }
 
@@ -164,7 +169,8 @@ class KvRequest extends Model {
         if (!u.party_id) return [];
         const trips = (await this.pool.query('SELECT id, driver FROM kv_trip WHERE driver = $1', [u.party_id])).rows;
         const tripDriver = new Map(trips.map(t => [t.id, t.driver]));
-        const scope = access.driverScope(u, trips.map(t => t.id));
+        // Cùng ranh giới kho trung chuyển như khi thao tác (SPEC §2c).
+        const scope = access.driverScope(u, trips.map(t => t.id), await hubsOfParty(this.pool, u.party_id));
         const terminal = sm.TERMINAL_STATUSES;
         const statusCond = filter === 'done'
             ? [['kv_request.status', 'IN', terminal]]
@@ -175,12 +181,12 @@ class KvRequest extends Model {
         const hubOf = await this._hubsOf(rows);
         return rows.map(r => {
             normalizeDates(r, ['requested_date']);
-            const roles = access.driverRoles(access.rolesFor(u, can, r, r.trip ? tripDriver.get(r.trip) : null));
+            const roles = access.assignedRoles(u, r, r.trip ? tripDriver.get(r.trip) : null);
             return {
                 id: r.id, code: r.code, leg: r.leg, status: r.status, status_text: sm.STATUS_TEXT[r.status] || r.status,
                 pickup: r.pickup, drop_point: r.drop_point, requested_date: r.requested_date,
                 pickup_time: r.pickup_time, hn_arrive_time: r.hn_arrive_time, trip: r.trip, total_weight: r.total_weight,
-                my_roles: roles, actions: sm.availableActions(r, roles), updated_at: r.updated_at,
+                my_roles: roles, actions: sm.availableActions(r, access.DRIVER_ROLES, def => access.canAct(def, can)), updated_at: r.updated_at,
                 hub: hubOf.get(r.hub) || null,
             };
         });
@@ -198,8 +204,9 @@ class KvRequest extends Model {
      * Danh mục tài xế để chọn khi phân công — không đòi quyền của module transport.
      * type: 'xeca' (b5) | '3pl' (b3, chuyến giao) — chỉ trả đúng loại; bỏ trống = tất cả.
      */
-    async drivers(type){
-        return listDrivers(this.pool, type || null);
+    /** Tài xế để chọn; [hub]: chỉ tài xế đối tác / chuyến của kho trung chuyển đó (SPEC §2c). */
+    async drivers(type, hub){
+        return listDrivers(this.pool, type || null, hub || null);
     }
 
     async act(id, action, input, ctx){

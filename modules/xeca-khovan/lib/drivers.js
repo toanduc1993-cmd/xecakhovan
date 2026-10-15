@@ -1,13 +1,16 @@
 /**
- * Loại tài xế (XECA / đối tác) theo quyền của tài khoản gắn với party tài xế.
- * Dùng khi vận hành GÁN việc (b3, b5, b16) để không gán nhầm loại, và để lọc danh sách chọn tài xế.
- * Tài xế = có bản ghi tp_driver + tài khoản đang hoạt động có quyền loại tương ứng (admin: mọi loại).
+ * Ai được chọn làm tài xế khi vận hành GÁN việc (b3, b5, b16) — suy từ quyền bước của tài khoản (ADR XK-0009, SPEC §8b.3):
+ *  - xeca (hn_driver, b5)      : có quyền b7 nhận hàng tại kho tổng;
+ *  - 3pl  (sn_driver, b3)      : có quyền b9 nhận hàng tại bến;
+ *  - trip (tài xế chuyến, b16) : có quyền b17 xuất kho trung chuyển.
+ * Tài xế = có bản ghi tp_driver + tài khoản đang hoạt động có quyền tương ứng (admin: mọi loại).
  */
 const auth = require('../auth');
 
 const DRIVER_TYPE = {
-    xeca: {perm: auth.DRIVER_XECA.id, label: 'Tài xế XECA'},
-    '3pl': {perm: auth.DRIVER_3PL.id, label: 'Tài xế đối tác'},
+    xeca: {perm: auth.KV_B07_PICK_UP.id, label: 'Tài xế XECA'},
+    '3pl': {perm: auth.KV_B09_RECEIVE_HANDOVER.id, label: 'Tài xế đối tác'},
+    trip: {perm: auth.KV_B17_SHIP.id, label: 'Tài xế chuyến giao bưu điện'},
 };
 
 // So quyền trong role.granted (CSV) — chuẩn hoá bỏ khoảng trắng, bọc dấu phẩy để khớp nguyên từ.
@@ -15,27 +18,47 @@ const HAS_PERM_SQL = `(a.admin OR EXISTS (
     SELECT 1 FROM account_role ar JOIN role r ON r.id = ar.role_id
     WHERE ar.user_id = a.id AND (',' || replace(COALESCE(r.granted, ''), ' ', '') || ',') LIKE ('%,' || $2 || ',%')))`;
 
-/** Party [party] có phải tài xế loại [type] không. */
-async function driverHasType(db, party, type){
+// Loại tài xế cách ly theo kho trung chuyển (SPEC §2c). Tài xế XECA (b5) không thuộc đối tác nào.
+const HUB_TYPES = ['3pl', 'trip'];
+// Thuộc hub $3, hoặc chưa gán hub nào (dùng chung — tương thích khi chưa cấu hình kv_hub_user).
+const IN_HUB_SQL = `(NOT EXISTS (SELECT 1 FROM kv_hub_user hu WHERE hu.party = d.id)
+    OR EXISTS (SELECT 1 FROM kv_hub_user hu WHERE hu.party = d.id AND hu.hub = $3))`;
+
+/** Chạy câu có điều kiện hub; bảng kv_hub_user chưa sync (42P01) thì chạy lại không lọc hub. */
+async function withHubFallback(db, sqlHub, sqlNoHub, params){
+    try {
+        return await db.query(sqlHub, params);
+    } catch (e){
+        if (e.code !== '42P01') throw e;
+        return db.query(sqlNoHub, params.slice(0, 2));
+    }
+}
+
+/** Party [party] có phải tài xế loại [type] không — [hub]: với tài xế đối tác/chuyến, phải thuộc hub đó (SPEC §2c). */
+async function driverHasType(db, party, type, hub){
     const t = DRIVER_TYPE[type];
     if (!party || !t) return false;
-    const rs = await db.query(
-        `SELECT 1 FROM tp_driver d JOIN account a ON a.party_id = d.id AND a.active
-         WHERE d.id = $1 AND ${HAS_PERM_SQL} LIMIT 1`, [party, t.perm]);
+    const base = `SELECT 1 FROM tp_driver d JOIN account a ON a.party_id = d.id AND a.active WHERE d.id = $1 AND ${HAS_PERM_SQL}`;
+    const rs = hub && HUB_TYPES.includes(type)
+        ? await withHubFallback(db, `${base} AND ${IN_HUB_SQL} LIMIT 1`, `${base} LIMIT 1`, [party, t.perm, hub])
+        : await db.query(`${base} LIMIT 1`, [party, t.perm]);
     return rs.rowCount > 0;
 }
 
-/** Danh sách tài xế (id = party, name) — lọc theo loại nếu có [type]. */
-async function listDrivers(db, type){
+/** Danh sách tài xế (id = party, name) — lọc theo loại nếu có [type], theo kho trung chuyển nếu có [hub]. */
+async function listDrivers(db, type, hub){
     const t = type ? DRIVER_TYPE[type] : null;
     if (type && !t) return [];
-    const rs = t
-        ? await db.query(
-            `SELECT DISTINCT d.id, p.name FROM tp_driver d JOIN res_party p ON p.id = d.id
+    if (!t){
+        return (await db.query('SELECT d.id, p.name FROM tp_driver d JOIN res_party p ON p.id = d.id ORDER BY p.name LIMIT 500')).rows;
+    }
+    const base = `SELECT DISTINCT d.id, p.name FROM tp_driver d JOIN res_party p ON p.id = d.id
              JOIN account a ON a.party_id = d.id AND a.active
-             WHERE $1::int IS NULL AND ${HAS_PERM_SQL} ORDER BY p.name LIMIT 500`, [null, t.perm])
-        : await db.query('SELECT d.id, p.name FROM tp_driver d JOIN res_party p ON p.id = d.id ORDER BY p.name LIMIT 500');
+             WHERE $1::int IS NULL AND ${HAS_PERM_SQL}`;
+    const rs = hub && HUB_TYPES.includes(type)
+        ? await withHubFallback(db, `${base} AND ${IN_HUB_SQL} ORDER BY p.name LIMIT 500`, `${base} ORDER BY p.name LIMIT 500`, [null, t.perm, hub])
+        : await db.query(`${base} ORDER BY p.name LIMIT 500`, [null, t.perm]);
     return rs.rows;
 }
 
-module.exports = {DRIVER_TYPE, driverHasType, listDrivers};
+module.exports = {DRIVER_TYPE, HUB_TYPES, driverHasType, listDrivers};

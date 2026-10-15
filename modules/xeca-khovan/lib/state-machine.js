@@ -181,7 +181,7 @@ def(LEG.HN_TO_SN, 'confirm', {
     guard: (req, input, deps) => {
         const errors = [];
         if (!input.sn_driver) errors.push('Phải chọn tài xế đối tác nhận hàng tại bến');
-        else if (!deps.drivers_ok) errors.push('Người được chọn không phải Tài xế đối tác (cần role "XECA - Tài xế đối tác")');
+        else if (!deps.drivers_ok) errors.push('Người được chọn không phải Tài xế đối tác của kho trung chuyển này (cần quyền b9, cùng kho trung chuyển)');
         return {errors, patch: {sn_driver: input.sn_driver}};
     },
 });
@@ -195,7 +195,7 @@ def(LEG.HN_TO_SN, 'reassign_sn', {
     guard: (req, input, deps) => {
         const errors = [];
         if (!input.sn_driver) errors.push('Phải chọn tài xế đối tác mới');
-        else if (!deps.drivers_ok) errors.push('Người được chọn không phải Tài xế đối tác (cần role "XECA - Tài xế đối tác")');
+        else if (!deps.drivers_ok) errors.push('Người được chọn không phải Tài xế đối tác của kho trung chuyển này (cần quyền b9, cùng kho trung chuyển)');
         return {errors, patch: {sn_driver: input.sn_driver, pickup_time: null}};
     },
 });
@@ -227,7 +227,7 @@ def(LEG.HN_TO_SN, 'assign_hn', {
     guard: (req, input, deps) => {
         const errors = [];
         if (!input.hn_driver) errors.push('Phải chọn tài xế XECA');
-        else if (!deps.drivers_ok) errors.push('Người được chọn không phải Tài xế XECA (cần role "XECA - Tài xế XECA")');
+        else if (!deps.drivers_ok) errors.push('Người được chọn không phải Tài xế XECA (cần quyền b7 — vd role "XECA - Tài xế XECA")');
         const t = input.hn_arrive_time ? new Date(input.hn_arrive_time) : null;
         if (!t || Number.isNaN(t.getTime())){
             errors.push('Phải nhập giờ tài xế XECA có mặt tại bến');
@@ -341,6 +341,8 @@ def(LEG.SN_TO_POST, 'assign_trip', {
         const errors = [];
         if (!input.trip || !deps.trip) return {errors: ['Phải chọn chuyến giao hợp lệ']};
         if (deps.trip.status !== 'draft') errors.push('Chuyến đã chốt, không thêm yêu cầu được');
+        // Cách ly đối tác (SPEC §2c): yêu cầu và chuyến phải cùng kho trung chuyển (chuyến cũ chưa có hub thì bỏ qua).
+        if (deps.trip.hub && req.hub !== deps.trip.hub) errors.push('Chuyến thuộc kho trung chuyển khác với yêu cầu');
         const cap = deps.trip.capacity_kg == null ? null : Number(deps.trip.capacity_kg);
         const after = Number(deps.trip_weight || 0) + Number(req.total_weight || 0);
         if (cap != null && cap > 0 && after > cap){
@@ -418,10 +420,15 @@ function actionsFor(leg){
     return Object.values(ACTIONS).filter(a => a.leg === leg);
 }
 
-/** Action khả dụng cho một yêu cầu ở trạng thái hiện tại (để UI/app hiển thị nút). */
-function availableActions(req, roles){
+/**
+ * Action khả dụng cho một yêu cầu ở trạng thái hiện tại (để UI/app hiển thị nút).
+ * [roles]: chỉ lấy action mà người THƯỜNG làm thuộc các vai trò này (def.roles là mô tả — vd app tài xế chỉ hiện bước của
+ *          tài xế, thông báo việc kế tiếp cho tài xế được gán); null = mọi action.
+ * [permOk(def)]: có quyền của action không (ADR XK-0009 — phân quyền CHỈ theo quyền action).
+ */
+function availableActions(req, roles, permOk){
     return actionsFor(req.leg)
-        .filter(a => a.from.includes(req.status) && a.roles.some(r => roles.includes(r)))
+        .filter(a => a.from.includes(req.status) && (!roles || a.roles.some(r => roles.includes(r))) && (!permOk || permOk(a)))
         .map(a => a.name);
 }
 

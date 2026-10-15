@@ -27,7 +27,6 @@ if (!/_test$/.test(TARGET_DB) || TARGET_DB !== process.env.XK_PG_DB){
     throw new Error(`Từ chối chạy: config trỏ tới DB "${TARGET_DB}", không phải DB test "${process.env.XK_PG_DB}"`);
 }
 const DB = require('../../../core/db');
-const auth = require('../auth');
 const outbox = require('../lib/outbox');
 const LilogProvider = require('../providers/lilog-btcom');
 const {S} = require('../lib/state-machine');
@@ -39,6 +38,9 @@ const P = {};
 const OWNER = {};
 // Kho trung chuyển của đối tác (ADR XK-0006) — payload tạo yêu cầu bắt buộc có hub.
 const HUB = {code: 'IT_HUB_SN', name: 'Kho Nghi Lộc', partner: 'Sao Nghệ', address: 'Nghi Lộc, Nghệ An'};
+
+const {DEFAULT_ROLES} = require('../lib/roles');
+const grantsOf = name => DEFAULT_ROLES.find(r => r.name === name).grants;
 
 function user(name, party, perms){
     return {username: name, party_id: party, admin: false, perms};
@@ -77,7 +79,7 @@ before(async () => {
     db.connect({pg: config.database.pg});
     for (const m of MODELS) db.register(m, require(path.join(__dirname, '..', 'models', m)));
 
-    await db.pool.query(`TRUNCATE kv_inbox, kv_outbox, kv_checkpoint_line, kv_checkpoint, kv_request_line, kv_request, kv_trip CASCADE`);
+    await db.pool.query(`TRUNCATE kv_hub_user, kv_inbox, kv_outbox, kv_checkpoint_line, kv_checkpoint, kv_request_line, kv_request, kv_trip CASCADE`);
     await db.pool.query(`DELETE FROM wh_storer_user; DELETE FROM account WHERE username LIKE 'it\\_%'; DELETE FROM tp_driver; DELETE FROM wh_storer WHERE code IN ('BTCOM','OTHER');`);
     for (const code of ['BTCOM', 'OTHER']){
         OWNER[code] = (await q(`INSERT INTO wh_storer (name, code, email) VALUES ($1, $1, '-') RETURNING id`, [code]))[0].id;
@@ -89,8 +91,9 @@ before(async () => {
     // Tài khoản thật cho tài xế (loại tài xế đọc từ role khi vận hành gán việc).
     await q("DELETE FROM account WHERE username LIKE 'it\\_%'");
     await q("DELETE FROM role WHERE name LIKE 'IT %'");
-    const roleXeca = (await q("INSERT INTO role (name, granted) VALUES ('IT Tài xế XECA', 'kv_view,kv_driver,kv_driver_xeca') RETURNING id"))[0].id;
-    const role3pl = (await q("INSERT INTO role (name, granted) VALUES ('IT Tài xế SN', 'kv_view,kv_driver,kv_driver_3pl') RETURNING id"))[0].id;
+    // Quyền theo bước (ADR XK-0009): role test dùng đúng bộ quyền của role mặc định.
+    const roleXeca = (await q("INSERT INTO role (name, granted) VALUES ('IT Tài xế XECA', $1) RETURNING id", [grantsOf('XECA - Tài xế XECA').join(',')]))[0].id;
+    const role3pl = (await q("INSERT INTO role (name, granted) VALUES ('IT Tài xế SN', $1) RETURNING id", [grantsOf('XECA - Tài xế đối tác').join(',')]))[0].id;
     for (const [d, role] of [['hn_drv', roleXeca], ['sn_drv', role3pl], ['sn_drv2', role3pl]]){
         const acc = (await q(`INSERT INTO account (name, username, password, active, admin, is_external, party_id)
             VALUES ($1, $1, 'x', true, false, false, $2) RETURNING id`, ['it_' + d, P[d]]))[0].id;
@@ -99,13 +102,13 @@ before(async () => {
     await q('INSERT INTO wh_storer_user (storer, party) VALUES ($1, $2)', [OWNER.BTCOM, P.sn_ops]);
     await q('INSERT INTO wh_storer_user (storer, party) VALUES ($1, $2)', [OWNER.OTHER, P.other_ops]);
 
-    U.src = user('svc-lilog-btcom', null, [auth.INTEGRATION.id, auth.VIEW.id]);
-    U.sn_ops = user('sn_ops', P.sn_ops, [auth.VIEW.id, auth.OPS_3PL.id]);
-    U.other_ops = user('other_ops', P.other_ops, [auth.VIEW.id, auth.OPS_3PL.id]);
-    U.xeca_ops = user('xeca_ops', P.xeca_ops, [auth.VIEW.id, auth.OPS_XECA.id]);
-    U.hn = user('hn_drv', P.hn_drv, [auth.VIEW.id, auth.DRIVER.id, auth.DRIVER_XECA.id]);
-    U.sn = user('sn_drv', P.sn_drv, [auth.VIEW.id, auth.DRIVER.id, auth.DRIVER_3PL.id]);
-    U.sn2 = user('sn_drv2', P.sn_drv2, [auth.VIEW.id, auth.DRIVER.id, auth.DRIVER_3PL.id]);
+    U.src = user('svc-lilog-btcom', null, grantsOf('XECA - Lilog BTCOM'));
+    U.sn_ops = user('sn_ops', P.sn_ops, grantsOf('XECA - Vận hành đối tác'));
+    U.other_ops = user('other_ops', P.other_ops, grantsOf('XECA - Vận hành đối tác'));
+    U.xeca_ops = user('xeca_ops', P.xeca_ops, grantsOf('XECA - Vận hành XECA'));
+    U.hn = user('hn_drv', P.hn_drv, grantsOf('XECA - Tài xế XECA'));
+    U.sn = user('sn_drv', P.sn_drv, grantsOf('XECA - Tài xế đối tác'));
+    U.sn2 = user('sn_drv2', P.sn_drv2, grantsOf('XECA - Tài xế đối tác'));
 });
 
 after(async () => {
@@ -375,3 +378,82 @@ describe('Chặng 2 — Kho Sao Nghệ → bưu điện huyện (b14–b20)', ()
         assert.equal(c.status, S.CANCELLED);
     });
 });
+
+// SPEC §2c: hai đối tác cùng chạy hàng BTCOM — người của hub nào chỉ thấy / thao tác yêu cầu, chuyến của hub đó.
+describe('Cách ly theo kho trung chuyển — Sao Nghệ / Văn Minh (SPEC §2c)', () => {
+    const HUB_VM = {code: 'IT_HUB_VM', name: 'Kho Văn Minh', partner: 'Văn Minh', address: 'Vinh, Nghệ An'};
+    const v = {};
+    const leg1 = (sourceId, hub) => env('transport_request.created', {
+        source_id: sourceId, leg: 1, owner_code: 'BTCOM', requested_date: ymd(new Date(Date.now() + 86400000)),
+        pickup: {name: 'Kho tổng BTCOM'}, drop_point: {name: hub.name}, hub,
+        lines: [{source_line_id: 91, product_code: 'X', product_name: 'X', qty: 1, weight: 1}]});
+    const ids = rows => rows.map(r => r.id);
+
+    it('setup: một yêu cầu mỗi hub; vận hành + tài xế gán theo hub', async () => {
+        v.sn = (await model(U.src).ingest(leg1('VD-9001', HUB))).request_id;
+        v.vm = (await model(U.src).ingest(leg1('VD-9002', HUB_VM))).request_id;
+        const hubs = await q('SELECT id, code FROM kv_hub WHERE code = ANY($1)', [[HUB.code, HUB_VM.code]]);
+        v.hubSN = hubs.find(h => h.code === HUB.code).id;
+        v.hubVM = hubs.find(h => h.code === HUB_VM.code).id;
+        for (const name of ['vm_ops', 'vm_drv']){
+            P[name] = (await q('INSERT INTO res_party (name) VALUES ($1) RETURNING id', ['it_' + name]))[0].id;
+        }
+        await q('INSERT INTO tp_driver (id) VALUES ($1)', [P.vm_drv]);
+        const role3pl = (await q("SELECT id FROM role WHERE name = 'IT Tài xế SN'"))[0].id;
+        const acc = (await q(`INSERT INTO account (name, username, password, active, admin, is_external, party_id)
+            VALUES ('it_vm_drv', 'it_vm_drv', 'x', true, false, false, $1) RETURNING id`, [P.vm_drv]))[0].id;
+        await q('INSERT INTO account_role (role_id, user_id) VALUES ($1, $2)', [role3pl, acc]);
+        const member = (hub, party) => q('INSERT INTO kv_hub_user (id, hub, party, created_at, updated_at) VALUES ($1, $2, $3, NOW(), NOW())',
+            [crypto.randomUUID(), hub, party]);
+        await member(v.hubSN, P.sn_ops);
+        await member(v.hubSN, P.sn_drv);
+        await member(v.hubVM, P.vm_ops);
+        await member(v.hubVM, P.vm_drv);
+        U.vm_ops = user('vm_ops', P.vm_ops, grantsOf('XECA - Vận hành đối tác'));
+    });
+
+    it('should NOT return Văn Minh requests to Sao Nghệ ops and vice versa (same owner BTCOM)', async () => {
+        const sn = ids(await model(U.sn_ops).search([['kv_request.id', 'IN', [v.sn, v.vm]]]));
+        const vm = ids(await model(U.vm_ops).search([['kv_request.id', 'IN', [v.sn, v.vm]]]));
+        assert.deepEqual(sn, [v.sn]);
+        assert.deepEqual(vm, [v.vm], 'vận hành Văn Minh không gán chủ hàng vẫn thấy yêu cầu của hub mình');
+    });
+
+    it('should answer NOT_FOUND when one partner reads or acts on the other partner\'s request', async () => {
+        await rejects(model(U.sn_ops).detail(v.vm), 'NOT_FOUND');
+        await rejects(act(U.sn_ops, v.vm, 'confirm', {sn_driver: P.sn_drv}), 'NOT_FOUND');
+        await rejects(act(U.vm_ops, v.sn, 'reject', {reason: 'thử'}), 'NOT_FOUND');
+    });
+
+    it('should keep the hub boundary even with kv_view_all', async () => {
+        const wide = user('sn_ops', P.sn_ops, grantsOf('XECA - Vận hành đối tác').concat(['kv_view_all']));
+        assert.deepEqual(ids(await model(wide).search([['kv_request.id', 'IN', [v.sn, v.vm]]])), [v.sn]);
+    });
+
+    it('should keep users without hub (XECA ops) seeing both partners', async () => {
+        assert.deepEqual(ids(await model(U.xeca_ops).search([['kv_request.id', 'IN', [v.sn, v.vm]]])).sort(), [v.sn, v.vm].sort());
+    });
+
+    it('should list and accept only partner drivers of the request hub', async () => {
+        const forVM = (await model(U.vm_ops).drivers('3pl', v.hubVM)).map(d => d.id);
+        assert.ok(forVM.includes(P.vm_drv));
+        assert.ok(!forVM.includes(P.sn_drv), 'không có tài xế Sao Nghệ');
+        assert.ok(forVM.includes(P.sn_drv2), 'tài xế chưa gán hub nào dùng chung (tương thích)');
+        await rejects(act(U.vm_ops, v.vm, 'confirm', {sn_driver: P.sn_drv}), 'VALIDATION');
+        assert.equal((await act(U.vm_ops, v.vm, 'confirm', {sn_driver: P.vm_drv})).status, S.CONFIRMED);
+    });
+
+    it('should isolate trips by hub and refuse cross-hub trip drivers', async () => {
+        const Trip = u => db.getModel('kv.trip', {user: u});
+        await rejects(Trip(U.vm_ops).write({delivery_date: ymd(new Date()), driver: P.sn_drv}), 'VALIDATION');
+        const t = await Trip(U.vm_ops).write({delivery_date: ymd(new Date()), driver: P.vm_drv});
+        const row = (await q('SELECT hub FROM kv_trip WHERE id = $1', [t.id]))[0];
+        assert.equal(row.hub, v.hubVM, 'gán một hub thì chuyến tự nhận hub đó');
+        assert.ok(!ids(await Trip(U.sn_ops).search([])).includes(t.id), 'Sao Nghệ không thấy chuyến của Văn Minh');
+        assert.ok(ids(await Trip(U.vm_ops).search([])).includes(t.id));
+        await rejects(Trip(U.sn_ops).close(t.id), 'INVALID_TRANSITION');
+        await rejects(Trip(U.sn_ops).write({id: t.id, note: 'x'}), 'NOT_FOUND');
+        await rejects(Trip(U.vm_ops).write({delivery_date: ymd(new Date()), driver: P.vm_drv, hub: v.hubSN}), 'VALIDATION');
+    });
+});
+

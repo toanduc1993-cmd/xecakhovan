@@ -115,6 +115,36 @@ Mọi bảng có `created_at`, `updated_at` (TIMESTAMPTZ); FK và `created_at` c
 - **Web:** menu *Kho trung chuyển*, quyền `kv_manage`. Sửa điểm bàn giao, bán kính, thông tin tờ khai; cột "Thiếu cấu hình" cảnh báo hub chưa đủ.
 - **Nhãn:** giao diện dùng "đối tác" / "kho trung chuyển"; tên cụ thể lấy từ `hub.partner`, `hub.name`. Vai trò "XECA - Tài xế đối tác" (tự đổi tên từ "XECA - Tài xế Sao Nghệ" khi cài).
 
+## 2c. Cách ly theo kho trung chuyển — `kv_hub_user` (15/10/2026)
+
+Nhiều đối tác (Sao Nghệ, Văn Minh…) cùng chạy hàng của **một** chủ hàng (BTCOM), nên phạm vi theo chủ hàng không tách được
+đối tác. Ranh giới đối tác = **kho trung chuyển** (mỗi hub thuộc một đối tác — ADR XK-0006).
+
+**Bảng `kv_hub_user`** — người thuộc kho trung chuyển (model `kv.hub.user`, tạo bằng `setup.js db --sync -m kv.hub.user`):
+- cột: `id` UUID, `hub` → `kv_hub.id`, `party` → `res_party.id` (người dùng / tài xế), timestamps;
+- UNIQUE (`hub`, `party`); index `party`, `created_at`;
+- vận hành XECA (`kv_manage`) gán trên màn *Kho trung chuyển* → "Người thuộc kho".
+
+**Phạm vi xem** (`access.buildScope`), thêm điều kiện hub — áp cho yêu cầu (`kv_request.hub`) và chuyến (`kv_trip.hub`):
+
+| Người dùng | Thấy |
+|---|---|
+| **Có** gán hub | chỉ yêu cầu / chuyến của **các hub được gán**. Trong đó: `kv_view` hoặc `kv_view_all` → mọi chủ hàng; chỉ `kv_driver` → việc được gán cho mình |
+| **Không** gán hub | như cũ: `kv_view_all` → tất cả; `kv_view` → chủ hàng được gán; `kv_driver` → việc được gán |
+
+Vận hành XECA không gán hub nên thấy mọi đối tác. Người của đối tác **phải** được gán hub — không gán thì quay về phạm vi theo
+chủ hàng như trước (giữ tương thích khi chưa cấu hình).
+
+**Chọn tài xế** (danh sách + kiểm khi ghi): tài xế đối tác (b3 `sn_driver`) và tài xế chuyến (b16) phải **thuộc hub** của yêu cầu /
+chuyến. Tài xế chưa gán hub nào coi như dùng chung (tương thích). Tài xế XECA (b5) không lọc theo hub.
+
+**Chuyến giao bưu điện:** thêm cột `kv_trip.hub` (→ `kv_hub.id`, index). Người có gán hub tạo chuyến thì hub bắt buộc là một trong các
+hub của mình (gán 1 hub thì tự điền). b16 gắn yêu cầu vào chuyến: `kv_request.hub` phải trùng `kv_trip.hub` (chuyến chưa có hub — dữ liệu
+cũ — thì bỏ qua). Chuyến chưa có hub chỉ người không gán hub thấy.
+
+**Test cách ly (bắt buộc 100%):** người của hub A không thấy, không thao tác được (`NOT_FOUND`) yêu cầu và chuyến của hub B, kể cả khi có
+`kv_view_all`; danh sách tài xế b3/b16 không có tài xế hub khác; gán chéo hub bị từ chối; người không gán hub giữ phạm vi cũ.
+
 ## 3. State machine
 
 Nguồn duy nhất: `lib/state-machine.js`. Mỗi action là `{from[], to, roles, step, guard}`. `transition(id, action, input, ctx)`:
@@ -354,34 +384,99 @@ Toạ độ kho, điểm bàn giao, bán kính geofence và bên nhận trên t�
 
 Thông tin kết nối (url, token) **không** nằm trong `config/` hay `res.setting`. Chúng nằm trong System → Service Providers, lưu mã hoá.
 
-## 8b. Role mặc định (tự tạo trong `install()`)
+## 8b. Quyền theo bước và role mặc định (ADR XK-0009)
 
-Module tạo 3 role khi khởi động. Chạy lại nhiều lần an toàn: chỉ bổ sung quyền còn thiếu, không xoá quyền người vận hành tự thêm. Code ở `lib/roles.js`.
+**Quyền = action.** Mỗi action của 20 bước là một quyền `kv_bNN_<action>`; vai trò (vận hành, tài xế…) chỉ là **role** gom
+quyền, tạo sẵn trong `install()` và sửa được trên màn Role của Lilog. Code: `auth.js` (danh sách quyền, sinh từ state machine),
+`lib/access.js` (`canAct`), `lib/roles.js` (role mặc định + chuyển quyền cũ).
 
-| Role | Quyền | Gán cho |
+### 8b.1. Quyền theo bước
+
+| Quyền | Bước · thao tác | Người thường làm (chỉ mô tả, không kiểm) |
 |---|---|---|
-| `XECA - Tài xế XECA` | `kv_view`, `kv_driver`, `kv_driver_xeca` | Tài xế XECA chặng Hà Nội — bước 6–8 |
-| `XECA - Tài xế Sao Nghệ` | `kv_view`, `kv_driver`, `kv_driver_3pl` | Tài xế Sao Nghệ — bước 4, 9–11, 17–19 |
-| `XECA - Lilog BTCOM` | `kv_integration`, `kv_view` | Tài khoản dịch vụ mà Lilog BTCOM dùng để gửi yêu cầu |
+| `kv_b01_ingest` | b1, b14 · nhận / sửa / huỷ yêu cầu từ Lilog BTCOM | tài khoản tích hợp |
+| `kv_b03_confirm`, `kv_b03_reject`, `kv_b03_reassign_sn` | b3 · đối tác xác nhận / từ chối / đổi tài xế | trong phạm vi chủ hàng |
+| `kv_b04_schedule` | b4 · hẹn giờ lấy hàng | `sn_driver` của yêu cầu |
+| `kv_b05_assign_hn` | b5 · phân công tài xế XECA | trong phạm vi |
+| `kv_b06_accept_hn`, `kv_b06_decline_hn` | b6 · tài xế XECA nhận / từ chối việc | `hn_driver` |
+| `kv_b07_pick_up` | b7 · nhận hàng tại kho tổng | `hn_driver` |
+| `kv_b08_request_handover` | b8 · yêu cầu bàn giao tại bến | `hn_driver` |
+| `kv_b09_receive_handover`, `kv_b09_refuse_handover` | b9 · nhận / từ chối nhận tại bến | `sn_driver` |
+| `kv_b10_start_transit` | b10 · bắt đầu chở về kho trung chuyển | `sn_driver` |
+| `kv_b11_request_stock_in` | b11 · tới kho, yêu cầu nhập | `sn_driver` |
+| `kv_b12_stock_in` | b12–b13 · nhập kho trung chuyển | trong phạm vi |
+| `kv_b15_confirm`, `kv_b15_reject`, `kv_b15_propose_lot_change` | b15 · xác nhận / từ chối / đề xuất đổi lô | trong phạm vi |
+| `kv_b16_assign_trip`, `kv_b16_unassign_trip` | b16 · gắn / gỡ yêu cầu khỏi chuyến | trong phạm vi |
+| `kv_b16_manage_trip` | b16 · tạo / sửa / đóng chuyến, xe | — |
+| `kv_b17_mark_printed` | b17 · in tờ khai | trong phạm vi |
+| `kv_b17_ship` | b17 · xuất kho trung chuyển | tài xế của chuyến |
+| `kv_b18_deliver` | b18 · giao bưu điện | tài xế của chuyến |
+| `kv_b19_complete` | b19 · hoàn tất, nộp biên bản | tài xế của chuyến |
+| `kv_b20_archive` | b20 · lưu trữ | trong phạm vi |
 
-**Loại tài xế được kiểm ở hai nơi:**
-- **Khi vận hành gán việc** (`lib/drivers.js`):
-  - b3 (confirm / reassign_sn) chỉ chọn được Tài xế Sao Nghệ;
-  - b5 (assign_hn) chỉ chọn được Tài xế XECA;
-  - chuyến giao bưu điện (`kv.trip`) chỉ chọn được Tài xế Sao Nghệ.
-- **Khi tài xế thao tác** (`access.rolesFor`): vai trò DRV_HN cần `kv_driver_xeca`, DRV_SN cần `kv_driver_3pl`. Bị gán nhầm loại cũng không làm được bước của loại kia.
+b2, b13 do hệ thống làm — không có quyền. Thêm action mới vào state machine thì thêm quyền tương ứng (test kiểm mọi action đều có quyền).
 
-Role cũ `XECA - Tài xế` (chỉ có `kv_driver`) không còn thao tác được bước nào. Nếu role này đang được gán cho người dùng, `install()` ghi cảnh báo trong log.
+### 8b.2. Quyền không thuộc bước
+
+| Quyền | Ý nghĩa |
+|---|---|
+| `kv_view` | Xem yêu cầu / chuyến của chủ hàng được gán (`wh.storer.user`) |
+| `kv_view_all` | Xem mọi chủ hàng |
+| `kv_driver` | Dùng app tài xế: thấy việc được gán cho mình |
+| `kv_manage` | Quản trị cấu hình: kho trung chuyển, outbox, thiết bị |
+
+### 8b.3. Được làm một action khi
+**Chỉ cần quyền của action đó** (`kv_bNN_<action>`) — không phân biệt tài xế hay vận hành, không kiểm có phải người được gán
+(người dùng chốt 15/10/2026, cho đơn giản). Ví dụ có `kv_b01_ingest` thì nhận được yêu cầu. Vẫn giữ **phạm vi xem** (cách ly chủ
+hàng, CLAUDE.md): yêu cầu ngoài phạm vi trả `NOT_FOUND` trước khi xét quyền. Admin Lilog có mọi quyền.
+
+Cột "người thường làm" (`def.roles` trong state machine) chỉ dùng để:
+- app tài xế chỉ hiện nút của các bước tài xế (`driver_actions`), vẫn lọc theo quyền;
+- thông báo việc kế tiếp cho tài xế **được gán** (b6, b9…), đánh dấu "đã xem" khi tài xế được gán mở chi tiết;
+- dựng role mặc định và suy `driver_types` cho app.
+
+Mã bàn giao b8 chỉ hiện cho người có quyền `kv_b08_request_handover` hoặc `kv_b05_assign_hn` (bên giao); bên nhận (b9) phải hỏi.
+
+**Ai được chọn làm tài xế** (danh sách chọn + kiểm khi ghi): `hn_driver` (b5) cần `kv_b07_pick_up`; `sn_driver` (b3) cần
+`kv_b09_receive_handover`; tài xế chuyến (b16) cần `kv_b17_ship`. Kèm điều kiện cũ: có `tp_driver` + tài khoản đang hoạt động.
+
+### 8b.4. Role mặc định (tự tạo / bổ sung trong `install()`)
+
+| Role | Quyền |
+|---|---|
+| `XECA - Vận hành XECA` | `kv_view`, `kv_view_all`, `kv_b05_assign_hn` |
+| `XECA - Vận hành đối tác` | `kv_view`, `kv_b03_*`, `kv_b12_stock_in`, `kv_b15_*`, `kv_b16_*`, `kv_b17_mark_printed`, `kv_b20_archive` |
+| `XECA - Tài xế XECA` | `kv_view`, `kv_driver`, `kv_b06_*`, `kv_b07_pick_up`, `kv_b08_request_handover` |
+| `XECA - Tài xế đối tác` | `kv_view`, `kv_driver`, `kv_b04_schedule`, `kv_b09_*`, `kv_b10_start_transit`, `kv_b11_request_stock_in`, `kv_b17_ship`, `kv_b18_deliver`, `kv_b19_complete` |
+| `XECA - Lilog BTCOM` | `kv_view`, `kv_b01_ingest` |
+| `XECA - Quản trị` | mọi quyền `kv_*` |
+
+Chưa có thì tạo; có rồi thì chỉ bổ sung quyền thiếu — không xoá quyền vận hành tự thêm/bớt. Đổi tên `XECA - Tài xế Sao Nghệ` → `XECA - Tài xế đối tác` như cũ.
+
+### 8b.5. Chuyển quyền cũ (idempotent, trong `install()`)
+Role nào còn id quyền cũ thì được bổ sung bộ quyền mới tương ứng rồi gỡ id cũ:
+
+| Quyền cũ | Thay bằng |
+|---|---|
+| `kv_ops_xeca` | quyền của `XECA - Vận hành XECA` |
+| `kv_ops_3pl` | quyền của `XECA - Vận hành đối tác` |
+| `kv_driver_xeca` | quyền bước của `XECA - Tài xế XECA` |
+| `kv_driver_3pl` | quyền bước của `XECA - Tài xế đối tác` |
+| `kv_integration` | `kv_b01_ingest` |
+| `kv_manage` (cũ: gồm cả hai nhóm vận hành) | giữ `kv_manage` + quyền của hai role vận hành + `kv_view_all` |
+
+Role cũ `XECA - Tài xế` (chỉ `kv_driver`) vẫn chỉ cảnh báo trong log như trước.
 
 ## 9. Test bắt buộc
 - **State machine:**
   - mọi action hợp lệ;
   - action sai trạng thái;
-  - sai vai trò: tài xế khác người được gán thì bị từ chối;
+  - sai quyền: thiếu quyền của action thì bị từ chối (`FORBIDDEN_ROLE`); có quyền thì làm được, không phân biệt tài xế hay vận hành;
+  - mọi action trong state machine đều có quyền `kv_bNN_<action>`; role mặc định và chuyển quyền cũ idempotent;
   - guard: thiếu dòng, lệch mà không có lý do, qty vượt bước trước, thiếu ảnh, geofence, mã bàn giao sai.
 - **Idempotency:** trùng `op_id`, trùng `event_id`.
 - **Optimistic lock:** `VERSION_CONFLICT`.
-- **Cách ly:** OPS3 không thấy chủ hàng khác; tài xế không thấy việc không được gán.
+- **Cách ly:** OPS3 không thấy chủ hàng khác; tài xế không thấy việc không được gán; người của hub A không thấy / thao tác được yêu cầu và chuyến của hub B (§2c).
 - **SLA:** tính giờ làm việc qua đêm và qua ngày.
 - **Lưu trữ file (§10):** chạy cả nhánh đĩa local và nhánh object storage (client S3 giả lập).
 

@@ -1,12 +1,18 @@
 const {describe, it} = require('node:test');
 const assert = require('node:assert/strict');
-const {ensureRoles, mergeGrants, DEFAULT_ROLES} = require('../lib/roles');
+const {ensureRoles, mergeGrants, convertLegacy, migrateLegacyGrants, DEFAULT_ROLES} = require('../lib/roles');
+const auth = require('../auth');
 
 /** Bảng role giả trong bộ nhớ. */
 function fakePool(rows = []){
     const calls = [];
     return {rows, calls, query: async (sql, p) => {
         calls.push(sql.trim().split(/\s+/)[0]);
+        if (sql.startsWith('SELECT id, name, granted FROM role WHERE')){
+            // migrateLegacyGrants: role có một trong các id quyền cũ (tham số dạng %,id,%)
+            const ids = p.map(x => x.slice(2, -2));
+            return {rows: rows.filter(r => String(r.granted || '').split(',').some(g => ids.includes(g.trim())))};
+        }
         if (sql.startsWith('SELECT')){
             const names = Array.isArray(p[0]) ? p[0] : [p[0]];
             return {rows: rows.filter(r => names.includes(r.name)).slice(0, 1)};
@@ -19,32 +25,41 @@ function fakePool(rows = []){
 }
 
 describe('XECA default roles', () => {
-    it('should define separate XECA / partner driver roles and the Lilog BTCOM role with least privilege', () => {
+    it('should define the six default roles as bundles of step permissions (SPEC §8b.4)', () => {
         const byName = Object.fromEntries(DEFAULT_ROLES.map(r => [r.name, r.grants]));
-        assert.deepEqual(byName['XECA - Tài xế XECA'], ['kv_view', 'kv_driver', 'kv_driver_xeca']);
-        assert.deepEqual(byName['XECA - Tài xế đối tác'], ['kv_view', 'kv_driver', 'kv_driver_3pl']);
-        assert.deepEqual(byName['XECA - Lilog BTCOM'], ['kv_integration', 'kv_view']);
+        assert.deepEqual(Object.keys(byName), ['XECA - Vận hành XECA', 'XECA - Vận hành đối tác', 'XECA - Tài xế XECA',
+            'XECA - Tài xế đối tác', 'XECA - Lilog BTCOM', 'XECA - Quản trị']);
+        assert.deepEqual(byName['XECA - Tài xế XECA'], ['kv_view', 'kv_driver', 'kv_b06_accept_hn', 'kv_b06_decline_hn',
+            'kv_b07_pick_up', 'kv_b08_request_handover']);
+        assert.deepEqual(byName['XECA - Tài xế đối tác'], ['kv_view', 'kv_driver', 'kv_b04_schedule', 'kv_b09_receive_handover',
+            'kv_b09_refuse_handover', 'kv_b10_start_transit', 'kv_b11_request_stock_in', 'kv_b17_ship', 'kv_b18_deliver', 'kv_b19_complete']);
+        assert.deepEqual(byName['XECA - Lilog BTCOM'], ['kv_view', 'kv_b01_ingest']);
+        assert.deepEqual(byName['XECA - Vận hành XECA'], ['kv_view', 'kv_view_all', 'kv_b05_assign_hn']);
+        assert.ok(byName['XECA - Vận hành đối tác'].includes('kv_b12_stock_in'));
+        assert.ok(!byName['XECA - Vận hành đối tác'].includes('kv_view_all'), 'đối tác chỉ thấy chủ hàng được gán');
+        assert.equal(byName['XECA - Quản trị'].length, Object.values(auth).length);
         assert.equal(DEFAULT_ROLES.some(r => r.name === 'XECA - Tài xế'), false, 'role cũ không tạo nữa');
     });
 
     it('should create missing roles, then be a no-op on the next start', async () => {
         const pool = fakePool();
-        assert.deepEqual((await ensureRoles(pool)).map(r => r.status), ['create', 'create', 'create']);
+        assert.deepEqual((await ensureRoles(pool)).map(r => r.status), DEFAULT_ROLES.map(() => 'create'));
         pool.calls.length = 0;
-        assert.deepEqual((await ensureRoles(pool)).map(r => r.status), ['exists', 'exists', 'exists']);
+        assert.deepEqual((await ensureRoles(pool)).map(r => r.status), DEFAULT_ROLES.map(() => 'exists'));
         assert.ok(!pool.calls.includes('INSERT') && !pool.calls.includes('UPDATE'));
     });
 
     it('should only add missing grants and keep grants added by operators', async () => {
         const pool = fakePool([{id: 7, name: 'XECA - Tài xế XECA', granted: 'kv_driver,tp_view'}]);
         const r = await ensureRoles(pool);
-        assert.equal(r[0].status, 'update');
-        assert.equal(pool.rows[0].granted, 'kv_driver,tp_view,kv_view,kv_driver_xeca');
+        assert.equal(r.find(x => x.name === 'XECA - Tài xế XECA').status, 'update');
+        assert.equal(pool.rows[0].granted,
+            'kv_driver,tp_view,kv_view,kv_b06_accept_hn,kv_b06_decline_hn,kv_b07_pick_up,kv_b08_request_handover');
     });
 
     // ADR XK-0006: role "Tài xế Sao Nghệ" -> "Tài xế đối tác" — đổi tên tại chỗ, người đang gán giữ quyền.
     it('should rename the old partner driver role in place instead of creating a new one', async () => {
-        const pool = fakePool([{id: 7, name: 'XECA - Tài xế Sao Nghệ', granted: 'kv_view,kv_driver,kv_driver_3pl'}]);
+        const pool = fakePool([{id: 7, name: 'XECA - Tài xế Sao Nghệ', granted: 'kv_view,kv_driver,kv_b09_receive_handover'}]);
         const out = await ensureRoles(pool);
         assert.equal(out.find(r => r.name === 'XECA - Tài xế đối tác').status, 'rename');
         assert.equal(pool.rows.find(r => r.id === 7).name, 'XECA - Tài xế đối tác');
@@ -54,5 +69,34 @@ describe('XECA default roles', () => {
     it('should merge CSV grants without duplicates', () => {
         assert.equal(mergeGrants('a, b', ['b', 'c']), 'a,b,c');
         assert.equal(mergeGrants(null, ['x']), 'x');
+    });
+});
+
+describe('XECA chuyển quyền cũ sang quyền theo bước (SPEC §8b.5)', () => {
+    it('should replace legacy group permissions by the matching step permissions and drop old ids', () => {
+        const out = convertLegacy('kv_view,kv_driver,kv_driver_3pl,tp_view').split(',');
+        assert.ok(out.includes('kv_b09_receive_handover') && out.includes('kv_b17_ship') && out.includes('tp_view'));
+        assert.ok(!out.includes('kv_driver_3pl'));
+        assert.deepEqual(convertLegacy('kv_integration'), 'kv_b01_ingest');
+    });
+
+    it('should keep kv_manage and expand it only once — operators may later remove step permissions', () => {
+        const once = convertLegacy('kv_manage');
+        assert.ok(once.startsWith('kv_manage,') && once.includes('kv_b05_assign_hn') && once.includes('kv_b12_stock_in'));
+        assert.equal(convertLegacy(once), once);
+        const trimmed = once.split(',').filter(g => g !== 'kv_b20_archive').join(',');
+        assert.equal(convertLegacy(trimmed), trimmed, 'không thêm lại quyền vận hành đã bớt');
+    });
+
+    it('should migrate every role holding legacy ids, then be a no-op', async () => {
+        const pool = fakePool([
+            {id: 1, name: 'XECA - Vận hành Sao Nghệ (tự tạo)', granted: 'kv_view,kv_ops_3pl'},
+            {id: 2, name: 'Kế toán', granted: 'acc_view'},
+        ]);
+        const changed = await migrateLegacyGrants(pool);
+        assert.deepEqual(changed.map(c => c.name), ['XECA - Vận hành Sao Nghệ (tự tạo)']);
+        assert.ok(pool.rows[0].granted.includes('kv_b03_confirm') && !pool.rows[0].granted.includes('kv_ops_3pl'));
+        assert.equal(pool.rows[1].granted, 'acc_view');
+        assert.deepEqual(await migrateLegacyGrants(pool), []);
     });
 });
