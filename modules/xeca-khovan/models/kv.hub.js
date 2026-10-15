@@ -8,7 +8,7 @@ const required = true;
 
 /** Trường vận hành XECA nhập trên web (ingest không ghi đè). code/name/partner/address/lat/lng do Lilog gửi. */
 const EDITABLE = ['station_name', 'station_lat', 'station_lng', 'radius_m', 'receiver_name', 'receiver_address',
-    'receiver_id_no', 'receiver_phone', 'carrier_name', 'carrier_address', 'carrier_phone', 'route', 'active'];
+    'receiver_id_no', 'receiver_phone', 'carrier_name', 'carrier_address', 'carrier_phone', 'route', 'active', 'telegram_chat'];
 
 /**
  * kv.hub — kho trung chuyển của đối tác (Sao Nghệ, Văn Minh…) — ADR XK-0006, SPEC §2b.
@@ -38,6 +38,8 @@ class KvHub extends Model {
             carrier_phone: {datatype: DATATYPES.SHORT_STRING, label: 'Tờ khai — SĐT đơn vị vận tải'},
             route: {datatype: DATATYPES.STRING, label: 'Tờ khai — tuyến'},
             active: {datatype: DATATYPES.BOOLEAN, required, default: 'true', label: 'Hoạt động'},
+            // Nhóm Telegram vận hành của đối tác (SPEC §6): tin về yêu cầu của kho này gửi thêm vào nhóm này.
+            telegram_chat: {datatype: 'VARCHAR(50)', label: 'Nhóm Telegram (chat_id)'},
         }, db);
     }
 
@@ -115,6 +117,10 @@ class KvHub extends Model {
             if (d[k] != null && !Number.isFinite(Number(d[k]))) throw new KvError(CODES.VALIDATION, `${k} không hợp lệ`);
         }
         if (d.radius_m != null && !(Number(d.radius_m) > 0)) throw new KvError(CODES.VALIDATION, 'Bán kính phải > 0');
+        if (d.telegram_chat != null && !/^-?\d{5,20}$/.test(String(d.telegram_chat).trim())){
+            throw new KvError(CODES.VALIDATION, 'Nhóm Telegram phải là chat_id dạng số (nhóm thường bắt đầu bằng -100…)');
+        }
+        if (d.telegram_chat != null) d.telegram_chat = String(d.telegram_chat).trim();
         if (data.id){
             d.id = data.id;
         } else {

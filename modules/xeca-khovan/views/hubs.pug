@@ -53,6 +53,12 @@ block main
               label Hoạt động
               div
                 input(type="checkbox", v-model="form.active")
+          h6 Thông báo
+          .row
+            .col-md-6.form-group
+              label Nhóm Telegram của đối tác (chat_id)
+              input.form-control(v-model.trim="form.telegram_chat", placeholder="vd: -1001234567890")
+              small.kt-font-muted Tin về yêu cầu của kho này gửi vào nhóm này, kèm nhóm vận hành XECA
           h6 Tờ khai gửi hàng (b9)
           .row
             .col-md-6.form-group
@@ -105,7 +111,7 @@ block main
 block script
   script.
     var FIELDS = ['station_name', 'station_lat', 'station_lng', 'radius_m', 'receiver_name', 'receiver_address', 'receiver_id_no',
-      'receiver_phone', 'carrier_name', 'carrier_address', 'carrier_phone', 'route', 'active'];
+      'receiver_phone', 'carrier_name', 'carrier_address', 'carrier_phone', 'route', 'active', 'telegram_chat'];
     var app = new Vue({
       el: '#vueapp',
       data: {hubs: [], form: null, busy: false, members: [], membersDirty: false, q: '', candidates: []},

@@ -467,5 +467,34 @@ describe('Cách ly theo kho trung chuyển — Sao Nghệ / Văn Minh (SPEC §2c
         await rejects(Trip(U.sn_ops).write({id: t.id, note: 'x'}), 'NOT_FOUND');
         await rejects(Trip(U.vm_ops).write({delivery_date: ymd(new Date()), driver: P.vm_drv, hub: v.hubSN}), 'VALIDATION');
     });
+
+    // SPEC §6.5 / URD b2: đơn mới tự về hệ thống phải báo vận hành của đúng đối tác (chuông thông báo trên web).
+    it('should notify only the partner ops of the request hub on a new request (b2)', async () => {
+        const {notifyOne} = require('../lib/notifier');
+        const roleOps = (await q("INSERT INTO role (name, granted) VALUES ('IT Vận hành đối tác', $1) RETURNING id",
+            [grantsOf('XECA - Vận hành đối tác').join(',')]))[0].id;
+        const acc = {};
+        for (const name of ['sn_ops', 'vm_ops']){
+            acc[name] = (await q(`INSERT INTO account (name, username, password, active, admin, is_external, party_id)
+                VALUES ($1, $1, 'x', true, false, false, $2) RETURNING id`, ['it_' + name, P[name]]))[0].id;
+            await q('INSERT INTO account_role (role_id, user_id) VALUES ($1, $2)', [roleOps, acc[name]]);
+        }
+        const fresh = (await model(U.src).ingest(leg1('VD-9003', HUB))).request_id;
+        const n = {request_id: fresh, step: 2, action: 'ingest'};
+        const out = await notifyOne(db, 'system', n);
+        assert.ok(out.sent >= 1);
+        const got = await q("SELECT receiver, message, target_url FROM sys_notification WHERE meta->>'request_id' = $1", [fresh]);
+        const receivers = got.map(r => r.receiver);
+        assert.ok(receivers.includes(acc.sn_ops), 'vận hành Sao Nghệ nhận thông báo');
+        assert.ok(!receivers.includes(acc.vm_ops), 'vận hành Văn Minh KHÔNG nhận thông báo đơn của Sao Nghệ');
+        const mine = got.find(r => r.receiver === acc.sn_ops);
+        assert.match(mine.message, /Cần: Xác nhận \/ Từ chối/);
+        assert.equal(mine.target_url, `/admin/xeca-khovan/request?id=${fresh}`);
+        assert.deepEqual(await notifyOne(db, 'system', n), {skipped: 'duplicate'}, 'job chạy lại không gửi trùng');
+        await q("DELETE FROM sys_notification WHERE meta->>'request_id' = $1", [fresh]);
+        await q('DELETE FROM account_role WHERE role_id = $1', [roleOps]);
+        await q('DELETE FROM account WHERE id = ANY($1::int[])', [Object.values(acc)]);
+        await q('DELETE FROM role WHERE id = $1', [roleOps]);
+    });
 });
 

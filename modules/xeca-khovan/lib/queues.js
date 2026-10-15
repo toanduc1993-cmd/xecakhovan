@@ -22,7 +22,8 @@ function enqueueOutbox(db, outboxId, jobId){
 }
 
 /** Mỗi kênh thông báo 1 job (ADR XK-0005): retry độc lập, không gửi lặp ở kênh đã thành công. */
-const NOTIFY_ADAPTERS = ['telegram', 'fcm'];
+// system: chuông thông báo trên web cho vận hành (SPEC §6.5).
+const NOTIFY_ADAPTERS = ['telegram', 'fcm', 'system'];
 function enqueueNotify(db, data){
     if (!db.redis) return Promise.resolve();
     return Promise.all(NOTIFY_ADAPTERS.map(adapter => db.createJob(Q.NOTIFY, {adapter, n: data},

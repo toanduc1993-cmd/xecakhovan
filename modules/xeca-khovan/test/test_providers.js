@@ -102,7 +102,7 @@ describe('Notifier qua provider telegram', () => {
         const msgs = [];
         const out = await notify(db, {code: 'KV1-1', step: 7, to_status: 'picked_up', actor: 'hn_drv', diff: 0},
             {telegram: {send: async m => { msgs.push(m); }}});
-        assert.equal(out.telegram.sent, true);
+        assert.equal(out.telegram.sent, 1, 'chỉ nhóm vận hành XECA (yêu cầu không có kho trung chuyển)');
         assert.equal(msgs[0].channel_id, '-100123');
         assert.match(msgs[0].message, /hn\\_drv/);
     });

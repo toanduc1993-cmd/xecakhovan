@@ -106,7 +106,8 @@ Mọi bảng có `created_at`, `updated_at` (TIMESTAMPTZ); FK và `created_at` c
   - `station_name`, `station_lat`, `station_lng`, `radius_m`;
   - `receiver_name`, `receiver_address`, `receiver_id_no`, `receiver_phone`;
   - `carrier_name`, `carrier_address`, `carrier_phone`;
-  - `route`, `active`.
+  - `route`, `active`;
+  - `telegram_chat` — chat_id nhóm Telegram vận hành của đối tác (§6, vận hành nhập trên web; ingest không ghi).
 - **Ingest:** `payload.hub = {code, name, partner, address, lat, lng}` **bắt buộc** khi tạo → upsert theo `code`, chỉ các trường đó; `kv_request.hub` = id hub. Thiếu hub → `VALIDATION`.
 - **Geofence:**
   - b8 dùng `station_lat/lng`, b11 dùng `lat/lng`, bán kính `radius_m` (mặc định 500);
@@ -286,8 +287,12 @@ Envelope chuẩn với `source` = `xeca-khovan`. `payload` gồm:
 
 ## 6. Thông báo (XK-0005)
 - Sau commit, mỗi checkpoint enqueue `kv-notify`, gửi tin vào nhóm Telegram vận hành qua Service Provider class `telegram` (bản ghi chọn bằng `xeca-khovan.telegram.provider`, nhóm là `xeca-khovan.telegram.ops_group`). Nội dung được escape Markdown.
-- Nội dung: mã yêu cầu, bước, trạng thái, người thực hiện, tóm tắt lệch số lượng. **Không có PII.**
-- Mỗi adapter (Telegram, FCM) chạy độc lập: adapter này lỗi thì chỉ ghi log, không chặn adapter kia và không làm job gửi lại lặp tin.
+- **Nhóm nhận (15/10/2026):** luôn gửi nhóm vận hành XECA (`xeca-khovan.telegram.ops_group`) **và** nhóm của kho trung chuyển của
+  yêu cầu (`kv_hub.telegram_chat`) nếu có — mỗi đối tác chỉ nhận tin đơn của kho mình. Hai nhóm trùng chat_id thì gửi một lần. Không có nhóm
+  nào thì bỏ qua và ghi log. Một nhóm gửi lỗi vẫn gửi nhóm còn lại; job **chỉ retry khi mọi nhóm đều lỗi** (retry khi một nhóm
+  đã nhận sẽ gửi lặp vào nhóm đó).
+- Nội dung: mã yêu cầu, bước, trạng thái, **đối tác · kho trung chuyển**, người thực hiện, tóm tắt lệch số lượng. **Không có PII.**
+- Mỗi adapter (Telegram, FCM, thông báo hệ thống §6.5) chạy độc lập: adapter này lỗi thì chỉ ghi log, không chặn adapter kia và không làm job gửi lại lặp tin.
 
 ### 6.1. Thông báo đẩy về app tài xế (FCM)
 - **Dependency:** `firebase-admin` (server). Duyệt ngày 2026-09-29 theo yêu cầu triển khai.
@@ -347,6 +352,31 @@ Envelope chuẩn với `source` = `xeca-khovan`. `payload` gồm:
 - **Hai bên cùng ngoại tuyến tại bến (b8 → b9):**
   - `receive_handover` đến khi yêu cầu còn `picked_up` (b8 của tài xế XECA chưa đồng bộ) thì trả lỗi **`WAITING_COUNTERPART`** thay cho `INVALID_TRANSITION`.
   - App giữ thao tác trong hàng đợi và gửi lại. Khi b8 lên, b9 được nhận và đối chiếu mã.
+
+### 6.5. Thông báo hệ thống cho vận hành (URD b2, 15/10/2026)
+Kênh thứ ba của `kv-notify` (adapter `system`): ghi `sys_notification` của Lilog — chuông thông báo trên web, bấm vào mở chi tiết
+yêu cầu (`/admin/xeca-khovan/request?id=…`).
+
+- **Khi nào:** sau mỗi lần yêu cầu đổi trạng thái (gồm b2 — đơn mới từ BTCOM), nếu trạng thái mới có **việc chính của vận hành**:
+
+  | Trạng thái | Việc | Quyền |
+  |---|---|---|
+  | `waiting_confirm` (b2, b14) | Xác nhận / từ chối | `kv_b03_confirm`, `kv_b03_reject` / `kv_b15_confirm`, `kv_b15_reject` |
+  | `scheduled` (b4 xong) | Phân công tài xế XECA | `kv_b05_assign_hn` |
+  | `awaiting_stock_in` (b11 xong) | Nhập kho trung chuyển | `kv_b12_stock_in` |
+  | chặng 2 `confirmed` | Gắn chuyến giao | `kv_b16_assign_trip` |
+  | chặng 2 có chuyến, chưa in | In tờ khai | `kv_b17_mark_printed` |
+  | `completed` (b19 xong) | Lưu trữ | `kv_b20_archive` |
+
+  Thao tác phụ (đổi tài xế, gỡ chuyến, đề xuất đổi lô) không gửi.
+- **Người nhận:** tài khoản **đang hoạt động** có quyền của việc đó qua **role** (không tính admin ngầm định — tránh admin nhận mọi tin)
+  **và** thấy được yêu cầu theo phạm vi §2c / §8b.2 (hub được gán; không gán hub thì `kv_view_all` hoặc `kv_view` + chủ hàng).
+  Ví dụ đơn mới của hub Sao Nghệ chỉ tới vận hành đối tác của Sao Nghệ (và người không gán hub có quyền b3 + phạm vi phù hợp).
+- **Không có ai nhận:** gửi cảnh báo "không có tài khoản vận hành nhận yêu cầu" cho người có `kv_view_all` không gán hub (vận hành XECA)
+  và ghi log `warn`. Báo vận hành BTCOM qua Lilog: chưa làm (cần kênh tích hợp riêng).
+- **Không gửi trùng:** khoá `kv_request.id` + `version` trong `meta.kv_key`; job chạy lại thì bỏ qua.
+- Nội dung: mã yêu cầu, bước, trạng thái mới, việc cần làm, kho trung chuyển. Không có PII.
+- Chưa làm: nhắc lại sau 5 phút nếu chưa đọc (URD b2) — cần job trễ đọc `is_read`.
 
 ### 6.4. Tờ khai gửi hàng hóa điện tử (URD b9, quyết định D11)
 - **Căn cứ:**

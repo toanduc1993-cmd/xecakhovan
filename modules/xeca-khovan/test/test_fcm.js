@@ -131,7 +131,7 @@ describe('FCM — adapter gửi', () => {
     it('should enqueue one kv-notify job per channel', async () => {
         const jobs = [];
         await queues.enqueueNotify({redis: {}, createJob: async (q, data) => jobs.push(data.adapter)}, {code: 'x'});
-        assert.deepEqual(jobs, ['telegram', 'fcm']);
+        assert.deepEqual(jobs, ['telegram', 'fcm', 'system']);
     });
 });
 
