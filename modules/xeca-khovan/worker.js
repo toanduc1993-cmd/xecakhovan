@@ -4,7 +4,7 @@
 const {Q, OUTBOX_JOB_OPTS, enqueueOutbox} = require('./lib/queues');
 const outbox = require('./lib/outbox');
 const {notify, notifyOne} = require('./lib/notifier');
-const {handleRemind} = require('./lib/reminders');
+const {handleRemind, handleOpsRemind} = require('./lib/reminders');
 const sla = require('./lib/sla');
 
 const SLA_STATUSES = ['waiting_confirm', 'confirmed', 'awaiting_handover', 'in_transit', 'completed'];
@@ -63,9 +63,9 @@ function listen(db){
     // Job mới: {adapter, n} (1 kênh / job). Job cũ trong hàng đợi trước khi tách: payload là n.
     notifyQ.process(async job => (job.data && job.data.adapter ? notifyOne(db, job.data.adapter, job.data.n) : notify(db, job.data)));
 
-    // Nhắc lại 5 phút / báo người dự phòng 15 phút (URD 8.2, SPEC §6.2).
+    // Nhắc lại 5 phút / báo người dự phòng 15 phút (URD 8.2, SPEC §6.2); nhắc vận hành chưa đọc chuông web (SPEC §6.5).
     const remindQ = db.queue(Q.REMIND);
-    remindQ.process(async job => handleRemind(db, job.data));
+    remindQ.process(async job => (job.data.kind === 'ops_remind' ? handleOpsRemind(db, job.data) : handleRemind(db, job.data)));
 
     const slaQ = db.queue(Q.SLA);
     slaQ.process(async () => runSla(db));

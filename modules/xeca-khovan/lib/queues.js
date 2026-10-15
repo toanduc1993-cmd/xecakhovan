@@ -31,11 +31,21 @@ function enqueueNotify(db, data){
 }
 
 /** Job trễ nhắc lại (5 phút) / báo dự phòng (15 phút) cho 1 kv_notice — jobId cố định nên không xếp trùng (SPEC §6.2). */
-const REMIND_DELAY_MS = {remind: 5 * 60 * 1000, escalate: 15 * 60 * 1000};
+const REMIND_DELAY_MS = {remind: 5 * 60 * 1000, escalate: 15 * 60 * 1000, ops_remind: 5 * 60 * 1000};
 function enqueueRemind(db, noticeId, kind){
     if (!db.redis) return Promise.resolve();
     return db.createJob(Q.REMIND, {notice_id: noticeId, kind}, {delay: REMIND_DELAY_MS[kind], jobId: `kv-remind-${noticeId}-${kind}`,
         attempts: 3, backoff: {type: 'exponential', delay: 30000}, removeOnComplete: 100, removeOnFail: 100});
 }
 
-module.exports = {Q, OUTBOX_JOB_OPTS, NOTIFY_ADAPTERS, REMIND_DELAY_MS, enqueueOutbox, enqueueNotify, enqueueRemind};
+/**
+ * Job trễ nhắc vận hành chưa đọc thông báo chuông web sau 5 phút (URD b2, SPEC §6.5).
+ * @param {{request_id: string, status: string, kv_key: string}} data — jobId theo kv_key nên không xếp trùng
+ */
+function enqueueOpsRemind(db, data){
+    if (!db.redis) return Promise.resolve();
+    return db.createJob(Q.REMIND, Object.assign({kind: 'ops_remind'}, data), {delay: REMIND_DELAY_MS.ops_remind,
+        jobId: `kv-ops-remind-${data.kv_key}`, attempts: 3, backoff: {type: 'exponential', delay: 30000}, removeOnComplete: 100, removeOnFail: 100});
+}
+
+module.exports = {Q, OUTBOX_JOB_OPTS, NOTIFY_ADAPTERS, REMIND_DELAY_MS, enqueueOutbox, enqueueNotify, enqueueRemind, enqueueOpsRemind};

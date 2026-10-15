@@ -3,7 +3,7 @@ const {withSchema} = require('../lib/schema');
 const auth = require('../auth');
 const sm = require('../lib/state-machine');
 const access = require('../lib/access');
-const {markSeen} = require('../lib/reminders');
+const {markSeen, markOpsRead} = require('../lib/reminders');
 const transition = require('../lib/transition');
 const {ingest} = require('../lib/ingest');
 const {KvError, CODES} = require('../lib/errors');
@@ -127,6 +127,8 @@ class KvRequest extends Model {
         const roles = access.assignedRoles(this.user, req, trip ? trip.driver : null);
         // Tài xế được gán mở chi tiết = đã xem thông báo việc của yêu cầu này (URD 8.2, SPEC §6.2).
         if (roles.length) await markSeen(this.pool, id, this.user.party_id);
+        // Vận hành mở chi tiết = đã đọc thông báo chuông web của yêu cầu này, không nhắc lại (URD b2, SPEC §6.5).
+        await markOpsRead(this.pool, id, this.user.id);
         const isOps = hasAny(sm.ROLE.OPS3) || hasAny(sm.ROLE.OPSX) || can(auth.VIEW_ALL.id);
         const notices = isOps ? (await this.pool.query(
             `SELECT n.role, n.body, n.sent_at, n.seen_at, n.reminded_at, n.escalated_at, n.push_status, n.push_sent, n.push_error,

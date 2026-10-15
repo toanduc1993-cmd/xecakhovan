@@ -376,7 +376,16 @@ yêu cầu (`/admin/xeca-khovan/request?id=…`).
   và ghi log `warn`. Báo vận hành BTCOM qua Lilog: chưa làm (cần kênh tích hợp riêng).
 - **Không gửi trùng:** khoá `kv_request.id` + `version` trong `meta.kv_key`; job chạy lại thì bỏ qua.
 - Nội dung: mã yêu cầu, bước, trạng thái mới, việc cần làm, kho trung chuyển. Không có PII.
-- Chưa làm: nhắc lại sau 5 phút nếu chưa đọc (URD b2) — cần job trễ đọc `is_read`.
+- **Nhắc lại sau 5 phút nếu chưa đọc (URD b2, 15/10/2026):**
+  - Gửi được ít nhất một tin thì xếp job trễ 5 phút trên queue `kv-remind`: `{kind: 'ops_remind', request_id, status, kv_key}`,
+    `jobId` = `kv-ops-remind-<kv_key>` (job chạy lại / xếp lại không trùng). Cảnh báo "không có ai nhận" không nhắc.
+  - Tới hạn: yêu cầu **vẫn ở `status` lúc gửi** (chưa ai làm) **và** còn người nhận chưa đọc tin `kv_key` thì gửi **một tin Telegram**
+    vào nhóm vận hành XECA + nhóm của kho trung chuyển (như §6): "Nhắc lại (chưa đọc sau 5 phút): <nội dung tin gốc>" + "Chưa đọc:
+    <username…>". **Không tạo thông báo hệ thống mới.** Trạng thái đã đổi hoặc mọi người đã đọc thì bỏ qua.
+  - Không gửi lặp: khoá Redis `kv:ops-remind:<kv_key>` (24 giờ); mọi nhóm gửi lỗi thì nhả khoá để job retry.
+  - **Đã đọc** = `sys_notification.is_read` (bấm vào tin / "đọc tất cả" trên chuông) **hoặc** người đó mở chi tiết yêu cầu:
+    `kv.request.detail` đánh dấu đã đọc mọi thông báo chưa đọc của người xem trên yêu cầu đó (`meta.request_id`).
+  - Chỉ nhắc một lần.
 
 ### 6.6. Tìm chat_id nhóm Telegram (15/10/2026)
 Vận hành không phải tự tra chat_id: màn *Kho trung chuyển* có nút **Tìm nhóm** cạnh ô "Nhóm Telegram".

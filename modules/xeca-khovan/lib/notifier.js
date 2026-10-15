@@ -149,6 +149,37 @@ function escapeMarkdown(text){
     return String(text).replace(/([_*`[])/g, '\\$1');
 }
 
+/**
+ * Gửi một tin vào nhóm vận hành XECA + nhóm của kho trung chuyển của yêu cầu (kv_hub.telegram_chat) — SPEC §6.
+ * @param {(hub: object|null) => string} text nội dung thô (escape Markdown ở đây)
+ * @param {{provider?: object, code?: string}} [opts]
+ */
+async function sendTelegram(db, requestId, text, {provider, code} = {}){
+    const hub = await hubOfRequest(db, requestId);
+    const chats = telegramChats(await readSetting(db, 'xeca-khovan.telegram.ops_group'), hub && hub.telegram_chat);
+    const tg = chats.length ? (provider || await getProvider(db, SETTING.TELEGRAM)) : null;
+    if (!tg || !chats.length){
+        db.app.logger.warn({code}, 'kv notify: chưa cấu hình provider telegram hoặc nhóm Telegram (ops_group / kho trung chuyển)');
+        return {skipped: true};
+    }
+    const message = escapeMarkdown(text(hub));
+    const out = {sent: 0, failed: 0};
+    let failure = null;
+    for (const chat of chats){
+        try {
+            await tg.send({channel_id: chat, message});
+            out.sent += 1;
+        } catch (e){
+            out.failed += 1;
+            failure = failure || e;
+            db.app.logger.error({err: e.message, code, chat}, 'kv notify: gửi Telegram lỗi');
+        }
+    }
+    // Chỉ retry khi mọi nhóm đều lỗi — retry khi một nhóm đã nhận sẽ gửi lặp vào nhóm đó.
+    if (!out.sent && failure) throw failure;
+    return out;
+}
+
 const adapters = {
     /** Thông báo hệ thống (chuông trên web) cho vận hành có việc cần làm — SPEC §6.5. */
     async system(db, n){
@@ -173,7 +204,11 @@ const adapters = {
         const message = `[XECA ${req.code}] ${STEP_TEXT[n.step] || n.action} — ${STATUS_TEXT[req.status] || req.status}${where}. ` +
             `Cần: ${tasks.map(t => t.text).join(' / ')}`;
         for (const r of recipients) await write(r.id, message);
-        if (recipients.length) return {sent: recipients.length};
+        if (recipients.length){
+            // Nhắc lại sau 5 phút nếu chưa đọc (URD b2) — job trễ kv-remind, jobId theo kv_key.
+            await queues.enqueueOpsRemind(db, {request_id: req.id, status: req.status, kv_key: key});
+            return {sent: recipients.length};
+        }
 
         // Không có ai nhận việc (URD b2 ngoại lệ): cảnh báo vận hành XECA.
         const warn = `[XECA ${req.code}] KHÔNG có tài khoản vận hành nào nhận việc "${tasks.map(t => t.text).join(' / ')}"${where} — ` +
@@ -185,29 +220,7 @@ const adapters = {
     },
     /** Nhóm vận hành XECA + nhóm của kho trung chuyển của yêu cầu (kv_hub.telegram_chat) — SPEC §6. */
     async telegram(db, n, provider){
-        const hub = await hubOfRequest(db, n.request_id);
-        const chats = telegramChats(await readSetting(db, 'xeca-khovan.telegram.ops_group'), hub && hub.telegram_chat);
-        const tg = chats.length ? (provider || await getProvider(db, SETTING.TELEGRAM)) : null;
-        if (!tg || !chats.length){
-            db.app.logger.warn({code: n.code}, 'kv notify: chưa cấu hình provider telegram hoặc nhóm Telegram (ops_group / kho trung chuyển)');
-            return {skipped: true};
-        }
-        const message = escapeMarkdown(formatMessage(n, hub));
-        const out = {sent: 0, failed: 0};
-        let failure = null;
-        for (const chat of chats){
-            try {
-                await tg.send({channel_id: chat, message});
-                out.sent += 1;
-            } catch (e){
-                out.failed += 1;
-                failure = failure || e;
-                db.app.logger.error({err: e.message, code: n.code, chat}, 'kv notify: gửi Telegram lỗi');
-            }
-        }
-        // Chỉ retry khi mọi nhóm đều lỗi — retry khi một nhóm đã nhận sẽ gửi lặp vào nhóm đó.
-        if (!out.sent && failure) throw failure;
-        return out;
+        return sendTelegram(db, n.request_id, hub => formatMessage(n, hub), {provider, code: n.code});
     },
     async fcm(db, n, provider){
         if (!n.request_id) return {skipped: true}; // cảnh báo SLA / outbox dead: chỉ gửi Telegram vận hành
@@ -340,4 +353,4 @@ async function notify(db, n, providers = {}){
 }
 
 module.exports = {notify, notifyOne, ADAPTERS, formatMessage, escapeMarkdown, planPush, pushToParty, pushOutcome, recordNotice, recordPush,
-    DRIVER_ACTION_TEXT, opsTasks, opsRecipients, telegramChats};
+    DRIVER_ACTION_TEXT, opsTasks, opsRecipients, telegramChats, sendTelegram};

@@ -79,3 +79,126 @@ describe('Telegram — nhóm vận hành XECA + nhóm của kho trung chuyển',
         assert.doesNotMatch(formatMessage({ code: 'x', step: 0, action: 'outbox_dead', to_status: 'dead', actor: 'system' }), /Kho:/);
     });
 });
+
+// URD b2 / SPEC §6.5: vận hành chưa đọc thông báo chuông web sau 5 phút thì nhắc lại một lần — chỉ qua Telegram.
+describe('Thông báo hệ thống — nhắc lại sau 5 phút nếu chưa đọc', () => {
+    const { handleOpsRemind, markOpsRead, OPS_REMIND_PREFIX } = require('../lib/reminders');
+    const { enqueueOpsRemind, REMIND_DELAY_MS, Q } = require('../lib/queues');
+    const KEY = 'r1:4';
+    const JOB = { request_id: 'r1', status: sm.S.WAITING_CONFIRM, kv_key: KEY };
+    const MSG = '[XECA KV1-1] Đơn mới — Chờ xác nhận. Cần: Xác nhận / Từ chối';
+    const USERS = { 10: 'vh_sn', 11: 'vh.xeca' };
+
+    /** sys_notification + Redis + Telegram giả: đủ cho adapter system / handleOpsRemind / markOpsRead. */
+    function notiDb({ status = sm.S.WAITING_CONFIRM, rows = [], ops = '-1001', hub = { name: 'Kho Nghi Lộc', partner: 'Sao Nghệ', telegram_chat: '-1002' } } = {}){
+        const noti = rows.map((r, i) => Object.assign({ id: i + 1, is_read: false, message: MSG }, r));
+        const jobs = [], redis = new Map();
+        const pool = { query: async (sql, params = []) => {
+            if (sql.includes('FROM res_setting')) return { rowCount: 1, rows: [{ _value: ops }] };
+            if (sql.includes('JOIN kv_hub h')) return { rows: hub ? [hub] : [] };
+            if (sql.includes('FROM kv_request')) return { rows: status ? [{ id: 'r1', code: 'KV1-1', status, leg: 1, version: 4, hub: null }] : [] };
+            if (sql.includes('JOIN account a ON a.id = n.receiver')){
+                return { rows: noti.filter(n => n.meta.kv_key === params[0] && !n.is_read)
+                    .map(n => ({ message: n.message, username: USERS[n.receiver] })).sort((x, y) => x.username.localeCompare(y.username)) };
+            }
+            if (sql.includes('INSERT INTO sys_notification')){ noti.push({ receiver: params[1] }); return { rowCount: 1 }; }
+            if (sql.startsWith('UPDATE sys_notification')){
+                const hit = noti.filter(n => n.receiver === params[0] && !n.is_read && n.meta.request_id === params[1]);
+                hit.forEach(n => { n.is_read = true; });
+                return { rowCount: hit.length };
+            }
+            throw new Error('unexpected sql ' + sql);
+        } };
+        const db = {
+            pool, app: { logger: { warn(){}, error(){} } },
+            redis: {
+                async set(k, v, ex, ttl, nx){ if (nx === 'NX' && redis.has(k)) return null; redis.set(k, v); return 'OK'; },
+                async del(k){ return redis.delete(k) ? 1 : 0; },
+            },
+            createJob: async (q, data, opts) => { jobs.push({ q, data, opts }); },
+        };
+        return { noti, jobs, redis, db };
+    }
+    const original = (receiver, extra = {}) => Object.assign({ receiver, meta: { kv_key: KEY, request_id: 'r1' } }, extra);
+    const bot = (fail = []) => {
+        const sent = [];
+        return { sent, send: async m => { if (fail.includes(m.channel_id)) throw new Error('blocked'); sent.push(m); } };
+    };
+
+    it('should queue one delayed job per notification version (5 minutes, fixed jobId)', async () => {
+        const { db, jobs } = notiDb();
+        await enqueueOpsRemind(db, JOB);
+        assert.equal(jobs[0].q, Q.REMIND);
+        assert.equal(jobs[0].data.kind, 'ops_remind');
+        assert.equal(jobs[0].opts.delay, 5 * 60 * 1000);
+        assert.equal(REMIND_DELAY_MS.ops_remind, 5 * 60 * 1000);
+        assert.equal(jobs[0].opts.jobId, `kv-ops-remind-${KEY}`);
+    });
+
+    it('should remind via Telegram only (XECA ops + hub group), listing who has not read, without a new system notification', async () => {
+        const { db, noti } = notiDb({ rows: [original(10), original(11, { is_read: true })] });
+        const tg = bot();
+        const out = await handleOpsRemind(db, JOB, { telegram: tg });
+        assert.deepEqual(out, { unread: 1, sent: 2, failed: 0 });
+        assert.deepEqual(tg.sent.map(m => m.channel_id), ['-1001', '-1002']);
+        assert.ok(tg.sent[0].message.startsWith(OPS_REMIND_PREFIX));
+        assert.match(tg.sent[0].message, /Cần: Xác nhận \/ Từ chối/);
+        assert.match(tg.sent[0].message, /Chưa đọc: vh\\_sn$/, 'username escape Markdown');
+        assert.equal(noti.length, 2, 'không tạo thông báo hệ thống mới');
+    });
+
+    it('should remind only once even if the job runs again', async () => {
+        const { db } = notiDb({ rows: [original(10)] });
+        const tg = bot();
+        await handleOpsRemind(db, JOB, { telegram: tg });
+        assert.deepEqual(await handleOpsRemind(db, JOB, { telegram: tg }), { skipped: 'already_reminded' });
+        assert.equal(tg.sent.length, 2);
+    });
+
+    it('should release the lock so the job retries when every group fails', async () => {
+        const { db, redis } = notiDb({ rows: [original(10)] });
+        await assert.rejects(handleOpsRemind(db, JOB, { telegram: bot(['-1001', '-1002']) }), /blocked/);
+        assert.equal(redis.size, 0);
+        assert.equal((await handleOpsRemind(db, JOB, { telegram: bot() })).sent, 2);
+    });
+
+    it('should NOT remind when everyone has read it, someone handled it (status changed) or the request is gone', async () => {
+        const tg = bot();
+        const read = notiDb({ rows: [original(10, { is_read: true })] });
+        assert.deepEqual(await handleOpsRemind(read.db, JOB, { telegram: tg }), { skipped: 'read' });
+        const changed = notiDb({ status: sm.S.CONFIRMED, rows: [original(10)] });
+        assert.deepEqual(await handleOpsRemind(changed.db, JOB, { telegram: tg }), { skipped: 'status_changed' });
+        const gone = notiDb({ status: null });
+        assert.deepEqual(await handleOpsRemind(gone.db, JOB, { telegram: tg }), { skipped: 'request_missing' });
+        assert.equal(tg.sent.length, 0);
+    });
+
+    it('should treat opening the request detail as read — only for that user and that request', async () => {
+        const { db, noti } = notiDb({ rows: [original(10), original(11), original(10, { meta: { kv_key: 'r2:1', request_id: 'r2' } })] });
+        assert.equal(await markOpsRead(db.pool, 'r1', 10), 1);
+        assert.equal(noti[1].is_read, false, 'người khác vẫn chưa đọc');
+        assert.equal(noti[2].is_read, false, 'yêu cầu khác không đổi');
+        const tg = bot();
+        await handleOpsRemind(db, JOB, { telegram: tg });
+        assert.match(tg.sent[0].message, /Chưa đọc: vh\.xeca$/);
+        assert.equal(await markOpsRead(db.pool, 'r1', null), 0);
+    });
+
+    it('should schedule the reminder after sending, but not for the "no recipient" warning', async () => {
+        const accounts = [];
+        const { db, jobs } = notiDb();
+        const base = db.pool.query;
+        db.pool.query = async (sql, params) => {
+            if (sql.includes("meta->>'kv_key' = $1 LIMIT 1")) return { rowCount: 0, rows: [] };
+            if (sql.includes('FROM account a JOIN account_role')) return { rows: accounts };
+            return base(sql, params);
+        };
+        const n = { request_id: 'r1', step: 2, action: 'ingest' };
+        assert.deepEqual(await notifyOne(db, 'system', n), { sent: 0, warned: 0 });
+        assert.equal(jobs.length, 0);
+
+        accounts.push({ id: 10, username: 'vh.xeca', party_id: null, granted: 'kv_view_all,kv_b03_confirm' });
+        assert.deepEqual(await notifyOne(db, 'system', n), { sent: 1 });
+        assert.deepEqual(jobs.map(j => j.data), [{ kind: 'ops_remind', request_id: 'r1', status: sm.S.WAITING_CONFIRM, kv_key: KEY }]);
+    });
+});
