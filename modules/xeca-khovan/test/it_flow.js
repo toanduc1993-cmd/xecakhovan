@@ -213,6 +213,18 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13)
         await rejects(model(U.src).ingest(env('transport_request.cancelled', {source_id: 'VD-1001'})), 'LOCKED');
     });
 
+    // Sự cố TRF.2610.0004: Lilog xuất 1/2 dòng ở b7 nhưng tài xế vẫn đi tới b12 (SPEC §3.1 — chặn sau b7).
+    it('should block b8–b12 with WAITING_SOURCE until Lilog accepted picked_up', async () => {
+        await rejects(act(U.hn, t.id, 'request_handover', {reason: 'Chưa cấu hình toạ độ bến', handover_code: '042917'}), 'WAITING_SOURCE');
+        const rows = await q('SELECT id, event_type FROM kv_outbox WHERE request = $1 ORDER BY seq', [t.id]);
+        assert.deepEqual(rows.map(r => r.event_type), ['transport_request.accepted', 'transport_request.picked_up']);
+        const provider = new LilogProvider({mode: 'log', logger: db.app.logger});
+        await assert.rejects(outbox.send(db, rows[0].id), e => e.code === 'PROVIDER_NOT_CONFIGURED');
+        await assert.rejects(outbox.send(db, rows[1].id, {provider}), /WAIT_PREVIOUS/);
+        await rejects(act(U.hn, t.id, 'request_handover', {reason: 'Chưa cấu hình toạ độ bến', handover_code: '042917'}), 'WAITING_SOURCE');
+        for (const r of rows) assert.equal((await outbox.send(db, r.id, {provider})).sent, true);
+    });
+
     // URD 8.1: hai tài xế cùng ngoại tuyến tại bến — b9 của tài xế SN có thể lên server trước b8 (SPEC §6.3).
     it('should answer WAITING_COUNTERPART when b9 arrives before b8 is synced', async () => {
         await rejects(act(U.sn, t.id, 'receive_handover',
@@ -286,9 +298,8 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13)
         assert.deepEqual(rows.map(r => r.payload.payload.seq), [1, 2, 3, 4], 'payload mang seq khớp thứ tự outbox');
         assert.deepEqual(stocked.lines.map(l => [l.source_line_id, l.qty, l.lot]), [['1', 39, 'G2610'], ['2', 9, 'D2609']]);
         const provider = new LilogProvider({mode: 'log', logger: db.app.logger});
-        await assert.rejects(outbox.send(db, rows[0].id), e => e.code === 'PROVIDER_NOT_CONFIGURED');
-        await assert.rejects(outbox.send(db, rows[1].id, {provider}), /WAIT_PREVIOUS/);
-        for (const r of rows) assert.equal((await outbox.send(db, r.id, {provider})).sent, true);
+        // accepted + picked_up đã gửi ở bước chặn sau b7; gửi nốt handed_over, stocked_in
+        for (const r of rows.slice(2)) assert.equal((await outbox.send(db, r.id, {provider})).sent, true);
         assert.equal((await q("SELECT count(*)::int n FROM kv_outbox WHERE request = $1 AND status = 'sent'", [t.id]))[0].n, 4);
     });
 

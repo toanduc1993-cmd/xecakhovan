@@ -182,7 +182,7 @@ Mục đích: người test (và máy dùng chung) chuyển nhanh giữa tài x�
   - ảnh tải lên trước, rồi mới gửi thao tác.
 - **Kết quả khi đồng bộ:**
   - thành công thì xoá khỏi hàng đợi và làm mới dữ liệu;
-  - `WAITING_COUNTERPART` thì giữ lại, gửi lại sau;
+  - `WAITING_COUNTERPART` và `WAITING_SOURCE` (Lilog chưa xuất kho xong ở b7 — SPEC XECA §3.1) thì giữ lại, gửi lại sau;
   - lỗi nghiệp vụ (`INVALID_TRANSITION`, `NOT_FOUND`, `FORBIDDEN_ROLE`, `VALIDATION`) thì chuyển sang "Thao tác bị từ chối", kèm lý do. Tài xế xem lại và làm lại theo trạng thái mới.
 
 **Đi tiếp khi ngoại tuyến:**

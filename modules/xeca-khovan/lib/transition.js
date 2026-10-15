@@ -19,6 +19,7 @@ const auth = require('../auth');
 const {driverHasType} = require('./drivers');
 
 const LATE_SYNC_MS = 120 * 1000;
+const PICKUP_STEP = 7;
 
 // Mốc tham chiếu số lượng cho từng action (so với số thực tế ghi ở bước trước).
 const REF_STEP = {receive_handover: 7, stock_in: 9, deliver: 17};
@@ -43,6 +44,26 @@ async function loadScope(client, db, user){
     return access.buildScope(user, can, owners, trips);
 }
 
+
+/** Chặng 1, b8–b12: chỉ làm khi Lilog đã xuất kho xong ở b7 (SPEC §3.1). */
+function afterPickup(def){
+    return def.leg === sm.LEG.HN_TO_SN && def.step > PICKUP_STEP;
+}
+
+/**
+ * Sự kiện picked_up phải đã gửi Lilog thành công (Lilog chỉ trả 2xx khi ship() đủ mọi dòng).
+ * Sự cố TRF.2610.0004: Lilog xuất 1/2 dòng ở b7 nhưng tài xế vẫn đi tới b12.
+ */
+async function assertPickupSynced(client, requestId){
+    const rs = await client.query(
+        "SELECT status, last_error FROM kv_outbox WHERE request = $1 AND event_type = 'transport_request.picked_up' ORDER BY seq DESC LIMIT 1",
+        [requestId]);
+    const row = rs.rows[0];
+    if (!row || row.status === 'sent') return;
+    const details = ['Kho BTCOM (Lilog) chưa xuất kho xong ở bước 7 — chờ vận hành xử lý rồi thao tác lại'];
+    if (row.last_error) details.push(`Lỗi phía Lilog: ${row.last_error}`);
+    throw new KvError(CODES.WAITING_SOURCE, details);
+}
 
 async function loadRefQty(client, requestId, step){
     const ref = new Map();
@@ -202,6 +223,7 @@ async function act(db, user, id, action, input = {}, ctx = {}){
         if (!def.roles.some(r => roles.includes(r))){
             throw new KvError(CODES.FORBIDDEN_ROLE, `Thao tác ${action} cần vai trò ${def.roles.join('/')}`);
         }
+        if (afterPickup(def)) await assertPickupSynced(client, id);
 
         const lines = (await client.query('SELECT * FROM kv_request_line WHERE request = $1 ORDER BY sort_order, id', [id])).rows;
         const driverId = input.sn_driver || input.hn_driver;
@@ -296,4 +318,4 @@ async function act(db, user, id, action, input = {}, ctx = {}){
     return result;
 }
 
-module.exports = {act, loadScope, absolutePhotos, REF_STEP};
+module.exports = {act, loadScope, absolutePhotos, afterPickup, assertPickupSynced, REF_STEP};

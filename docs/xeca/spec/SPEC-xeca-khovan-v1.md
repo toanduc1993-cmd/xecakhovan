@@ -146,6 +146,13 @@ Nếu `op_id` đã tồn tại thì trả lại kết quả cũ, không làm l�
 | stock_in | 12–13 | awaiting_stock_in | closed | OPS3 | Đủ dòng; `qty ≤` số b9; `lot` + `expired_date` bắt buộc; lệch thì cần `reason` + ảnh. Ghi 2 checkpoint (12, 13) |
 | cancel | — | mọi trạng thái trước picked_up | cancelled | SRC | |
 
+**Chặn sau b7 khi Lilog chưa xuất kho (15/10/2026):** các action b8–b12 của chặng 1 (`request_handover`, `receive_handover`,
+`refuse_handover`, `start_transit`, `request_stock_in`, `stock_in`) chỉ làm được khi sự kiện `transport_request.picked_up` của yêu cầu
+đã gửi sang Lilog **thành công** (`kv_outbox.status = 'sent'`, tức Lilog đã xuất kho đủ). Chưa thì trả **`WAITING_SOURCE`**, `details`
+kèm lỗi gần nhất phía Lilog (nếu có). Lý do: sự cố phiếu TRF.2610.0004 — Lilog xuất được 1/2 dòng ở b7 nhưng XECA vẫn cho đi tới b12.
+App coi `WAITING_SOURCE` như `WAITING_COUNTERPART`: giữ thao tác, gửi lại sau. Provider `xeca-lilog-btcom` ở `mode: log` đánh dấu `sent` ngay
+nên môi trường chưa nối Lilog không bị chặn.
+
 ### 3.2. Chặng 2
 
 | Action | Bước | Từ | Sang | Vai trò | Guard |
