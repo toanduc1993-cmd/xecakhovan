@@ -57,7 +57,7 @@ Phản hồi của XECA:
 |---|---|---|
 | transport_request.accepted | b3, b15 | Ghi lịch sử vận đơn |
 | transport_request.rejected | b3, b15 | Báo BTCOM sửa và phát lại (`transport_request.updated`) |
-| transport_request.picked_up | b7 | Phiếu chuyển kho: `ship()` theo số thực nhận ⇒ hàng đi đường. Lệch thì hiện cho BTCOM duyệt |
+| transport_request.picked_up | b7 | Phiếu chuyển kho: `ship()` theo số thực nhận ⇒ hàng đi đường, **chọn vị trí theo FEFO trên cả kho nguồn** (§4.1). Lệch thì hiện cho BTCOM duyệt |
 | transport_request.handed_over | b9 | Ghi lịch sử (theo dõi) |
 | transport_request.handover_refused | b9 | Cảnh báo BTCOM, xử lý tay |
 | transport_request.stocked_in | b12 | Phiếu chuyển kho: `receive()` tại Kho SN với `lot`, `expired_date`, `mfg_date` theo dòng. Phần thiếu dùng L5 |
@@ -71,6 +71,29 @@ Phản hồi của XECA:
 - Idempotent theo `event_id`.
 - Trả `2xx` khi đã xử lý hoặc đã xử lý trước đó. Trả `5xx` khi lỗi tạm thời để XECA retry (10 lần, backoff 60 giây luỹ thừa).
 - Sự kiện đến theo thứ tự `seq` trong từng yêu cầu. XECA đảm bảo gửi tuần tự.
+- **Chặn sau b7 (15/10/2026):** chặng 1, các sự kiện sau b7 (`handed_over`, `handover_refused`, `stocked_in`) bị từ chối
+  với `NOT_SHIPPED` (HTTP 409) khi vận đơn chưa tới trạng thái Đã lấy hàng (`PICKED`) — tức `picked_up` chưa xuất kho xong. Không phụ thuộc
+  việc payload có `seq`. XECA giữ sự kiện và gửi lại; xử lý xong b7 thì các sự kiện sau tự chạy tiếp.
+
+### 4.1. Xuất kho ở b7 — FEFO trên cả kho nguồn, tách theo vị trí (15/10/2026)
+
+Sự cố TRF.2610.0004: dòng chưa có vị trí xuất, handler lấy vị trí có id nhỏ nhất của kho ("Tạm") trong khi hàng nằm ở vị trí khác ⇒
+"Số lượng tồn kho không đủ", và vì `ship()` commit từng dòng nên phiếu bị xuất dở 1/2 dòng. Lilog chưa có chức năng xuất gom nhiều vị trí.
+
+1. **Số cần xuất** mỗi dòng gốc (đơn vị cơ bản) = min(số XECA nhận, số kế hoạch) − phần đã xuất/nhận của dòng đó và các dòng tách ra
+   (theo `org_line_id`). ≤ 0 thì bỏ qua — gửi lại sự kiện, hoặc lần trước xuất dở, đều an toàn.
+2. **Lập kế hoạch cho MỌI dòng trước khi xuất dòng nào:**
+   - dòng đã có `loc_from` (người dùng chỉ định) và vị trí đó đủ tồn ⇒ xuất tại đó;
+   - còn lại: lấy tồn khả dụng trong kho nguồn — cùng chủ hàng, sản phẩm, dòng đã nhập, `qty_instock > 0`, ngày nhập ≤ hiện tại —
+     sắp **FEFO** (hạn dùng, ngày nhập, id — thứ tự allocator của Lilog), chọn lô theo thứ tự rồi **gom theo vị trí**
+     (`suggestFefo` + `groupLotsByLocation` dùng chung với màn tạo yêu cầu chặng 2);
+   - nhiều dòng cùng sản phẩm thì trừ dần trên cùng một danh sách tồn.
+3. Có dòng không đủ tồn ⇒ **không xuất gì**, trả `STOCK_SHORT` (HTTP 409) kèm: mã sản phẩm, số cần, tồn từng vị trí. XECA gửi lại;
+   bổ sung tồn hoặc chọn vị trí rồi lần gửi sau sẽ qua.
+4. **Xuất:** mỗi vị trí một lần `ship()` trên cùng dòng gốc, đơn vị cơ bản, `loc_from` = vị trí đó. `ship()` tự tách dòng
+   (phần xuất thành dòng mới, dòng gốc giữ phần còn lại); lần cuối xuất đúng phần còn lại thì dòng gốc thành Đã xuất. Trong mỗi vị trí
+   `ship()` tự chọn lô bằng `_fifo` (cùng thứ tự FEFO).
+5. Nhận thiếu so với kế hoạch: phần thiếu để lại trên dòng gốc (Mới), báo BTCOM như trước.
 
 ## 5. Kiểm thử phối hợp
 - Môi trường staging hai bên, tài khoản `svc-lilog-btcom` trên XECA, token nhận sự kiện trên Lilog.

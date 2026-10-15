@@ -21,6 +21,8 @@ const CODES = {
     OP_ID_REUSED: 'OP_ID_REUSED',
     // b9 đến trước b8 (hai tài xế cùng ngoại tuyến tại bến): app giữ thao tác, gửi lại sau (SPEC §6.3).
     WAITING_COUNTERPART: 'WAITING_COUNTERPART',
+    // Chặng 1 sau b7: Lilog BTCOM chưa xuất kho xong (picked_up chưa gửi thành công) — app giữ thao tác, gửi lại sau (SPEC §3.1).
+    WAITING_SOURCE: 'WAITING_SOURCE',
 };
 
 module.exports = {KvError, CODES};
