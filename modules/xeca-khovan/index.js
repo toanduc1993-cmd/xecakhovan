@@ -9,7 +9,7 @@ const worker = require('./worker');
 const {KvError} = require('./lib/errors');
 const {ValidationError} = require('./lib/validators');
 const sm = require('./lib/state-machine');
-const {ensureRoles, legacyRolesInUse} = require('./lib/roles');
+const {ensureRoles, migrateLegacyGrants, legacyRolesInUse} = require('./lib/roles');
 
 /**
  * Module XECA Kho vận (ADR XK-0001..0005). Nghiệp vụ luồng 20 bước BTCOM → đối tác trung chuyển → VNPOST.
@@ -25,6 +25,7 @@ const root = {
     router: core.Router(),
     models: [
         'kv.hub',
+        'kv.hub.user',
         'kv.trip',
         'kv.request',
         'kv.request.line',
@@ -53,7 +54,10 @@ root.install = async function(db){
         await Setting.write(Object.assign({category: 'xeca-khovan', module: 'xeca-khovan', datatype: 'string'}, s), {write_only: true});
     }
     await ensureToKhaiTemplate(db);
-    // Role mặc định: "XECA - Tài xế XECA", "XECA - Tài xế đối tác" (app tài xế), "XECA - Lilog BTCOM" (tích hợp).
+    // Quyền theo bước (ADR XK-0009): chuyển quyền cũ trên mọi role TRƯỚC, rồi tạo/bổ sung role mặc định (SPEC §8b).
+    for (const r of await migrateLegacyGrants(db.pool)){
+        db.app.logger.info({role: r.name, from: r.from, to: r.to}, 'xeca-khovan: chuyển quyền cũ sang quyền theo bước');
+    }
     const created = await ensureRoles(db.pool);
     for (const r of created.filter(x => x.status !== 'exists')){
         db.app.logger.info({role: r.name, status: r.status}, 'xeca-khovan: role mặc định');

@@ -80,13 +80,35 @@ block main
               label Tuyến
               input.form-control(v-model="form.route", placeholder="vd: Bến xe Nước Ngầm (Hà Nội) → Kho Nghi Lộc (Nghệ An)")
           button.btn.btn-brand(:disabled="busy", @click="save") Lưu
+          //- Cách ly đối tác (SPEC §2c): người được gán chỉ thấy / thao tác yêu cầu, chuyến của kho này.
+          h6.mt-4 Người thuộc kho
+          p.kt-font-muted.small
+            | Vận hành và tài xế của đối tác. Người được gán chỉ thấy yêu cầu, chuyến của các kho mình thuộc;
+            | tài xế đối tác chỉ được chọn cho yêu cầu, chuyến cùng kho. Vận hành XECA không cần gán.
+          table.table.table-sm
+            tbody
+              tr(v-for="m in members", :key="m.party")
+                td {{m.name}}
+                td.kt-font-muted {{m.username}}
+                td.text-right
+                  button.btn.btn-sm.btn-outline-danger(@click="removeMember(m)") Bỏ
+              tr(v-if="!members.length")
+                td.kt-font-muted(colspan="3") Chưa gán ai — người của đối tác sẽ thấy theo chủ hàng như trước.
+          .input-group.mb-2
+            input.form-control(v-model.trim="q", placeholder="Tìm người dùng theo tên / username", @keyup.enter="searchCandidates")
+            .input-group-append
+              button.btn.btn-outline-brand(@click="searchCandidates") Tìm
+          .mb-2(v-if="candidates.length")
+            button.btn.btn-sm.btn-light.mr-1.mb-1(v-for="c in candidates", :key="c.party + c.username", @click="addMember(c)")
+              | + {{c.name}} ({{c.username}})
+          button.btn.btn-brand(:disabled="busy || !membersDirty", @click="saveMembers") Lưu người thuộc kho
 block script
   script.
     var FIELDS = ['station_name', 'station_lat', 'station_lng', 'radius_m', 'receiver_name', 'receiver_address', 'receiver_id_no',
       'receiver_phone', 'carrier_name', 'carrier_address', 'carrier_phone', 'route', 'active'];
     var app = new Vue({
       el: '#vueapp',
-      data: {hubs: [], form: null, busy: false},
+      data: {hubs: [], form: null, busy: false, members: [], membersDirty: false, q: '', candidates: []},
       created: function(){ this.load(); },
       methods: {
         call: function(method, args){
@@ -106,7 +128,33 @@ block script
           if (!h.route) m.push('tuyến');
           return m;
         },
-        select: function(h){ this.form = JSON.parse(JSON.stringify(h)); },
+        select: function(h){
+          var vm = this;
+          vm.form = JSON.parse(JSON.stringify(h));
+          vm.members = []; vm.membersDirty = false; vm.candidates = [];
+          vm.call('members', [h.id]).then(function(r){ vm.members = r; }).catch(function(e){ toastr.error(e.message); });
+        },
+        searchCandidates: function(){
+          var vm = this;
+          vm.call('member_candidates', [vm.q]).then(function(r){ vm.candidates = r; }).catch(function(e){ toastr.error(e.message); });
+        },
+        addMember: function(c){
+          if (this.members.some(function(m){ return m.party === c.party; })) return;
+          this.members.push({party: c.party, name: c.name, username: c.username});
+          this.membersDirty = true;
+        },
+        removeMember: function(m){
+          this.members = this.members.filter(function(x){ return x.party !== m.party; });
+          this.membersDirty = true;
+        },
+        saveMembers: function(){
+          var vm = this;
+          vm.busy = true;
+          vm.call('set_members', [vm.form.id, vm.members.map(function(m){ return m.party; })])
+            .then(function(r){ vm.members = r; vm.membersDirty = false; toastr.success('Đã lưu người thuộc kho'); })
+            .catch(function(e){ toastr.error(e.message); })
+            .then(function(){ vm.busy = false; });
+        },
         save: function(){
           var vm = this, data = {id: vm.form.id};
           FIELDS.forEach(function(k){ data[k] = vm.form[k]; });

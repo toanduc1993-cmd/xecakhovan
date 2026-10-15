@@ -1,27 +1,43 @@
 /**
- * Cách ly dữ liệu yêu cầu vận chuyển (CLAUDE.md "Multi-tenant / cách ly", SPEC mục 9).
+ * Cách ly dữ liệu yêu cầu vận chuyển (CLAUDE.md "Multi-tenant / cách ly", SPEC mục 9) và quyền thao tác (ADR XK-0009, SPEC §8b).
  *
- *  - kv_manage, kv_ops_xeca      : thấy tất cả.
- *  - kv_ops_3pl, kv_view         : chỉ chủ hàng được gán qua wh.storer.user.
- *  - kv_driver                   : chỉ việc được gán (hn_driver / sn_driver / tài xế chuyến).
- * Người dùng nhiều vai trò: hợp (OR) các phạm vi.
+ * Phạm vi xem:
+ *  - kv_view_all : thấy tất cả.
+ *  - kv_view     : chỉ chủ hàng được gán qua wh.storer.user.
+ *  - kv_driver   : chỉ việc được gán (hn_driver / sn_driver / tài xế chuyến).
+ * Người dùng nhiều quyền: hợp (OR) các phạm vi.
+ * Người được gán kho trung chuyển (kv_hub_user — SPEC §2c): chỉ trong các hub đó; kv_view / kv_view_all thì mọi chủ hàng của hub.
+ *
+ * Thao tác: CHỈ cần quyền của action (kv_bNN_<action>) — không phân biệt tài xế hay vận hành — và yêu cầu nằm trong phạm vi xem.
  */
 const auth = require('../auth');
-const {ROLE, LEG} = require('./state-machine');
+const {ROLE, LEG, ACTIONS} = require('./state-machine');
+
+// Quyền bước gom theo người THƯỜNG làm action (def.roles chỉ là mô tả) — dùng dựng role mặc định và suy loại tài xế, không để phân quyền.
+const PERMS_BY_ROLE = {};
+for (const def of Object.values(ACTIONS)){
+    for (const r of def.roles){
+        (PERMS_BY_ROLE[r] = PERMS_BY_ROLE[r] || []).push(auth.stepPermId(def));
+    }
+}
 
 /**
  * @param {object} user
  * @param {(perm:string)=>boolean} can
  * @param {number[]} owners chủ hàng được gán (đã tra wh.storer.user)
  * @param {string[]} driverTrips id chuyến mà user là tài xế
- * @returns {{all: true} | {owners: number[], party: number|null, trips: string[]}}
+ * @param {string[]} [hubs] kho trung chuyển user được gán (kv_hub_user) — có thì chỉ thấy trong các hub đó (SPEC §2c)
+ * @returns {{all: true} | {owners: number[], party: number|null, trips: string[], hubs: string[], hubAll: boolean}}
  */
-function buildScope(user, can, owners, driverTrips){
-    if (can(auth.MANAGE.id) || can(auth.OPS_XECA.id)){
+function buildScope(user, can, owners, driverTrips, hubs){
+    hubs = hubs || [];
+    const viewer = can(auth.VIEW.id) || can(auth.VIEW_ALL.id);
+    if (!hubs.length && can(auth.VIEW_ALL.id)){
         return {all: true};
     }
-    const scope = {owners: [], party: null, trips: []};
-    if (can(auth.OPS_3PL.id) || can(auth.VIEW.id)){
+    // Người của đối tác: mọi chủ hàng nhưng chỉ trong hub của mình (hubAll); còn lại theo chủ hàng như cũ.
+    const scope = {owners: [], party: null, trips: [], hubs, hubAll: hubs.length > 0 && viewer};
+    if (!hubs.length && can(auth.VIEW.id)){
         scope.owners = owners || [];
     }
     if (can(auth.DRIVER.id) && user && user.party_id){
@@ -34,6 +50,9 @@ function buildScope(user, can, owners, driverTrips){
 /** Chuyển phạm vi thành domain (tiền tố Odoo-style của ORM Lilog). */
 function scopeDomains(scope){
     if (scope.all) return [];
+    const NONE = [['kv_request.id', '=', '00000000-0000-0000-0000-000000000000']];
+    const hubCond = scope.hubs && scope.hubs.length ? [['kv_request.hub', 'IN', scope.hubs]] : [];
+    if (scope.hubAll) return hubCond;
     const conds = [];
     if (scope.owners.length) conds.push(['kv_request.owner', 'IN', scope.owners]);
     if (scope.party){
@@ -43,50 +62,50 @@ function scopeDomains(scope){
     }
     if (conds.length === 0){
         // Không có phạm vi nào -> không thấy gì.
-        return [['kv_request.id', '=', '00000000-0000-0000-0000-000000000000']];
+        return NONE;
     }
     const out = [];
     for (let i = 0; i < conds.length - 1; i++) out.push('|');
-    return out.concat(conds);
+    // Danh sách cấp ngoài là AND: (các phạm vi OR) AND hub thuộc hub được gán.
+    return out.concat(conds, hubCond);
 }
 
 /** Kiểm tra một yêu cầu cụ thể có nằm trong phạm vi không (không cần DB). */
 function inScope(scope, req){
     if (scope.all) return true;
+    if (scope.hubs && scope.hubs.length && !scope.hubs.includes(req.hub)) return false;
+    if (scope.hubAll) return true;
     if (scope.owners.includes(req.owner)) return true;
     if (scope.party && (req.hn_driver === scope.party || req.sn_driver === scope.party)) return true;
     if (scope.trips.length && req.trip && scope.trips.includes(req.trip)) return true;
     return false;
 }
 
-/** Vai trò của user ĐỐI VỚI một yêu cầu cụ thể — dùng cho kiểm tra action. */
-function rolesFor(user, can, req, tripDriver){
-    const roles = [];
-    const manage = can(auth.MANAGE.id);
-    if (manage || can(auth.OPS_3PL.id)) roles.push(ROLE.OPS3);
-    if (manage || can(auth.OPS_XECA.id)) roles.push(ROLE.OPSX);
-    if (can(auth.DRIVER.id) && user && user.party_id){
-        const p = user.party_id;
-        // Được gán VÀ đúng loại tài xế mới có vai trò (gán nhầm loại cũng không thao tác được).
-        const isXeca = can(auth.DRIVER_XECA.id);
-        const is3pl = can(auth.DRIVER_3PL.id);
-        if (isXeca && req.hn_driver === p) roles.push(ROLE.DRV_HN);
-        if (is3pl && req.leg === LEG.HN_TO_SN && req.sn_driver === p) roles.push(ROLE.DRV_SN);
-        if (is3pl && req.leg === LEG.SN_TO_POST && tripDriver && tripDriver === p) roles.push(ROLE.DRV_SN);
-    }
-    return roles;
+/** Được làm action [def] không: chỉ cần quyền của action (ADR XK-0009). Phạm vi xem kiểm riêng (inScope). */
+function canAct(def, can){
+    return can(auth.stepPermId(def));
 }
 
+// Người thường làm action là tài xế — app tài xế chỉ hiện nút của các action này (hiển thị, không phải phân quyền).
 const DRIVER_ROLES = [ROLE.DRV_HN, ROLE.DRV_SN];
 
-/** Chỉ giữ vai trò tài xế (app tài xế chỉ hiện thao tác của tài xế, kể cả khi user còn vai trò vận hành). */
-function driverRoles(roles){
-    return roles.filter(r => DRIVER_ROLES.includes(r));
+/**
+ * Vị trí user ĐƯỢC GÁN trên yêu cầu (dữ liệu, không phải quyền): DRV_HN = hn_driver; DRV_SN = sn_driver (chặng 1) /
+ * tài xế chuyến (chặng 2). Dùng đánh dấu "đã xem" thông báo việc và trả my_roles cho app.
+ */
+function assignedRoles(user, req, tripDriver){
+    const p = user && user.party_id;
+    if (!p) return [];
+    const out = [];
+    if (req.hn_driver === p) out.push(ROLE.DRV_HN);
+    const snSlot = req.leg === LEG.HN_TO_SN ? req.sn_driver : tripDriver;
+    if (snSlot && snSlot === p) out.push(ROLE.DRV_SN);
+    return out;
 }
 
 /** Phạm vi "việc của tôi": chỉ việc được gán cho tài xế (không gồm phạm vi theo chủ hàng của vận hành). */
-function driverScope(user, trips){
-    return {owners: [], party: (user && user.party_id) || null, trips: trips || []};
+function driverScope(user, trips, hubs){
+    return {owners: [], party: (user && user.party_id) || null, trips: trips || [], hubs: hubs || [], hubAll: false};
 }
 
-module.exports = {buildScope, scopeDomains, inScope, rolesFor, driverRoles, driverScope, DRIVER_ROLES};
+module.exports = {buildScope, scopeDomains, inScope, canAct, assignedRoles, driverScope, DRIVER_ROLES, PERMS_BY_ROLE};

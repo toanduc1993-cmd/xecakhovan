@@ -2,19 +2,21 @@ const {describe, it} = require('node:test');
 const assert = require('node:assert/strict');
 const access = require('../lib/access');
 const auth = require('../auth');
-const {ROLE} = require('../lib/state-machine');
+const sm = require('../lib/state-machine');
+const {ROLE} = sm;
+const {DEFAULT_ROLES} = require('../lib/roles');
 
 const can = (...perms) => p => perms.includes(p);
 
 describe('KvRequest tenant isolation — scope', () => {
-    it('should see everything as kv_manage or kv_ops_xeca', () => {
-        assert.deepEqual(access.buildScope({party_id: 1}, can(auth.MANAGE.id), [], []), {all: true});
-        assert.deepEqual(access.buildScope({party_id: 1}, can(auth.OPS_XECA.id), [], []), {all: true});
+    it('should see everything only with kv_view_all', () => {
+        assert.deepEqual(access.buildScope({party_id: 1}, can(auth.VIEW_ALL.id), [], []), {all: true});
+        assert.notDeepEqual(access.buildScope({party_id: 1}, can(auth.MANAGE.id), [], []), {all: true}, 'kv_manage chỉ là quản trị cấu hình');
         assert.deepEqual(access.scopeDomains({all: true}), []);
     });
 
     it('should NOT return owner B requests when 3PL ops is mapped only to owner A', () => {
-        const scope = access.buildScope({party_id: 5}, can(auth.OPS_3PL.id), [101], []);
+        const scope = access.buildScope({party_id: 5}, can(auth.VIEW.id, auth.KV_B03_CONFIRM.id), [101], []);
         assert.equal(access.inScope(scope, {owner: 101}), true);
         assert.equal(access.inScope(scope, {owner: 202}), false);
         assert.deepEqual(access.scopeDomains(scope), [['kv_request.owner', 'IN', [101]]]);
@@ -40,39 +42,103 @@ describe('KvRequest tenant isolation — scope', () => {
     });
 
     it('should OR scopes for a user holding several roles', () => {
-        const scope = access.buildScope({party_id: 9}, can(auth.DRIVER.id, auth.OPS_3PL.id), [101], []);
+        const scope = access.buildScope({party_id: 9}, can(auth.DRIVER.id, auth.VIEW.id), [101], []);
         assert.deepEqual(access.scopeDomains(scope), ['|', '|',
             ['kv_request.owner', 'IN', [101]], ['kv_request.hn_driver', '=', 9], ['kv_request.sn_driver', '=', 9]]);
     });
 });
 
-describe('KvRequest roles per request', () => {
-    const XECA = can(auth.DRIVER.id, auth.DRIVER_XECA.id);
-    const SN = can(auth.DRIVER.id, auth.DRIVER_3PL.id);
+/** Quyền của một role mặc định (SPEC §8b.4). */
+const role = name => can(...DEFAULT_ROLES.find(r => r.name === name).grants);
+const action = (leg, name) => Object.values(sm.ACTIONS).find(a => a.leg === leg && a.name === name);
 
-    it('should give driver roles only to the assigned party of the right driver type', () => {
-        const req1 = {leg: 1, hn_driver: 9, sn_driver: 7};
-        assert.deepEqual(access.rolesFor({party_id: 9}, XECA, req1, null), [ROLE.DRV_HN]);
-        assert.deepEqual(access.rolesFor({party_id: 7}, SN, req1, null), [ROLE.DRV_SN]);
-        assert.deepEqual(access.rolesFor({party_id: 6}, SN, req1, null), []);
+// SPEC §2c: nhiều đối tác cùng chạy hàng của MỘT chủ hàng — ranh giới đối tác là kho trung chuyển (kv_hub_user).
+describe('Tenant isolation — kho trung chuyển (Sao Nghệ / Văn Minh)', () => {
+    const SN = 'hub-sn';
+    const VM = 'hub-vm';
+    const reqSN = {owner: 101, hub: SN};
+    const reqVM = {owner: 101, hub: VM};
+
+    it('should NOT return Văn Minh requests to Sao Nghệ ops, even for the same owner', () => {
+        const scope = access.buildScope({party_id: 5}, can(auth.VIEW.id), [101], [], [SN]);
+        assert.equal(access.inScope(scope, reqSN), true);
+        assert.equal(access.inScope(scope, reqVM), false);
+        assert.deepEqual(access.scopeDomains(scope), [['kv_request.hub', 'IN', [SN]]]);
     });
 
-    it('should NOT let a Sao Nghệ driver act as XECA driver (and vice versa) even if assigned', () => {
-        const req1 = {leg: 1, hn_driver: 9, sn_driver: 9};
-        assert.deepEqual(access.rolesFor({party_id: 9}, SN, req1, null), [ROLE.DRV_SN]);
-        assert.deepEqual(access.rolesFor({party_id: 9}, XECA, req1, null), [ROLE.DRV_HN]);
-        assert.deepEqual(access.rolesFor({party_id: 9}, can(auth.DRIVER.id), req1, null), [], 'chỉ kv_driver (role cũ) không còn làm được gì');
+    it('should see every owner of the assigned hub without storer mapping', () => {
+        const scope = access.buildScope({party_id: 5}, can(auth.VIEW.id), [], [], [SN]);
+        assert.equal(access.inScope(scope, {owner: 999, hub: SN}), true);
     });
 
-    it('should give leg-2 driver role to the Sao Nghệ trip driver only', () => {
-        const req2 = {leg: 2, sn_driver: 7, trip: 't'};
-        assert.deepEqual(access.rolesFor({party_id: 7}, SN, req2, 8), []);
-        assert.deepEqual(access.rolesFor({party_id: 8}, SN, req2, 8), [ROLE.DRV_SN]);
-        assert.deepEqual(access.rolesFor({party_id: 8}, XECA, req2, 8), []);
+    it('should keep the hub boundary even with kv_view_all', () => {
+        const scope = access.buildScope({party_id: 5}, can(auth.VIEW_ALL.id), [], [], [SN]);
+        assert.notDeepEqual(scope, {all: true});
+        assert.equal(access.inScope(scope, reqVM), false);
     });
 
-    it('should not turn kv_manage into a driver', () => {
-        const roles = access.rolesFor({party_id: 1}, can(auth.MANAGE.id), {leg: 1, hn_driver: 9}, null);
-        assert.deepEqual(roles, [ROLE.OPS3, ROLE.OPSX]);
+    it('should limit a hub driver to assigned jobs inside the hub', () => {
+        const scope = access.buildScope({party_id: 9}, can(auth.DRIVER.id), [], [], [SN]);
+        assert.equal(access.inScope(scope, {hub: SN, sn_driver: 9}), true);
+        assert.equal(access.inScope(scope, {hub: VM, sn_driver: 9}), false, 'được gán nhầm sang hub khác vẫn không thấy');
+        assert.equal(access.inScope(scope, {hub: SN, sn_driver: 8}), false);
+        assert.deepEqual(access.scopeDomains(scope), ['|', ['kv_request.hn_driver', '=', 9], ['kv_request.sn_driver', '=', 9],
+            ['kv_request.hub', 'IN', [SN]]]);
+    });
+
+    it('should keep the old scope for users without hub (XECA ops)', () => {
+        assert.deepEqual(access.buildScope({party_id: 1}, can(auth.VIEW_ALL.id), [], [], []), {all: true});
+        const scope = access.buildScope({party_id: 5}, can(auth.VIEW.id), [101], [], []);
+        assert.equal(access.inScope(scope, reqVM), true);
+        assert.equal(access.inScope(scope, reqSN), true);
+    });
+});
+
+describe('KvRequest vị trí được gán (dữ liệu, không phải quyền)', () => {
+    it('should report hn / sn / trip-driver slots of the user on a request', () => {
+        assert.deepEqual(access.assignedRoles({party_id: 9}, {leg: 1, hn_driver: 9, sn_driver: 7}, null), [ROLE.DRV_HN]);
+        assert.deepEqual(access.assignedRoles({party_id: 7}, {leg: 1, hn_driver: 9, sn_driver: 7}, null), [ROLE.DRV_SN]);
+        assert.deepEqual(access.assignedRoles({party_id: 8}, {leg: 2, sn_driver: 8, trip: 't'}, 5), [], 'chặng 2 theo tài xế chuyến');
+        assert.deepEqual(access.assignedRoles({party_id: 5}, {leg: 2, trip: 't'}, 5), [ROLE.DRV_SN]);
+        assert.deepEqual(access.assignedRoles({}, {leg: 1, hn_driver: 9}, null), []);
+    });
+});
+
+describe('KvRequest quyền theo bước (ADR XK-0009)', () => {
+    it('should define one labelled permission per state-machine action', () => {
+        const ids = new Set(Object.values(auth).map(p => p.id));
+        for (const def of Object.values(sm.ACTIONS)){
+            const id = auth.stepPermId(def);
+            assert.ok(ids.has(id), `thiếu quyền ${id}`);
+            assert.ok(auth.STEP_TEXT[id], `thiếu nhãn cho ${id}`);
+        }
+        assert.equal(auth.stepPermId(action(1, 'confirm')), 'kv_b03_confirm');
+        assert.equal(auth.stepPermId(action(2, 'confirm')), 'kv_b15_confirm');
+    });
+
+    // Lý do của thay đổi: thủ kho đối tác chỉ được nhập kho b12, không xác nhận/từ chối b3 hay gom chuyến.
+    it('should let a role holding only b12 stock in but NOT confirm b3', () => {
+        const keeper = can(auth.VIEW.id, auth.KV_B12_STOCK_IN.id);
+        assert.equal(access.canAct(action(1, 'stock_in'), keeper), true);
+        assert.equal(access.canAct(action(1, 'confirm'), keeper), false);
+        const permOk = d => access.canAct(d, keeper);
+        assert.deepEqual(sm.availableActions({leg: 1, status: sm.S.AWAITING_STOCK_IN}, null, permOk), ['stock_in']);
+        assert.deepEqual(sm.availableActions({leg: 1, status: sm.S.WAITING_CONFIRM}, null, permOk), []);
+    });
+
+    // Người dùng chốt 15/10/2026: chỉ kiểm quyền action — không phân biệt tài xế hay vận hành.
+    it('should decide only by the action permission, whoever the user is', () => {
+        const ops = can(auth.VIEW_ALL.id, auth.KV_B09_RECEIVE_HANDOVER.id);
+        assert.equal(access.canAct(action(1, 'receive_handover'), ops), true, 'vận hành được cấp b9 thì làm được b9');
+        const SN = role('XECA - Tài xế đối tác');
+        assert.equal(access.canAct(action(1, 'receive_handover'), SN), true);
+        assert.equal(access.canAct(action(1, 'pick_up'), SN), false, 'không có quyền b7');
+    });
+
+    it('should show the driver app only driver steps, still filtered by permission', () => {
+        const both = can(auth.KV_B09_RECEIVE_HANDOVER.id, auth.KV_B12_STOCK_IN.id);
+        const permOk = d => access.canAct(d, both);
+        assert.deepEqual(sm.availableActions({leg: 1, status: sm.S.AWAITING_HANDOVER}, access.DRIVER_ROLES, permOk), ['receive_handover']);
+        assert.deepEqual(sm.availableActions({leg: 1, status: sm.S.AWAITING_STOCK_IN}, access.DRIVER_ROLES, permOk), [], 'b12 không phải bước tài xế');
     });
 });
