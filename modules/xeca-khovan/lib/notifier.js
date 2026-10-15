@@ -4,10 +4,13 @@
  * chỉ retry đúng adapter đó, không gửi lặp ở kênh đã thành công.
  * Không đưa PII vào nội dung (chỉ mã yêu cầu, bước, trạng thái, người thao tác).
  */
-const {STATUS_TEXT, S, LEG, ROLE, availableActions} = require('./state-machine');
+const {STATUS_TEXT, S, LEG, ROLE, ACTIONS, availableActions} = require('./state-machine');
 const crypto = require('crypto');
 const {getProvider, readSetting, SETTING} = require('./providers');
 const queues = require('./queues');
+const access = require('./access');
+const auth = require('../auth');
+const {hubsOfParty} = require('./hubs');
 
 const STEP_TEXT = {
     1: 'BTCOM cập nhật yêu cầu', 2: 'Yêu cầu mới từ BTCOM', 3: 'Đối tác xác nhận/từ chối', 4: 'Tài xế đối tác chốt lịch',
@@ -17,12 +20,14 @@ const STEP_TEXT = {
     18: 'Đã giao bưu điện', 19: 'Hoàn tất giao', 20: 'Đã lưu biên bản',
 };
 
-function formatMessage(n){
+/** @param {object} [hub] {partner, name} kho trung chuyển của yêu cầu — ghi rõ đối tác (nhiều đối tác, ADR XK-0006). */
+function formatMessage(n, hub){
     const lines = [
         `[XECA Kho vận] ${n.code}`,
         `${STEP_TEXT[n.step] || n.action} — ${STATUS_TEXT[n.to_status] || n.to_status}`,
-        `Người thực hiện: ${n.actor}`,
     ];
+    if (hub) lines.push(`Kho: ${[hub.partner, hub.name].filter(Boolean).join(' · ')}`);
+    lines.push(`Người thực hiện: ${n.actor}`);
     if (n.diff > 0) lines.push(`CẢNH BÁO: ${n.diff} dòng chênh lệch số lượng`);
     if (n.sla) lines.push(`SLA: ${n.sla}`);
     return lines.join('\n');
@@ -66,21 +71,156 @@ function planPush(req, tripDriver){
     return out;
 }
 
+/**
+ * Việc CHÍNH của vận hành ở trạng thái hiện tại (SPEC §6.5) — thao tác phụ (đổi tài xế, gỡ chuyến, đề xuất đổi lô) không báo.
+ * @returns {{name: string, text: string, perm: string}[]}
+ */
+const OPS_TASK_TEXT = {
+    confirm: 'Xác nhận', reject: 'Từ chối', assign_hn: 'Phân công tài xế XECA', stock_in: 'Nhập kho trung chuyển',
+    assign_trip: 'Gắn chuyến giao', mark_printed: 'In tờ khai', archive: 'Lưu trữ',
+};
+function opsTasks(req){
+    const defs = Object.values(ACTIONS);
+    return availableActions(req, [ROLE.OPS3, ROLE.OPSX])
+        .filter(name => OPS_TASK_TEXT[name] && !(name === 'mark_printed' && req.meta && req.meta.printed_at))
+        .map(name => {
+            const def = defs.find(d => d.leg === req.leg && d.name === name);
+            return {name, text: OPS_TASK_TEXT[name], perm: auth.stepPermId(def)};
+        });
+}
+
+/**
+ * Tài khoản đang hoạt động có (qua role) một trong [perms] VÀ thấy được [req] theo phạm vi (§2c, §8b.2).
+ * Không tính quyền admin ngầm định — admin chỉ nhận khi role của họ cấp quyền đó.
+ * @returns {{id, username, party_id}[]}
+ */
+async function opsRecipients(db, req, perms){
+    const rows = (await db.pool.query(
+        `SELECT a.id, a.username, a.party_id, string_agg(COALESCE(r.granted, ''), ',') AS granted
+         FROM account a JOIN account_role ar ON ar.user_id = a.id JOIN role r ON r.id = ar.role_id
+         WHERE a.active GROUP BY a.id, a.username, a.party_id`)).rows;
+    const out = [];
+    for (const a of rows){
+        const granted = new Set(a.granted.split(',').map(g => g.trim()).filter(Boolean));
+        if (!perms.some(p => granted.has(p))) continue;
+        const can = p => granted.has(p);
+        const party = a.party_id;
+        const [owners, hubs] = party ? await Promise.all([
+            db.pool.query('SELECT storer FROM wh_storer_user WHERE party = $1', [party]).then(r => r.rows.map(x => x.storer)),
+            hubsOfParty(db.pool, party),
+        ]) : [[], []];
+        const scope = access.buildScope({party_id: party}, can, owners, [], hubs);
+        if (access.inScope(scope, req)) out.push({id: a.id, username: a.username, party_id: party});
+    }
+    return out;
+}
+
+/** XECA ops nhận cảnh báo khi không có ai nhận việc: có kv_view_all qua role, không gán hub. */
+async function xecaOps(db){
+    const rows = (await db.pool.query(
+        `SELECT DISTINCT a.id, a.party_id FROM account a JOIN account_role ar ON ar.user_id = a.id JOIN role r ON r.id = ar.role_id
+         WHERE a.active AND (',' || replace(COALESCE(r.granted, ''), ' ', '') || ',') LIKE $1`, [`%,${auth.VIEW_ALL.id},%`])).rows;
+    const out = [];
+    for (const a of rows){
+        if (!(await hubsOfParty(db.pool, a.party_id)).length) out.push(a);
+    }
+    return out;
+}
+
+/** Các nhóm nhận tin: nhóm vận hành XECA + nhóm của kho trung chuyển; bỏ rỗng / "-" / trùng. */
+function telegramChats(opsGroup, hubChat){
+    return [...new Set([opsGroup, hubChat].map(c => (c == null ? '' : String(c).trim())).filter(c => c && c !== '-'))];
+}
+
+/** Kho trung chuyển của yêu cầu {name, partner, telegram_chat}. Cột telegram_chat chưa sync (42703) thì bỏ qua cột đó. */
+async function hubOfRequest(db, requestId){
+    if (!requestId) return null;
+    const sql = cols => `SELECT ${cols} FROM kv_request r JOIN kv_hub h ON h.id = r.hub WHERE r.id = $1`;
+    try {
+        return (await db.pool.query(sql('h.name, h.partner, h.telegram_chat'), [requestId])).rows[0] || null;
+    } catch (e){
+        if (e.code !== '42703') throw e;
+        return (await db.pool.query(sql('h.name, h.partner'), [requestId])).rows[0] || null;
+    }
+}
+
 // Telegram provider mặc định parse_mode=Markdown -> escape ký tự đặc biệt (username có dấu _).
 function escapeMarkdown(text){
     return String(text).replace(/([_*`[])/g, '\\$1');
 }
 
-const adapters = {
-    async telegram(db, n, provider){
-        const chat = await readSetting(db, 'xeca-khovan.telegram.ops_group');
-        const tg = chat ? (provider || await getProvider(db, SETTING.TELEGRAM)) : null;
-        if (!tg || !chat){
-            db.app.logger.warn({code: n.code}, 'kv notify: chưa cấu hình provider telegram hoặc xeca-khovan.telegram.ops_group');
-            return {skipped: true};
+/**
+ * Gửi một tin vào nhóm vận hành XECA + nhóm của kho trung chuyển của yêu cầu (kv_hub.telegram_chat) — SPEC §6.
+ * @param {(hub: object|null) => string} text nội dung thô (escape Markdown ở đây)
+ * @param {{provider?: object, code?: string}} [opts]
+ */
+async function sendTelegram(db, requestId, text, {provider, code} = {}){
+    const hub = await hubOfRequest(db, requestId);
+    const chats = telegramChats(await readSetting(db, 'xeca-khovan.telegram.ops_group'), hub && hub.telegram_chat);
+    const tg = chats.length ? (provider || await getProvider(db, SETTING.TELEGRAM)) : null;
+    if (!tg || !chats.length){
+        db.app.logger.warn({code}, 'kv notify: chưa cấu hình provider telegram hoặc nhóm Telegram (ops_group / kho trung chuyển)');
+        return {skipped: true};
+    }
+    const message = escapeMarkdown(text(hub));
+    const out = {sent: 0, failed: 0};
+    let failure = null;
+    for (const chat of chats){
+        try {
+            await tg.send({channel_id: chat, message});
+            out.sent += 1;
+        } catch (e){
+            out.failed += 1;
+            failure = failure || e;
+            db.app.logger.error({err: e.message, code, chat}, 'kv notify: gửi Telegram lỗi');
         }
-        await tg.send({channel_id: chat, message: escapeMarkdown(formatMessage(n))});
-        return {sent: true};
+    }
+    // Chỉ retry khi mọi nhóm đều lỗi — retry khi một nhóm đã nhận sẽ gửi lặp vào nhóm đó.
+    if (!out.sent && failure) throw failure;
+    return out;
+}
+
+const adapters = {
+    /** Thông báo hệ thống (chuông trên web) cho vận hành có việc cần làm — SPEC §6.5. */
+    async system(db, n){
+        if (!n.request_id) return {skipped: true};
+        const req = (await db.pool.query('SELECT * FROM kv_request WHERE id = $1', [n.request_id])).rows[0];
+        if (!req) return {skipped: true};
+        const tasks = opsTasks(req);
+        if (!tasks.length) return {skipped: true};
+        // Không gửi trùng khi job chạy lại: khoá theo phiên bản yêu cầu.
+        const key = `${req.id}:${req.version}`;
+        const dup = await db.pool.query("SELECT 1 FROM sys_notification WHERE meta->>'kv_key' = $1 LIMIT 1", [key]);
+        if (dup.rowCount) return {skipped: 'duplicate'};
+        const hub = req.hub ? (await db.pool.query('SELECT name, partner FROM kv_hub WHERE id = $1', [req.hub])).rows[0] : null;
+        const where = hub ? ` · ${[hub.partner, hub.name].filter(Boolean).join(' · ')}` : '';
+        const url = `/admin/xeca-khovan/request?id=${req.id}`;
+        const meta = {kv_key: key, oid: `kv.request:${req.id}`, request_id: req.id};
+        const write = (receiver, message) => db.pool.query(
+            `INSERT INTO sys_notification (message, receiver, is_read, target_url, meta, created_at, updated_at)
+             VALUES ($1, $2, false, $3, $4, NOW(), NOW())`, [message, receiver, url, JSON.stringify(meta)]);
+
+        const recipients = await opsRecipients(db, req, tasks.map(t => t.perm));
+        const message = `[XECA ${req.code}] ${STEP_TEXT[n.step] || n.action} — ${STATUS_TEXT[req.status] || req.status}${where}. ` +
+            `Cần: ${tasks.map(t => t.text).join(' / ')}`;
+        for (const r of recipients) await write(r.id, message);
+        if (recipients.length){
+            // Nhắc lại sau 5 phút nếu chưa đọc (URD b2) — job trễ kv-remind, jobId theo kv_key.
+            await queues.enqueueOpsRemind(db, {request_id: req.id, status: req.status, kv_key: key});
+            return {sent: recipients.length};
+        }
+
+        // Không có ai nhận việc (URD b2 ngoại lệ): cảnh báo vận hành XECA.
+        const warn = `[XECA ${req.code}] KHÔNG có tài khoản vận hành nào nhận việc "${tasks.map(t => t.text).join(' / ')}"${where} — ` +
+            'kiểm tra role / người thuộc kho trung chuyển';
+        const xeca = await xecaOps(db);
+        for (const r of xeca) await write(r.id, warn);
+        db.app.logger.warn({code: req.code, tasks: tasks.map(t => t.name)}, 'kv notify: không có tài khoản vận hành nhận việc');
+        return {sent: 0, warned: xeca.length};
+    },
+    /** Nhóm vận hành XECA + nhóm của kho trung chuyển của yêu cầu (kv_hub.telegram_chat) — SPEC §6. */
+    async telegram(db, n, provider){
+        return sendTelegram(db, n.request_id, hub => formatMessage(n, hub), {provider, code: n.code});
     },
     async fcm(db, n, provider){
         if (!n.request_id) return {skipped: true}; // cảnh báo SLA / outbox dead: chỉ gửi Telegram vận hành
@@ -213,4 +353,4 @@ async function notify(db, n, providers = {}){
 }
 
 module.exports = {notify, notifyOne, ADAPTERS, formatMessage, escapeMarkdown, planPush, pushToParty, pushOutcome, recordNotice, recordPush,
-    DRIVER_ACTION_TEXT};
+    DRIVER_ACTION_TEXT, opsTasks, opsRecipients, telegramChats, sendTelegram};

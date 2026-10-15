@@ -20,9 +20,10 @@ const HAS_PERM_SQL = `(a.admin OR EXISTS (
 
 // Loại tài xế cách ly theo kho trung chuyển (SPEC §2c). Tài xế XECA (b5) không thuộc đối tác nào.
 const HUB_TYPES = ['3pl', 'trip'];
-// Thuộc hub $3, hoặc chưa gán hub nào (dùng chung — tương thích khi chưa cấu hình kv_hub_user).
-const IN_HUB_SQL = `(NOT EXISTS (SELECT 1 FROM kv_hub_user hu WHERE hu.party = d.id)
-    OR EXISTS (SELECT 1 FROM kv_hub_user hu WHERE hu.party = d.id AND hu.hub = $3))`;
+// Tài xế thuộc hub $3. Hub chưa gán tài xế nào (chưa cấu hình) thì giữ cách cũ: mọi tài xế chưa thuộc hub khác.
+const IN_HUB_SQL = `(EXISTS (SELECT 1 FROM kv_hub_user hu WHERE hu.party = d.id AND hu.hub = $3)
+    OR (NOT EXISTS (SELECT 1 FROM kv_hub_user hu JOIN tp_driver td ON td.id = hu.party WHERE hu.hub = $3)
+        AND NOT EXISTS (SELECT 1 FROM kv_hub_user hu WHERE hu.party = d.id)))`;
 
 /** Chạy câu có điều kiện hub; bảng kv_hub_user chưa sync (42P01) thì chạy lại không lọc hub. */
 async function withHubFallback(db, sqlHub, sqlNoHub, params){

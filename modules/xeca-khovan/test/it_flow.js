@@ -438,15 +438,27 @@ describe('Cách ly theo kho trung chuyển — Sao Nghệ / Văn Minh (SPEC §2c
         const forVM = (await model(U.vm_ops).drivers('3pl', v.hubVM)).map(d => d.id);
         assert.ok(forVM.includes(P.vm_drv));
         assert.ok(!forVM.includes(P.sn_drv), 'không có tài xế Sao Nghệ');
-        assert.ok(forVM.includes(P.sn_drv2), 'tài xế chưa gán hub nào dùng chung (tương thích)');
+        assert.ok(!forVM.includes(P.sn_drv2), 'hub đã gán tài xế thì tài xế chưa thuộc hub nào không được chọn');
         await rejects(act(U.vm_ops, v.vm, 'confirm', {sn_driver: P.sn_drv}), 'VALIDATION');
+        await rejects(act(U.vm_ops, v.vm, 'confirm', {sn_driver: P.sn_drv2}), 'VALIDATION');
+        // Vận hành đối tác không thấy tài xế XECA, tài xế hub khác, hay danh sách tất cả.
+        assert.deepEqual(await model(U.vm_ops).drivers('xeca'), []);
+        assert.deepEqual(await model(U.vm_ops).drivers(), []);
+        assert.deepEqual(await model(U.vm_ops).drivers('3pl', v.hubSN), []);
+        assert.deepEqual((await model(U.vm_ops).drivers('3pl')).map(d => d.id), [P.vm_drv], 'một hub thì tự lấy hub của mình');
+        assert.ok((await model(U.xeca_ops).drivers('xeca')).length > 0, 'vận hành XECA vẫn thấy tài xế XECA');
         assert.equal((await act(U.vm_ops, v.vm, 'confirm', {sn_driver: P.vm_drv})).status, S.CONFIRMED);
+        const d = await model(U.vm_ops).detail(v.vm);
+        assert.equal(d.driver_names[P.vm_drv], 'it_vm_drv', 'tên tài xế đang gán trả kèm chi tiết');
     });
 
     it('should isolate trips by hub and refuse cross-hub trip drivers', async () => {
         const Trip = u => db.getModel('kv.trip', {user: u});
         await rejects(Trip(U.vm_ops).write({delivery_date: ymd(new Date()), driver: P.sn_drv}), 'VALIDATION');
+        await assert.rejects(Trip(U.vm_ops).write({delivery_date: ymd(new Date())}),
+            e => e.code === 'VALIDATION' && /Chọn tài xế cho chuyến/.test(e.details.join(' ')), 'thiếu tài xế báo rõ, không phải lỗi DB');
         const t = await Trip(U.vm_ops).write({delivery_date: ymd(new Date()), driver: P.vm_drv});
+        assert.match(t.code, /^KVT-/, 'kết quả tạo chuyến có mã để màn chi tiết báo lại');
         const row = (await q('SELECT hub FROM kv_trip WHERE id = $1', [t.id]))[0];
         assert.equal(row.hub, v.hubVM, 'gán một hub thì chuyến tự nhận hub đó');
         assert.ok(!ids(await Trip(U.sn_ops).search([])).includes(t.id), 'Sao Nghệ không thấy chuyến của Văn Minh');
@@ -454,6 +466,35 @@ describe('Cách ly theo kho trung chuyển — Sao Nghệ / Văn Minh (SPEC §2c
         await rejects(Trip(U.sn_ops).close(t.id), 'INVALID_TRANSITION');
         await rejects(Trip(U.sn_ops).write({id: t.id, note: 'x'}), 'NOT_FOUND');
         await rejects(Trip(U.vm_ops).write({delivery_date: ymd(new Date()), driver: P.vm_drv, hub: v.hubSN}), 'VALIDATION');
+    });
+
+    // SPEC §6.5 / URD b2: đơn mới tự về hệ thống phải báo vận hành của đúng đối tác (chuông thông báo trên web).
+    it('should notify only the partner ops of the request hub on a new request (b2)', async () => {
+        const {notifyOne} = require('../lib/notifier');
+        const roleOps = (await q("INSERT INTO role (name, granted) VALUES ('IT Vận hành đối tác', $1) RETURNING id",
+            [grantsOf('XECA - Vận hành đối tác').join(',')]))[0].id;
+        const acc = {};
+        for (const name of ['sn_ops', 'vm_ops']){
+            acc[name] = (await q(`INSERT INTO account (name, username, password, active, admin, is_external, party_id)
+                VALUES ($1, $1, 'x', true, false, false, $2) RETURNING id`, ['it_' + name, P[name]]))[0].id;
+            await q('INSERT INTO account_role (role_id, user_id) VALUES ($1, $2)', [roleOps, acc[name]]);
+        }
+        const fresh = (await model(U.src).ingest(leg1('VD-9003', HUB))).request_id;
+        const n = {request_id: fresh, step: 2, action: 'ingest'};
+        const out = await notifyOne(db, 'system', n);
+        assert.ok(out.sent >= 1);
+        const got = await q("SELECT receiver, message, target_url FROM sys_notification WHERE meta->>'request_id' = $1", [fresh]);
+        const receivers = got.map(r => r.receiver);
+        assert.ok(receivers.includes(acc.sn_ops), 'vận hành Sao Nghệ nhận thông báo');
+        assert.ok(!receivers.includes(acc.vm_ops), 'vận hành Văn Minh KHÔNG nhận thông báo đơn của Sao Nghệ');
+        const mine = got.find(r => r.receiver === acc.sn_ops);
+        assert.match(mine.message, /Cần: Xác nhận \/ Từ chối/);
+        assert.equal(mine.target_url, `/admin/xeca-khovan/request?id=${fresh}`);
+        assert.deepEqual(await notifyOne(db, 'system', n), {skipped: 'duplicate'}, 'job chạy lại không gửi trùng');
+        await q("DELETE FROM sys_notification WHERE meta->>'request_id' = $1", [fresh]);
+        await q('DELETE FROM account_role WHERE role_id = $1', [roleOps]);
+        await q('DELETE FROM account WHERE id = ANY($1::int[])', [Object.values(acc)]);
+        await q('DELETE FROM role WHERE id = $1', [roleOps]);
     });
 });
 

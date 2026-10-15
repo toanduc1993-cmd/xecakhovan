@@ -6,8 +6,12 @@ from docx.shared import Pt, Inches, Cm, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.table import WD_TABLE_ALIGNMENT
 
-SRC = os.path.join(os.path.dirname(__file__), '..', '..', 'docs', 'xeca', 'HDSD_XECA_KhoVan_20Buoc.md')
-DST = SRC.replace('.md', '.docx')
+DOCS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'docs', 'xeca')
+FILES = [
+    'HDSD_XECA_KhoVan_20Buoc',
+    'HDSD_Admin_XECA_KhoVan',
+    'HDSD_Lilog_BTCOM_Module_XECA',
+]
 
 def parse_table(lines):
     rows = []
@@ -19,7 +23,7 @@ def parse_table(lines):
         return [rows[0]] + rows[2:]
     return rows
 
-def main():
+def convert(SRC, DST):
     with open(SRC, encoding='utf-8') as f:
         raw = f.read()
 
@@ -152,6 +156,15 @@ def add_formatted_text(paragraph, text):
             run.font.size = Pt(10)
         else:
             paragraph.add_run(part)
+
+def main():
+    for name in FILES:
+        src = os.path.join(DOCS_DIR, name + '.md')
+        dst = os.path.join(DOCS_DIR, name + '.docx')
+        if os.path.exists(src):
+            convert(src, dst)
+        else:
+            print(f'Skip (not found): {src}')
 
 if __name__ == '__main__':
     main()

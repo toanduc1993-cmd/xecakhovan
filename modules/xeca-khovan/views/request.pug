@@ -68,7 +68,9 @@ block main
                   td(style="text-align:right;") {{num(l.qty)}}
                   td(v-for="s in qtySteps", style="text-align:right;", :title="stepLine(s, l.id).reason || ''")
                     span(:class="{'kt-font-danger kt-font-bold': stepLine(s, l.id).reason}") {{stepLine(s, l.id).qty === undefined ? '—' : num(stepLine(s, l.id).qty)}}
-                    div(v-if="stepLine(s, l.id).lot", style="font-size:11px;") {{stepLine(s, l.id).lot}}
+                    div.kt-font-muted(v-if="stepLine(s, l.id).lot || stepLine(s, l.id).expired_date", style="font-size:11px; white-space:nowrap;")
+                      span(v-if="stepLine(s, l.id).lot") Lô: {{stepLine(s, l.id).lot}}
+                      span(v-if="stepLine(s, l.id).expired_date") {{stepLine(s, l.id).lot ? ' · ' : ''}}HSD: {{stepLine(s, l.id).expired_date}}
       .kt-portlet
         .kt-portlet__head
           .kt-portlet__head-label
@@ -133,7 +135,7 @@ block main
             label Tài xế xác nhận (đối tác 3PL)
             select.form-control(v-model.number="form.input.sn_driver")
               option(v-for="d in drivers3pl", :value="d.id") {{d.name}}
-            small.kt-font-muted(v-if="!drivers3pl.length") Chưa có tài khoản nào có role "XECA - Tài xế đối tác"
+            small.kt-font-muted(v-if="!drivers3pl.length") Chưa có tài xế đối tác của kho trung chuyển này (gán ở màn Kho trung chuyển → Người thuộc kho)
           .form-group(v-if="needs('hn_driver')")
             label Tài xế XECA
             select.form-control(v-model.number="form.input.hn_driver")
@@ -145,7 +147,24 @@ block main
           .form-group(v-if="needs('trip')")
             label Chuyến giao (nháp)
             select.form-control(v-model="form.input.trip")
-              option(v-for="t in trips", :value="t.id") {{t.code}} · {{t.delivery_date && t.delivery_date.slice(0, 10)}} · tải {{t.capacity_kg || '∞'}} kg
+              option(v-for="t in trips", :value="t.id") {{t.code}} · {{t.delivery_date && t.delivery_date.slice(0, 10)}} · {{driverName(t.driver)}} · tải {{t.capacity_kg || '∞'}} kg
+            small.kt-font-muted(v-if="!trips.length") Chưa có chuyến nháp của kho trung chuyển này.
+            a.d-block.mt-1(href="javascript:;", v-if="!newTrip.open", @click="openNewTrip") + Tạo chuyến mới
+          //- b16: tạo chuyến ngay tại đây — kho = kho của yêu cầu (SPEC §2c)
+          .kt-section.p-3.mb-3(v-if="needs('trip') && newTrip.open", style="border:1px dashed #ccc;border-radius:4px;")
+            .form-group
+              label Ngày giao
+              input.form-control(type="date", v-model="newTrip.delivery_date")
+            .form-group
+              label Tài xế chuyến (đối tác)
+              select.form-control(v-model.number="newTrip.driver")
+                option(v-for="d in tripDrivers", :value="d.id") {{d.name}}
+              small.kt-font-muted(v-if="!tripDrivers.length") Kho này chưa có tài xế đối tác (gán ở Kho trung chuyển → Người thuộc kho)
+            .form-group
+              label Ghi chú (hướng tuyến)
+              input.form-control(v-model="newTrip.note")
+            button.btn.btn-sm.btn-brand.mr-2(:disabled="busy", @click="createTrip") Tạo chuyến
+            button.btn.btn-sm.btn-light(@click="newTrip.open = false") Đóng
           div(v-if="needs('lines')")
             table.table.table-sm
               thead
@@ -191,7 +210,8 @@ block script
       data: {
         id: new URLSearchParams(location.search).get('id'),
         statusText: !{JSON.stringify(kv.statusText)}, actionText: ACTION_TEXT,
-        r: {}, lines: [], checkpoints: [], notices: [], hub: null, trip: null, actions: [], drivers: [], drivers3pl: [], driversXeca: [], trips: [],
+        r: {}, lines: [], checkpoints: [], notices: [], hub: null, trip: null, actions: [], driverNames: {}, drivers3pl: [], driversXeca: [], trips: [],
+        tripDrivers: [], newTrip: {open: false, delivery_date: '', driver: null, note: ''},
         form: {action: null, input: {}, hn_arrive_local: ''}, errors: [], busy: false
       },
       computed: {
@@ -216,6 +236,7 @@ block script
             vm.r = d.request; vm.lines = d.lines; vm.checkpoints = d.checkpoints; vm.trip = d.trip; vm.actions = d.actions;
             vm.notices = d.notices || [];
             vm.hub = d.hub || null;
+            vm.driverNames = d.driver_names || {};
             // Tài xế đối tác lọc theo kho trung chuyển của yêu cầu (SPEC §2c) — nạp sau khi biết hub.
             vm.loadDrivers(d.request.hub);
           }).catch(function(e){ toastr.error(e.message); });
@@ -224,14 +245,46 @@ block script
           var vm = this;
           // Tất cả (để hiện tên) + theo loại (để chọn đúng loại khi gán); tài xế đối tác chỉ của kho trung chuyển này.
           var call = function(args){ return vm.$http.post('#{url("common-model-execute")}', {model: 'kv.request', method: 'drivers', args: args}); };
-          call([]).then(function(res){ vm.drivers = res.body.result || []; });
           call(['3pl', hub || null]).then(function(res){ vm.drivers3pl = res.body.result || []; });
           call(['xeca']).then(function(res){ vm.driversXeca = res.body.result || []; });
         },
         loadTrips: function(){
           var vm = this;
           vm.$http.post('#{url("common-model-execute")}', {model: 'kv.trip', method: 'search', args: [[['status', '=', 'draft']], {limit: 100}]})
-            .then(function(res){ vm.trips = res.body.result || []; });
+            .then(function(res){
+              // Chỉ chuyến cùng kho trung chuyển với yêu cầu (chuyến cũ chưa có kho vẫn hiện) — server cũng chặn gán chéo kho.
+              vm.trips = (res.body.result || []).filter(function(t){ return !t.hub || t.hub === vm.r.hub; });
+              if (!vm.trips.length) vm.openNewTrip();
+            });
+          // Tên tài xế chuyến của kho này (để hiện trong danh sách chuyến).
+          vm.$http.post('#{url("common-model-execute")}', {model: 'kv.request', method: 'drivers', args: ['trip', vm.r.hub || null]})
+            .then(function(res){ (res.body.result || []).forEach(function(d){ vm.$set(vm.driverNames, d.id, d.name); }); });
+        },
+        openNewTrip: function(){
+          var vm = this;
+          vm.newTrip = {open: true, delivery_date: (vm.r.requested_date || new Date().toISOString()).slice(0, 10), driver: null, note: ''};
+          vm.$http.post('#{url("common-model-execute")}', {model: 'kv.request', method: 'drivers', args: ['trip', vm.r.hub || null]})
+            .then(function(res){
+              vm.tripDrivers = res.body.result || [];
+              if (vm.tripDrivers.length === 1) vm.newTrip.driver = vm.tripDrivers[0].id;
+            });
+        },
+        createTrip: function(){
+          var vm = this, t = vm.newTrip;
+          if (!t.driver){ toastr.error('Chọn tài xế cho chuyến'); return; }
+          vm.busy = true;
+          vm.$http.post('#{url("common-model-execute")}', {model: 'kv.trip', method: 'write',
+            args: [{delivery_date: t.delivery_date, driver: t.driver, note: t.note || undefined, hub: vm.r.hub || undefined}]})
+            .then(function(res){
+              if (!res.body.ok) throw new Error(res.body.message);
+              var created = res.body.result || {};
+              toastr.success('Đã tạo chuyến ' + (created.code || ''));
+              vm.newTrip.open = false;
+              vm.loadTrips();
+              if (created.id) vm.form.input.trip = created.id;
+            })
+            .catch(function(e){ toastr.error(e.message || (e.body && e.body.message) || 'Tạo chuyến thất bại'); })
+            .then(function(){ vm.busy = false; });
         },
         needs: function(k){ return (NEEDS[this.form.action] || []).indexOf(k) >= 0; },
         open: function(a){
@@ -257,7 +310,7 @@ block script
           return ls.find(function(x){ return x.request_line === lineId; }) || {};
         },
         lineName: function(id){ var l = this.lines.find(function(x){ return x.id === id; }); return l ? l.product_code + ' · ' + l.product_name : id; },
-        driverName: function(id){ var d = this.drivers.find(function(x){ return x.id === id; }); return d ? d.name : (id || '—'); },
+        driverName: function(id){ return (id && this.driverNames[id]) || (id || '—'); },
         upload: function(ev){
           var vm = this, f = ev.target.files[0];
           if (!f) return;

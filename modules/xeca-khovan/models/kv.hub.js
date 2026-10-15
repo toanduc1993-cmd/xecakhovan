@@ -4,11 +4,12 @@ const {withSchema} = require('../lib/schema');
 const auth = require('../auth');
 const {KvError, CODES} = require('../lib/errors');
 const {hubsOfParty} = require('../lib/hubs');
+const {findChats, pairStart, pairCheck} = require('../lib/telegram-chats');
 const required = true;
 
 /** Trường vận hành XECA nhập trên web (ingest không ghi đè). code/name/partner/address/lat/lng do Lilog gửi. */
 const EDITABLE = ['station_name', 'station_lat', 'station_lng', 'radius_m', 'receiver_name', 'receiver_address',
-    'receiver_id_no', 'receiver_phone', 'carrier_name', 'carrier_address', 'carrier_phone', 'route', 'active'];
+    'receiver_id_no', 'receiver_phone', 'carrier_name', 'carrier_address', 'carrier_phone', 'route', 'active', 'telegram_chat'];
 
 /**
  * kv.hub — kho trung chuyển của đối tác (Sao Nghệ, Văn Minh…) — ADR XK-0006, SPEC §2b.
@@ -38,12 +39,15 @@ class KvHub extends Model {
             carrier_phone: {datatype: DATATYPES.SHORT_STRING, label: 'Tờ khai — SĐT đơn vị vận tải'},
             route: {datatype: DATATYPES.STRING, label: 'Tờ khai — tuyến'},
             active: {datatype: DATATYPES.BOOLEAN, required, default: 'true', label: 'Hoạt động'},
+            // Nhóm Telegram vận hành của đối tác (SPEC §6): tin về yêu cầu của kho này gửi thêm vào nhóm này.
+            telegram_chat: {datatype: 'VARCHAR(50)', label: 'Nhóm Telegram (chat_id)'},
         }, db);
     }
 
     permissions(){
         return {read: auth.VIEW.id, write: auth.MANAGE.id, members: auth.MANAGE.id, set_members: auth.MANAGE.id,
-            member_candidates: auth.MANAGE.id, for_me: auth.VIEW.id};
+            member_candidates: auth.MANAGE.id, telegram_chats: auth.MANAGE.id,
+            telegram_pair_start: auth.MANAGE.id, telegram_pair_check: auth.MANAGE.id, for_me: auth.VIEW.id};
     }
 
     /** Kho trung chuyển người đang đăng nhập dùng được: kho được gán (SPEC §2c), không gán thì mọi kho đang hoạt động. */
@@ -102,9 +106,25 @@ class KvHub extends Model {
         } finally {
             client.release();
         }
+        // Không truyền objectid: sys_log.objectid là INTEGER, id kho là UUID (lỗi "Object ID NaN không phải là số") — id nằm trong info.
         await this.db.log(this.user && this.user.username, 'Đổi người thuộc kho trung chuyển', 'kv.hub.members',
-            {hub, before, after: want.sort((a, b) => a - b)}, hub);
+            {hub, before, after: want.sort((a, b) => a - b)});
         return this.members(hub);
+    }
+
+    /** Nhóm Telegram bot đã nhận update trong 24 giờ qua — chọn chat_id (SPEC §6.6). Chỉ đọc. */
+    async telegram_chats(){
+        return findChats(this.db);
+    }
+
+    /** Ghép nhóm: tạo mã, người dùng dán "/pair@bot <mã>" vào nhóm (SPEC §6.6). */
+    async telegram_pair_start(hub){
+        return pairStart(this.db, hub, this.user);
+    }
+
+    /** Màn hình hỏi lại mỗi 3 giây: khớp thì gán telegram_chat cho kho. */
+    async telegram_pair_check(hub, code){
+        return pairCheck(this.db, hub, code, this.user);
     }
 
     /** Sửa trường vận hành của hub có sẵn; tạo tay (trước khi Lilog gửi) cần code + name. */
@@ -115,6 +135,10 @@ class KvHub extends Model {
             if (d[k] != null && !Number.isFinite(Number(d[k]))) throw new KvError(CODES.VALIDATION, `${k} không hợp lệ`);
         }
         if (d.radius_m != null && !(Number(d.radius_m) > 0)) throw new KvError(CODES.VALIDATION, 'Bán kính phải > 0');
+        if (d.telegram_chat != null && !/^-?\d{5,20}$/.test(String(d.telegram_chat).trim())){
+            throw new KvError(CODES.VALIDATION, 'Nhóm Telegram phải là chat_id dạng số (nhóm thường bắt đầu bằng -100…)');
+        }
+        if (d.telegram_chat != null) d.telegram_chat = String(d.telegram_chat).trim();
         if (data.id){
             d.id = data.id;
         } else {

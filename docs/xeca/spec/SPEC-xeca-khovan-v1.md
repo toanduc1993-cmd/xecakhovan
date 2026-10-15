@@ -106,7 +106,8 @@ Mọi bảng có `created_at`, `updated_at` (TIMESTAMPTZ); FK và `created_at` c
   - `station_name`, `station_lat`, `station_lng`, `radius_m`;
   - `receiver_name`, `receiver_address`, `receiver_id_no`, `receiver_phone`;
   - `carrier_name`, `carrier_address`, `carrier_phone`;
-  - `route`, `active`.
+  - `route`, `active`;
+  - `telegram_chat` — chat_id nhóm Telegram vận hành của đối tác (§6, vận hành nhập trên web; ingest không ghi).
 - **Ingest:** `payload.hub = {code, name, partner, address, lat, lng}` **bắt buộc** khi tạo → upsert theo `code`, chỉ các trường đó; `kv_request.hub` = id hub. Thiếu hub → `VALIDATION`.
 - **Geofence:**
   - b8 dùng `station_lat/lng`, b11 dùng `lat/lng`, bán kính `radius_m` (mặc định 500);
@@ -136,11 +137,19 @@ Vận hành XECA không gán hub nên thấy mọi đối tác. Người của �
 chủ hàng như trước (giữ tương thích khi chưa cấu hình).
 
 **Chọn tài xế** (danh sách + kiểm khi ghi): tài xế đối tác (b3 `sn_driver`) và tài xế chuyến (b16) phải **thuộc hub** của yêu cầu /
-chuyến. Tài xế chưa gán hub nào coi như dùng chung (tương thích). Tài xế XECA (b5) không lọc theo hub.
+chuyến. Chỉ khi hub **chưa gán tài xế nào** (chưa cấu hình) mới cho chọn tài xế chưa thuộc hub nào (tương thích). Tài xế XECA (b5) không
+lọc theo hub.
+
+**Vận hành đối tác chỉ thấy tài xế của mình** (15/10/2026): người được gán hub gọi danh sách tài xế chỉ nhận tài xế đối tác / chuyến của
+hub mình; danh sách tài xế XECA và danh sách "tất cả" trả rỗng. Tên tài xế đang gán trên một yêu cầu trả kèm `detail()` (`driver_names`),
+màn chi tiết không tải cả danh sách tài xế.
 
 **Chuyến giao bưu điện:** thêm cột `kv_trip.hub` (→ `kv_hub.id`, index). Người có gán hub tạo chuyến thì hub bắt buộc là một trong các
 hub của mình (gán 1 hub thì tự điền). b16 gắn yêu cầu vào chuyến: `kv_request.hub` phải trùng `kv_trip.hub` (chuyến chưa có hub — dữ liệu
 cũ — thì bỏ qua). Chuyến chưa có hub chỉ người không gán hub thấy.
+Màn chi tiết yêu cầu, form b16: danh sách chuyến nháp chỉ hiện chuyến cùng kho; có **"Tạo chuyến mới"** ngay tại form (ngày giao, tài xế
+chuyến của kho, ghi chú; kho = kho của yêu cầu) — chưa có chuyến nháp phù hợp thì tự mở, tạo xong tự chọn. Tạo chuyến thiếu tài xế / ngày
+giao trả `VALIDATION` rõ ràng; kho chỉ có một tài xế thì tự chọn.
 
 **Test cách ly (bắt buộc 100%):** người của hub A không thấy, không thao tác được (`NOT_FOUND`) yêu cầu và chuyến của hub B, kể cả khi có
 `kv_view_all`; danh sách tài xế b3/b16 không có tài xế hub khác; gán chéo hub bị từ chối; người không gán hub giữ phạm vi cũ.
@@ -278,8 +287,12 @@ Envelope chuẩn với `source` = `xeca-khovan`. `payload` gồm:
 
 ## 6. Thông báo (XK-0005)
 - Sau commit, mỗi checkpoint enqueue `kv-notify`, gửi tin vào nhóm Telegram vận hành qua Service Provider class `telegram` (bản ghi chọn bằng `xeca-khovan.telegram.provider`, nhóm là `xeca-khovan.telegram.ops_group`). Nội dung được escape Markdown.
-- Nội dung: mã yêu cầu, bước, trạng thái, người thực hiện, tóm tắt lệch số lượng. **Không có PII.**
-- Mỗi adapter (Telegram, FCM) chạy độc lập: adapter này lỗi thì chỉ ghi log, không chặn adapter kia và không làm job gửi lại lặp tin.
+- **Nhóm nhận (15/10/2026):** luôn gửi nhóm vận hành XECA (`xeca-khovan.telegram.ops_group`) **và** nhóm của kho trung chuyển của
+  yêu cầu (`kv_hub.telegram_chat`) nếu có — mỗi đối tác chỉ nhận tin đơn của kho mình. Hai nhóm trùng chat_id thì gửi một lần. Không có nhóm
+  nào thì bỏ qua và ghi log. Một nhóm gửi lỗi vẫn gửi nhóm còn lại; job **chỉ retry khi mọi nhóm đều lỗi** (retry khi một nhóm
+  đã nhận sẽ gửi lặp vào nhóm đó).
+- Nội dung: mã yêu cầu, bước, trạng thái, **đối tác · kho trung chuyển**, người thực hiện, tóm tắt lệch số lượng. **Không có PII.**
+- Mỗi adapter (Telegram, FCM, thông báo hệ thống §6.5) chạy độc lập: adapter này lỗi thì chỉ ghi log, không chặn adapter kia và không làm job gửi lại lặp tin.
 
 ### 6.1. Thông báo đẩy về app tài xế (FCM)
 - **Dependency:** `firebase-admin` (server). Duyệt ngày 2026-09-29 theo yêu cầu triển khai.
@@ -339,6 +352,69 @@ Envelope chuẩn với `source` = `xeca-khovan`. `payload` gồm:
 - **Hai bên cùng ngoại tuyến tại bến (b8 → b9):**
   - `receive_handover` đến khi yêu cầu còn `picked_up` (b8 của tài xế XECA chưa đồng bộ) thì trả lỗi **`WAITING_COUNTERPART`** thay cho `INVALID_TRANSITION`.
   - App giữ thao tác trong hàng đợi và gửi lại. Khi b8 lên, b9 được nhận và đối chiếu mã.
+
+### 6.5. Thông báo hệ thống cho vận hành (URD b2, 15/10/2026)
+Kênh thứ ba của `kv-notify` (adapter `system`): ghi `sys_notification` của Lilog — chuông thông báo trên web, bấm vào mở chi tiết
+yêu cầu (`/admin/xeca-khovan/request?id=…`).
+
+- **Khi nào:** sau mỗi lần yêu cầu đổi trạng thái (gồm b2 — đơn mới từ BTCOM), nếu trạng thái mới có **việc chính của vận hành**:
+
+  | Trạng thái | Việc | Quyền |
+  |---|---|---|
+  | `waiting_confirm` (b2, b14) | Xác nhận / từ chối | `kv_b03_confirm`, `kv_b03_reject` / `kv_b15_confirm`, `kv_b15_reject` |
+  | `scheduled` (b4 xong) | Phân công tài xế XECA | `kv_b05_assign_hn` |
+  | `awaiting_stock_in` (b11 xong) | Nhập kho trung chuyển | `kv_b12_stock_in` |
+  | chặng 2 `confirmed` | Gắn chuyến giao | `kv_b16_assign_trip` |
+  | chặng 2 có chuyến, chưa in | In tờ khai | `kv_b17_mark_printed` |
+  | `completed` (b19 xong) | Lưu trữ | `kv_b20_archive` |
+
+  Thao tác phụ (đổi tài xế, gỡ chuyến, đề xuất đổi lô) không gửi.
+- **Người nhận:** tài khoản **đang hoạt động** có quyền của việc đó qua **role** (không tính admin ngầm định — tránh admin nhận mọi tin)
+  **và** thấy được yêu cầu theo phạm vi §2c / §8b.2 (hub được gán; không gán hub thì `kv_view_all` hoặc `kv_view` + chủ hàng).
+  Ví dụ đơn mới của hub Sao Nghệ chỉ tới vận hành đối tác của Sao Nghệ (và người không gán hub có quyền b3 + phạm vi phù hợp).
+- **Không có ai nhận:** gửi cảnh báo "không có tài khoản vận hành nhận yêu cầu" cho người có `kv_view_all` không gán hub (vận hành XECA)
+  và ghi log `warn`. Báo vận hành BTCOM qua Lilog: chưa làm (cần kênh tích hợp riêng).
+- **Không gửi trùng:** khoá `kv_request.id` + `version` trong `meta.kv_key`; job chạy lại thì bỏ qua.
+- Nội dung: mã yêu cầu, bước, trạng thái mới, việc cần làm, kho trung chuyển. Không có PII.
+- **Nhắc lại sau 5 phút nếu chưa đọc (URD b2, 15/10/2026):**
+  - Gửi được ít nhất một tin thì xếp job trễ 5 phút trên queue `kv-remind`: `{kind: 'ops_remind', request_id, status, kv_key}`,
+    `jobId` = `kv-ops-remind-<kv_key>` (job chạy lại / xếp lại không trùng). Cảnh báo "không có ai nhận" không nhắc.
+  - Tới hạn: yêu cầu **vẫn ở `status` lúc gửi** (chưa ai làm) **và** còn người nhận chưa đọc tin `kv_key` thì gửi **một tin Telegram**
+    vào nhóm vận hành XECA + nhóm của kho trung chuyển (như §6): "Nhắc lại (chưa đọc sau 5 phút): <nội dung tin gốc>" + "Chưa đọc:
+    <username…>". **Không tạo thông báo hệ thống mới.** Trạng thái đã đổi hoặc mọi người đã đọc thì bỏ qua.
+  - Không gửi lặp: khoá Redis `kv:ops-remind:<kv_key>` (24 giờ); mọi nhóm gửi lỗi thì nhả khoá để job retry.
+  - **Đã đọc** = `sys_notification.is_read` (bấm vào tin / "đọc tất cả" trên chuông) **hoặc** người đó mở chi tiết yêu cầu:
+    `kv.request.detail` đánh dấu đã đọc mọi thông báo chưa đọc của người xem trên yêu cầu đó (`meta.request_id`).
+  - Chỉ nhắc một lần.
+
+### 6.6. Tìm chat_id nhóm Telegram (15/10/2026)
+Vận hành không phải tự tra chat_id: màn *Kho trung chuyển* có nút **Tìm nhóm** cạnh ô "Nhóm Telegram".
+
+- **Cơ chế:** gọi `getUpdates` của bot (provider chọn bằng `xeca-khovan.telegram.provider`). **Không dùng webhook.**
+  - Gọi với `offset = -100`: lấy 100 update mới nhất, Telegram bỏ các update cũ hơn. Bot XECA không đọc update ở chỗ nào khác
+    nên bỏ update cũ không ảnh hưởng gì. Telegram chỉ giữ update trong 24 giờ.
+  - Bot đang đặt webhook (lỗi 409) thì báo rõ lỗi, **không tự gọi `deleteWebhook`** (có thể đang dùng chung bot với module `telegram` cũ).
+- **Nhóm đã có bot từ trước:** nhóm chỉ hiện khi bot nhận được update của nhóm trong 24 giờ qua. Bot bật privacy mode chỉ nhận lệnh
+  nên màn hình hướng dẫn: gõ `/chatid@<tên bot>` trong nhóm (lệnh bất kỳ đều được), rồi bấm **Tìm nhóm** lại. Thêm bot vào nhóm
+  (`my_chat_member`) cũng tạo update.
+- **Kết quả** (chỉ nhóm `group` / `supergroup` / `channel`, bỏ chat riêng): `{id, title, type, last_at, active, migrated_to, used_by}`.
+  - Nhóm thường nâng lên supergroup (`migrate_to_chat_id`): chat_id đổi. Nhóm cũ hiện `migrated_to` = id mới; chọn id mới.
+  - Bot bị xoá khỏi nhóm (`my_chat_member` trạng thái `left` / `kicked`): `active = false`.
+  - `used_by`: nhóm đang được dùng bởi nhóm vận hành XECA (`xeca-khovan.telegram.ops_group`) và kho trung chuyển nào.
+- Bấm **Chọn** điền chat_id vào ô; vẫn phải bấm **Lưu**. Chat_id của nhóm vận hành XECA chép từ danh sách này sang setting.
+- **Quyền:** `kv_manage` (method `kv.hub.telegram_chats`). Không ghi dữ liệu; tên nhóm không phải PII.
+
+**Ghép nhóm (pair) — tự gán, không phải chọn tay:**
+1. Bấm **Ghép nhóm** trên kho → server sinh mã 6 số (`crypto.randomInt`), lưu Redis `kv:tg-pair:<mã>` =
+   `{hub, user, created_at}`, **TTL 10 phút**. Màn hình hiện lệnh `/pair@<tên bot> <mã>` kèm nút sao chép.
+2. Người dùng dán lệnh vào nhóm (bot đã có trong nhóm, hoặc thêm bot vào trước). Privacy mode vẫn nhận vì là lệnh gửi đích danh bot.
+3. Màn hình hỏi lại mỗi 3 giây (`kv.hub.telegram_pair_check(mã)`); mỗi lần đọc `getUpdates` như trên, tìm tin trong nhóm
+   (`group` / `supergroup`) có lệnh `/pair` (có hoặc không có `@bot`) đúng mã và **gửi sau lúc tạo mã**.
+4. Khớp ⇒ ghi `kv_hub.telegram_chat` = chat_id của nhóm, xoá mã (dùng một lần), ghi audit log `kv.hub.telegram_pair`
+   (ai, kho, chat_id cũ → mới), bot **trả lời ngay tin `/pair`** trong nhóm (`reply_to_message_id`) "✅ Đã ghép nhóm này với kho trung chuyển …"; tin `/pair` đã bị xoá thì gửi tin thường. Gửi trả lời lỗi chỉ ghi log, không huỷ việc ghép.
+- Mã sai / hết hạn / thuộc kho khác ⇒ báo "Mã ghép đã hết hạn" và dừng hỏi. Tạo mã mới cho cùng kho thì mã cũ vẫn chạy tới khi hết hạn.
+- Chỉ ghép kho trung chuyển. Nhóm vận hành XECA vẫn chép chat_id từ danh sách **Tìm nhóm** sang setting.
+- Quyền: `kv_manage` (`telegram_pair_start`, `telegram_pair_check`).
 
 ### 6.4. Tờ khai gửi hàng hóa điện tử (URD b9, quyết định D11)
 - **Căn cứ:**

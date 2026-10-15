@@ -3,12 +3,12 @@ const {withSchema} = require('../lib/schema');
 const auth = require('../auth');
 const sm = require('../lib/state-machine');
 const access = require('../lib/access');
-const {markSeen} = require('../lib/reminders');
+const {markSeen, markOpsRead} = require('../lib/reminders');
 const transition = require('../lib/transition');
 const {ingest} = require('../lib/ingest');
 const {KvError, CODES} = require('../lib/errors');
 const {normalizeDates} = require('../lib/dates');
-const {listDrivers} = require('../lib/drivers');
+const {listDrivers, HUB_TYPES} = require('../lib/drivers');
 const {hubsOfParty} = require('../lib/hubs');
 const required = true;
 
@@ -127,6 +127,8 @@ class KvRequest extends Model {
         const roles = access.assignedRoles(this.user, req, trip ? trip.driver : null);
         // Tài xế được gán mở chi tiết = đã xem thông báo việc của yêu cầu này (URD 8.2, SPEC §6.2).
         if (roles.length) await markSeen(this.pool, id, this.user.party_id);
+        // Vận hành mở chi tiết = đã đọc thông báo chuông web của yêu cầu này, không nhắc lại (URD b2, SPEC §6.5).
+        await markOpsRead(this.pool, id, this.user.id);
         const isOps = hasAny(sm.ROLE.OPS3) || hasAny(sm.ROLE.OPSX) || can(auth.VIEW_ALL.id);
         const notices = isOps ? (await this.pool.query(
             `SELECT n.role, n.body, n.sent_at, n.seen_at, n.reminded_at, n.escalated_at, n.push_status, n.push_sent, n.push_error,
@@ -136,8 +138,12 @@ class KvRequest extends Model {
         if (req.meta && req.meta.handover && !can(auth.KV_B08_REQUEST_HANDOVER.id) && !can(auth.KV_B05_ASSIGN_HN.id)){
             req.meta = Object.assign({}, req.meta, {handover: Object.assign({}, req.meta.handover, {code: undefined})});
         }
+        // Tên tài xế đang gán trên yêu cầu — màn chi tiết không phải tải cả danh sách tài xế (SPEC §2c).
+        const assigned = [req.hn_driver, req.sn_driver, trip && trip.driver].filter(Boolean);
+        const driver_names = assigned.length ? Object.fromEntries((await this.pool.query(
+            'SELECT id, name FROM res_party WHERE id = ANY($1::int[])', [assigned])).rows.map(r => [r.id, r.name])) : {};
         return {
-            request: req, lines, checkpoints, trip, roles, notices,
+            request: req, lines, checkpoints, trip, roles, notices, driver_names,
             hub: (await this._hubsOf([req])).get(req.hub) || null,
             actions: sm.availableActions(req, null, permOk),
             // App tài xế chỉ hiện nút của các bước tài xế (server là nguồn duy nhất quyết định).
@@ -204,8 +210,18 @@ class KvRequest extends Model {
      * Danh mục tài xế để chọn khi phân công — không đòi quyền của module transport.
      * type: 'xeca' (b5) | '3pl' (b3, chuyến giao) — chỉ trả đúng loại; bỏ trống = tất cả.
      */
-    /** Tài xế để chọn; [hub]: chỉ tài xế đối tác / chuyến của kho trung chuyển đó (SPEC §2c). */
+    /**
+     * Tài xế để chọn; [hub]: chỉ tài xế đối tác / chuyến của kho trung chuyển đó (SPEC §2c).
+     * Người được gán hub (vận hành đối tác) chỉ thấy tài xế đối tác / chuyến của hub mình — không thấy tài xế XECA hay đối tác khác.
+     */
     async drivers(type, hub){
+        const myHubs = await hubsOfParty(this.pool, this.user && this.user.party_id);
+        if (myHubs.length){
+            if (!HUB_TYPES.includes(type)) return [];
+            const h = hub || (myHubs.length === 1 ? myHubs[0] : null);
+            if (!h || !myHubs.includes(h)) return [];
+            return listDrivers(this.pool, type, h);
+        }
         return listDrivers(this.pool, type || null, hub || null);
     }
 

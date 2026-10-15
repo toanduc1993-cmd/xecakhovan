@@ -7,7 +7,7 @@
  */
 const {ROLE} = require('./state-machine');
 const {getProvider, readSetting, SETTING} = require('./providers');
-const {pushToParty, escapeMarkdown} = require('./notifier');
+const {pushToParty, escapeMarkdown, sendTelegram} = require('./notifier');
 
 const BACKUP_SETTING = {[ROLE.DRV_HN]: 'xeca-khovan.notify.backup.xeca', [ROLE.DRV_SN]: 'xeca-khovan.notify.backup.3pl'};
 const ROLE_TEXT = {[ROLE.DRV_HN]: 'tài xế XECA', [ROLE.DRV_SN]: 'tài xế đối tác'};
@@ -65,6 +65,46 @@ async function handleRemind(db, job, providers = {}){
     return out;
 }
 
+const OPS_REMIND_PREFIX = 'Nhắc lại (chưa đọc sau 5 phút): ';
+const OPS_REMIND_TTL_S = 24 * 3600;
+
+/**
+ * Nhắc vận hành chưa đọc thông báo chuông web (URD b2, SPEC §6.5) — job trễ kv-remind kind 'ops_remind'.
+ * Chỉ gửi Telegram (nhóm vận hành XECA + nhóm của kho), không tạo thông báo hệ thống mới.
+ * Yêu cầu còn ở trạng thái lúc gửi và còn người chưa đọc tin [kv_key] thì gửi một tin, kèm ai chưa đọc.
+ * Idempotent: khoá Redis kv:ops-remind:<kv_key>; gửi lỗi mọi nhóm thì nhả khoá để job retry.
+ */
+async function handleOpsRemind(db, job, providers = {}){
+    const {request_id: requestId, status, kv_key: key} = job;
+    const req = (await db.pool.query('SELECT id, code, status FROM kv_request WHERE id = $1', [requestId])).rows[0];
+    if (!req) return {skipped: 'request_missing'};
+    if (req.status !== status) return {skipped: 'status_changed'};
+    const unread = (await db.pool.query(
+        `SELECT n.message, a.username FROM sys_notification n JOIN account a ON a.id = n.receiver
+         WHERE n.meta->>'kv_key' = $1 AND NOT n.is_read ORDER BY a.username`, [key])).rows;
+    if (!unread.length) return {skipped: 'read'};
+
+    const lock = `kv:ops-remind:${key}`;
+    if (await db.redis.set(lock, '1', 'EX', OPS_REMIND_TTL_S, 'NX') !== 'OK') return {skipped: 'already_reminded'};
+    const text = `${OPS_REMIND_PREFIX}${unread[0].message}\nChưa đọc: ${unread.map(u => u.username).join(', ')}`;
+    try {
+        const out = await sendTelegram(db, req.id, () => text, {provider: providers.telegram, code: req.code});
+        return Object.assign({unread: unread.length}, out);
+    } catch (e){
+        await db.redis.del(lock);
+        throw e;
+    }
+}
+
+/** Người dùng mở chi tiết yêu cầu -> thông báo chuông web chưa đọc của họ về yêu cầu này là đã đọc (SPEC §6.5). */
+async function markOpsRead(pool, requestId, userId){
+    if (!userId) return 0;
+    const rs = await pool.query(
+        `UPDATE sys_notification SET is_read = true, updated_at = NOW()
+         WHERE receiver = $1 AND NOT is_read AND meta->>'request_id' = $2`, [userId, String(requestId)]);
+    return rs.rowCount;
+}
+
 /** Tài xế mở chi tiết yêu cầu -> các thông báo chưa xem của party đó trên yêu cầu này là đã xem. */
 async function markSeen(pool, requestId, partyId){
     if (!partyId) return 0;
@@ -73,4 +113,4 @@ async function markSeen(pool, requestId, partyId){
     return rs.rowCount;
 }
 
-module.exports = {handleRemind, markSeen, skipReason, parseUsernames, BACKUP_SETTING};
+module.exports = {handleRemind, handleOpsRemind, markSeen, markOpsRead, skipReason, parseUsernames, BACKUP_SETTING, OPS_REMIND_PREFIX};

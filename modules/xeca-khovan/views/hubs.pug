@@ -53,6 +53,45 @@ block main
               label Hoạt động
               div
                 input(type="checkbox", v-model="form.active")
+          h6 Thông báo
+          .row
+            .col-md-6.form-group
+              label Nhóm Telegram của đối tác (chat_id)
+              .input-group
+                input.form-control(v-model.trim="form.telegram_chat", placeholder="vd: -1001234567890")
+                .input-group-append
+                  button.btn.btn-outline-brand(:disabled="tg.busy", @click="findChats") Tìm nhóm
+                  button.btn.btn-brand(:disabled="!!pair.code", @click="pairStart") Ghép nhóm
+              small.kt-font-muted Tin về yêu cầu của kho này gửi vào nhóm này, kèm nhóm vận hành XECA
+          //- Ghép nhóm (SPEC §6.6): dán lệnh vào nhóm, màn hình hỏi lại mỗi 3 giây tới khi bot thấy lệnh.
+          .alert.alert-secondary.d-block.mb-3(v-if="pair.code")
+            div Dán lệnh này vào nhóm Telegram cần ghép (bot phải có trong nhóm):
+            .input-group.my-2
+              input.form-control(:value="pair.command", readonly, ref="pairCmd", @focus="$event.target.select()")
+              .input-group-append
+                button.btn.btn-outline-brand(@click="pairCopy") Sao chép
+            small.kt-font-muted
+              | Đang chờ tin trong nhóm… Mã hết hạn lúc {{pairExpiry}}.
+              a.ml-2(href="javascript:;", @click="pairStop") Huỷ
+          //- SPEC §6.6: getUpdates của bot — chỉ thấy nhóm bot nhận được tin trong 24 giờ qua.
+          .mb-3(v-if="tg.loaded")
+            p.small.kt-font-muted.mb-1
+              | Không thấy nhóm? Gõ
+              code.mx-1 /chatid{{tg.bot ? '@' + tg.bot : ''}}
+              | trong nhóm (hoặc thêm bot vào nhóm) rồi bấm Tìm nhóm lại. Chỉ thấy nhóm có tin trong 24 giờ qua.
+            table.table.table-sm.mb-0(v-if="tg.chats.length")
+              tbody
+                tr(v-for="c in tg.chats", :key="c.id")
+                  td
+                    div {{c.title || '(không tên)'}}
+                    small.kt-font-muted {{c.id}} · {{c.type}}
+                    small.kt-font-danger(v-if="c.migrated_to")  · đã chuyển sang {{c.migrated_to}}
+                    small.kt-font-danger(v-if="!c.active")  · bot đã bị xoá khỏi nhóm
+                    div(v-if="c.used_by && c.used_by.length")
+                      small.kt-font-info Đang dùng: {{c.used_by.join(', ')}}
+                  td.text-right
+                    button.btn.btn-sm.btn-light(:disabled="!!c.migrated_to || !c.active", @click="form.telegram_chat = c.id") Chọn
+            p.small.kt-font-danger(v-else) Bot chưa nhận tin nào từ nhóm trong 24 giờ qua.
           h6 Tờ khai gửi hàng (b9)
           .row
             .col-md-6.form-group
@@ -105,11 +144,19 @@ block main
 block script
   script.
     var FIELDS = ['station_name', 'station_lat', 'station_lng', 'radius_m', 'receiver_name', 'receiver_address', 'receiver_id_no',
-      'receiver_phone', 'carrier_name', 'carrier_address', 'carrier_phone', 'route', 'active'];
+      'receiver_phone', 'carrier_name', 'carrier_address', 'carrier_phone', 'route', 'active', 'telegram_chat'];
     var app = new Vue({
       el: '#vueapp',
-      data: {hubs: [], form: null, busy: false, members: [], membersDirty: false, q: '', candidates: []},
+      data: {hubs: [], form: null, busy: false, members: [], membersDirty: false, q: '', candidates: [],
+        tg: {busy: false, loaded: false, bot: null, chats: []},
+        pair: {code: null, command: '', expires_at: null, hub: null, timer: null, inflight: false}},
       created: function(){ this.load(); },
+      beforeDestroy: function(){ this.pairStop(); },
+      computed: {
+        pairExpiry: function(){
+          return this.pair.expires_at ? new Date(this.pair.expires_at).toLocaleTimeString('vi-VN', {hour: '2-digit', minute: '2-digit'}) : '';
+        }
+      },
       methods: {
         call: function(method, args){
           return this.$http.post('#{url("common-model-execute")}', {model: 'kv.hub', method: method, args: args})
@@ -130,9 +177,55 @@ block script
         },
         select: function(h){
           var vm = this;
+          vm.pairStop();
           vm.form = JSON.parse(JSON.stringify(h));
           vm.members = []; vm.membersDirty = false; vm.candidates = [];
           vm.call('members', [h.id]).then(function(r){ vm.members = r; }).catch(function(e){ toastr.error(e.message); });
+        },
+        pairStart: function(){
+          var vm = this, hub = vm.form.id;
+          vm.call('telegram_pair_start', [hub]).then(function(r){
+            vm.pairStop();
+            vm.pair.code = r.code; vm.pair.command = r.command; vm.pair.expires_at = r.expires_at; vm.pair.hub = hub;
+            vm.pair.timer = setInterval(vm.pairCheck, 3000);
+          }).catch(function(e){ toastr.error(e.message); });
+        },
+        pairCheck: function(){
+          var vm = this, p = vm.pair;
+          if (p.inflight || !p.code) return;
+          p.inflight = true;
+          vm.call('telegram_pair_check', [p.hub, p.code]).then(function(r){
+            if (r.status === 'paired'){
+              toastr.success('Đã ghép nhóm "' + (r.chat.title || r.chat.id) + '"');
+              if (vm.form && vm.form.id === p.hub) vm.form.telegram_chat = r.chat.id;
+              vm.hubs.forEach(function(h){ if (h.id === p.hub) h.telegram_chat = r.chat.id; });
+              vm.pairStop();
+            } else if (r.status === 'expired'){
+              toastr.warning('Mã ghép đã hết hạn — bấm Ghép nhóm để tạo mã mới');
+              vm.pairStop();
+            }
+          }).catch(function(e){ toastr.error(e.message); vm.pairStop(); })
+            .then(function(){ p.inflight = false; });
+        },
+        pairStop: function(){
+          if (this.pair.timer) clearInterval(this.pair.timer);
+          this.pair.timer = null; this.pair.code = null; this.pair.command = ''; this.pair.expires_at = null; this.pair.hub = null;
+        },
+        pairCopy: function(){
+          var vm = this, done = function(){ toastr.info('Đã sao chép lệnh'); };
+          if (navigator.clipboard && window.isSecureContext){
+            navigator.clipboard.writeText(vm.pair.command).then(done).catch(function(e){ toastr.error(e.message); });
+          } else {
+            vm.$refs.pairCmd.select();
+            if (document.execCommand('copy')) done(); else toastr.warning('Hãy chọn lệnh và sao chép tay');
+          }
+        },
+        findChats: function(){
+          var vm = this;
+          vm.tg.busy = true;
+          vm.call('telegram_chats', []).then(function(r){ vm.tg.bot = r.bot; vm.tg.chats = r.chats; vm.tg.loaded = true; })
+            .catch(function(e){ toastr.error(e.message); })
+            .then(function(){ vm.tg.busy = false; });
         },
         searchCandidates: function(){
           var vm = this;

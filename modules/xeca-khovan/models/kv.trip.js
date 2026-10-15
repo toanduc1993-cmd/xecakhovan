@@ -85,6 +85,8 @@ class KvTrip extends Model {
             const n = await this.pool.query('SELECT 1 FROM kv_request WHERE trip = $1 LIMIT 1', [data.id]);
             if (n.rowCount) throw new KvError(CODES.VALIDATION, 'Chuyến đã có yêu cầu — không đổi kho trung chuyển được');
         }
+        if (!cur && !data.driver) throw new KvError(CODES.VALIDATION, 'Chọn tài xế cho chuyến');
+        if (!cur && !data.delivery_date) throw new KvError(CODES.VALIDATION, 'Chọn ngày giao cho chuyến');
         const hub = data.hub !== undefined ? data.hub : (cur && cur.hub);
         if (data.driver !== undefined && !(await driverHasType(this.pool, data.driver, 'trip', hub))){
             throw new KvError(CODES.VALIDATION, 'Tài xế chuyến giao phải có quyền "b17 · Xuất kho trung chuyển" và thuộc kho trung chuyển của chuyến');
@@ -102,7 +104,9 @@ class KvTrip extends Model {
         data.code = `KVT-${moment(data.delivery_date).format('YYMMDD')}-${String(seq).padStart(4, '0')}`;
         data.status = TRIP_STATUS.DRAFT;
         data._insert = true;
-        return this._write(data);
+        const rs = await this._write(data);
+        // Trả rõ id + mã để màn chi tiết yêu cầu (b16) chọn và báo chuyến vừa tạo.
+        return Object.assign({}, rs, {id: data.id, code: data.code, hub: data.hub || null, status: data.status});
     }
 
     /** Danh mục xe (tp.vehicle) để chọn khi tạo chuyến. */
