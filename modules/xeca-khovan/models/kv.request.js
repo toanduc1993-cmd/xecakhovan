@@ -123,8 +123,8 @@ class KvRequest extends Model {
         }
         const can = perm => this.db.app.auth.user_can(this.user, perm);
         const hasAny = role => (access.PERMS_BY_ROLE[role] || []).some(can);
-        const permOk = def => access.canAct(def, can);
         const roles = access.assignedRoles(this.user, req, trip ? trip.driver : null);
+        const permOk = def => access.canAct(def, can, roles);
         // Tài xế được gán mở chi tiết = đã xem thông báo việc của yêu cầu này (URD 8.2, SPEC §6.2).
         if (roles.length) await markSeen(this.pool, id, this.user.party_id);
         // Vận hành mở chi tiết = đã đọc thông báo chuông web của yêu cầu này, không nhắc lại (URD b2, SPEC §6.5).
@@ -192,7 +192,7 @@ class KvRequest extends Model {
                 id: r.id, code: r.code, leg: r.leg, status: r.status, status_text: sm.STATUS_TEXT[r.status] || r.status,
                 pickup: r.pickup, drop_point: r.drop_point, requested_date: r.requested_date,
                 pickup_time: r.pickup_time, hn_arrive_time: r.hn_arrive_time, trip: r.trip, total_weight: r.total_weight,
-                my_roles: roles, actions: sm.availableActions(r, access.DRIVER_ROLES, def => access.canAct(def, can)), updated_at: r.updated_at,
+                my_roles: roles, actions: sm.availableActions(r, access.DRIVER_ROLES, def => access.canAct(def, can, roles)), updated_at: r.updated_at,
                 hub: hubOf.get(r.hub) || null,
             };
         });

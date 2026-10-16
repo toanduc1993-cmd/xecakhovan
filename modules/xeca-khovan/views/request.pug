@@ -132,7 +132,7 @@ block main
             h3.kt-portlet__head-title {{actionText[form.action]}}
         .kt-portlet__body
           .form-group(v-if="needs('sn_driver')")
-            label Tài xế xác nhận (đối tác 3PL)
+            label Tài xế xác nhận ({{(hub && hub.partner) || 'đối tác'}})
             select.form-control(v-model.number="form.input.sn_driver")
               option(v-for="d in drivers3pl", :value="d.id") {{d.name}}
             small.kt-font-muted(v-if="!drivers3pl.length") Chưa có tài xế đối tác của kho trung chuyển này (gán ở màn Kho trung chuyển → Người thuộc kho)
@@ -144,6 +144,11 @@ block main
           .form-group(v-if="needs('hn_arrive_time')")
             label Giờ có mặt tại bến (sớm hơn giờ nhận ≥ 30 phút)
             input.form-control(type="datetime-local", v-model="form.hn_arrive_local")
+            //- Gợi ý theo giờ đối tác chốt ở b4 (pickup_time) — đã điền sẵn mốc muộn nhất hợp lệ (−30 phút).
+            div.mt-1(v-if="r.pickup_time")
+              small.kt-font-muted Đối tác chốt nhận tại bến lúc {{fmt(r.pickup_time)}}. Có mặt trước:
+              button.btn.btn-sm.btn-link.p-0.ml-2(v-for="m in [30, 45, 60]", :key="m", type="button", @click="form.hn_arrive_local = arriveBefore(m)") {{m}} phút
+            small.kt-font-muted(v-else) Đối tác chưa chốt giờ nhận tại bến (b4).
           .form-group(v-if="needs('trip')")
             label Chuyến giao (nháp)
             select.form-control(v-model="form.input.trip")
@@ -299,7 +304,15 @@ block script
             });
           }
           if (a === 'assign_trip') vm.loadTrips();
-          vm.form = {action: a, input: input, hn_arrive_local: ''};
+          // b5: điền sẵn giờ có mặt = giờ đối tác chốt (b4) − 30 phút.
+          vm.form = {action: a, input: input, hn_arrive_local: a === 'assign_hn' ? vm.arriveBefore(30) : ''};
+        },
+        /** Giờ đối tác chốt (pickup_time) trừ [minutes] phút, dạng datetime-local theo giờ máy người dùng; chưa chốt thì rỗng. */
+        arriveBefore: function(minutes){
+          if (!this.r.pickup_time) return '';
+          var d = new Date(new Date(this.r.pickup_time).getTime() - minutes * 60000);
+          d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+          return d.toISOString().slice(0, 16);
         },
         lastStep: function(step){
           var cps = this.checkpoints.filter(function(c){ return c.step === step; });

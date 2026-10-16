@@ -20,13 +20,37 @@ const STEP_TEXT = {
     18: 'Đã giao bưu điện', 19: 'Hoàn tất giao', 20: 'Đã lưu biên bản',
 };
 
-/** @param {object} [hub] {partner, name} kho trung chuyển của yêu cầu — ghi rõ đối tác (nhiều đối tác, ADR XK-0006). */
-function formatMessage(n, hub){
+const TIME_FMT = new Intl.DateTimeFormat('vi-VN', {timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit',
+    day: '2-digit', month: '2-digit', year: 'numeric', hour12: false});
+/** "09:00 16/10/2026" theo giờ Việt Nam. */
+function fmtTime(ts){
+    if (!ts) return '';
+    const p = Object.fromEntries(TIME_FMT.formatToParts(new Date(ts)).map(x => [x.type, x.value]));
+    return `${p.hour}:${p.minute} ${p.day}/${p.month}/${p.year}`;
+}
+
+// Bước chốt ngày giờ: b4 tài xế đối tác chốt giờ nhận tại bến, b5 vận hành XECA đặt giờ tài xế XECA có mặt (SPEC §6).
+const SCHEDULE_STEPS = [4, 5];
+/** Dòng lịch hẹn của yêu cầu: giờ nhận tại bến (b4), giờ tài xế XECA có mặt (b5). */
+function scheduleLines(req){
+    if (!req) return [];
+    const out = [];
+    if (req.pickup_time) out.push(`Nhận tại bến: ${fmtTime(req.pickup_time)}`);
+    if (req.hn_arrive_time) out.push(`Tài xế XECA có mặt tại bến: ${fmtTime(req.hn_arrive_time)}`);
+    return out;
+}
+
+/**
+ * @param {object} [hub] {partner, name} kho trung chuyển của yêu cầu — ghi rõ đối tác (nhiều đối tác, ADR XK-0006).
+ * @param {object} [sched] {pickup_time, hn_arrive_time} — ghi ở bước chốt ngày giờ (b4, b5).
+ */
+function formatMessage(n, hub, sched){
     const lines = [
         `[XECA Kho vận] ${n.code}`,
         `${STEP_TEXT[n.step] || n.action} — ${STATUS_TEXT[n.to_status] || n.to_status}`,
     ];
     if (hub) lines.push(`Kho: ${[hub.partner, hub.name].filter(Boolean).join(' · ')}`);
+    if (SCHEDULE_STEPS.includes(n.step)) lines.push(...scheduleLines(sched));
     lines.push(`Người thực hiện: ${n.actor}`);
     if (n.diff > 0) lines.push(`CẢNH BÁO: ${n.diff} dòng chênh lệch số lượng`);
     if (n.sla) lines.push(`SLA: ${n.sla}`);
@@ -66,7 +90,10 @@ function planPush(req, tripDriver){
     }
     for (const [role, party] of Object.entries(parties)){
         const next = availableActions(req, [role]).find(a => DRIVER_ACTION_TEXT[a]);
-        if (next) add(party, `Cần làm: ${DRIVER_ACTION_TEXT[next]}`, role, next);
+        if (!next) continue;
+        // Tài xế XECA nhận việc / nhận hàng: kèm giờ có mặt tại bến (b5) và giờ đối tác nhận (b4).
+        const when = ['accept_hn', 'pick_up'].includes(next) ? scheduleLines(req).join(' · ') : '';
+        add(party, `Cần làm: ${DRIVER_ACTION_TEXT[next]}${when ? ` — ${when}` : ''}`, role, next);
     }
     return out;
 }
@@ -201,8 +228,9 @@ const adapters = {
              VALUES ($1, $2, false, $3, $4, NOW(), NOW())`, [message, receiver, url, JSON.stringify(meta)]);
 
         const recipients = await opsRecipients(db, req, tasks.map(t => t.perm));
+        const when = SCHEDULE_STEPS.includes(n.step) ? scheduleLines(req).join(' · ') : '';
         const message = `[XECA ${req.code}] ${STEP_TEXT[n.step] || n.action} — ${STATUS_TEXT[req.status] || req.status}${where}. ` +
-            `Cần: ${tasks.map(t => t.text).join(' / ')}`;
+            `${when ? `${when}. ` : ''}Cần: ${tasks.map(t => t.text).join(' / ')}`;
         for (const r of recipients) await write(r.id, message);
         if (recipients.length){
             // Nhắc lại sau 5 phút nếu chưa đọc (URD b2) — job trễ kv-remind, jobId theo kv_key.
@@ -220,11 +248,15 @@ const adapters = {
     },
     /** Nhóm vận hành XECA + nhóm của kho trung chuyển của yêu cầu (kv_hub.telegram_chat) — SPEC §6. */
     async telegram(db, n, provider){
-        return sendTelegram(db, n.request_id, hub => formatMessage(n, hub), {provider, code: n.code});
+        const sched = n.request_id && SCHEDULE_STEPS.includes(n.step)
+            ? (await db.pool.query('SELECT pickup_time, hn_arrive_time FROM kv_request WHERE id = $1', [n.request_id])).rows[0]
+            : null;
+        return sendTelegram(db, n.request_id, hub => formatMessage(n, hub, sched), {provider, code: n.code});
     },
     async fcm(db, n, provider){
         if (!n.request_id) return {skipped: true}; // cảnh báo SLA / outbox dead: chỉ gửi Telegram vận hành
-        const req = (await db.pool.query('SELECT id, code, leg, status, version, hn_driver, sn_driver, trip FROM kv_request WHERE id = $1',
+        const req = (await db.pool.query(
+            'SELECT id, code, leg, status, version, hn_driver, sn_driver, trip, pickup_time, hn_arrive_time FROM kv_request WHERE id = $1',
             [n.request_id])).rows[0];
         if (!req) return {skipped: true};
         const trip = req.trip ? (await db.pool.query('SELECT driver FROM kv_trip WHERE id = $1', [req.trip])).rows[0] : null;
@@ -352,5 +384,5 @@ async function notify(db, n, providers = {}){
     return out;
 }
 
-module.exports = {notify, notifyOne, ADAPTERS, formatMessage, escapeMarkdown, planPush, pushToParty, pushOutcome, recordNotice, recordPush,
+module.exports = {notify, notifyOne, ADAPTERS, formatMessage, escapeMarkdown, planPush, fmtTime, scheduleLines, pushToParty, pushOutcome, recordNotice, recordPush,
     DRIVER_ACTION_TEXT, opsTasks, opsRecipients, telegramChats, sendTelegram};

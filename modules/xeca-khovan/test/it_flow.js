@@ -203,6 +203,9 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13)
         await rejects(act(U.xeca_ops, t.id, 'assign_hn', {hn_driver: P.sn_drv, hn_arrive_time: arrive.toISOString()}), 'VALIDATION');
         assert.deepEqual((await model(U.xeca_ops).drivers('xeca')).map(d => d.id), [P.hn_drv]);
         assert.equal((await act(U.xeca_ops, t.id, 'assign_hn', {hn_driver: P.hn_drv, hn_arrive_time: arrive.toISOString()})).status, S.HN_ASSIGNED);
+        // Hồi quy KV1-261015-00025: tài xế đối tác của đơn có thêm quyền tài xế XECA vẫn không nhận việc thay tài xế XECA được giao.
+        const dual = user('sn_drv', P.sn_drv, grantsOf('XECA - Tài xế đối tác').concat(grantsOf('XECA - Tài xế XECA')));
+        await rejects(act(dual, t.id, 'accept_hn'), 'FORBIDDEN_ROLE');
         assert.equal((await act(U.hn, t.id, 'accept_hn')).status, S.HN_ACCEPTED);
     });
 
@@ -447,6 +450,14 @@ describe('Cách ly theo kho trung chuyển — Sao Nghệ / Văn Minh (SPEC §2c
         assert.deepEqual(await model(U.vm_ops).drivers('3pl', v.hubSN), []);
         assert.deepEqual((await model(U.vm_ops).drivers('3pl')).map(d => d.id), [P.vm_drv], 'một hub thì tự lấy hub của mình');
         assert.ok((await model(U.xeca_ops).drivers('xeca')).length > 0, 'vận hành XECA vẫn thấy tài xế XECA');
+        // Người của đối tác có thêm role tài xế XECA (vd taixe.sn01 trên lab) vẫn không hiện / không chọn được ở b5.
+        const roleXeca = (await q("SELECT id FROM role WHERE name = 'IT Tài xế XECA'"))[0].id;
+        const vmAcc = (await q("SELECT id FROM account WHERE username = 'it_vm_drv'"))[0].id;
+        await q('INSERT INTO account_role (role_id, user_id) VALUES ($1, $2)', [roleXeca, vmAcc]);
+        const xecaList = (await model(U.xeca_ops).drivers('xeca')).map(d => d.id);
+        assert.ok(xecaList.includes(P.hn_drv) && !xecaList.includes(P.vm_drv), 'b5 không có tài xế của đối tác');
+        assert.equal(await require('../lib/drivers').driverHasType(db.pool, P.vm_drv, 'xeca'), false);
+        await q('DELETE FROM account_role WHERE role_id = $1 AND user_id = $2', [roleXeca, vmAcc]);
         assert.equal((await act(U.vm_ops, v.vm, 'confirm', {sn_driver: P.vm_drv})).status, S.CONFIRMED);
         const d = await model(U.vm_ops).detail(v.vm);
         assert.equal(d.driver_names[P.vm_drv], 'it_vm_drv', 'tên tài xế đang gán trả kèm chi tiết');

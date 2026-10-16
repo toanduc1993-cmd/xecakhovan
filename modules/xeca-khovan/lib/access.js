@@ -8,7 +8,7 @@
  * Người dùng nhiều quyền: hợp (OR) các phạm vi.
  * Người được gán kho trung chuyển (kv_hub_user — SPEC §2c): chỉ trong các hub đó; kv_view / kv_view_all thì mọi chủ hàng của hub.
  *
- * Thao tác: CHỈ cần quyền của action (kv_bNN_<action>) — không phân biệt tài xế hay vận hành — và yêu cầu nằm trong phạm vi xem.
+ * Thao tác: quyền của action (kv_bNN_<action>) + phạm vi xem; bước tài xế thêm điều kiện là tài xế được giao (canAct).
  */
 const auth = require('../auth');
 const {ROLE, LEG, ACTIONS} = require('./state-machine');
@@ -81,13 +81,21 @@ function inScope(scope, req){
     return false;
 }
 
-/** Được làm action [def] không: chỉ cần quyền của action (ADR XK-0009). Phạm vi xem kiểm riêng (inScope). */
-function canAct(def, can){
-    return can(auth.stepPermId(def));
+// Người thường làm action là tài xế: b4, b6–b11, b17–b19 (def.roles). App tài xế chỉ hiện nút của các action này.
+const DRIVER_ROLES = [ROLE.DRV_HN, ROLE.DRV_SN];
+
+function isDriverAction(def){
+    return def.roles.some(r => DRIVER_ROLES.includes(r));
 }
 
-// Người thường làm action là tài xế — app tài xế chỉ hiện nút của các action này (hiển thị, không phải phân quyền).
-const DRIVER_ROLES = [ROLE.DRV_HN, ROLE.DRV_SN];
+/**
+ * Được làm action [def] không (ADR XK-0009, SPEC §8b.3): có quyền của action; bước tài xế thì thêm là tài xế ĐƯỢC GIAO đúng vị trí
+ * ([assigned] = assignedRoles(...)). Bước vận hành chỉ kiểm quyền. Phạm vi xem kiểm riêng (inScope).
+ */
+function canAct(def, can, assigned){
+    if (!can(auth.stepPermId(def))) return false;
+    return !isDriverAction(def) || def.roles.some(r => (assigned || []).includes(r));
+}
 
 /**
  * Vị trí user ĐƯỢC GÁN trên yêu cầu (dữ liệu, không phải quyền): DRV_HN = hn_driver; DRV_SN = sn_driver (chặng 1) /
@@ -108,4 +116,4 @@ function driverScope(user, trips, hubs){
     return {owners: [], party: (user && user.party_id) || null, trips: trips || [], hubs: hubs || [], hubAll: false};
 }
 
-module.exports = {buildScope, scopeDomains, inScope, canAct, assignedRoles, driverScope, DRIVER_ROLES, PERMS_BY_ROLE};
+module.exports = {buildScope, scopeDomains, inScope, canAct, isDriverAction, assignedRoles, driverScope, DRIVER_ROLES, PERMS_BY_ROLE};

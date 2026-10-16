@@ -2,7 +2,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
 const sm = require('../lib/state-machine');
-const { opsTasks, notifyOne, telegramChats, formatMessage } = require('../lib/notifier');
+const { opsTasks, notifyOne, telegramChats, formatMessage, fmtTime, planPush } = require('../lib/notifier');
 
 const tasks = (leg, status, meta) => opsTasks({ leg, status, meta }).map(t => `${t.name}:${t.perm}`);
 
@@ -200,5 +200,31 @@ describe('Thông báo hệ thống — nhắc lại sau 5 phút nếu chưa đ�
         accounts.push({ id: 10, username: 'vh.xeca', party_id: null, granted: 'kv_view_all,kv_b03_confirm' });
         assert.deepEqual(await notifyOne(db, 'system', n), { sent: 1 });
         assert.deepEqual(jobs.map(j => j.data), [{ kind: 'ops_remind', request_id: 'r1', status: sm.S.WAITING_CONFIRM, kv_key: KEY }]);
+    });
+});
+
+// Tài xế chốt ngày giờ (b4) / vận hành đặt giờ có mặt (b5): thông báo ghi kèm các mốc giờ (SPEC §6).
+describe('Thông báo — kèm ngày giờ đã chốt', () => {
+    const at = { pickup_time: '2026-10-16T02:00:00Z', hn_arrive_time: '2026-10-16T01:30:00Z' };
+
+    it('should định dạng giờ Việt Nam', () => {
+        assert.equal(fmtTime('2026-10-16T02:00:00Z'), '09:00 16/10/2026');
+        assert.equal(fmtTime(null), '');
+    });
+
+    it('should ghi giờ nhận tại bến trong tin Telegram ở b4, giờ có mặt ở b5', () => {
+        const b4 = formatMessage({ code: 'KV1-1', step: 4, to_status: 'scheduled', actor: 'taixe.sn01' }, null, { pickup_time: at.pickup_time });
+        assert.match(b4, /Nhận tại bến: 09:00 16\/10\/2026/);
+        const b5 = formatMessage({ code: 'KV1-1', step: 5, to_status: 'hn_assigned', actor: 'ops' }, null, at);
+        assert.match(b5, /Tài xế XECA có mặt tại bến: 08:30 16\/10\/2026/);
+    });
+
+    it('should NOT thêm giờ ở các bước khác', () => {
+        assert.doesNotMatch(formatMessage({ code: 'KV1-1', step: 7, to_status: 'picked_up', actor: 'x' }, null, at), /Nhận tại bến/);
+    });
+
+    it('should kèm giờ trong push nhận việc của tài xế XECA', () => {
+        const [p] = planPush(Object.assign({ leg: 1, status: sm.S.HN_ASSIGNED, hn_driver: 29, sn_driver: 22 }, at));
+        assert.equal(p.body, 'Cần làm: Nhận việc — Nhận tại bến: 09:00 16/10/2026 · Tài xế XECA có mặt tại bến: 08:30 16/10/2026');
     });
 });

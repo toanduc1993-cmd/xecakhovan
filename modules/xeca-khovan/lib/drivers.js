@@ -25,6 +25,9 @@ const IN_HUB_SQL = `(EXISTS (SELECT 1 FROM kv_hub_user hu WHERE hu.party = d.id 
     OR (NOT EXISTS (SELECT 1 FROM kv_hub_user hu JOIN tp_driver td ON td.id = hu.party WHERE hu.hub = $3)
         AND NOT EXISTS (SELECT 1 FROM kv_hub_user hu WHERE hu.party = d.id)))`;
 
+// Tài xế XECA (b5) không phải người của đối tác: không thuộc kho trung chuyển nào (SPEC §2c) — kể cả khi có quyền b7.
+const NOT_PARTNER_SQL = 'NOT EXISTS (SELECT 1 FROM kv_hub_user hu WHERE hu.party = d.id)';
+
 /** Chạy câu có điều kiện hub; bảng kv_hub_user chưa sync (42P01) thì chạy lại không lọc hub. */
 async function withHubFallback(db, sqlHub, sqlNoHub, params){
     try {
@@ -40,9 +43,14 @@ async function driverHasType(db, party, type, hub){
     const t = DRIVER_TYPE[type];
     if (!party || !t) return false;
     const base = `SELECT 1 FROM tp_driver d JOIN account a ON a.party_id = d.id AND a.active WHERE d.id = $1 AND ${HAS_PERM_SQL}`;
-    const rs = hub && HUB_TYPES.includes(type)
-        ? await withHubFallback(db, `${base} AND ${IN_HUB_SQL} LIMIT 1`, `${base} LIMIT 1`, [party, t.perm, hub])
-        : await db.query(`${base} LIMIT 1`, [party, t.perm]);
+    let rs;
+    if (hub && HUB_TYPES.includes(type)){
+        rs = await withHubFallback(db, `${base} AND ${IN_HUB_SQL} LIMIT 1`, `${base} LIMIT 1`, [party, t.perm, hub]);
+    } else if (type === 'xeca'){
+        rs = await withHubFallback(db, `${base} AND ${NOT_PARTNER_SQL} LIMIT 1`, `${base} LIMIT 1`, [party, t.perm]);
+    } else {
+        rs = await db.query(`${base} LIMIT 1`, [party, t.perm]);
+    }
     return rs.rowCount > 0;
 }
 
@@ -56,9 +64,15 @@ async function listDrivers(db, type, hub){
     const base = `SELECT DISTINCT d.id, p.name FROM tp_driver d JOIN res_party p ON p.id = d.id
              JOIN account a ON a.party_id = d.id AND a.active
              WHERE $1::int IS NULL AND ${HAS_PERM_SQL}`;
-    const rs = hub && HUB_TYPES.includes(type)
-        ? await withHubFallback(db, `${base} AND ${IN_HUB_SQL} ORDER BY p.name LIMIT 500`, `${base} ORDER BY p.name LIMIT 500`, [null, t.perm, hub])
-        : await db.query(`${base} ORDER BY p.name LIMIT 500`, [null, t.perm]);
+    const tail = 'ORDER BY p.name LIMIT 500';
+    let rs;
+    if (hub && HUB_TYPES.includes(type)){
+        rs = await withHubFallback(db, `${base} AND ${IN_HUB_SQL} ${tail}`, `${base} ${tail}`, [null, t.perm, hub]);
+    } else if (type === 'xeca'){
+        rs = await withHubFallback(db, `${base} AND ${NOT_PARTNER_SQL} ${tail}`, `${base} ${tail}`, [null, t.perm]);
+    } else {
+        rs = await db.query(`${base} ${tail}`, [null, t.perm]);
+    }
     return rs.rows;
 }
 
