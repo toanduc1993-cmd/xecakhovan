@@ -1,6 +1,8 @@
 # HƯỚNG DẪN SỬ DỤNG — MODULE XECA TRÊN LILOG BTCOM
 
-**Phiên bản:** 1.0 · **Ngày:** 14/10/2026
+**Phiên bản:** 1.1 · **Ngày:** 16/10/2026
+
+**Mới trong bản 1.1:** xuất kho ở bước 7 tự chọn lô và vị trí theo hạn dùng trên cả kho nguồn, gom nhiều vị trí (mục 10); các bước sau bước 7 chờ xuất kho xong (mục 10, 11); nhãn SĐT người nhận ghi tên nơi nhận (mục 3).
 
 ---
 
@@ -85,7 +87,7 @@ Chặng 1 chuyển hàng từ kho tổng BTCOM (Hà Nội) về kho trung chuy�
 | **Kho trung chuyển đến** | Kho đối tác sẽ nhận hàng | Chọn trong danh sách kho trung chuyển đang hoạt động. Nếu chỉ có 1 kho thì tự chọn |
 | **Ngày mong muốn** | Ngày dự kiến giao hàng | |
 | **Dòng hàng** | Sản phẩm, đơn vị, số lượng | Hệ thống hiển thị tồn khả dụng tại kho nguồn. Phải có ít nhất 1 dòng |
-| **Người nhận** | Tên, số điện thoại | Mặc định từ kho trung chuyển, sửa được |
+| **Người nhận** | Tên, số điện thoại | Mặc định từ kho trung chuyển, sửa được. Nhãn hiện *SĐT người nhận (tên kho trung chuyển đã chọn)*; chặng 2 hiện tên điểm VNPOST |
 | **Ghi chú** | | Ghi vào phiếu kho và vận đơn |
 
 4. Nhấn **"Tạo và gửi XECA"**.
@@ -308,10 +310,20 @@ Khi XECA thực hiện các bước vận chuyển, sự kiện được gửi v
 |---|---|---|
 | `accepted` | b3 | Ghi lịch sử vận đơn |
 | `rejected` | b3 | Thông báo BTCOM sửa lại (xem mục 6) |
-| **`picked_up`** | b7 | **Xuất kho** (`ship`) phiếu chuyển kho theo số thực nhận. Hàng chuyển "đang vận chuyển". Vận đơn → PICKED. Phần thiếu: cảnh báo BTCOM |
+| **`picked_up`** | b7 | **Xuất kho** (`ship`) phiếu chuyển kho theo số thực nhận — **tự chọn lô và vị trí** (xem dưới). Hàng chuyển "đang vận chuyển". Vận đơn → PICKED. Phần thiếu: cảnh báo BTCOM |
 | `handed_over` | b9 | Ghi lịch sử (theo dõi chuỗi bàn giao) |
 | `handover_refused` | b9 | Cảnh báo khẩn BTCOM, xử lý tay |
 | **`stocked_in`** | b12 | **Nhập kho** (`receive`) phiếu chuyển kho tại kho trung chuyển với lô, hạn dùng từ XECA. Vận đơn → COMPLETED. Chênh lệch: hiện ở "Chốt chênh lệch" (mục 7) |
+
+### Xuất kho ở bước 7 — tự chọn lô, vị trí
+
+Phiếu chặng 1 **không cần chọn vị trí xuất** trước. Khi tài xế XECA nhận hàng (b7), Lilog:
+
+1. Lập kế hoạch xuất cho **tất cả dòng trước**, theo **hạn dùng sớm nhất** (rồi ngày nhập) trên **cả kho nguồn**, đúng chủ hàng của phiếu.
+2. Hàng nằm ở **nhiều vị trí** thì **gom** đủ số từ các vị trí — mỗi vị trí tách thành một dòng xuất riêng.
+3. Dòng đã được người dùng chọn sẵn vị trí xuất và vị trí đó đủ hàng thì xuất đúng vị trí đó.
+4. Có dòng **không đủ tồn** ⇒ **không xuất dòng nào** (không còn chuyện phiếu xuất dở một nửa). Lỗi `STOCK_SHORT` ghi rõ: mã sản phẩm, số cần, tồn từng vị trí — xem ở *Vận chuyển → XECA → Vận đơn gửi XECA*. Bổ sung tồn hoặc chọn vị trí xuất trên phiếu; XECA tự gửi lại và lần sau sẽ qua.
+5. XECA gửi lại sự kiện (vd sau một lần lỗi) thì chỉ xuất **phần còn thiếu**, không xuất trùng.
 
 ### Chặng 2
 
@@ -329,6 +341,7 @@ Khi XECA thực hiện các bước vận chuyển, sự kiện được gửi v
 
 - Mọi sự kiện xử lý **idempotent**: gửi trùng không gây tác động kép.
 - Sự kiện đến theo **thứ tự** (`seq`). Nếu thiếu sự kiện trước đó, Lilog từ chối và XECA gửi lại.
+- **Chặng 1, sau bước 7:** khi phiếu **chưa xuất kho xong** ở b7, Lilog từ chối các sự kiện bàn giao / nhập kho (`NOT_SHIPPED`), và XECA **tạm khoá** các bước 8–12 trên app tài xế (tài xế thấy "Kho BTCOM chưa xuất kho xong"). Xử lý xong lỗi b7 thì mọi thứ tự chạy tiếp — không cần làm lại.
 - Tồn kho Lilog luôn phản ánh đúng thực tế: hàng đã xuất kho = hàng đã rời kho vật lý.
 
 ---
@@ -352,6 +365,8 @@ Khi vận đơn chuyển READY nhưng gửi sang XECA lỗi (mạng, XECA không
 |---|---|---|
 | `VALIDATION` | Dữ liệu không hợp lệ (thiếu dòng, thiếu kho trung chuyển…) | Sửa dữ liệu, chuyển DRAFT → READY lại |
 | `LOCKED` | XECA đã nhận hàng, không sửa/huỷ được | Liên hệ vận hành XECA xử lý |
+| `STOCK_SHORT` | Bước 7: kho nguồn không đủ tồn cho ít nhất một dòng (chưa xuất dòng nào) | Xem tồn từng vị trí trong lỗi; bổ sung tồn / chỉnh vị trí xuất trên phiếu. XECA tự gửi lại |
+| `NOT_SHIPPED` | Sự kiện sau bước 7 đến khi phiếu chưa xuất kho xong | Xử lý lỗi bước 7 trước; các sự kiện sau tự chạy tiếp |
 
 ### Sự kiện nhận từ XECA lỗi
 
