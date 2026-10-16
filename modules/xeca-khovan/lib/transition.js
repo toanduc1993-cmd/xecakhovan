@@ -220,10 +220,14 @@ async function act(db, user, id, action, input = {}, ctx = {}){
         if (tripId){
             trip = (await client.query('SELECT * FROM kv_trip WHERE id = $1', [tripId])).rows[0] || null;
         }
-        // Phân quyền CHỈ theo quyền của action (ADR XK-0009); phạm vi xem đã kiểm ở trên (inScope).
+        // Quyền của action (ADR XK-0009); bước tài xế thêm: phải là tài xế được giao. Phạm vi xem đã kiểm ở trên (inScope).
         const can = canFn(db, user);
-        if (!access.canAct(def, can)){
+        if (!can(auth.stepPermId(def))){
             throw new KvError(CODES.FORBIDDEN_ROLE, `Thiếu quyền "${auth.STEP_TEXT[auth.stepPermId(def)] || auth.stepPermId(def)}"`);
+        }
+        const assigned = access.assignedRoles(user, req, req.trip && trip ? trip.driver : null);
+        if (!access.canAct(def, can, assigned)){
+            throw new KvError(CODES.FORBIDDEN_ROLE, `Thao tác ${action}: bạn không phải người được giao việc này`);
         }
         if (afterPickup(def)) await assertPickupSynced(client, id);
 

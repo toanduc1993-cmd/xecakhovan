@@ -119,25 +119,45 @@ describe('KvRequest quyền theo bước (ADR XK-0009)', () => {
     // Lý do của thay đổi: thủ kho đối tác chỉ được nhập kho b12, không xác nhận/từ chối b3 hay gom chuyến.
     it('should let a role holding only b12 stock in but NOT confirm b3', () => {
         const keeper = can(auth.VIEW.id, auth.KV_B12_STOCK_IN.id);
-        assert.equal(access.canAct(action(1, 'stock_in'), keeper), true);
-        assert.equal(access.canAct(action(1, 'confirm'), keeper), false);
-        const permOk = d => access.canAct(d, keeper);
+        assert.equal(access.canAct(action(1, 'stock_in'), keeper, []), true);
+        assert.equal(access.canAct(action(1, 'confirm'), keeper, []), false);
+        const permOk = d => access.canAct(d, keeper, []);
         assert.deepEqual(sm.availableActions({leg: 1, status: sm.S.AWAITING_STOCK_IN}, null, permOk), ['stock_in']);
         assert.deepEqual(sm.availableActions({leg: 1, status: sm.S.WAITING_CONFIRM}, null, permOk), []);
     });
 
-    // Người dùng chốt 15/10/2026: chỉ kiểm quyền action — không phân biệt tài xế hay vận hành.
-    it('should decide only by the action permission, whoever the user is', () => {
-        const ops = can(auth.VIEW_ALL.id, auth.KV_B09_RECEIVE_HANDOVER.id);
-        assert.equal(access.canAct(action(1, 'receive_handover'), ops), true, 'vận hành được cấp b9 thì làm được b9');
+    // 16/10/2026 (SPEC §8b.3): bước vận hành chỉ kiểm quyền; bước tài xế phải là tài xế được giao.
+    it('should decide ops steps only by the action permission, whoever the user is', () => {
+        const ops = can(auth.VIEW_ALL.id, auth.KV_B12_STOCK_IN.id, auth.KV_B03_CONFIRM.id);
+        assert.equal(access.canAct(action(1, 'stock_in'), ops, []), true);
+        assert.equal(access.canAct(action(1, 'confirm'), ops, []), true);
+    });
+
+    // Hồi quy KV1-261015-00025: tài xế Sao Nghệ bị gán nhầm thêm role tài xế XECA bấm b6–b8 thay tài xế XECA được giao.
+    it('should NOT let a driver act on a driver step assigned to someone else, even with the permission', () => {
+        const dual = can(...DEFAULT_ROLES.find(r => r.name === 'XECA - Tài xế XECA').grants,
+            ...DEFAULT_ROLES.find(r => r.name === 'XECA - Tài xế đối tác').grants);
+        const req = {leg: 1, hn_driver: 29, sn_driver: 22};
+        const asSn = access.assignedRoles({party_id: 22}, req, null);
+        assert.deepEqual(asSn, [ROLE.DRV_SN]);
+        for (const name of ['accept_hn', 'pick_up', 'request_handover']){
+            assert.equal(access.canAct(action(1, name), dual, asSn), false, name);
+        }
+        assert.equal(access.canAct(action(1, 'receive_handover'), dual, asSn), true, 'bước của chính mình vẫn làm được');
+        const asHn = access.assignedRoles({party_id: 29}, req, null);
+        assert.equal(access.canAct(action(1, 'pick_up'), dual, asHn), true);
+    });
+
+    it('should require the trip driver for leg-2 driver steps', () => {
         const SN = role('XECA - Tài xế đối tác');
-        assert.equal(access.canAct(action(1, 'receive_handover'), SN), true);
-        assert.equal(access.canAct(action(1, 'pick_up'), SN), false, 'không có quyền b7');
+        const req = {leg: 2, trip: 't'};
+        assert.equal(access.canAct(action(2, 'ship'), SN, access.assignedRoles({party_id: 8}, req, 8)), true);
+        assert.equal(access.canAct(action(2, 'ship'), SN, access.assignedRoles({party_id: 7}, req, 8)), false);
     });
 
     it('should show the driver app only driver steps, still filtered by permission', () => {
         const both = can(auth.KV_B09_RECEIVE_HANDOVER.id, auth.KV_B12_STOCK_IN.id);
-        const permOk = d => access.canAct(d, both);
+        const permOk = d => access.canAct(d, both, [ROLE.DRV_SN]);
         assert.deepEqual(sm.availableActions({leg: 1, status: sm.S.AWAITING_HANDOVER}, access.DRIVER_ROLES, permOk), ['receive_handover']);
         assert.deepEqual(sm.availableActions({leg: 1, status: sm.S.AWAITING_STOCK_IN}, access.DRIVER_ROLES, permOk), [], 'b12 không phải bước tài xế');
     });

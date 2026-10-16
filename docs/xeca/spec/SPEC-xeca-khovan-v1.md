@@ -137,8 +137,8 @@ Vận hành XECA không gán hub nên thấy mọi đối tác. Người của �
 chủ hàng như trước (giữ tương thích khi chưa cấu hình).
 
 **Chọn tài xế** (danh sách + kiểm khi ghi): tài xế đối tác (b3 `sn_driver`) và tài xế chuyến (b16) phải **thuộc hub** của yêu cầu /
-chuyến. Chỉ khi hub **chưa gán tài xế nào** (chưa cấu hình) mới cho chọn tài xế chưa thuộc hub nào (tương thích). Tài xế XECA (b5) không
-lọc theo hub.
+chuyến. Chỉ khi hub **chưa gán tài xế nào** (chưa cấu hình) mới cho chọn tài xế chưa thuộc hub nào (tương thích). Tài xế XECA (b5)
+**không được thuộc kho trung chuyển nào** — người của đối tác không hiện / không được chọn ở b5, kể cả khi có quyền b7 (16/10/2026).
 
 **Vận hành đối tác chỉ thấy tài xế của mình** (15/10/2026): người được gán hub gọi danh sách tài xế chỉ nhận tài xế đối tác / chuyến của
 hub mình; danh sách tài xế XECA và danh sách "tất cả" trả rỗng. Tên tài xế đang gán trên một yêu cầu trả kèm `detail()` (`driver_names`),
@@ -173,7 +173,7 @@ Nếu `op_id` đã tồn tại thì trả lại kết quả cũ, không làm l�
 | reject | 3 | waiting_confirm | rejected | OPS3 | `reason` bắt buộc |
 | reassign_sn | 3 | confirmed, scheduled | confirmed | OPS3 | `sn_driver` mới; xoá `pickup_time` |
 | schedule | 4 | confirmed | scheduled | DRV-SN (= sn_driver) | `pickup_time ≥ now + 4h`. Ngoài `requested_date ± 1 ngày` thì phải có `reason` |
-| assign_hn | 5 | scheduled | hn_assigned | OPSX | `hn_driver` là `tp.driver`; `hn_arrive_time ≤ pickup_time − 30 phút` |
+| assign_hn | 5 | scheduled | hn_assigned | OPSX | `hn_driver` là `tp.driver`; `hn_arrive_time ≤ pickup_time − 30 phút`. Web điền sẵn `pickup_time − 30 phút` (giờ đối tác chốt ở b4), có nút chọn nhanh −30 / −45 / −60 phút |
 | accept_hn | 6 | hn_assigned | hn_accepted | DRV-HN (= hn_driver) | |
 | decline_hn | 6 | hn_assigned | scheduled | DRV-HN | `reason`; xoá `hn_driver` |
 | pick_up | 7 | hn_accepted | picked_up | DRV-HN | Đủ mọi dòng; lệch thì phải có `reason`; ≥ 1 ảnh; `confirm_method` + `confirm_by` (thủ kho BTCOM). **Khoá sửa nguồn** |
@@ -292,6 +292,9 @@ Envelope chuẩn với `source` = `xeca-khovan`. `payload` gồm:
   nào thì bỏ qua và ghi log. Một nhóm gửi lỗi vẫn gửi nhóm còn lại; job **chỉ retry khi mọi nhóm đều lỗi** (retry khi một nhóm
   đã nhận sẽ gửi lặp vào nhóm đó).
 - Nội dung: mã yêu cầu, bước, trạng thái, **đối tác · kho trung chuyển**, người thực hiện, tóm tắt lệch số lượng. **Không có PII.**
+- **Bước chốt ngày giờ (16/10/2026):** ở b4 (tài xế đối tác chốt giờ nhận tại bến) và b5 (giờ tài xế XECA có mặt), tin Telegram và
+  thông báo hệ thống (§6.5) ghi thêm `Nhận tại bến: HH:mm dd/MM/yyyy` và `Tài xế XECA có mặt tại bến: …` (giờ Việt Nam). Push cho tài xế
+  XECA khi việc kế tiếp là nhận việc / nhận hàng (§6.1) cũng kèm hai mốc này (nhắc lại §6.2 dùng cùng nội dung).
 - Mỗi adapter (Telegram, FCM, thông báo hệ thống §6.5) chạy độc lập: adapter này lỗi thì chỉ ghi log, không chặn adapter kia và không làm job gửi lại lặp tin.
 
 ### 6.1. Thông báo đẩy về app tài xế (FCM)
@@ -502,11 +505,14 @@ b2, b13 do hệ thống làm — không có quyền. Thêm action mới vào sta
 | `kv_manage` | Quản trị cấu hình: kho trung chuyển, outbox, thiết bị |
 
 ### 8b.3. Được làm một action khi
-**Chỉ cần quyền của action đó** (`kv_bNN_<action>`) — không phân biệt tài xế hay vận hành, không kiểm có phải người được gán
-(người dùng chốt 15/10/2026, cho đơn giản). Ví dụ có `kv_b01_ingest` thì nhận được yêu cầu. Vẫn giữ **phạm vi xem** (cách ly chủ
-hàng, CLAUDE.md): yêu cầu ngoài phạm vi trả `NOT_FOUND` trước khi xét quyền. Admin Lilog có mọi quyền.
+- Có **quyền của action** (`kv_bNN_<action>`) và yêu cầu nằm trong **phạm vi xem** (ngoài phạm vi trả `NOT_FOUND` trước khi xét quyền).
+- **Bước của tài xế** thêm điều kiện **là tài xế được giao** (16/10/2026, sau sự cố KV1-261015-00025 — tài xế Sao Nghệ bị gán nhầm
+  role tài xế XECA bấm b6–b8 thay tài xế XECA): b6–b8 = `hn_driver`; b4, b9–b11 = `sn_driver`; b17–b19 = tài xế của chuyến. Sai người →
+  `FORBIDDEN_ROLE` "bạn không phải người được giao việc này".
+- **Bước của vận hành** chỉ kiểm quyền action — không phân biệt ai. Ví dụ có `kv_b01_ingest` thì nhận được yêu cầu.
+- Admin Lilog có mọi quyền nhưng bước tài xế vẫn phải là người được giao.
 
-Cột "người thường làm" (`def.roles` trong state machine) chỉ dùng để:
+Cột "người thường làm" (`def.roles` trong state machine) dùng để: xác định bước nào là bước tài xế (kiểm người được giao ở trên);
 - app tài xế chỉ hiện nút của các bước tài xế (`driver_actions`), vẫn lọc theo quyền;
 - thông báo việc kế tiếp cho tài xế **được gán** (b6, b9…), đánh dấu "đã xem" khi tài xế được gán mở chi tiết;
 - dựng role mặc định và suy `driver_types` cho app.
@@ -547,7 +553,7 @@ Role cũ `XECA - Tài xế` (chỉ `kv_driver`) vẫn chỉ cảnh báo trong lo
 - **State machine:**
   - mọi action hợp lệ;
   - action sai trạng thái;
-  - sai quyền: thiếu quyền của action thì bị từ chối (`FORBIDDEN_ROLE`); có quyền thì làm được, không phân biệt tài xế hay vận hành;
+  - sai quyền: thiếu quyền của action thì bị từ chối (`FORBIDDEN_ROLE`); bước tài xế mà không phải tài xế được giao thì bị từ chối dù có quyền;
   - mọi action trong state machine đều có quyền `kv_bNN_<action>`; role mặc định và chuyển quyền cũ idempotent;
   - guard: thiếu dòng, lệch mà không có lý do, qty vượt bước trước, thiếu ảnh, geofence, mã bàn giao sai.
 - **Idempotency:** trùng `op_id`, trùng `event_id`.
