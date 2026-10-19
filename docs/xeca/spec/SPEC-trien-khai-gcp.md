@@ -47,6 +47,7 @@ Tài nguyên hạ tầng dùng chung cho domain XECA, manifest ở `deploy/gcp/g
 | listener `http` (80) | chỉ nhận route trong `xeca-gateway` |
 | `HTTPRoute/http-to-https` | mọi request HTTP → 301 HTTPS |
 | Certificate Manager map `xeca-gateway` (gcloud) | entry `khovan.xeca.vn` → chứng chỉ `star-xeca`. Domain mới gắn vào Gateway thì thêm entry |
+| Firewall `gkegw-xeca-gateway-to-pods` (gcloud, **project host Shared VPC `xeca-prd-network-21092023`**) | INGRESS từ `35.191.0.0/16`, `130.211.0.0/22` (health check + proxy của LB) vào node tag `gke-xeca-prd-gke-422c2b57-node`, chỉ cổng pod của app sau Gateway (`tcp:3403`). Gateway đi thẳng vào pod qua NEG; controller không tự tạo rule trên Shared VPC. App mới gắn vào Gateway thì thêm cổng |
 
 Ingress hiện có của hệ nhà xe giữ nguyên; chuyển sang Gateway là việc riêng.
 
@@ -61,7 +62,7 @@ Ingress hiện có của hệ nhà xe giữ nguyên; chuyển sang Gateway là v
 ## 4. Dựng lần đầu (một lần, cần Arch Lead duyệt)
 1. Cloud SQL: tạo database `xeca_khovan`, user `xeca_khovan` (mật khẩu mạnh), `ALTER DATABASE xeca_khovan OWNER TO xeca_khovan`. User này không có quyền trên database khác.
 2. GCS: bucket `xeca-khovan-files-prd` (`asia-southeast1`, uniform access, private, lifecycle xoá `tmp/` sau 1 ngày); service account `xeca-khovan-storage` có `roles/storage.objectAdmin` **chỉ trên bucket này**; tạo khoá HMAC cho SA đó.
-3. Gateway dùng chung (một lần cho cả cụm): bật Gateway API trên cụm (`--gateway-api=standard`, không tạo lại node); IP tĩnh global `xeca-gateway`; Certificate Manager map `xeca-gateway` + entry `khovan.xeca.vn` → `star-xeca`; `kubectl apply -k deploy/gcp/gateway`. DNS: bản ghi A `khovan.xeca.vn` → IP `xeca-gateway` (chứng chỉ có sẵn, không phải chờ; qua proxy Cloudflare được với SSL Full (strict)).
+3. Gateway dùng chung (một lần cho cả cụm): bật Gateway API trên cụm (`--gateway-api=standard`, không tạo lại node); IP tĩnh global `xeca-gateway`; Certificate Manager map `xeca-gateway` + entry `khovan.xeca.vn` → `star-xeca`; `kubectl apply -k deploy/gcp/gateway`; firewall `gkegw-xeca-gateway-to-pods` trên project host (§2b). DNS: bản ghi A `khovan.xeca.vn` → IP `xeca-gateway` (chứng chỉ có sẵn, không phải chờ; qua proxy Cloudflare được với SSL Full (strict)).
 4. Namespace + 2 secret (`redis`, `xeca-khovan-config`). Không cần secret kéo image: node kéo từ Artifact Registry cùng project bằng service account của node (như các app nhà xe).
 5. Image đầu tiên: `deploy.sh` khi chưa có deployment chỉ build + push rồi in tag (§5).
 6. Tạo bảng **trước khi chạy app**: Job `setup-job.yaml` với image vừa push — lần 1 `setup.js db --dryrun -M xeca-khovan`, lần 2 `scripts/xk/setup-db.sh`. Image phải có `node-pg-migrate` (ở `dependencies`, không phải `devDependencies`, vì image cài `--omit=dev`); Cloud SQL chỉ mở IP nội bộ nên không chạy migration từ máy ngoài được.
@@ -86,6 +87,7 @@ Các bước dựng lần đầu chi tiết (lệnh cụ thể): `deploy/gcp/REA
 - Thêm database và user trên `database-xeca-prd-1` (instance dùng chung với hệ nhà xe).
 - Thêm namespace, IP tĩnh, bucket, service account và khoá HMAC trên project production.
 - Bật Gateway API trên cụm `xeca-prd-gke`; Gateway dùng chung `xeca-gateway` (ADR XK-0008).
+- Firewall `gkegw-xeca-gateway-to-pods` trên project host Shared VPC `xeca-prd-network-21092023` (mạng dùng chung với hệ nhà xe).
 - ADR XK-0007, ADR XK-0008.
 
 ## 7. Lưu ý vận hành
@@ -106,5 +108,6 @@ Các bước dựng lần đầu chi tiết (lệnh cụ thể): `deploy/gcp/REA
 | 9 | Dựng thật: Job lỗi `Cannot find module 'yargs'` (gói dev) | `yargs` vào `dependencies`; quét `require()` của code chạy server: không còn gói dev nào |
 | 10 | Dựng thật: `setup-db.sh` lỗi `relation "kv_request" does not exist` — `Db._ordered_models` sort bằng `Model.compare` (không bắc cầu), tạo `kv_request_line` trước `kv_request` | Sắp xếp topo theo `relationship` + `_depends_on` (`core/db/index.js`), test `test_model_order.js`; chạy đủ `setup-db.sh` trên DB trống, chủ DB không phải superuser |
 | 11 | `setup.js admin` mặc định mật khẩu `1` bị chính sách mật khẩu từ chối | Tạo bằng mật khẩu tạm ngẫu nhiên, rồi `passwd --force-change` |
+| 12 | Dựng thật: pod Ready nhưng LB trả `fault filter abort` / `no healthy upstream`, backend `UNHEALTHY`. Cụm dùng Shared VPC, firewall ở project host chỉ có rule NodePort của ingress cũ; Gateway vào pod qua NEG ở cổng 3403. Rà soát ban đầu bỏ sót vì không kiểm mạng của cụm | Firewall `gkegw-xeca-gateway-to-pods` (§2b, README bước 3) |
 
 Đã kiểm, không cần đổi: Cloud SQL PG15, IP nội bộ `10.103.182.3`, `max_connections` 1800; chứng chỉ `star-xeca` ACTIVE; Artifact Registry `xeca-prd-registry`; job lặp (Bull `jobId` cố định, lịch hệ thống `jobId` theo lần chạy) không chạy trùng khi 2 pod; CPU request còn đủ cho 2 pod + 1 pod surge + Redis nhưng chật (node 69–96%) — đo lại sau khi chạy.
