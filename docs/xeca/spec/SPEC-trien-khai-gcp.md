@@ -66,7 +66,7 @@ Ingress hiện có của hệ nhà xe giữ nguyên; chuyển sang Gateway là v
 5. Image đầu tiên: `deploy.sh` khi chưa có deployment chỉ build + push rồi in tag (§5).
 6. Tạo bảng **trước khi chạy app**: Job `setup-job.yaml` với image vừa push — lần 1 `setup.js db --dryrun -M xeca-khovan`, lần 2 `scripts/xk/setup-db.sh`. Image phải có `node-pg-migrate` (ở `dependencies`, không phải `devDependencies`, vì image cài `--omit=dev`); Cloud SQL chỉ mở IP nội bộ nên không chạy migration từ máy ngoài được.
 7. `IMAGE=<image> deploy/gcp/deploy.sh --apply` (Redis, app, HTTPRoute, policy với image thật).
-8. Admin: `setup.js admin -u admin` (mật khẩu mặc định `1`) rồi **ngay** `setup.js passwd -u admin --force-change` (sinh mật khẩu ngẫu nhiên), chạy bằng `kubectl exec` vào pod app.
+8. Admin: `setup.js admin -u admin -p <mật khẩu tạm ngẫu nhiên>` (mặc định `1` bị chính sách mật khẩu ≥ 10 ký tự từ chối) rồi **ngay** `setup.js passwd -u admin --force-change` (sinh mật khẩu ngẫu nhiên, bắt đổi khi đăng nhập), chạy bằng `kubectl exec` vào pod app.
 9. Đăng nhập web, **trước khi mở cho người dùng**: tạo provider `file-storage` (`object-storage`, driver `gcs`, khoá HMAC) và bấm Test. Chưa có provider thì file tải lên ghi vào đĩa riêng của từng pod — lệch giữa 2 pod, mất khi deploy lại.
 10. Provider `xeca-lilog-btcom` (`mode: http`), `xeca-fcm`, `telegram`; setting `xeca-khovan.public_url = https://khovan.xeca.vn`; tải thử 1 ảnh qua app tài xế và in thử tờ khai có QR.
 
@@ -103,5 +103,8 @@ Các bước dựng lần đầu chi tiết (lệnh cụ thể): `deploy/gcp/REA
 | 6 | Secret `regcred-repo-edsolabs` chỉ cho `repo.edsolabs.com`, không phải Artifact Registry | Bỏ `imagePullSecrets` — node kéo bằng service account |
 | 7 | `setup.js admin` đặt mật khẩu `1` | Đặt lại ngay bằng `setup.js passwd --force-change` |
 | 8 | README ghi "`apply -k` không đổi image đang chạy" — sai: apply ghi đè image về tag `bootstrap` | `deploy.sh --apply` giữ image đang chạy |
+| 9 | Dựng thật: Job lỗi `Cannot find module 'yargs'` (gói dev) | `yargs` vào `dependencies`; quét `require()` của code chạy server: không còn gói dev nào |
+| 10 | Dựng thật: `setup-db.sh` lỗi `relation "kv_request" does not exist` — `Db._ordered_models` sort bằng `Model.compare` (không bắc cầu), tạo `kv_request_line` trước `kv_request` | Sắp xếp topo theo `relationship` + `_depends_on` (`core/db/index.js`), test `test_model_order.js`; chạy đủ `setup-db.sh` trên DB trống, chủ DB không phải superuser |
+| 11 | `setup.js admin` mặc định mật khẩu `1` bị chính sách mật khẩu từ chối | Tạo bằng mật khẩu tạm ngẫu nhiên, rồi `passwd --force-change` |
 
 Đã kiểm, không cần đổi: Cloud SQL PG15, IP nội bộ `10.103.182.3`, `max_connections` 1800; chứng chỉ `star-xeca` ACTIVE; Artifact Registry `xeca-prd-registry`; job lặp (Bull `jobId` cố định, lịch hệ thống `jobId` theo lần chạy) không chạy trùng khi 2 pod; CPU request còn đủ cho 2 pod + 1 pod surge + Redis nhưng chật (node 69–96%) — đo lại sau khi chạy.

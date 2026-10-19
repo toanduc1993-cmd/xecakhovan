@@ -194,14 +194,39 @@ class Db extends EventEmitter {
         }
     }
     /**
-     * Thứ tự tạo bảng: theo _depends_on, nhưng sys.log LUÔN đứng đầu — model nào seed dữ liệu
+     * Thứ tự tạo bảng: bảng được tham chiếu (khoá ngoại từ field.relationship, hoặc _depends_on) tạo trước;
+     * model không phụ thuộc nhau giữ thứ tự đăng ký. sys.log LUÔN đứng đầu — model nào seed dữ liệu
      * trong init()/sync() (vd res.unit.category) đều ghi sys_log ngay, DB trống sẽ lỗi
      * 'relation "sys_log" does not exist' nếu bảng log chưa có.
+     *
+     * Trước đây sort bằng Model.compare (so từng cặp, không bắc cầu, đẩy model CÓ _depends_on ra sau mọi
+     * model không có): DB trống tạo kv_request_line trước kv_request -> 'relation "kv_request" does not exist'
+     * (dựng production XECA Kho vận 19/10/2026). Vòng phụ thuộc (hiếm): cạnh ngược bị bỏ, giữ thứ tự đăng ký.
      */
     _ordered_models(){
-        let files = this.models.sort((a, b) => {
-            return -this[a].compare(this[b]);
-        });
+        const names = this.models.slice();
+        const known = new Set(names);
+        const depsOf = name => {
+            const model = this[name];
+            const deps = new Set(model._depends_on || []);
+            for (const field of Object.values(model.fields || {})){
+                const rel = field && field.relationship;
+                if (!rel || !rel.model) continue;
+                const dep = typeof rel.model === 'string' ? rel.model : rel.model.name;
+                if (dep && dep !== name) deps.add(dep);
+            }
+            return [...deps].filter(d => known.has(d));
+        };
+        let files = [];
+        const state = {}; // 1 = đang thăm, 2 = xong
+        const visit = name => {
+            if (state[name]) return;
+            state[name] = 1;
+            for (const dep of depsOf(name)) visit(dep);
+            state[name] = 2;
+            files.push(name);
+        };
+        names.forEach(visit);
         if (files.includes('sys.log')){
             files = ['sys.log'].concat(files.filter(f => f !== 'sys.log'));
         }
