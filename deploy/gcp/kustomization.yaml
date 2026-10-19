@@ -1,7 +1,8 @@
 # XECA Kho vận — production trên GKE xeca-prd-gke (SPEC-trien-khai-gcp).
-#   kubectl apply -k deploy/gcp      # đổi cấu trúc (tài nguyên, probe, ingress…)
 #   deploy/gcp/deploy.sh             # phát hành image mới
-# Tag image dưới đây chỉ dùng cho lần apply đầu; bản đang chạy do deploy.sh đặt bằng `kubectl set image`.
+#   deploy/gcp/deploy.sh --apply     # đổi cấu trúc (tài nguyên, probe, route…), giữ image đang chạy
+# Tag `bootstrap` dưới đây là chỗ giữ: deploy.sh --apply thay bằng image đang chạy trước khi apply.
+# KHÔNG `kubectl apply -k` trần — apply ghi đè image về `bootstrap` (không có trên registry).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: xeca-khovan
