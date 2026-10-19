@@ -392,9 +392,11 @@ Trước khi dùng module XECA, quản trị viên cần chuẩn bị:
 | 2 | Tạo **vị trí** trong kho trung chuyển (ví dụ: SN-01) | Kho → Vị trí | Bắt buộc cho nhập kho tự động (bước 12) |
 | 3 | Tạo đơn vị vận chuyển **XECA** | Vận chuyển → Đơn vị vận chuyển | Provider = `xeca`. Chỉ vận đơn có carrier này mới được gửi XECA |
 | 4 | Tạo **kho trung chuyển** (hub) trong module XECA | Vận chuyển → XECA → Kho trung chuyển | Gắn kho ở mục 1 + vị trí ở mục 2, nhập tên đối tác |
-| 5 | Tạo tài khoản dịch vụ **`svc-xeca`** | Hệ thống → Người dùng | Quyền: xuất/nhập kho tổng HN và kho trung chuyển, chuyển trạng thái vận đơn, gán chủ hàng BTCOM. **Không cấp ALL_WAREHOUSE / ALL_STORER** |
-| 6 | Cấu hình **Service Provider** `xeca-khovan` | Hệ thống → Service Providers | `baseUrl`, `username`, `password` (tài khoản `svc-lilog-btcom` trên XECA), `webhookToken` (để XECA gửi sự kiện về) |
+| 5 | Tạo tài khoản dịch vụ **`svc-xeca`** | Hệ thống → Người dùng | Quyền: xuất/nhập kho, chuyển trạng thái vận đơn, gán chủ hàng BTCOM. Phải gán vào **mọi kho nguồn và mọi kho trung chuyển** — thiếu kho nào thì xuất/nhập tự động ở kho đó bị từ chối. **Không cấp ALL_WAREHOUSE / ALL_STORER** |
+| 6 | Cấu hình **Service Provider** `xeca-khovan` | Hệ thống → Service Providers | `baseUrl`, `username`, `password` (tài khoản `svc-lilog-btcom` trên XECA, chỉ gán vai trò **XECA - Lilog BTCOM**), `webhookToken` (để XECA gửi sự kiện về) |
 | 7 | Cấp quyền `integ_xeca_create` cho nhân viên BTCOM | Hệ thống → Vai trò | Thêm vào vai trò hiện có của nhân viên BTCOM |
+
+**Làm nhanh bằng script:** các mục 1–5 và 7 làm được bằng `node modules/integ-xeca/scripts/setup-xeca.js` (mặc định chạy thử, thêm `--apply` mới ghi). Thêm kho trung chuyển của đối tác khác: `--sn-code <mã kho> --sn-location <mã vị trí> --partner "<tên đối tác>"`. Có nhiều kho nguồn: lặp lại `--hn`. **Sau khi thêm kho trung chuyển trên màn, chạy lại script** để gán `svc-xeca` vào kho mới. Chi tiết tham số: README của module integ-xeca.
 
 **Tắt tính năng:** Chưa tạo carrier XECA hoặc chưa có Service Provider → Lilog chạy bình thường, module XECA không ảnh hưởng.
 
