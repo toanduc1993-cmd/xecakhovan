@@ -71,11 +71,25 @@ gcloud certificate-manager maps entries create khovan-xeca-vn --map=xeca-gateway
 
 kubectl --context $CTX apply -k deploy/gcp/gateway
 kubectl --context $CTX -n xeca-gateway get gateway xeca   # PROGRAMMED=True, ADDRESS = IP trên
+
+# Firewall cho load balancer vào pod. Cụm dùng Shared VPC (mạng xeca-prd-network-01 của project host
+# xeca-prd-network-21092023): Gateway controller KHÔNG tự tạo rule. Gateway đi thẳng vào IP pod qua NEG, nên rule
+# k8s-fw-l7-… của ingress cũ (chỉ mở NodePort 30000-32767) không dùng được. Thiếu rule: health check thấy pod
+# UNHEALTHY, LB trả "fault filter abort" / "no healthy upstream". Cần quyền tạo firewall trên project host.
+gcloud compute firewall-rules create gkegw-xeca-gateway-to-pods \
+  --project=xeca-prd-network-21092023 --network=xeca-prd-network-01 \
+  --direction=INGRESS --priority=1000 \
+  --source-ranges=35.191.0.0/16,130.211.0.0/22 \
+  --allow=tcp:3403 \
+  --target-tags=gke-xeca-prd-gke-422c2b57-node \
+  --description="Gateway xeca-gateway/xeca: health check + traffic proxy vào pod qua NEG"
 ```
+
+Rule chỉ mở cổng của app sau Gateway (3403 = XECA Kho vận), từ 2 dải IP health check/proxy của Google. Gắn app khác vào Gateway thì thêm cổng `targetPort` của app đó: `gcloud compute firewall-rules update gkegw-xeca-gateway-to-pods --project=xeca-prd-network-21092023 --allow=tcp:3403,tcp:<cổng>`.
 
 DNS (Cloudflare của `xeca.vn`): bản ghi **A `khovan.xeca.vn` → IP `xeca-gateway`**. Chứng chỉ có sẵn nên không phải chờ cấp, bật proxy Cloudflare (mây cam) cũng được — khi đó đặt SSL/TLS của Cloudflare là **Full (strict)**.
 
-Hệ thống khác gắn domain vào Gateway này: gắn nhãn `xeca.vn/gateway-access=true` cho namespace, thêm entry vào map `xeca-gateway`, khai `HTTPRoute` trong namespace của mình.
+Hệ thống khác gắn domain vào Gateway này: gắn nhãn `xeca.vn/gateway-access=true` cho namespace, thêm entry vào map `xeca-gateway`, khai `HTTPRoute` trong namespace của mình, **thêm cổng pod của mình vào firewall `gkegw-xeca-gateway-to-pods`**.
 
 **4. Namespace + secret:**
 
@@ -119,6 +133,9 @@ IMAGE=$IMAGE deploy/gcp/deploy.sh --apply   # render kustomization, thay tag boo
 **Không** dùng `kubectl apply -k deploy/gcp` trần: nó đặt image về tag `bootstrap` (không có trên registry) và rollout kẹt.
 
 Route: `kubectl --context $CTX -n $NS get httproute xeca-khovan -o yaml` → `status.parents[].conditions` có `Accepted=True`, `ResolvedRefs=True`; `curl -I https://khovan.xeca.vn/health` trả 200 (LB mất vài phút để nhận backend lần đầu).
+
+Trả `fault filter abort` / `no healthy upstream` dù pod Ready: xem health check phía GCP —
+`gcloud compute backend-services list --global --project=$PROJECT --filter="name~xeca-khovan"` rồi `gcloud compute backend-services get-health <tên> --global --project=$PROJECT`. `UNHEALTHY` thường là thiếu firewall `gkegw-xeca-gateway-to-pods` (bước 3).
 
 **8. Admin** — `setup.js admin` mặc định đặt mật khẩu `1`, bị chính sách mật khẩu (≥ 10 ký tự) từ chối, nên tạo bằng mật khẩu tạm ngẫu nhiên rồi xoay ngay:
 
