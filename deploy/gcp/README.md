@@ -120,11 +120,11 @@ IMAGE=$IMAGE deploy/gcp/deploy.sh --apply   # render kustomization, thay tag boo
 
 Route: `kubectl --context $CTX -n $NS get httproute xeca-khovan -o yaml` → `status.parents[].conditions` có `Accepted=True`, `ResolvedRefs=True`; `curl -I https://khovan.xeca.vn/health` trả 200 (LB mất vài phút để nhận backend lần đầu).
 
-**8. Admin** — `setup.js admin` đặt mật khẩu mặc định `1`, đổi **ngay**:
+**8. Admin** — `setup.js admin` mặc định đặt mật khẩu `1`, bị chính sách mật khẩu (≥ 10 ký tự) từ chối, nên tạo bằng mật khẩu tạm ngẫu nhiên rồi xoay ngay:
 
 ```bash
-kubectl --context $CTX -n $NS exec deploy/xeca-khovan -- node scripts/setup.js admin -u admin
-kubectl --context $CTX -n $NS exec deploy/xeca-khovan -- node scripts/setup.js passwd -u admin --force-change   # in mật khẩu ngẫu nhiên 1 lần
+kubectl --context $CTX -n $NS exec deploy/xeca-khovan -- node scripts/setup.js admin -u admin -p "$(openssl rand -base64 24)"
+kubectl --context $CTX -n $NS exec deploy/xeca-khovan -- node scripts/setup.js passwd -u admin --force-change   # in mật khẩu mới 1 lần, bắt đổi khi đăng nhập
 ```
 
 **9. Cấu hình trên web** (`https://khovan.xeca.vn`, tài khoản admin). **Làm `file-storage` trước khi cho người dùng vào**: chưa có provider thì file tải lên ghi vào đĩa riêng của từng pod — lệch giữa 2 pod, mất khi deploy lại.
