@@ -1,0 +1,46 @@
+# Tạo / cập nhật bảng cho XECA Kho vận trên Cloud SQL (SPEC-trien-khai-gcp §4.6). KHÔNG nằm trong kustomization:
+# chạy tay, mỗi lần một lệnh, cùng image + Secret config với app. Cloud SQL chỉ mở IP nội bộ nên phải chạy trong cụm.
+#
+#   export IMAGE=<image vừa push>   CMD='node scripts/setup.js db --dryrun -M xeca-khovan'
+#   sed -e "s#__IMAGE__#$IMAGE#" -e "s#__CMD__#$CMD#" deploy/gcp/setup-job.yaml | kubectl --context $CTX apply -f -
+#   kubectl --context $CTX -n xeca-khovan logs -f job/xeca-khovan-setup
+#   kubectl --context $CTX -n xeca-khovan delete job xeca-khovan-setup      # trước khi chạy lệnh khác
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: xeca-khovan-setup
+  namespace: xeca-khovan
+  labels:
+    app: xeca-khovan-setup
+spec:
+  backoffLimit: 0                 # lỗi thì dừng, đọc log rồi chạy lại — không tự thử lại lệnh ghi DB
+  ttlSecondsAfterFinished: 86400  # tự xoá sau 1 ngày nếu quên
+  template:
+    metadata:
+      labels:
+        app: xeca-khovan-setup
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: setup
+          image: __IMAGE__
+          command: ["bash", "-c"]
+          args: ["__CMD__"]
+          env:
+            - name: SA_CONFIG
+              value: runtime
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: config
+              mountPath: /app/config/runtime.js
+              subPath: runtime.js
+              readOnly: true
+      volumes:
+        - name: config
+          secret:
+            secretName: xeca-khovan-config

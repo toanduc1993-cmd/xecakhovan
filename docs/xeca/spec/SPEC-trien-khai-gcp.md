@@ -1,6 +1,6 @@
 # SPEC — Triển khai XECA Kho vận lên GCP (production)
 
-- **Ngày:** 2026-10-14 · **Trạng thái:** Draft (chờ Arch Lead)
+- **Ngày:** 2026-10-14 (rà soát 19/10/2026, §8) · **Trạng thái:** Draft (chờ Arch Lead)
 - **Căn cứ:** quyết định với người dùng ngày 14/10/2026; ADR XK-0007 (lưu trữ file); ADR XK-0008 (Gateway dùng chung).
 - **Đọc cùng:** `Dockerfile`, `.dockerignore` (nhánh `dev`), SPEC-xeca-khovan-v1 §10.
 
@@ -22,7 +22,7 @@
 
 | Đối tượng | Ghi chú |
 |---|---|
-| `Deployment/xeca-khovan` | 2 replica; `RollingUpdate` `maxSurge: 1`, `maxUnavailable: 0`; `podAntiAffinity` theo hostname; `readinessProbe` và `livenessProbe` `GET /health` |
+| `Deployment/xeca-khovan` | 2 replica; `RollingUpdate` `maxSurge: 1`, `maxUnavailable: 0`; `podAntiAffinity` theo hostname; `readinessProbe` `GET /health`, `livenessProbe` kiểm cổng TCP |
 | `PodDisruptionBudget` | `minAvailable: 1` |
 | `Service/xeca-khovan` | ClusterIP; Gateway tự tạo NEG |
 | `HTTPRoute/xeca-khovan` | `khovan.xeca.vn` → Service, gắn listener `https` của Gateway `xeca-gateway/xeca` |
@@ -32,6 +32,7 @@
 | `NetworkPolicy` | Redis chỉ nhận kết nối từ pod `app=xeca-khovan`. Cụm **chưa bật** network policy nên hiện chưa có tác dụng; bảo vệ thực tế là `requirepass` |
 | `Secret/xeca-khovan-config` | file `runtime.js`, mount `subPath` vào `/app/config/runtime.js`. Tạo bằng `kubectl create secret` từ máy người deploy |
 | `Secret/redis` | mật khẩu Redis |
+| `Job/xeca-khovan-setup` (`setup-job.yaml`, không nằm trong kustomization) | chạy tay khi tạo / cập nhật bảng: cùng image và Secret config với app |
 
 Tài nguyên khởi điểm mỗi pod app: request `250m` CPU / `768Mi` RAM, limit `1536Mi` RAM (Aspose dùng nhiều bộ nhớ khi in). Điều chỉnh sau khi đo. Readiness `GET /health` (kiểm DB + Redis); liveness chỉ kiểm cổng, để DB chập chờn không làm pod khởi động lại hàng loạt.
 
@@ -61,22 +62,25 @@ Ingress hiện có của hệ nhà xe giữ nguyên; chuyển sang Gateway là v
 1. Cloud SQL: tạo database `xeca_khovan`, user `xeca_khovan` (mật khẩu mạnh), `ALTER DATABASE xeca_khovan OWNER TO xeca_khovan`. User này không có quyền trên database khác.
 2. GCS: bucket `xeca-khovan-files-prd` (`asia-southeast1`, uniform access, private, lifecycle xoá `tmp/` sau 1 ngày); service account `xeca-khovan-storage` có `roles/storage.objectAdmin` **chỉ trên bucket này**; tạo khoá HMAC cho SA đó.
 3. Gateway dùng chung (một lần cho cả cụm): bật Gateway API trên cụm (`--gateway-api=standard`, không tạo lại node); IP tĩnh global `xeca-gateway`; Certificate Manager map `xeca-gateway` + entry `khovan.xeca.vn` → `star-xeca`; `kubectl apply -k deploy/gcp/gateway`. DNS: bản ghi A `khovan.xeca.vn` → IP `xeca-gateway` (chứng chỉ có sẵn, không phải chờ; qua proxy Cloudflare được với SSL Full (strict)).
-4. `kubectl apply -k deploy/gcp` (namespace, Redis, app, HTTPRoute, policy); tạo 2 secret.
-5. Khởi tạo bảng: chạy `scripts/xk/setup-db.sh` trong một pod tạm dùng chính image (`kubectl run --rm -it … -- scripts/xk/setup-db.sh`), `--dryrun` trước.
-6. `node scripts/setup.js admin -u admin -p <pw>` trong pod tạm.
-7. Đăng nhập web, tạo các Service Provider: `file-storage` (`object-storage`, driver `gcs`, khoá HMAC), `xeca-lilog-btcom` (`mode: http`), `xeca-fcm`, `telegram`; đặt setting `xeca-khovan.public_url = https://khovan.xeca.vn`.
-8. Bấm Test trên provider `file-storage`; tải thử 1 ảnh qua app tài xế và in thử tờ khai có QR.
+4. Namespace + 2 secret (`redis`, `xeca-khovan-config`). Không cần secret kéo image: node kéo từ Artifact Registry cùng project bằng service account của node (như các app nhà xe).
+5. Image đầu tiên: `deploy.sh` khi chưa có deployment chỉ build + push rồi in tag (§5).
+6. Tạo bảng **trước khi chạy app**: Job `setup-job.yaml` với image vừa push — lần 1 `setup.js db --dryrun -M xeca-khovan`, lần 2 `scripts/xk/setup-db.sh`. Image phải có `node-pg-migrate` (ở `dependencies`, không phải `devDependencies`, vì image cài `--omit=dev`); Cloud SQL chỉ mở IP nội bộ nên không chạy migration từ máy ngoài được.
+7. `IMAGE=<image> deploy/gcp/deploy.sh --apply` (Redis, app, HTTPRoute, policy với image thật).
+8. Admin: `setup.js admin -u admin` (mật khẩu mặc định `1`) rồi **ngay** `setup.js passwd -u admin --force-change` (sinh mật khẩu ngẫu nhiên), chạy bằng `kubectl exec` vào pod app.
+9. Đăng nhập web, **trước khi mở cho người dùng**: tạo provider `file-storage` (`object-storage`, driver `gcs`, khoá HMAC) và bấm Test. Chưa có provider thì file tải lên ghi vào đĩa riêng của từng pod — lệch giữa 2 pod, mất khi deploy lại.
+10. Provider `xeca-lilog-btcom` (`mode: http`), `xeca-fcm`, `telegram`; setting `xeca-khovan.public_url = https://khovan.xeca.vn`; tải thử 1 ảnh qua app tài xế và in thử tờ khai có QR.
 
 ## 5. Deploy và rollback (`deploy/gcp/deploy.sh`)
 1. Kiểm tra: đang ở nhánh **`main`** (nhánh phát hành production; tạo từ `dev` khi lên production lần đầu), working tree sạch, trùng `origin/main`, context `kubectl` là `gke_xeca-prd-21092023_asia-southeast1-a_xeca-prd-gke`.
 2. `docker build` với `GIT_HASH`, `BUILD_TIME`; tag `prod-<sha ngắn>`; push lên Artifact Registry.
 3. Ghi image đang chạy và lệnh rollback vào `~/.xeca-khovan/deploy.log` (ngoài repo, không lọt vào image).
 4. Hỏi y/n → `kubectl -n xeca-khovan set image deployment/xeca-khovan app=<image>` → `kubectl rollout status`.
+   Lần đầu (chưa có deployment): dừng sau bước 2, in image vừa push và các bước tiếp theo (§4.6–4.7).
 5. Rollback: chạy lệnh đã ghi ở bước 3, hoặc `kubectl -n xeca-khovan rollout undo deployment/xeca-khovan`.
 
 Các bước dựng lần đầu chi tiết (lệnh cụ thể): `deploy/gcp/README.md`.
 
-Đổi cấu trúc (thêm biến, sửa tài nguyên…) dùng `kubectl apply -k deploy/gcp`; tag image trong git không phải bản đang chạy — bản đang chạy do `deploy.sh` đặt.
+Đổi cấu trúc (thêm biến, sửa tài nguyên…) dùng `deploy/gcp/deploy.sh --apply`: render kustomization, thay tag giữ chỗ `bootstrap` bằng image đang chạy, `kubectl diff`, hỏi y/n rồi apply. Không `kubectl apply -k` trần — client-side apply ghi đè cả trường image do `set image` đặt, kéo về `bootstrap` (không có trên registry).
 
 ## 6. Việc cần Arch Lead duyệt
 - Thêm database và user trên `database-xeca-prd-1` (instance dùng chung với hệ nhà xe).
@@ -87,3 +91,17 @@ Các bước dựng lần đầu chi tiết (lệnh cụ thể): `deploy/gcp/REA
 ## 7. Lưu ý vận hành
 - Redis 1 pod: Redis khởi động lại thì phiên đăng nhập còn (AOF), nhưng trong lúc Redis tắt thì không đăng nhập được và hàng đợi dừng. Sự kiện gửi Lilog không mất (outbox trong Postgres, sweeper 2 phút).
 - Chứng chỉ wildcard `*.xeca.vn` của hệ nhà xe (Certificate Manager `star-xeca`, map `xeca` trên LB 35.244.154.206) là chứng chỉ **Google quản lý, tự gia hạn** qua DNS authorization (`_acme-challenge.xeca.vn` CNAME). Không được xoá bản ghi CNAME đó. `khovan.xeca.vn` cũng dùng chứng chỉ này (qua map `xeca-gateway`) — CNAME đó là điều kiện sống còn cho cả hai.
+
+## 8. Rà soát trước khi dựng (19/10/2026)
+| # | Phát hiện | Xử lý |
+|---|---|---|
+| 1 | Chưa có nhánh `main`; `Dockerfile`, `.dockerignore` chỉ có trên `dev` | Tạo `main` từ `dev` khi lên production lần đầu (§5.1) |
+| 2 | `node-pg-migrate` ở `devDependencies` → image (`--omit=dev`) không chạy được `setup-db.sh` | Chuyển sang `dependencies` (đã có trong lockfile, không phải dependency mới) |
+| 3 | `deploy.sh` đọc image đang chạy trước khi build → lần đầu lỗi vì chưa có deployment | Chưa có deployment: chỉ build + push, in bước tiếp |
+| 4 | README dùng `kustomize edit` (máy deploy không có `kustomize`) | `deploy.sh --apply` (dùng `kubectl kustomize` có sẵn) |
+| 5 | Tạo bảng bằng `exec` vào pod app phụ thuộc app khởi động được trên DB trống | Job `setup-job.yaml` chạy trước app |
+| 6 | Secret `regcred-repo-edsolabs` chỉ cho `repo.edsolabs.com`, không phải Artifact Registry | Bỏ `imagePullSecrets` — node kéo bằng service account |
+| 7 | `setup.js admin` đặt mật khẩu `1` | Đặt lại ngay bằng `setup.js passwd --force-change` |
+| 8 | README ghi "`apply -k` không đổi image đang chạy" — sai: apply ghi đè image về tag `bootstrap` | `deploy.sh --apply` giữ image đang chạy |
+
+Đã kiểm, không cần đổi: Cloud SQL PG15, IP nội bộ `10.103.182.3`, `max_connections` 1800; chứng chỉ `star-xeca` ACTIVE; Artifact Registry `xeca-prd-registry`; job lặp (Bull `jobId` cố định, lịch hệ thống `jobId` theo lần chạy) không chạy trùng khi 2 pod; CPU request còn đủ cho 2 pod + 1 pod surge + Redis nhưng chật (node 69–96%) — đo lại sau khi chạy.

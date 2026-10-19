@@ -13,3 +13,6 @@ config/dev.js
 media/
 *.sqlite
 tmp/
+
+# Bản .docx của HDSD sinh bằng scripts/xk/md2docx.py — chỉ lưu bản .md
+docs/xeca/HDSD_*.docx

@@ -208,3 +208,28 @@ Model mới `xeca.request.create(data)`, gọi qua `/system/model/execute`, vali
   - menu Vận chuyển → XECA → *Kho trung chuyển*, quyền `integ_xeca_manage`;
   - không có setting / seed: tạo hub trên màn này hoặc bằng `scripts/setup-xeca.js`. Chưa có hub thì màn Tạo yêu cầu XECA báo lỗi.
 
+### 8.1. Script `setup-xeca.js` với nhiều kho nguồn và nhiều đối tác (19/10/2026)
+- **Vấn đề:**
+  - `wh.inventory` kiểm quyền `ship` / `receive` theo từng kho (`wh_warehouse_user` + role).
+  - Script cũ chỉ gán `svc-xeca` cho kho `--hn` và kho trung chuyển của lần chạy.
+  - Hub thêm sau (Văn Minh…) hoặc kho nguồn khác thì b7, b12, b17 bị từ chối.
+- **Thay đổi:**
+  - `--hn` lặp lại được: mỗi mã là một kho nguồn.
+  - `--partner <tên>` (mặc định `Sao Nghệ`): đối tác của hub tạo mới. Hub đã có mà khác đối tác thì chỉ cảnh báo, không sửa (màn *Kho trung chuyển* là nơi sửa).
+  - Gán role `svc-xeca` cho: các kho `--hn`, kho trung chuyển của lần chạy, **mọi kho đang có trong `xeca_hub`**. Chạy lại script sau khi thêm hub là đủ.
+  - Bước tạo `xeca_hub` đổi tên thành "Hub XECA" để không trùng bước tạo kho.
+  - **Không ghi đè cấu hình đang chạy:**
+    - hub đã có mà vị trí nhận (b12) khác `--sn-location` → cảnh báo, giữ nguyên;
+    - không truyền `--provider-id` → giữ setting `integ.xeca.provider` nếu provider đó có thật (lab dùng `xecakv`); không có mới dùng `xeca-khovan`.
+  - Chạy thử khi kho trung chuyển chưa có: không query `xeca_hub` bằng id tạm `'(mới)'` (lỗi `invalid input syntax for type integer`).
+  - Việc tiếp theo phía XECA ghi rõ: tài khoản Lilog trên XECA chỉ cần role **"XECA - Lilog BTCOM"** (`kv_view`, `kv_b01_ingest` — ADR XK-0009).
+- **Không đổi:**
+  - quyền của role `svc-xeca` (`SVC_GRANTS`) đủ cho b7 FEFO (§4.1): tồn đọc bằng SQL, `ship()` chỉ cần `wh_inv_ship` tại kho nguồn;
+  - dry-run mặc định, một transaction khi `--apply`.
+- **Kiểm thử** (`test_setup_script.js`):
+  - `--hn` nhiều mã;
+  - gán kho cho cả hub có sẵn;
+  - cảnh báo khi đối tác hoặc vị trí nhận khác, không ghi;
+  - giữ provider đang cấu hình;
+  - chạy thử khi kho trung chuyển chưa có (tái hiện lỗi `'(mới)'`).
+

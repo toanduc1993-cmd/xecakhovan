@@ -22,8 +22,8 @@ spec:
       labels:
         app: xeca-khovan
     spec:
-      imagePullSecrets:
-        - name: regcred
+      # Không cần imagePullSecrets: node kéo image từ Artifact Registry cùng project bằng service account
+      # của node (như các app nhà xe — secret regcred-repo-edsolabs của họ chỉ dành cho repo.edsolabs.com).
       # Đợi request đang chạy xong (app tự đóng sau tối đa 20s khi nhận SIGTERM)
       terminationGracePeriodSeconds: 40
       affinity:

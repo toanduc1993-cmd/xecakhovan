@@ -2,7 +2,7 @@
 
 ## Quy trình 20 bước: BTCOM → Kho trung chuyển → VNPOST
 
-**Phiên bản:** 1.0 · **Ngày:** 07/10/2026
+**Phiên bản:** 1.1 · **Ngày:** 16/10/2026
 
 ---
 
@@ -23,20 +23,27 @@ Hệ thống XECA Kho vận quản lý quy trình vận chuyển hàng hóa từ
 - **Chặng 1 (bước 1–13):** Kho tổng BTCOM → Bến xe → Kho trung chuyển
 - **Chặng 2 (bước 14–20):** Kho trung chuyển → Bưu điện huyện
 
-Mỗi bước chuyển trạng thái được ghi nhận đầy đủ: thời điểm, người thực hiện, vị trí, ảnh chụp, số lượng thực tế. Hệ thống tự động thông báo qua Telegram và đẩy thông báo về app tài xế.
+Mỗi bước chuyển trạng thái được ghi nhận đầy đủ: thời điểm, người thực hiện, vị trí, ảnh chụp, số lượng thực tế. Hệ thống tự động thông báo qua **chuông thông báo trên web**, **nhóm Telegram** (nhóm vận hành XECA và nhóm của từng kho trung chuyển) và **thông báo đẩy trên app tài xế** — xem [mục 5.1](#51-thông-báo).
+
+**Mới trong bản 1.1:** mỗi đối tác chỉ thấy đơn của kho mình; bước của tài xế chỉ tài xế được giao mới làm được; chuông thông báo cho vận hành; điền sẵn giờ có mặt ở bước 5; tạo chuyến ngay ở bước 16; các bước sau bước 7 tạm khoá khi kho BTCOM chưa xuất kho xong.
 
 ---
 
 ## 2. Vai trò người dùng
 
-| Ký hiệu | Vai trò | Nơi thao tác | Mô tả |
+| Ký hiệu | Vai trò (role trên hệ thống) | Nơi thao tác | Làm các bước |
 |---|---|---|---|
-| SRC | Lilog BTCOM | Hệ thống Lilog | Tạo yêu cầu vận chuyển, huỷ yêu cầu |
-| OPS3 | Vận hành đối tác | Web XECA | Xác nhận, phân công, kiểm soát kho trung chuyển |
-| OPSX | Vận hành XECA | Web XECA | Phân công tài xế XECA |
-| DRV-HN | Tài xế XECA | App tài xế | Nhận hàng tại kho BTCOM, chuyển ra bến xe |
-| DRV-SN | Tài xế đối tác | App tài xế | Nhận hàng tại bến xe, chuyển về kho trung chuyển, giao bưu điện |
-| SYS | Hệ thống | Tự động | Xử lý tự động, thông báo |
+| SRC | Lilog BTCOM (`XECA - Lilog BTCOM`) | Hệ thống Lilog | 1, 14 — tạo / sửa / huỷ yêu cầu |
+| OPS3 | Vận hành đối tác (`XECA - Vận hành đối tác`) | Web XECA | 3, 12, 15, 16, 17 (in tờ khai), 20 |
+| OPSX | Vận hành XECA (`XECA - Vận hành XECA`) | Web XECA | 5 |
+| DRV-HN | Tài xế XECA (`XECA - Tài xế XECA`) | App tài xế | 6, 7, 8 |
+| DRV-SN | Tài xế đối tác (`XECA - Tài xế đối tác`) | App tài xế | 4, 9, 10, 11, 17 (xuất kho), 18, 19 |
+| SYS | Hệ thống | Tự động | 2, 13, thông báo |
+
+**Ai làm được bước nào:**
+- Mỗi bước là một **quyền** riêng (vd "b12 · Nhập kho trung chuyển"). Role ở bảng trên là bộ quyền tạo sẵn; quản trị có thể tạo role khác, vd thủ kho chỉ có quyền b12 (xem HDSD quản trị).
+- **Bước của tài xế** (4, 6–11, 17–19): ngoài quyền, phải là **tài xế được giao** cho yêu cầu đó — tài xế khác không thấy nút và không bấm thay được.
+- **Mỗi đối tác chỉ thấy đơn của kho trung chuyển của mình.** Vận hành và tài xế của Sao Nghệ không thấy, không thao tác được đơn của Văn Minh và ngược lại. Vận hành XECA thấy tất cả.
 
 ---
 
@@ -77,7 +84,11 @@ Hệ thống XECA tự động:
 1. Kiểm tra dữ liệu hợp lệ (đủ dòng hàng, số lượng > 0, trọng lượng > 0).
 2. Kiểm tra kho trung chuyển tồn tại.
 3. Tạo bản ghi yêu cầu vận chuyển chặng 1.
-4. Gửi thông báo đến nhóm Telegram vận hành.
+4. Thông báo cho **vận hành đối tác của kho trung chuyển** của đơn:
+   - **Chuông thông báo** trên web XECA: "Yêu cầu mới từ BTCOM … Cần: Xác nhận / Từ chối". Bấm vào là mở thẳng chi tiết yêu cầu.
+   - **Telegram:** nhóm vận hành XECA và nhóm Telegram của kho trung chuyển (nếu đã cấu hình).
+   - Sau **5 phút** mà chưa ai đọc (chưa bấm vào thông báo hoặc chưa mở yêu cầu) và đơn vẫn chờ xác nhận: hệ thống **nhắc lại qua Telegram**, kèm tên người chưa đọc.
+   - Không có tài khoản vận hành nào của kho: vận hành XECA nhận cảnh báo trên chuông.
 
 **Nếu lỗi:** Trả mã lỗi `VALIDATION` về Lilog, vận hành BTCOM kiểm tra lại dữ liệu.
 
@@ -95,8 +106,9 @@ Hệ thống XECA tự động:
 1. Mở danh sách yêu cầu, lọc trạng thái *Chờ đối tác xác nhận*.
 2. Nhấn vào yêu cầu cần xử lý để xem chi tiết.
 3. Kiểm tra thông tin: dòng hàng, số lượng, trọng lượng, ngày mong muốn.
-4. **Chọn tài xế đối tác** sẽ nhận hàng tại bến xe (bắt buộc).
-   - Chỉ tài xế có role *XECA - Tài xế đối tác* mới hiển thị.
+4. **Chọn tài xế** ở ô *Tài xế xác nhận (Sao Nghệ)* — tên trong ngoặc là đối tác của kho (bắt buộc).
+   - Chỉ hiện **tài xế thuộc kho trung chuyển của đơn** (quản trị gán ở *Kho trung chuyển → Người thuộc kho*). Không hiện tài xế XECA hay tài xế đối tác khác.
+   - Danh sách trống: nhờ quản trị gán tài xế vào kho.
 5. Nhấn **Xác nhận**.
 
 **Cách từ chối:**
@@ -134,6 +146,8 @@ Hệ thống XECA tự động:
 - Giờ nhận phải **sau thời điểm hiện tại ít nhất 4 giờ**.
 - Nếu ngày nhận lệch quá 1 ngày so với ngày mong muốn, phải ghi lý do.
 
+**Sau khi chốt:** tin Telegram và chuông thông báo gửi vận hành XECA (việc kế tiếp: phân công tài xế XECA) ghi rõ **"Nhận tại bến: 09:00 16/10/2026"**.
+
 **SLA:** Quá 2 giờ chưa đặt lịch → nhắc tài xế và vận hành đối tác.
 
 ---
@@ -149,10 +163,13 @@ Hệ thống XECA tự động:
 
 1. Mở chi tiết yêu cầu đang ở trạng thái *Đã có lịch nhận*.
 2. Chọn **tài xế XECA** sẽ lấy hàng tại kho BTCOM.
-   - Chỉ tài xế có role *XECA - Tài xế XECA* mới hiển thị.
-3. Nhập **giờ tài xế XECA có mặt tại bến xe**.
-   - Giờ này phải **sớm hơn giờ tài xế đối tác nhận ít nhất 30 phút**.
+   - Chỉ hiện tài xế XECA. Người thuộc kho trung chuyển của đối tác **không** hiện ở đây, kể cả khi được gán nhầm role tài xế XECA.
+3. **Giờ tài xế XECA có mặt tại bến xe** được **điền sẵn** = giờ đối tác chốt ở bước 4 **trừ 30 phút**.
+   - Dưới ô có dòng "Đối tác chốt nhận tại bến lúc …. Có mặt trước: **30 phút · 45 phút · 60 phút**" — bấm để đổi nhanh, hoặc sửa tay.
+   - Giờ có mặt phải **sớm hơn giờ đối tác nhận ít nhất 30 phút** — sửa tay sai thì hệ thống báo lỗi.
 4. Nhấn **Phân công**.
+
+**Sau khi phân công:** tài xế XECA nhận thông báo đẩy "Cần làm: Nhận việc — Nhận tại bến: 09:00 16/10/2026 · Tài xế XECA có mặt tại bến: 08:30 16/10/2026"; tin Telegram cũng ghi hai mốc giờ này.
 
 ---
 
@@ -163,9 +180,11 @@ Hệ thống XECA tự động:
 - **Trạng thái trước:** `Đã phân công tài xế XECA`
 - **Trạng thái sau:** `Tài xế XECA đã nhận việc` hoặc quay lại `Đã có lịch nhận`
 
+**Chỉ tài xế XECA được phân công ở bước 5** mới thấy nút và làm được bước 6–8 của yêu cầu này. Tài xế khác (kể cả tài xế đối tác của cùng đơn) bấm sẽ báo *"Bạn không phải người được giao việc này"*.
+
 **Cách nhận việc:**
 
-1. Tài xế nhận thông báo đẩy trên app.
+1. Tài xế nhận thông báo đẩy trên app (kèm giờ nhận tại bến và giờ có mặt).
 2. Mở chi tiết yêu cầu.
 3. Nhấn **Nhận việc**.
 
@@ -200,6 +219,9 @@ Hệ thống XECA tự động:
 **Lưu ý quan trọng:**
 - Từ bước này trở đi, Lilog BTCOM **không thể sửa hoặc huỷ** yêu cầu nữa (khoá sửa nguồn).
 - Mọi dòng hàng phải được xác nhận số lượng.
+- Sau khi xác nhận, XECA báo sang Lilog BTCOM để **xuất kho** phiếu chuyển kho. Nếu kho BTCOM **chưa xuất kho xong** (vd thiếu tồn tại vị trí xuất), các bước 8–12 **tạm khoá**:
+  - App báo *"Kho BTCOM chưa xuất kho xong (bước 7) — chờ vận hành xử lý, app sẽ tự gửi lại"*. Thao tác đã bấm **được giữ lại** và tự gửi khi BTCOM xử lý xong, tài xế không phải làm lại.
+  - Web báo `WAITING_SOURCE` kèm lỗi phía Lilog. Vận hành BTCOM xử lý trên Lilog (*Vận chuyển → XECA → Vận đơn gửi XECA*).
 
 ---
 
@@ -382,14 +404,14 @@ Nếu hàng trong kho cần đổi lô (hàng hết hạn, lô hỏng…):
 
 **Cách thực hiện:**
 
-1. Tạo **chuyến giao** (nếu chưa có):
-   - Vào menu *Chuyến giao bưu điện*, nhấn **Tạo chuyến**.
-   - Chọn ngày giao, tài xế (chỉ *Tài xế đối tác*), xe, tải trọng tối đa.
-2. Mở chi tiết yêu cầu, nhấn **Gán chuyến**.
-3. Chọn chuyến phù hợp:
-   - Chuyến phải ở trạng thái *Nháp* (`draft`).
-   - Tổng trọng lượng sau khi thêm **không được vượt tải** xe.
-4. Nhấn **Xác nhận**.
+1. Mở chi tiết yêu cầu, nhấn **Gán vào chuyến giao**.
+2. Chọn chuyến ở ô *Chuyến giao (nháp)* — chỉ hiện chuyến nháp **cùng kho trung chuyển** với yêu cầu, kèm tên tài xế.
+3. Chưa có chuyến phù hợp: form **"Tạo chuyến mới"** tự mở ngay bên dưới (hoặc bấm *+ Tạo chuyến mới*):
+   - Ngày giao (mặc định ngày yêu cầu), tài xế chuyến (chỉ tài xế đối tác của kho; kho có một tài xế thì tự chọn), ghi chú hướng tuyến.
+   - Bấm **Tạo chuyến** — chuyến vừa tạo được chọn sẵn.
+4. Nhấn **Xác nhận**. Tổng trọng lượng sau khi thêm **không được vượt tải** xe.
+
+Cũng có thể tạo chuyến ở menu *Chuyến giao bưu điện* (chọn kho trung chuyển, ngày giao, tài xế, xe, tải trọng). Yêu cầu chỉ gắn được vào chuyến **cùng kho**.
 
 **Bỏ gán chuyến:** Nhấn *Bỏ gán chuyến* để đưa yêu cầu về trạng thái *Đã xác nhận*.
 
@@ -410,7 +432,7 @@ Nếu hàng trong kho cần đổi lô (hàng hết hạn, lô hỏng…):
 
 **Tài xế xuất kho:**
 
-1. Tài xế nhận thông báo trên app.
+1. Tài xế **của chuyến** nhận thông báo trên app (chỉ tài xế của chuyến làm được bước 17–19).
 2. Mở chi tiết yêu cầu.
 3. Kiểm tra dòng hàng và nhập **số lượng xuất** từng dòng.
    - Phải xuất **đúng số lượng** lệnh. Nếu lệch, vận hành phải gửi *Đề xuất đổi lô / báo thiếu* (bước 15) trước.
@@ -483,9 +505,15 @@ Nếu hàng trong kho cần đổi lô (hàng hết hạn, lô hỏng…):
 
 ### 5.1. Thông báo
 
-- **Telegram:** Mỗi lần chuyển trạng thái, hệ thống gửi tin nhắn vào nhóm Telegram vận hành (mã yêu cầu, bước, trạng thái, người thực hiện).
-- **Thông báo đẩy (FCM):** Tài xế có việc cần làm tiếp sẽ nhận thông báo trên app.
-- **Nhắc lại:** Nếu tài xế chưa xem sau 5 phút → gửi lại. Sau 15 phút → báo người dự phòng qua Telegram.
+| Kênh | Ai nhận | Khi nào |
+|---|---|---|
+| **Chuông thông báo** (góc phải web XECA) | Vận hành có quyền làm việc kế tiếp **và** thuộc kho của đơn (vận hành XECA: mọi kho) | Có việc của vận hành: xác nhận (b3, b15), phân công tài xế XECA (b5), nhập kho (b12), gắn chuyến (b16), in tờ khai (b17), lưu trữ (b20). Bấm vào mở chi tiết yêu cầu |
+| **Telegram** | Nhóm vận hành XECA **và** nhóm Telegram của kho trung chuyển của đơn | Mỗi lần chuyển bước. Tin ghi mã yêu cầu, bước, trạng thái, **đối tác · kho**, người thực hiện; bước 4–5 ghi thêm giờ nhận tại bến / giờ có mặt |
+| **Thông báo đẩy (app)** | Tài xế **được giao** việc kế tiếp | Có việc cần làm; nhận việc / nhận hàng (tài xế XECA) kèm giờ nhận tại bến và giờ có mặt |
+
+**Nhắc lại:**
+- Vận hành chưa đọc thông báo sau **5 phút** (đơn vẫn chờ việc đó): nhắc một lần qua Telegram, kèm tên người chưa đọc. Mở chi tiết yêu cầu cũng tính là đã đọc.
+- Tài xế chưa xem việc sau 5 phút → đẩy lại; sau 15 phút → báo người dự phòng qua Telegram.
 
 ### 5.2. Ngoại tuyến
 
@@ -515,7 +543,14 @@ Nếu hàng trong kho cần đổi lô (hàng hết hạn, lô hỏng…):
 
 Giờ làm việc: **07:00 – 19:00** (múi giờ Asia/Ho_Chi_Minh). Các mốc SLA chỉ tính trong giờ làm việc (trừ `transit_18h` tính giờ thực).
 
-### 5.7. Sơ đồ trạng thái tóm tắt
+### 5.7. Ai thấy gì
+
+- **Vận hành đối tác, tài xế đối tác** (đã được gán vào kho trung chuyển): chỉ thấy yêu cầu, chuyến, tài xế **của kho mình**. Mở yêu cầu của kho khác báo *Không tìm thấy*.
+- **Vận hành XECA:** thấy mọi kho, mọi đối tác.
+- **Tài xế:** tab *Việc của tôi* chỉ có việc được giao cho mình; chỉ bấm được bước của chính mình.
+- **Mã bàn giao bước 8** chỉ hiện cho tài xế XECA và vận hành XECA — tài xế đối tác phải hỏi tài xế XECA.
+
+### 5.8. Sơ đồ trạng thái tóm tắt
 
 **Chặng 1:**
 ```

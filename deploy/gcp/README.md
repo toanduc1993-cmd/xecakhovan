@@ -10,6 +10,7 @@
 | `route.yaml` | `HTTPRoute` `khovan.xeca.vn` gắn vào Gateway dùng chung; `HealthCheckPolicy` (`/health`), `GCPBackendPolicy` (timeout 120s) |
 | `gateway/` | **Dùng chung, cần Arch Lead duyệt khi sửa**: namespace `xeca-gateway`, Gateway `xeca` (IP `xeca-gateway`, certmap `xeca-gateway`), route HTTP → HTTPS |
 | `runtime.example.js` | Mẫu config — bản thật **không commit** |
+| `setup-job.yaml` | Job tạo / cập nhật bảng (chạy tay, không nằm trong kustomization) |
 | `deploy.sh` | Phát hành / rollback, chạy tay |
 
 Biến dùng trong các lệnh dưới:
@@ -26,7 +27,12 @@ export CTX=gke_xeca-prd-21092023_asia-southeast1-a_xeca-prd-gke NS=xeca-khovan
 ```bash
 gcloud sql users create xeca_khovan --instance=database-xeca-prd-1 --project=$PROJECT --password='<mật khẩu>'
 gcloud sql databases create xeca_khovan --instance=database-xeca-prd-1 --project=$PROJECT
-# Rồi bằng user postgres: ALTER DATABASE xeca_khovan OWNER TO xeca_khovan;
+# Rồi bằng user postgres (Cloud SQL Studio hoặc psql). postgres trên Cloud SQL không phải superuser thật:
+# phải là thành viên role xeca_khovan mới đổi chủ được ("must be member of role").
+#   GRANT xeca_khovan TO postgres;
+#   ALTER DATABASE xeca_khovan OWNER TO xeca_khovan;
+#   REVOKE xeca_khovan FROM postgres;
+# PG15: schema public thuộc pg_database_owner -> chủ DB tạo được bảng và extension pg_trgm (setup-db.sh cần).
 ```
 
 **2. Bucket + khoá HMAC** cho provider `file-storage`:
@@ -71,42 +77,60 @@ DNS (Cloudflare của `xeca.vn`): bản ghi **A `khovan.xeca.vn` → IP `xeca-ga
 
 Hệ thống khác gắn domain vào Gateway này: gắn nhãn `xeca.vn/gateway-access=true` cho namespace, thêm entry vào map `xeca-gateway`, khai `HTTPRoute` trong namespace của mình.
 
-**4. Namespace, secret, manifest:**
+**4. Namespace + secret:**
 
 ```bash
 kubectl --context $CTX apply -f deploy/gcp/namespace.yaml
-# Secret kéo image: chép secret đang dùng ở namespace nhà xe
-kubectl --context $CTX -n s22nbaeqxeca-production get secret regcred-repo-edsolabs -o json \
-  | jq '{apiVersion, kind, type, data, metadata: {name: "regcred"}}' | kubectl --context $CTX -n $NS apply -f -
 kubectl --context $CTX -n $NS create secret generic redis --from-literal=password="$(openssl rand -hex 24)"
-# runtime.js: chép runtime.example.js ra NGOÀI repo, điền (mật khẩu Redis lấy từ secret redis vừa tạo)
+# runtime.js: chép runtime.example.js ra NGOÀI repo, điền (mật khẩu Redis lấy từ secret redis vừa tạo:
+#   kubectl --context $CTX -n $NS get secret redis -o jsonpath='{.data.password}' | base64 -d)
 kubectl --context $CTX -n $NS create secret generic xeca-khovan-config --from-file=runtime.js=<đường dẫn runtime.js>
 ```
 
-**5. Image đầu tiên + manifest:** đứng ở nhánh `main` sạch, chạy `deploy/gcp/deploy.sh` tới bước push (trả lời `n` ở câu hỏi cập nhật), rồi:
+Không cần secret kéo image: node kéo từ Artifact Registry cùng project bằng service account của node.
+
+**5. Image đầu tiên:** đứng ở nhánh `main` sạch (trùng `origin/main`), chạy `deploy/gcp/deploy.sh`. Chưa có deployment nên script chỉ build + push rồi in image:
 
 ```bash
-cd deploy/gcp && kustomize edit set image xeca-khovan=asia-southeast1-docker.pkg.dev/$PROJECT/xeca-prd-registry/production/xeca-khovan:prod-<sha> && cd -
-kubectl --context $CTX apply -k deploy/gcp
+deploy/gcp/deploy.sh
+export IMAGE=asia-southeast1-docker.pkg.dev/$PROJECT/xeca-prd-registry/production/xeca-khovan:prod-<sha>   # dòng script in ra
 ```
 
-(hoặc `apply -k` với tag `bootstrap` rồi `deploy.sh` — pod sẽ lỗi kéo image cho tới khi deploy.sh đặt tag thật).
-
-**6. Tạo bảng** — pod tạm dùng chính image, xem trước rồi mới sync:
+**6. Tạo bảng — trước khi chạy app**, bằng Job `setup-job.yaml` (cùng image, cùng Secret config). Mỗi lần một lệnh; xem log rồi xoá Job:
 
 ```bash
-kubectl --context $CTX -n $NS exec -it deploy/xeca-khovan -- node scripts/setup.js db --dryrun -M xeca-khovan
-kubectl --context $CTX -n $NS exec -it deploy/xeca-khovan -- scripts/xk/setup-db.sh
-kubectl --context $CTX -n $NS exec -it deploy/xeca-khovan -- node scripts/setup.js admin -u admin -p '<mật khẩu>'
-kubectl --context $CTX -n $NS rollout restart deployment/xeca-khovan
+job() {  # job '<lệnh>'
+    kubectl --context $CTX -n $NS delete job xeca-khovan-setup --ignore-not-found
+    sed -e "s#__IMAGE__#$IMAGE#" -e "s#__CMD__#$1#" deploy/gcp/setup-job.yaml | kubectl --context $CTX apply -f -
+    kubectl --context $CTX -n $NS wait --for=condition=Ready pod -l app=xeca-khovan-setup --timeout=5m || true
+    kubectl --context $CTX -n $NS logs -f job/xeca-khovan-setup
+}
+job 'node scripts/setup.js db --dryrun -M xeca-khovan'   # xem trước
+job 'scripts/xk/setup-db.sh'                              # sync model + migration chọn lọc
+kubectl --context $CTX -n $NS delete job xeca-khovan-setup
 ```
 
-**7. Kiểm tra route:** `kubectl --context $CTX -n $NS get httproute xeca-khovan -o yaml` → `status.parents[].conditions` có `Accepted=True`, `ResolvedRefs=True`; `curl -I https://khovan.xeca.vn/health` trả 200 (LB mất vài phút để nhận backend lần đầu).
+**7. Chạy app + route:**
 
-**8. Cấu hình trên web** (`https://khovan.xeca.vn`, tài khoản admin):
+```bash
+IMAGE=$IMAGE deploy/gcp/deploy.sh --apply   # render kustomization, thay tag bootstrap bằng $IMAGE, diff, hỏi y/n, apply, chờ rollout
+```
+
+**Không** dùng `kubectl apply -k deploy/gcp` trần: nó đặt image về tag `bootstrap` (không có trên registry) và rollout kẹt.
+
+Route: `kubectl --context $CTX -n $NS get httproute xeca-khovan -o yaml` → `status.parents[].conditions` có `Accepted=True`, `ResolvedRefs=True`; `curl -I https://khovan.xeca.vn/health` trả 200 (LB mất vài phút để nhận backend lần đầu).
+
+**8. Admin** — `setup.js admin` đặt mật khẩu mặc định `1`, đổi **ngay**:
+
+```bash
+kubectl --context $CTX -n $NS exec deploy/xeca-khovan -- node scripts/setup.js admin -u admin
+kubectl --context $CTX -n $NS exec deploy/xeca-khovan -- node scripts/setup.js passwd -u admin --force-change   # in mật khẩu ngẫu nhiên 1 lần
+```
+
+**9. Cấu hình trên web** (`https://khovan.xeca.vn`, tài khoản admin). **Làm `file-storage` trước khi cho người dùng vào**: chưa có provider thì file tải lên ghi vào đĩa riêng của từng pod — lệch giữa 2 pod, mất khi deploy lại.
 - Service Provider `file-storage`, class `object-storage`: `driver: gcs`, `bucket: xeca-khovan-files-prd`, `accessKey`/`secretKey` = HMAC → bấm **Test**.
 - Setting `xeca-khovan.public_url = https://khovan.xeca.vn`.
-- Provider `xeca-lilog-btcom` (`mode: http`), `xeca-fcm`, `telegram`.
+- Provider `xeca-lilog-btcom` (`mode: http`), `xeca-fcm` (Firebase project **production**, không dùng `xeca-khovan-driver-uat`), `telegram`.
 - In thử tờ khai có QR; tải thử 1 ảnh từ app tài xế.
 
 ## Phát hành
@@ -117,7 +141,9 @@ deploy/gcp/deploy.sh          # build, push, hỏi y/n, set image, chờ rollout
 deploy/gcp/deploy.sh --rollback
 ```
 
-Nhật ký và lệnh rollback từng lần: `~/.xeca-khovan/deploy.log`. Đổi cấu trúc (tài nguyên, probe…) thì sửa YAML rồi `kubectl apply -k deploy/gcp` — `apply` không đổi image đang chạy nếu không sửa `images:`.
+Nhật ký và lệnh rollback từng lần: `~/.xeca-khovan/deploy.log`.
+
+Đổi cấu trúc (tài nguyên, probe, route…): sửa YAML, commit lên `main`, rồi `deploy/gcp/deploy.sh --apply`. Script giữ image đang chạy, in `kubectl diff` và hỏi trước khi apply. **Không** dùng `kubectl apply -k deploy/gcp` trần: `apply` ghi đè cả image về tag `bootstrap` của `kustomization.yaml`.
 
 ## Lưu ý
 - Cụm chưa bật network policy: `NetworkPolicy` của Redis chưa có tác dụng, lớp bảo vệ là `requirepass`.

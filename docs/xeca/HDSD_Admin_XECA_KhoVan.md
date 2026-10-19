@@ -1,6 +1,8 @@
 # HƯỚNG DẪN SỬ DỤNG DÀNH CHO QUẢN TRỊ — XECA KHO VẬN
 
-**Phiên bản:** 1.0 · **Ngày:** 12/10/2026
+**Phiên bản:** 1.1 · **Ngày:** 16/10/2026
+
+**Mới trong bản 1.1:** quyền theo từng bước và 6 vai trò mặc định (mục 4); người thuộc kho trung chuyển — tách dữ liệu giữa các đối tác (mục 6); nhóm Telegram theo kho (mục 6, 12); thông báo trên chuông web (mục 11); lưu ảnh lên kho lưu trữ ngoài (mục 13); tài khoản demo (mục 14).
 
 ---
 
@@ -17,24 +19,32 @@
 9. [Đặt lại mật khẩu và mở khoá tài khoản](#9-đặt-lại-mật-khẩu-và-mở-khoá-tài-khoản)
 10. [Giám sát thiết bị tài xế](#10-giám-sát-thiết-bị-tài-xế)
 11. [Giám sát thông báo và SLA](#11-giám-sát-thông-báo-và-sla)
-12. [Phụ lục: Bảng quyền XECA](#phụ-lục-bảng-quyền-xeca)
+12. [Cấu hình Telegram](#12-cấu-hình-telegram)
+13. [Lưu ảnh và file đính kèm](#13-lưu-ảnh-và-file-đính-kèm)
+14. [Tài khoản demo](#14-tài-khoản-demo)
+15. [Phụ lục: Bảng quyền XECA](#phụ-lục-bảng-quyền-xeca)
 
 ---
 
 ## 1. Tổng quan quyền hạn
 
-Hệ thống XECA Kho vận kế thừa nền tảng Lilog với hệ thống phân quyền dựa trên **vai trò** (role). Mỗi vai trò chứa một tập quyền (permission). Người dùng được gán một hoặc nhiều vai trò.
+Hệ thống kế thừa phân quyền theo **vai trò** (role) của Lilog: mỗi vai trò là một bộ quyền, người dùng được gán một hoặc nhiều vai trò.
 
-**Các nhóm người dùng chính:**
+Ở XECA Kho vận, **mỗi bước của quy trình 20 bước là một quyền riêng** (vd `kv_b12_stock_in` — *b12 · Nhập kho trung chuyển*). Vai trò chỉ là bộ quyền tạo sẵn; muốn chia việc khác đi (vd thủ kho chỉ nhập kho) thì tạo vai trò mới với đúng quyền cần, không phải sửa phần mềm.
 
-| Nhóm | Mô tả | Quyền cần có |
+**Ba quy tắc:**
+1. **Có quyền của bước thì làm được bước đó** — với bước của vận hành, không phân biệt người đó là ai.
+2. **Bước của tài xế** (4, 6–11, 17–19) thêm điều kiện: phải là **tài xế được giao** cho yêu cầu đó.
+3. **Mỗi người chỉ thấy dữ liệu trong phạm vi của mình:** người được gán vào kho trung chuyển (người của đối tác) chỉ thấy đơn, chuyến, tài xế của kho đó (mục 6); vận hành XECA không gán kho thấy tất cả.
+
+| Nhóm người dùng | Vai trò mặc định | Bước |
 |---|---|---|
-| Quản trị viên (Admin) | Toàn quyền hệ thống | `admin = true` |
-| Vận hành XECA | Phân công tài xế XECA (bước 5) | `kv_ops_xeca`, `kv_view` |
-| Vận hành đối tác | Xác nhận, nhập kho, gom chuyến (bước 3, 12, 15–17, 20) | `kv_ops_3pl`, `kv_view` |
-| Tài xế XECA | Lấy hàng kho BTCOM, giao tại bến (bước 6–8) | `kv_driver`, `kv_driver_xeca`, `kv_view` |
-| Tài xế đối tác | Nhận hàng bến, chuyển kho, giao bưu điện (bước 4, 9–11, 17–19) | `kv_driver`, `kv_driver_3pl`, `kv_view` |
-| Quản trị XECA | Quản lý kho trung chuyển, xem tất cả | `kv_manage` |
+| Vận hành XECA | XECA - Vận hành XECA | 5 (+ xem mọi kho) |
+| Vận hành đối tác | XECA - Vận hành đối tác | 3, 12, 15, 16, 17 (in tờ khai), 20 |
+| Tài xế XECA | XECA - Tài xế XECA | 6, 7, 8 |
+| Tài xế đối tác | XECA - Tài xế đối tác | 4, 9, 10, 11, 17 (xuất kho), 18, 19 |
+| Tài khoản tích hợp Lilog | XECA - Lilog BTCOM | 1, 14 |
+| Quản trị XECA | XECA - Quản trị | Mọi quyền |
 
 ---
 
@@ -53,7 +63,7 @@ Sau khi đăng nhập, menu bên trái hiển thị các mục theo quyền củ
 **Menu XECA Kho vận:**
 - **Yêu cầu vận chuyển** — Danh sách và chi tiết yêu cầu (quyền `kv_view`)
 - **Chuyến giao bưu điện** — Tạo và quản lý chuyến giao (quyền `kv_view`)
-- **Kho trung chuyển** — Quản lý kho và cấu hình tờ khai (quyền `kv_manage`)
+- **Kho trung chuyển** — Quản lý kho, người thuộc kho, nhóm Telegram, cấu hình tờ khai (quyền `kv_manage`)
 
 **Menu Hệ thống** (chỉ admin và người có quyền tương ứng):
 - **Người dùng** — Tạo, sửa, khoá tài khoản
@@ -106,35 +116,39 @@ Mỗi tài khoản cần gắn với một **đối tượng** (`res_party`):
 
 ### Vai trò mặc định
 
-Hệ thống tự tạo 3 vai trò XECA khi khởi động (không cần tạo thủ công):
+Hệ thống **tự tạo / bổ sung** 6 vai trò mỗi lần khởi động. Vai trò đã có thì chỉ **thêm quyền còn thiếu** — quyền anh/chị tự thêm hoặc tự bớt được giữ nguyên.
 
-| Vai trò | Quyền được gán | Dùng cho |
-|---|---|---|
-| **XECA - Tài xế XECA** | `kv_view`, `kv_driver`, `kv_driver_xeca` | Tài xế chặng Hà Nội (bước 6–8) |
-| **XECA - Tài xế đối tác** | `kv_view`, `kv_driver`, `kv_driver_3pl` | Tài xế đối tác (bước 4, 9–11, 17–19) |
-| **XECA - Lilog BTCOM** | `kv_integration`, `kv_view` | Tài khoản dịch vụ Lilog |
+| Vai trò | Quyền |
+|---|---|
+| **XECA - Vận hành XECA** | Xem, xem mọi chủ hàng, b5 phân công tài xế XECA |
+| **XECA - Vận hành đối tác** | Xem, b3 (xác nhận / từ chối / đổi tài xế), b12 nhập kho, b15 (xác nhận / từ chối / đề xuất đổi lô), b16 (gắn / gỡ chuyến, tạo / sửa / đóng chuyến), b17 in tờ khai, b20 lưu trữ |
+| **XECA - Tài xế XECA** | Xem, dùng app tài xế, b6 (nhận / từ chối việc), b7, b8 |
+| **XECA - Tài xế đối tác** | Xem, dùng app tài xế, b4, b9 (nhận / từ chối tại bến), b10, b11, b17 xuất kho, b18, b19 |
+| **XECA - Lilog BTCOM** | Xem, b1/b14 nhận yêu cầu từ Lilog |
+| **XECA - Quản trị** | Mọi quyền `kv_*` |
 
-### Tạo vai trò mới
+### Tạo vai trò theo nhu cầu
 
-1. Vào **Hệ thống → Vai trò**.
-2. Nhấn **Tạo mới**.
-3. Nhập **Tên vai trò** (ví dụ: "XECA - Vận hành đối tác").
-4. Đánh dấu các quyền cần gán (xem [Phụ lục: Bảng quyền XECA](#phụ-lục-bảng-quyền-xeca)).
-5. Nhấn **Lưu**.
+Ví dụ **thủ kho đối tác chỉ nhập kho**:
+1. Vào **Hệ thống → Vai trò → Tạo mới**, đặt tên "Sao Nghệ - Thủ kho".
+2. Chỉ đánh dấu: *Xem yêu cầu, chuyến của chủ hàng được gán* và *b12–b13 · Nhập kho trung chuyển*.
+3. Lưu, gán cho người dùng, rồi **gán người đó vào kho** (mục 6) để chỉ thấy đơn của kho mình.
+
+Danh sách đầy đủ các quyền: [Phụ lục](#phụ-lục-bảng-quyền-xeca).
 
 ### Gán vai trò cho người dùng
 
-1. Vào **Hệ thống → Người dùng**.
-2. Mở tài khoản cần gán.
-3. Ở mục **Vai trò**, chọn vai trò từ danh sách.
-4. Nhấn **Lưu**.
-5. Quyền có hiệu lực ngay sau khi tải lại trang.
+1. Vào **Hệ thống → Người dùng**, mở tài khoản.
+2. Ở mục **Vai trò**, chọn vai trò. Một người có thể có nhiều vai trò.
+3. Nhấn **Lưu**. Quyền có hiệu lực khi người dùng tải lại trang.
 
-### Lưu ý về vai trò cũ
+**Không gán cùng lúc** "XECA - Tài xế XECA" và "XECA - Tài xế đối tác" cho một người — một tài xế chỉ thuộc một bên.
 
-- Vai trò **"XECA - Tài xế"** (chỉ có `kv_driver`) là vai trò cũ, **không còn thao tác được bước nào** vì thiếu quyền loại tài xế (`kv_driver_xeca` hoặc `kv_driver_3pl`).
-- Nếu có tài xế đang dùng vai trò cũ: chuyển sang vai trò **XECA - Tài xế XECA** hoặc **XECA - Tài xế đối tác** tùy loại.
-- Hệ thống ghi cảnh báo trong log khi phát hiện vai trò cũ còn được gán.
+### Quyền cũ (trước 15/10/2026)
+
+- Hệ thống đã **tự chuyển** các quyền cũ (`kv_ops_xeca`, `kv_ops_3pl`, `kv_driver_xeca`, `kv_driver_3pl`, `kv_integration`) trên mọi vai trò sang quyền theo bước tương ứng — người dùng không mất khả năng thao tác.
+- Vai trò cũ **"XECA - Tài xế"** (chỉ "dùng app tài xế") không làm được bước nào; hệ thống ghi cảnh báo trong log nếu còn người được gán. Chuyển họ sang vai trò tài xế XECA hoặc tài xế đối tác.
+- Tài khoản tích hợp có thể đã nhận nhiều quyền vận hành từ vai trò cũ — nên rút về chỉ còn *Xem* và *b1 nhận yêu cầu* (hoặc dùng vai trò "XECA - Lilog BTCOM") để không nhận thông báo vận hành.
 
 ---
 
@@ -171,26 +185,35 @@ Hệ thống tự tạo 3 vai trò XECA khi khởi động (không cần tạo t
 
 ### Bước 5.4 — Gán vai trò tài xế
 
-1. Trên tài khoản vừa tạo, mục **Vai trò**, chọn:
+1. Trên tài khoản vừa tạo, mục **Vai trò**, chọn **một** trong hai:
    - **XECA - Tài xế XECA** cho tài xế chặng Hà Nội.
    - **XECA - Tài xế đối tác** cho tài xế đối tác (Sao Nghệ, Văn Minh…).
 2. Nhấn **Lưu**.
 
+### Bước 5.5 — Gán tài xế đối tác vào kho trung chuyển
+
+Chỉ với **tài xế đối tác**: vào **Kho trung chuyển**, chọn kho của đối tác → **Người thuộc kho** → thêm tài xế → **Lưu người thuộc kho** (mục 6).
+
+- Kho **đã có tài xế** thì ở bước 3 và 16 chỉ chọn được tài xế thuộc kho đó — tài xế chưa gán sẽ **không hiện**.
+- **Không** gán tài xế XECA vào kho: người thuộc kho được coi là người của đối tác và **không hiện** ở bước 5.
+
 ### Kiểm tra
 
-- Tài xế XECA phải xuất hiện khi vận hành **phân công tài xế XECA** (bước 5 nghiệp vụ — `assign_hn`).
-- Tài xế đối tác phải xuất hiện khi vận hành **xác nhận yêu cầu** (bước 3 — `confirm`).
-- Nếu tài xế không hiện trong danh sách chọn, kiểm tra:
-  - Tài khoản có **Hoạt động** không?
-  - Party của tài khoản có trùng với bản ghi `tp_driver` không?
-  - Vai trò có quyền đúng loại (`kv_driver_xeca` hoặc `kv_driver_3pl`) không?
+- Tài xế XECA phải xuất hiện khi vận hành XECA **phân công tài xế XECA** (bước 5).
+- Tài xế đối tác phải xuất hiện khi vận hành đối tác **xác nhận yêu cầu** (bước 3) của kho mình.
+- Tài xế không hiện trong danh sách chọn, kiểm tra:
+  - Tài khoản có **Hoạt động** không? Party của tài khoản trùng với bản ghi tài xế không?
+  - Vai trò có quyền đúng bước không (tài xế XECA: *b7 · Nhận hàng tại kho tổng*; tài xế đối tác: *b9 · Đối tác nhận hàng tại bến*; tài xế chuyến: *b17 · Xuất kho trung chuyển*)?
+  - Tài xế đối tác: đã được gán vào **đúng kho** chưa? Tài xế XECA: có bị gán nhầm vào kho nào không?
 
 ### Bảng tóm tắt loại tài xế
 
-| Loại | Vai trò gán | Quyền phân biệt | Được gán ở bước | Thao tác trên app |
+| Loại | Vai trò | Người thuộc kho? | Được chọn ở bước | Thao tác trên app |
 |---|---|---|---|---|
-| Tài xế XECA | XECA - Tài xế XECA | `kv_driver_xeca` | Bước 5 (assign_hn) | Bước 6, 7, 8 |
-| Tài xế đối tác | XECA - Tài xế đối tác | `kv_driver_3pl` | Bước 3 (confirm), Bước 16 (chuyến) | Bước 4, 9, 10, 11, 17, 18, 19 |
+| Tài xế XECA | XECA - Tài xế XECA | **Không** | 5 | 6, 7, 8 |
+| Tài xế đối tác | XECA - Tài xế đối tác | **Có** — kho của đối tác | 3, 16 (chuyến) | 4, 9, 10, 11, 17, 18, 19 |
+
+Tài xế chỉ thao tác được trên việc **được giao cho chính mình** — tài xế khác không bấm thay được.
 
 ---
 
@@ -222,43 +245,60 @@ Nhấn vào kho cần sửa, bên phải hiển thị form:
 - **Đơn vị vận tải**: tên, địa chỉ, số điện thoại. Nếu để trống, tờ khai ghi "Nhà xe <tên đối tác>".
 - **Tuyến**: ví dụ "Hà Nội - Vinh".
 
+**Thông báo:**
+- **Nhóm Telegram của đối tác (chat_id)**: tin về các yêu cầu của kho này gửi vào nhóm này, kèm nhóm vận hành XECA. Cách lấy chat_id: mục 12.
+
 **Lưu ý:**
 - Toạ độ kho (`lat`, `lng`) dùng cho geofence bước 11 (tài xế đối tác đến kho).
 - Kho chưa có toạ độ thì hệ thống **không kiểm tra** geofence (cho phép thao tác mà không cần vị trí).
 - Thông tin người gửi (BTCOM) trên tờ khai lấy từ **Cài đặt hệ thống**, không phải từ kho.
+
+### Người thuộc kho — tách dữ liệu giữa các đối tác
+
+Nhiều đối tác (Sao Nghệ, Văn Minh…) cùng chạy hàng của BTCOM. **Người thuộc kho** quyết định ai là người của đối tác nào:
+
+1. Chọn kho → khối **Người thuộc kho**.
+2. Gõ tên hoặc username vào ô tìm → **Tìm** → bấm **+ tên** để thêm. Bấm **Bỏ** để gỡ.
+3. Bấm **Lưu người thuộc kho**. Mỗi lần lưu được ghi nhật ký (ai sửa, trước và sau).
+
+**Gán ai:** vận hành đối tác, thủ kho, tài xế đối tác của kho đó. **Không gán** vận hành XECA và tài xế XECA.
+
+**Tác dụng:**
+
+| Người | Thấy / làm được |
+|---|---|
+| Đã gán vào kho | Chỉ yêu cầu, chuyến, tài xế **của kho đó** (mọi chủ hàng trong kho). Mở đơn kho khác báo *Không tìm thấy* |
+| Không gán kho | Như trước: vận hành XECA (quyền xem mọi chủ hàng) thấy tất cả; người chỉ có quyền "Xem" thấy theo chủ hàng được gán |
+
+Kho **chưa gán ai** thì mọi thứ chạy như trước khi có tính năng này. Nên gán đủ người của đối tác trước khi có đối tác thứ hai.
 
 ---
 
 ## 7. Quản lý chuyến giao bưu điện
 
 **Đường dẫn:** XECA Kho vận → Chuyến giao bưu điện
-**Quyền cần có:** `kv_view` (xem), `kv_ops_3pl` (tạo/sửa/đóng)
+**Quyền cần có:** Xem; *b16 · Tạo, sửa, đóng chuyến giao bưu điện* để tạo / sửa / đóng
 
 ### Tạo chuyến giao
 
 1. Vào **XECA Kho vận → Chuyến giao bưu điện**.
-2. Nhấn **Tạo chuyến**.
-3. Điền:
-   - **Ngày giao**: ngày dự kiến giao bưu điện.
-   - **Tài xế**: chọn từ danh sách tài xế đối tác (chỉ hiện tài xế có quyền `kv_driver_3pl`).
-   - **Xe**: chọn xe từ danh sách phương tiện.
-   - **Tải trọng tối đa** (kg): tổng trọng lượng các yêu cầu gán vào chuyến không được vượt giá trị này.
-   - **Ghi chú** (tùy chọn).
-4. Nhấn **Lưu**.
-5. Chuyến được tạo ở trạng thái **Nháp** (`draft`).
+2. Điền ở khối **Tạo chuyến**:
+   - **Kho trung chuyển**: người thuộc một kho thì tự chọn kho đó.
+   - **Ngày giao**.
+   - **Tài xế (đối tác)**: chỉ tài xế chuyến của kho đã chọn; kho có một tài xế thì tự chọn.
+   - **Xe**, **Tải trọng** (để trống = theo xe), **Ghi chú** (hướng tuyến).
+3. Nhấn **Tạo chuyến**. Chuyến ở trạng thái **Nháp**.
+
+Vận hành đối tác cũng tạo được chuyến **ngay ở chi tiết yêu cầu** khi gắn chuyến (bước 16) — xem HDSD 20 bước.
 
 ### Gán yêu cầu vào chuyến
 
-Thao tác ở trang **chi tiết yêu cầu** chặng 2:
-1. Mở yêu cầu đang ở trạng thái *Đã xác nhận*.
-2. Nhấn **Gán chuyến**.
-3. Chọn chuyến phù hợp (phải ở trạng thái *Nháp*, chưa vượt tải).
-4. Nhấn **Xác nhận**.
+Ở **chi tiết yêu cầu** chặng 2 đang *Đã xác nhận* → **Gán vào chuyến giao** → chọn chuyến nháp **cùng kho** (chưa vượt tải) → **Xác nhận**.
 
 ### Đóng chuyến
 
-- Sau khi tất cả yêu cầu trong chuyến đã hoàn tất, nhấn **Đóng chuyến**.
-- Chuyến đã đóng không thêm yêu cầu được nữa.
+- Nhấn **Chốt chuyến** khi không thêm yêu cầu nữa. Chuyến đã chốt không thêm yêu cầu được.
+- Người của đối tác chỉ thấy và chốt được chuyến của kho mình. Chuyến tạo trước 15/10/2026 (chưa có kho) chỉ vận hành XECA thấy.
 
 ---
 
@@ -359,9 +399,16 @@ Trang chi tiết yêu cầu hiển thị **danh sách thông báo** đã gửi c
 | Nhắc lúc | Thời điểm gửi nhắc lại (sau 5 phút) |
 | Báo dự phòng lúc | Thời điểm báo người dự phòng (sau 15 phút) |
 
-### Quy trình nhắc tự động
+### Thông báo cho vận hành (chuông web)
 
-1. **Gửi thông báo**: ngay sau mỗi lần chuyển trạng thái, gửi push cho tài xế có việc tiếp theo.
+- Khi đơn có việc của vận hành (xác nhận, phân công tài xế XECA, nhập kho, gắn chuyến, in tờ khai, lưu trữ), hệ thống gửi thông báo lên **chuông** cho người **có quyền làm việc đó** và **thuộc kho của đơn** (vận hành XECA: mọi kho).
+- Người nhận được tính theo **vai trò** — quyền admin ngầm định không tính, nên admin chỉ nhận khi vai trò của họ có quyền đó.
+- Không có ai nhận: vận hành XECA nhận cảnh báo "KHÔNG có tài khoản vận hành nào nhận việc…" → kiểm tra vai trò và người thuộc kho.
+- Sau **5 phút** chưa ai đọc và đơn vẫn chờ: nhắc **một lần** qua Telegram (nhóm XECA + nhóm của kho), kèm tên người chưa đọc.
+
+### Quy trình nhắc tự động (tài xế)
+
+1. **Gửi thông báo**: ngay sau mỗi lần chuyển trạng thái, gửi push cho tài xế **được giao** việc tiếp theo.
 2. **Sau 5 phút**: nếu tài xế chưa mở chi tiết yêu cầu **và** trạng thái chưa đổi → gửi lại push với tiền tố "Nhắc lại: ".
 3. **Sau 15 phút**: nếu vẫn chưa xem → gửi tin Telegram vào nhóm vận hành + push cho **tài khoản dự phòng** (cấu hình ở setting `xeca-khovan.notify.backup.xeca` / `.3pl`).
 
@@ -382,18 +429,87 @@ Hệ thống kiểm tra SLA mỗi 5 phút. Cảnh báo gửi qua Telegram:
 
 ---
 
+## 12. Cấu hình Telegram
+
+Tin Telegram gửi vào **nhóm vận hành XECA** và **nhóm của từng kho trung chuyển**. Chưa cấu hình thì hệ thống bỏ qua, không lỗi.
+
+1. **Tạo bot:** trên Telegram chat với **@BotFather** → `/newbot` → lưu **token**.
+2. **Khai báo bot:** *Hệ thống → Service Providers* → tạo bản ghi **id `telegram`**, class **`telegram`**, cấu hình:
+   ```json
+   {"baseURL": "https://api.telegram.org", "token": "<TOKEN>", "webhook_token": "", "parse_mode": "Markdown"}
+   ```
+3. **Thêm bot vào các nhóm** (nhóm XECA và nhóm của từng đối tác).
+4. **Nhóm của kho** — ở màn *Kho trung chuyển*, chọn kho:
+   - **Ghép nhóm** (khuyên dùng): bấm **Ghép nhóm** → màn hình hiện lệnh `/pair@<tên bot> <mã 6 số>` → dán lệnh vào nhóm Telegram trong **10 phút** → bot trả lời "✅ Đã ghép nhóm này với kho trung chuyển …" và chat_id tự điền.
+   - Hoặc **Tìm nhóm**: liệt kê các nhóm bot thấy trong 24 giờ qua → **Chọn** → **Lưu**. Nhóm không hiện: gõ `/chatid@<tên bot>` trong nhóm rồi bấm **Tìm nhóm** lại.
+5. **Nhóm vận hành XECA:** dùng **Tìm nhóm** để lấy chat_id rồi đặt vào setting **`xeca-khovan.telegram.ops_group`** (*Hệ thống → Cài đặt*).
+6. **Mạng:** máy chủ phải gọi được `api.telegram.org`.
+
+---
+
+## 13. Lưu ảnh và file đính kèm
+
+Ảnh tài xế chụp, file đính kèm, mẫu in mặc định lưu trên đĩa máy chủ. Khi chạy nhiều máy chủ (production), phải lưu lên **kho lưu trữ ngoài** (Google Cloud Storage, AWS S3 hoặc MinIO):
+
+- *Hệ thống → Service Providers* → tạo bản ghi **id `file-storage`**, class **`object-storage`**:
+  ```json
+  {"driver": "minio", "endPoint": "<máy chủ>", "port": 443, "useSSL": true, "region": "us-east-1",
+   "accessKey": "<khoá>", "secretKey": "<bí mật>", "bucket": "<bucket>", "prefix": "", "signedUrlTtl": 900}
+  ```
+  `driver` là `gcs`, `s3` hoặc `minio`. Bucket phải tạo trước. Bấm **Test** để kiểm tra ghi → đọc → ký URL → xoá.
+- Khoảng 1 phút sau, mọi máy chủ chuyển sang lưu ngoài. Ảnh cũ vẫn mở được; muốn đẩy ảnh cũ lên bucket: `node scripts/xk/storage-sync.js --dryrun` rồi chạy không `--dryrun`.
+- Khi lưu ngoài, **trình quản lý file (elFinder) tắt**; ô chọn ảnh đại diện tải thẳng lên máy chủ.
+
+---
+
+## 14. Tài khoản demo
+
+Tạo nhanh mỗi vai trò mặc định một tài khoản để thử (`demo.vanhanh-xeca`, `demo.vanhanh-doitac`, `demo.taixe-xeca`, `demo.taixe-doitac`, `demo.lilog`, `demo.quantri`):
+
+```bash
+node scripts/xk/demo.js --yes --hub <MÃ_KHO>          # mật khẩu ngẫu nhiên, in ra 1 lần
+node scripts/xk/demo.js --yes --reset --password '<mk>' # đặt lại mật khẩu
+```
+
+- `--hub`: gán vận hành đối tác + tài xế đối tác demo vào kho đó.
+- Chạy lại nhiều lần an toàn (đã có thì giữ nguyên). Trên DB không phải `*_test` phải có `--yes`.
+
+---
+
 ## Phụ lục: Bảng quyền XECA
 
-| Mã quyền | Mô tả | Vai trò thường gán |
+### Quyền theo bước
+
+| Quyền | Bước · thao tác | Vai trò mặc định |
 |---|---|---|
-| `kv_view` | Xem yêu cầu vận chuyển | Tất cả người dùng XECA |
-| `kv_integration` | Tích hợp — nhận yêu cầu từ Lilog BTCOM | XECA - Lilog BTCOM |
-| `kv_ops_xeca` | Vận hành XECA (phân công tài xế Hà Nội) | Vai trò vận hành XECA |
-| `kv_ops_3pl` | Vận hành đối tác (xác nhận, nhập kho, gom chuyến) | Vai trò vận hành đối tác |
-| `kv_driver` | Tài xế — đăng nhập app tài xế | Mọi vai trò tài xế |
-| `kv_driver_xeca` | Tài xế XECA — chặng Hà Nội (bước 6–8) | XECA - Tài xế XECA |
-| `kv_driver_3pl` | Tài xế đối tác — bến, xe khách, kho, giao bưu điện (bước 4, 9–11, 17–19) | XECA - Tài xế đối tác |
-| `kv_manage` | Quản trị XECA Kho vận (quản lý kho trung chuyển, xem tất cả) | Admin, quản trị viên XECA |
+| `kv_b01_ingest` | b1/b14 · Nhận, sửa, huỷ yêu cầu từ Lilog BTCOM | Lilog BTCOM |
+| `kv_b03_confirm`, `kv_b03_reject`, `kv_b03_reassign_sn` | b3 · Xác nhận / từ chối / đổi tài xế đối tác | Vận hành đối tác |
+| `kv_b04_schedule` | b4 · Tài xế đối tác hẹn giờ lấy hàng | Tài xế đối tác |
+| `kv_b05_assign_hn` | b5 · Phân công tài xế XECA | Vận hành XECA |
+| `kv_b06_accept_hn`, `kv_b06_decline_hn` | b6 · Tài xế XECA nhận / từ chối việc | Tài xế XECA |
+| `kv_b07_pick_up` | b7 · Nhận hàng tại kho tổng BTCOM | Tài xế XECA |
+| `kv_b08_request_handover` | b8 · Yêu cầu bàn giao tại bến | Tài xế XECA |
+| `kv_b09_receive_handover`, `kv_b09_refuse_handover` | b9 · Nhận / từ chối nhận tại bến | Tài xế đối tác |
+| `kv_b10_start_transit` | b10 · Bắt đầu chở về kho trung chuyển | Tài xế đối tác |
+| `kv_b11_request_stock_in` | b11 · Tới kho, yêu cầu nhập | Tài xế đối tác |
+| `kv_b12_stock_in` | b12–b13 · Nhập kho trung chuyển | Vận hành đối tác |
+| `kv_b15_confirm`, `kv_b15_reject`, `kv_b15_propose_lot_change` | b15 · Xác nhận / từ chối / đề xuất đổi lô | Vận hành đối tác |
+| `kv_b16_assign_trip`, `kv_b16_unassign_trip` | b16 · Gắn / gỡ yêu cầu khỏi chuyến | Vận hành đối tác |
+| `kv_b16_manage_trip` | b16 · Tạo, sửa, đóng chuyến | Vận hành đối tác |
+| `kv_b17_mark_printed` | b17 · In tờ khai | Vận hành đối tác |
+| `kv_b17_ship` | b17 · Xuất kho trung chuyển | Tài xế đối tác |
+| `kv_b18_deliver` | b18 · Giao bưu điện | Tài xế đối tác |
+| `kv_b19_complete` | b19 · Hoàn tất, nộp biên bản | Tài xế đối tác |
+| `kv_b20_archive` | b20 · Lưu trữ | Vận hành đối tác |
+
+### Quyền chung
+
+| Quyền | Ý nghĩa |
+|---|---|
+| `kv_view` | Xem yêu cầu, chuyến của chủ hàng được gán (người thuộc kho: mọi chủ hàng của kho) |
+| `kv_view_all` | Xem yêu cầu, chuyến của mọi chủ hàng (người thuộc kho vẫn chỉ trong kho của mình) |
+| `kv_driver` | Dùng app tài xế — thấy việc được giao cho mình |
+| `kv_manage` | Quản trị cấu hình: kho trung chuyển, người thuộc kho, nhóm Telegram, outbox, thiết bị |
 
 ### Quyền hệ thống Lilog (dùng cho quản trị)
 
