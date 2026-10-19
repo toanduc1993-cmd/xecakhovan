@@ -27,7 +27,12 @@ export CTX=gke_xeca-prd-21092023_asia-southeast1-a_xeca-prd-gke NS=xeca-khovan
 ```bash
 gcloud sql users create xeca_khovan --instance=database-xeca-prd-1 --project=$PROJECT --password='<mật khẩu>'
 gcloud sql databases create xeca_khovan --instance=database-xeca-prd-1 --project=$PROJECT
-# Rồi bằng user postgres: ALTER DATABASE xeca_khovan OWNER TO xeca_khovan;
+# Rồi bằng user postgres (Cloud SQL Studio hoặc psql). postgres trên Cloud SQL không phải superuser thật:
+# phải là thành viên role xeca_khovan mới đổi chủ được ("must be member of role").
+#   GRANT xeca_khovan TO postgres;
+#   ALTER DATABASE xeca_khovan OWNER TO xeca_khovan;
+#   REVOKE xeca_khovan FROM postgres;
+# PG15: schema public thuộc pg_database_owner -> chủ DB tạo được bảng và extension pg_trgm (setup-db.sh cần).
 ```
 
 **2. Bucket + khoá HMAC** cho provider `file-storage`:
