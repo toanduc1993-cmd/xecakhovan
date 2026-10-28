@@ -1,71 +1,88 @@
 /**
- * Quy tắc SLA (SPEC mục 7, URD 6.5). Hàm thuần — job SLA trong worker.js gọi evaluate().
- * Giờ làm việc 07:00–19:00 theo giờ hệ thống (process.env.TZ = Asia/Ho_Chi_Minh, đặt ở config/).
+ * Quy tắc nhắc và cảnh báo (YCBS-01 §9.3, SPEC-ycbs01 §10.3). Hàm thuần — job SLA trong worker.js gọi evaluate().
+ * Giờ làm việc theo lib/calendar.js (thứ Hai – thứ Bảy 07:00–19:00, trừ ngày lễ). Mốc "đang về kho quá 18 giờ" và các mốc tính
+ * theo phút tính liên tục (D11).
+ *
+ * Mỗi cảnh báo gửi một lần cho mỗi (yêu cầu, quy tắc, mốc) — bảng kv_alert (worker.runSla). milestone mặc định = thời điểm vào
+ * trạng thái hiện tại (vào lại trạng thái thì nhắc lại); quy tắc nhắc hằng ngày dùng ngày làm milestone.
+ * targets: nhóm Telegram nhận — xeca (nhóm XECA), hub (nhóm kho), btcom (nhóm chủ hàng); driver: thông báo đẩy tài xế đối tác.
  */
 const {S, LEG} = require('./state-machine');
+const calendar = require('./calendar');
 
-const WORK_START_H = 7;
-const WORK_END_H = 19;
 const HOUR = 3600 * 1000;
 const MINUTE = 60 * 1000;
+const DAY_WORK = (calendar.WORK_END_H - calendar.WORK_START_H) * HOUR;
 
-/** Số ms làm việc (07:00–19:00 mỗi ngày) giữa start và end. */
-function workingMsBetween(start, end){
-    const s = new Date(start).getTime();
-    const e = new Date(end).getTime();
-    if (e <= s) return 0;
-    let total = 0;
-    // duyệt theo ngày — tối đa vài chục vòng cho khoảng thời gian thực tế
-    const day = new Date(s);
-    day.setHours(0, 0, 0, 0);
-    while (day.getTime() < e){
-        const ws = new Date(day); ws.setHours(WORK_START_H, 0, 0, 0);
-        const we = new Date(day); we.setHours(WORK_END_H, 0, 0, 0);
-        const a = Math.max(s, ws.getTime());
-        const b = Math.min(e, we.getTime());
-        if (b > a) total += b - a;
-        day.setDate(day.getDate() + 1);
-    }
-    return total;
+const statusAt = r => (r.meta && r.meta.status_at) || r.updated_at;
+
+const RULES = [
+    {id: 'confirm_remind', working: true, limit_ms: 2 * HOUR, targets: ['hub'],
+        applies: r => r.status === S.WAITING_CONFIRM, text: 'Chờ đối tác xác nhận quá 2 giờ làm việc'},
+    {id: 'confirm_alert', working: true, limit_ms: 4 * HOUR, targets: ['hub', 'xeca'],
+        applies: r => r.status === S.WAITING_CONFIRM, text: 'CẢNH BÁO: đối tác chưa xác nhận sau 4 giờ làm việc — XECA liên hệ'},
+    {id: 'schedule_remind', working: true, limit_ms: 2 * HOUR, targets: ['hub', 'driver'],
+        applies: r => r.leg === LEG.HN_TO_SN && r.status === S.CONFIRMED, text: 'Tài xế đối tác chưa chốt lịch nhận sau 2 giờ làm việc'},
+    {id: 'assign_remind', working: true, limit_ms: 2 * HOUR, targets: ['xeca'],
+        applies: r => r.leg === LEG.HN_TO_SN && r.status === S.SCHEDULED, text: 'Chưa phân công tài xế XECA sau 2 giờ làm việc'},
+    {id: 'assign_alert', working: true, limit_ms: 4 * HOUR, targets: ['xeca'],
+        applies: r => r.leg === LEG.HN_TO_SN && r.status === S.SCHEDULED, text: 'CẢNH BÁO: chưa phân công tài xế XECA sau 4 giờ làm việc'},
+    {id: 'tokhai_15m', working: false, limit_ms: 15 * MINUTE, targets: ['xeca', 'btcom'],
+        since: r => r.shipped_at, milestone: r => `report-${r.shipped_report_no}`,
+        applies: r => r.leg === LEG.HN_TO_SN && r.status === S.HN_ACCEPTED && r.shipped_at && !r.has_tokhai,
+        text: 'Kho tổng đã xuất kho 15 phút nhưng chưa in tờ khai — xe chưa rời kho'},
+    {id: 'handover_30m', working: false, limit_ms: 30 * MINUTE, targets: ['xeca', 'hub'],
+        since: r => r.pickup_time, milestone: r => `pickup-${new Date(r.pickup_time).toISOString()}`,
+        applies: r => r.leg === LEG.HN_TO_SN && [S.PICKED_UP, S.AWAITING_HANDOVER].includes(r.status) && r.pickup_time,
+        text: 'Quá giờ hẹn nhận tại bến 30 phút'},
+    {id: 'transit_18h', working: false, limit_ms: 18 * HOUR, targets: ['xeca', 'hub'],
+        applies: r => r.status === S.IN_TRANSIT, text: 'Đang về kho quá 18 giờ'},
+    {id: 'two_copies_2d', working: true, limit_ms: 2 * DAY_WORK, targets: ['hub', 'xeca'],
+        applies: r => r.leg === LEG.SN_TO_POST && r.status === S.COMPLETED, text: 'Hoàn tất giao 2 ngày làm việc nhưng chưa nhận 02 liên'},
+    {id: 'returned_1d', working: true, limit_ms: DAY_WORK, targets: ['btcom', 'xeca'],
+        applies: r => r.leg === LEG.SN_TO_POST && r.status === S.RETURNED,
+        text: 'Hàng trả về kho 1 ngày làm việc chưa có quyết định của BTCOM (hạn 02 ngày làm việc — D10)'},
+    // Thiếu hạn dùng sau nhập kho: nhắc nhóm BTCOM hằng ngày tới khi Lilog báo lại (YCBS-01 §5.5).
+    {id: 'missing_expiry_daily', working: false, limit_ms: 0, targets: ['btcom', 'xeca'], daily: true,
+        applies: r => r.leg === LEG.HN_TO_SN && r.status === S.CLOSED && Number(r.missing_expiry_lines) > 0,
+        text: 'Dòng hàng thiếu hạn sử dụng — BTCOM bổ sung trên Lilog'},
+];
+
+function vnDay(d){
+    return new Date(new Date(d).getTime() + 7 * HOUR).toISOString().slice(0, 10);
 }
 
 /**
- * Quy tắc: {id, applies(req), since(req) -> Date, limit_ms, working: bool, level, text}
- * since = thời điểm vào trạng thái hiện tại (status_at do transition ghi vào meta).
- */
-const RULES = [
-    {id: 'confirm_2h', level: 'remind', working: true, limit_ms: 2 * HOUR,
-        applies: r => r.status === S.WAITING_CONFIRM, text: 'Đối tác chưa xác nhận sau 2 giờ làm việc'},
-    {id: 'confirm_4h', level: 'alert', working: true, limit_ms: 4 * HOUR,
-        applies: r => r.status === S.WAITING_CONFIRM, text: 'Đối tác chưa xác nhận sau 4 giờ làm việc — XECA liên hệ'},
-    {id: 'schedule_2h', level: 'remind', working: true, limit_ms: 2 * HOUR,
-        applies: r => r.leg === LEG.HN_TO_SN && r.status === S.CONFIRMED, text: 'Tài xế đối tác chưa chốt lịch nhận sau 2 giờ'},
-    {id: 'handover_30m', level: 'alert', working: false, limit_ms: 30 * MINUTE,
-        applies: r => r.status === S.AWAITING_HANDOVER, text: 'Chờ bàn giao tại bến quá 30 phút'},
-    {id: 'transit_18h', level: 'alert', working: false, limit_ms: 18 * HOUR,
-        applies: r => r.status === S.IN_TRANSIT, text: 'Xe khách chưa về kho sau 18 giờ'},
-    {id: 'archive_2d', level: 'alert', working: false, limit_ms: 48 * HOUR,
-        applies: r => r.status === S.COMPLETED, text: 'Chưa nộp biên bản sau 2 ngày'},
-];
-
-/**
- * @param {object} req kv_request (có meta.status_at, meta.sla)
+ * @param {object} req kv_request (+ has_tokhai, missing_expiry_lines do worker nạp)
  * @param {Date} now
- * @returns {Array<{rule, text, level}>} các cảnh báo cần gửi (chưa gửi trước đó cho trạng thái này)
+ * @param {Set<string>} [holidays]
+ * @returns {Array<{rule, milestone, text, targets}>}
  */
-function evaluate(req, now){
-    const meta = req.meta || {};
-    const since = meta.status_at ? new Date(meta.status_at) : new Date(req.updated_at);
-    const sent = (meta.sla && meta.sla[req.status]) || [];
+function evaluate(req, now, holidays){
     const due = [];
     for (const rule of RULES){
-        if (!rule.applies(req) || sent.includes(rule.id)) continue;
-        const elapsed = rule.working ? workingMsBetween(since, now) : now.getTime() - since.getTime();
+        if (!rule.applies(req)) continue;
+        if (rule.daily){
+            // Nhắc trong giờ làm việc, mỗi ngày một lần.
+            if (!calendar.isWorkingDay(now, holidays) || now.getHours() < calendar.WORK_START_H || now.getHours() >= calendar.WORK_END_H) continue;
+            due.push({rule: rule.id, milestone: `day-${vnDay(now)}`, text: rule.text, targets: rule.targets});
+            continue;
+        }
+        const since = new Date(rule.since ? rule.since(req) : statusAt(req));
+        if (Number.isNaN(since.getTime())) continue;
+        const elapsed = rule.working ? calendar.workingMsBetween(since, now, holidays) : now.getTime() - since.getTime();
         if (elapsed >= rule.limit_ms){
-            due.push({rule: rule.id, text: rule.text, level: rule.level});
+            const milestone = rule.milestone ? rule.milestone(req) : `${req.status}-${since.toISOString()}`;
+            due.push({rule: rule.id, milestone, text: rule.text, targets: rule.targets});
         }
     }
     return due;
 }
 
-module.exports = {workingMsBetween, evaluate, RULES};
+const SLA_STATUSES = [...new Set([S.WAITING_CONFIRM, S.CONFIRMED, S.SCHEDULED, S.HN_ACCEPTED, S.PICKED_UP, S.AWAITING_HANDOVER,
+    S.IN_TRANSIT, S.COMPLETED, S.RETURNED, S.CLOSED])];
+
+// Tương thích tên cũ: workingMsBetween không ngày lễ.
+const workingMsBetween = (start, end) => calendar.workingMsBetween(start, end);
+
+module.exports = {evaluate, RULES, SLA_STATUSES, workingMsBetween};

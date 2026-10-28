@@ -29,10 +29,13 @@ describe('Ingest envelope schema', () => {
         assert.throws(() => assertValid('ingest', envelope({hacker: 1})), /VALIDATION/);
     });
 
-    it('should reject non-positive quantity/weight and bad dates', () => {
+    it('should reject negative quantity and bad dates (qty 0 allowed: stock_shipped after adjustment — ingest checks qty > 0 on create)', () => {
         const e = envelope();
-        e.payload.lines[0].qty = 0;
+        e.payload.lines[0].qty = -1;
         assert.throws(() => assertValid('ingest', e), /VALIDATION/);
+        const z = envelope();
+        z.payload.lines[0].qty = 0;
+        assert.doesNotThrow(() => assertValid('ingest', z));
         const e2 = envelope();
         e2.payload.requested_date = '02/10/2026';
         assert.throws(() => assertValid('ingest', e2), /VALIDATION/);

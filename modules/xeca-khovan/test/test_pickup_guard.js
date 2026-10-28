@@ -1,44 +1,48 @@
-const { describe, it } = require('node:test');
+/**
+ * transition.js — quy tắc dùng chung khi thao tác (YCBS-01). Chặn b8–b12 khi Lilog chưa xuất kho đã bỏ: Lilog xuất phiếu
+ * chuyển kho TRƯỚC khi tài xế nhận hàng (D08), điều kiện nằm ở guard pick_up (test_state_machine).
+ */
+const {describe, it} = require('node:test');
 const assert = require('node:assert/strict');
+const {effectiveTime, versionLess, grantedFn} = require('../lib/transition');
 
-const sm = require('../lib/state-machine');
-const { afterPickup, assertPickupSynced } = require('../lib/transition');
+describe('Giờ thao tác khi ngoại tuyến (YCBS-01 §12.1)', () => {
+    const NOW = new Date('2026-10-23T09:00:00+07:00');
 
-function fakeClient(row){
-    return { query: async () => ({ rows: row ? [row] : [] }) };
-}
-
-const action = name => Object.values(sm.ACTIONS).find(a => a.leg === sm.LEG.HN_TO_SN && a.name === name);
-
-// Sự cố TRF.2610.0004: Lilog xuất 1/2 dòng ở b7 nhưng tài xế vẫn đi tới b12 (SPEC §3.1).
-describe('Chặng 1 — chặn b8–b12 khi Lilog chưa xuất kho xong ở b7', () => {
-    it('should áp dụng cho đúng các action b8–b12 của chặng 1', () => {
-        const blocked = Object.values(sm.ACTIONS).filter(afterPickup).map(a => a.name).sort();
-        assert.deepEqual(blocked, ['receive_handover', 'refuse_handover', 'request_handover', 'request_stock_in', 'start_transit', 'stock_in']);
+    it('should use the device action time when the device clock is within 5 minutes of the server', () => {
+        const r = effectiveTime({client_time: '2026-10-23T08:00:00+07:00', device_now: '2026-10-23T09:03:00+07:00'}, NOW);
+        assert.equal(r.at.toISOString(), new Date('2026-10-23T08:00:00+07:00').toISOString());
+        assert.equal(r.flag, false);
+        assert.equal(r.skew, 3 * 60 * 1000);
     });
 
-    it('should NOT chặn b7 và các bước trước, cũng như chặng 2', () => {
-        assert.equal(afterPickup(action('pick_up')), false);
-        assert.equal(afterPickup(action('confirm')), false);
-        assert.equal(Object.values(sm.ACTIONS).filter(a => a.leg === sm.LEG.SN_TO_POST).some(afterPickup), false);
+    it('should fall back to server time and flag when the device clock is off by more than 5 minutes', () => {
+        const r = effectiveTime({client_time: '2026-10-23T08:00:00+07:00', device_now: '2026-10-23T09:10:00+07:00'}, NOW);
+        assert.equal(r.at, NOW);
+        assert.equal(r.flag, true);
     });
 
-    it('should cho đi tiếp khi picked_up đã gửi Lilog thành công', async () => {
-        await assertPickupSynced(fakeClient({ status: 'sent', last_error: null }), 'r1');
+    it('should use server time when no client time is sent', () => {
+        assert.equal(effectiveTime({}, NOW).at, NOW);
     });
+});
 
-    it('should reject với WAITING_SOURCE khi picked_up còn pending, kèm lỗi phía Lilog', async () => {
-        await assert.rejects(
-            assertPickupSynced(fakeClient({ status: 'pending', last_error: 'Lilog BTCOM trả HTTP 500' }), 'r1'),
-            e => e.code === 'WAITING_SOURCE' && e.details.some(d => d.includes('HTTP 500')));
+describe('Buộc cập nhật app (YCBS-01 §12.3)', () => {
+    it('should compare semantic versions', () => {
+        assert.equal(versionLess('1.0.0', '1.1.0'), true);
+        assert.equal(versionLess('1.1.0', '1.1.0'), false);
+        assert.equal(versionLess('1.10.0', '1.9.9'), false);
+        assert.equal(versionLess('1.0.0+6', '1.0.1'), true);
     });
+});
 
-    it('should reject với WAITING_SOURCE khi picked_up đã dead', async () => {
-        await assert.rejects(assertPickupSynced(fakeClient({ status: 'dead', last_error: null }), 'r1'),
-            e => e.code === 'WAITING_SOURCE' && e.details.length === 1);
-    });
-
-    it('should không chặn khi chưa có sự kiện picked_up (dữ liệu cũ trước khi có outbox)', async () => {
-        await assertPickupSynced(fakeClient(null), 'r1');
+describe('Quyền bước cấp tường minh — Quản trị không thao tác nghiệp vụ (T5, D06)', () => {
+    const db = {app: {auth: {permissionKey: {kv_b03_confirm: 3}}}};
+    it('should ignore the admin flag and read only role grants', () => {
+        const admin = {admin: true, permissions: {get: () => false}};
+        assert.equal(grantedFn(db, admin)('kv_b03_confirm'), false);
+        const ops = {permissions: {get: k => k === 3}};
+        assert.equal(grantedFn(db, ops)('kv_b03_confirm'), true);
+        assert.equal(grantedFn(db, ops)('kv_unknown'), false);
     });
 });

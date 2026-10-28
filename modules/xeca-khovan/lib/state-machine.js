@@ -7,7 +7,11 @@
  *  - guard trả về errors (mảng chuỗi) — rỗng nghĩa là hợp lệ.
  *
  * deps (do lib/transition.js nạp): {lines, ref_qty: Map(line_id -> qty mốc tham chiếu), trip,
- *   trip_weight, geo: {station, warehouse, radius_m}, now: Date, is_driver: bool}
+ *   trip_weight, geo: {station, warehouse, radius_m}, now: Date (giờ máy chủ), at: Date (giờ thao tác — giờ máy nếu lệch
+ *   ≤ 5 phút, YCBS-01 §12.1), docs: {tokhai, px, bbcl} chứng từ hiện hành, handover_code, px_errors}
+ *
+ * Tác dụng phụ ngoài trạng thái do guard KHAI BÁO, transition.js thực hiện trong cùng transaction (SPEC-ycbs01 §5):
+ *   docs: [{kind, op}] (lib/documents.js), charge: {kind} (lib/billing.js), line_flags: Map(line_id -> {stock_in_status, missing_expiry})
  */
 const crypto = require('crypto');
 const {distanceMeters} = require('./geo');
@@ -37,28 +41,44 @@ const S = {
     CANCELLED: 'cancelled',
 };
 
-const STATUS_TEXT = {
-    waiting_confirm: 'Chờ đối tác xác nhận',
-    confirmed: 'Đối tác đã xác nhận',
-    rejected: 'Đối tác từ chối',
+/**
+ * Bảng trạng thái duy nhất (YCBS-01 §10, YC1-14): mọi màn hình, thông báo, app, mẫu in, sự kiện dùng đúng các tên này.
+ * {p} = tên đối tác của kho trung chuyển (Sao Nghệ, Văn Minh… — ADR XK-0006); statusText() điền vào.
+ */
+const STATUS_TEXT_TPL = {
+    waiting_confirm: 'Chờ {p} xác nhận',
+    confirmed: '{p} đã xác nhận',
+    rejected: '{p} từ chối',
     scheduled: 'Đã có lịch nhận',
     hn_assigned: 'Đã phân công tài xế XECA',
     hn_accepted: 'Tài xế XECA đã nhận việc',
     picked_up: 'Đang chuyển ra bến',
-    awaiting_handover: 'Chờ đối tác nhận tại bến',
-    handed_over: 'Đối tác đã nhận tại bến',
+    awaiting_handover: 'Chờ {p} nhận tại bến',
+    handed_over: '{p} đã nhận tại bến',
     handover_refused: 'Từ chối nhận tại bến',
-    in_transit: 'Đang về kho trung chuyển',
+    in_transit: 'Đang về kho {p}',
     awaiting_stock_in: 'Chờ nhập kho',
-    closed: 'Đã nhập kho trung chuyển',
+    closed: 'Đã nhập kho {p}',
     assigned: 'Đã gán tài xế giao',
     shipped: 'Đã xuất kho – đang giao',
     delivered: 'Đã giao – chờ biên bản',
     returned: 'Trả về kho',
     completed: 'Hoàn tất',
-    archived: 'Đã lưu biên bản',
+    archived: 'Đã nhận 02 liên',
     cancelled: 'Đã huỷ',
 };
+
+/** Nhãn trạng thái; [partner] = đối tác của kho trung chuyển (mặc định "đối tác"). */
+function statusText(status, partner){
+    const tpl = STATUS_TEXT_TPL[status];
+    if (!tpl) return status;
+    const p = String(partner || '').trim() || 'đối tác';
+    const text = tpl.replace('{p}', p);
+    return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// Nhãn không có tên đối tác cụ thể (nơi chưa biết kho trung chuyển).
+const STATUS_TEXT = Object.fromEntries(Object.keys(STATUS_TEXT_TPL).map(k => [k, statusText(k)]));
 
 // Trạng thái từ đó trở đi nguồn (Lilog BTCOM) không được sửa/huỷ nữa (URD b1, b14).
 const LOCKED_FROM = {
@@ -73,7 +93,9 @@ const ROLE = {
     DRV_SN: 'drv_sn',   // Tài xế đối tác (= sn_driver chặng 1, = trip.driver chặng 2)
 };
 
-const PHOTO_KINDS = ['goods', 'receipt', 'damage', 'other'];
+// tokhai: ảnh tờ khai gửi hàng đã ký (b7, D07).
+const PHOTO_KINDS = ['goods', 'receipt', 'tokhai', 'damage', 'other'];
+const MAX_PHOTOS = 10; // YCBS-01 §12.4
 const HOUR = 3600 * 1000;
 const MINUTE = 60 * 1000;
 
@@ -167,6 +189,81 @@ function newHandoverCode(){
     return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
 }
 
+/**
+ * Mã bàn giao 6 số dẫn xuất (SPEC-ycbs01 T4): HMAC(khoá máy chủ, id yêu cầu ‖ số tờ khai). Server tính sẵn, trả cho tài xế XECA
+ * trong chi tiết; tài xế đối tác chỉ nhận handoverHash() để kiểm khi cả hai bên ngoại tuyến (YCBS-01 §5.4).
+ */
+function handoverCode(secret, requestId, tokhaiNo){
+    const mac = crypto.createHmac('sha256', String(secret)).update(`${requestId}|${tokhaiNo || ''}`).digest();
+    return String(mac.readUInt32BE(0) % 1000000).padStart(6, '0');
+}
+
+function handoverHash(code, requestId){
+    return crypto.createHash('sha256').update(`${code}|${requestId}`).digest('hex');
+}
+
+function photosOfKind(input, kind){
+    return photosOf(input).filter(p => p.kind === kind);
+}
+
+/** Thời điểm thao tác dùng cho quy tắc giờ (YCBS-01 §12.1). */
+function actAt(deps){
+    return deps.at || deps.now;
+}
+
+function isoDate(d){
+    const t = new Date(d.getTime() + 7 * 3600 * 1000); // ngày theo giờ Việt Nam
+    return t.toISOString().slice(0, 10);
+}
+
+/**
+ * b12 (YCBS-01 §5.5): lô và hạn dùng chỉ đọc từ Lilog — từ chối dữ liệu gửi lên có lot/expired_date. Vận hành chỉ nhập số
+ * thực nhập + lý do, đánh dấu dòng hỏng (damaged + ảnh). Dòng hết hạn (HSD trước ngày nhập) / hỏng: không nhập kho (qty 0),
+ * có biên bản. Dòng thiếu HSD: vẫn nhập, gắn cờ. Dòng thiếu lô: chặn (BTCOM xử lý trên Lilog).
+ */
+function stockInGuard(req, input, deps){
+    const given = Array.isArray(input.lines) ? input.lines : [];
+    const errors = [];
+    if (given.some(l => l.lot !== undefined || l.expired_date !== undefined || l.mfg_date !== undefined)){
+        return {errors: ['Lô và hạn dùng lấy từ Lilog, không nhập ở bước 12']};
+    }
+    const byId = new Map(given.map(l => [l.request_line, l]));
+    const today = isoDate(actAt(deps));
+    const flags = new Map();
+    const adjusted = [];
+    let notStocked = false;
+    for (const line of deps.lines){
+        const l = byId.get(line.id);
+        if (isBlank(line.lot)) errors.push(`Dòng ${line.product_code}: thiếu lô từ Lilog — BTCOM bổ sung trên Lilog`);
+        const exp = line.expired_date ? String(line.expired_date).slice(0, 10) : null;
+        if (exp && exp < today){
+            flags.set(line.id, {stock_in_status: 'expired', missing_expiry: false});
+            adjusted.push(Object.assign({}, l || {request_line: line.id}, {qty: 0, reason: (l && l.reason) || `Hết hạn ${exp}`}));
+            notStocked = true;
+            continue;
+        }
+        if (l && l.damaged){
+            if (isBlank(l.reason)) errors.push(`Dòng ${line.product_code} hỏng: phải mô tả`);
+            flags.set(line.id, {stock_in_status: 'damaged', missing_expiry: !exp});
+            adjusted.push(Object.assign({}, l, {qty: 0}));
+            notStocked = true;
+            continue;
+        }
+        flags.set(line.id, {stock_in_status: null, missing_expiry: !exp});
+        if (l) adjusted.push(l);
+    }
+    const r = checkLines({lines: adjusted.map(({damaged, ...rest}) => rest), photos: input.photos}, deps,
+        {refLabel: 'đã nhận tại bến', requirePhotoOnDiff: true});
+    for (const [id, f] of flags){
+        const out = r.lines.find(x => x.request_line === id);
+        if (!f.stock_in_status && out && out.qty < Number(deps.ref_qty.get(id) ?? out.qty)) f.stock_in_status = 'short';
+        if (!f.stock_in_status) f.stock_in_status = 'stocked';
+    }
+    if (notStocked && !photosOf(input).length) errors.push('Dòng hết hạn / hỏng không nhập kho: bắt buộc ảnh');
+    const docs = (r.hasDiff || notStocked) ? [{kind: 'bbcl', op: 'create', step: 12}] : [];
+    return {errors: errors.concat(r.errors), lines: r.lines, line_flags: flags, docs};
+}
+
 // ─── định nghĩa action ────────────────────────────────────────────────────────
 
 const ACTIONS = {};
@@ -182,7 +279,8 @@ def(LEG.HN_TO_SN, 'confirm', {
         const errors = [];
         if (!input.sn_driver) errors.push('Phải chọn tài xế đối tác nhận hàng tại bến');
         else if (!deps.drivers_ok) errors.push('Người được chọn không phải Tài xế đối tác của kho trung chuyển này (cần quyền b9, cùng kho trung chuyển)');
-        return {errors, patch: {sn_driver: input.sn_driver}};
+        const r = receiverPatch(input, deps);
+        return {errors: errors.concat(r.errors), patch: Object.assign({sn_driver: input.sn_driver}, r.patch)};
     },
 });
 def(LEG.HN_TO_SN, 'reject', {
@@ -199,6 +297,35 @@ def(LEG.HN_TO_SN, 'reassign_sn', {
         return {errors, patch: {sn_driver: input.sn_driver, pickup_time: null}};
     },
 });
+// Người nhận tại bến (YCBS-01 §5.1): BTCOM nhập trên Lilog hoặc Vận hành đối tác nhập ở b3; bắt buộc trước b6.
+function receiverPatch(input, deps){
+    const r = input.receiver;
+    if (!r) return {errors: [], patch: {}};
+    const errors = [];
+    const patch = {receiver_changed_at: deps.now.toISOString()};
+    if (r.name !== undefined) patch.receiver_name = String(r.name || '').trim() || null;
+    if (r.phone !== undefined){
+        const phone = String(r.phone || '').replace(/[\s.]/g, '');
+        if (phone && !/^\+?\d{9,15}$/.test(phone)) errors.push('Số điện thoại người nhận tại bến không hợp lệ');
+        patch.receiver_phone = phone || null;
+    }
+    if (r.time !== undefined){
+        const t = r.time ? new Date(r.time) : null;
+        if (t && Number.isNaN(t.getTime())) errors.push('Giờ hẹn người nhận không hợp lệ');
+        patch.receiver_time = t && !Number.isNaN(t.getTime()) ? t.toISOString() : null;
+    }
+    if (r.note !== undefined) patch.receiver_note = String(r.note || '').trim() || null;
+    return {errors, patch};
+}
+
+def(LEG.HN_TO_SN, 'set_receiver', {
+    step: 3, from: [S.WAITING_CONFIRM, S.CONFIRMED, S.SCHEDULED, S.HN_ASSIGNED], to: null, roles: [ROLE.OPS3], event: null,
+    guard: (req, input, deps) => {
+        if (!input.receiver) return {errors: ['Thiếu thông tin người nhận tại bến']};
+        return receiverPatch(input, deps);
+    },
+});
+
 def(LEG.HN_TO_SN, 'schedule', {
     step: 4, from: [S.CONFIRMED], to: S.SCHEDULED, roles: [ROLE.DRV_SN], event: null,
     guard: (req, input, deps) => {
@@ -207,9 +334,11 @@ def(LEG.HN_TO_SN, 'schedule', {
         if (!t || Number.isNaN(t.getTime())){
             return {errors: ['Phải chọn ngày giờ nhận hàng tại bến']};
         }
-        if (t.getTime() < deps.now.getTime() + 4 * HOUR){
-            errors.push('Giờ nhận phải sau thời điểm hiện tại ít nhất 4 giờ');
+        if (t.getTime() < actAt(deps).getTime() + 4 * HOUR){
+            errors.push('Giờ nhận phải sau thời điểm chốt ít nhất 4 giờ');
         }
+        const busTrip = input.bus_trip === undefined ? undefined : (String(input.bus_trip || '').trim() || null);
+        if (busTrip && busTrip.length > 50) errors.push('Chuyến xe tối đa 50 ký tự');
         if (req.requested_date){
             const want = new Date(req.requested_date);
             const dayMs = 24 * HOUR;
@@ -218,7 +347,9 @@ def(LEG.HN_TO_SN, 'schedule', {
                 errors.push('Ngày nhận lệch quá 1 ngày so với ngày mong muốn: phải ghi lý do');
             }
         }
-        return {errors, patch: {pickup_time: t.toISOString()}};
+        const patch = {pickup_time: t.toISOString()};
+        if (busTrip !== undefined) patch.bus_trip = busTrip;
+        return {errors, patch};
     },
 });
 def(LEG.HN_TO_SN, 'assign_hn', {
@@ -234,26 +365,53 @@ def(LEG.HN_TO_SN, 'assign_hn', {
         } else if (req.pickup_time && t.getTime() > new Date(req.pickup_time).getTime() - 30 * MINUTE){
             errors.push('Giờ có mặt tại bến phải sớm hơn giờ tài xế đối tác nhận ít nhất 30 phút');
         }
+        if (req.pickup_time && actAt(deps).getTime() > new Date(req.pickup_time).getTime() - 30 * MINUTE){
+            errors.push('Phải phân công trước giờ nhận ít nhất 30 phút');
+        }
         return {errors, patch: {hn_driver: input.hn_driver, hn_arrive_time: t ? t.toISOString() : null}};
     },
 });
 def(LEG.HN_TO_SN, 'accept_hn', {
     step: 6, from: [S.HN_ASSIGNED], to: S.HN_ACCEPTED, roles: [ROLE.DRV_HN], event: null,
-    guard: () => ({errors: []}),
+    // Người nhận tại bến bắt buộc trước b6 (YCBS-01 §5.1).
+    guard: req => ({errors: req.receiver_name && req.receiver_phone ? []
+        : ['Chưa có người nhận tại bến (họ tên, số điện thoại) — báo vận hành đối tác nhập ở bước 3']}),
 });
 def(LEG.HN_TO_SN, 'decline_hn', {
     step: 6, from: [S.HN_ASSIGNED], to: S.SCHEDULED, roles: [ROLE.DRV_HN], event: null,
     guard: (req, input) => ({errors: requireReason(input), patch: {hn_driver: null, hn_arrive_time: null}}),
 });
+/**
+ * b7 (YCBS-01 §5.3, D07, D08): Lilog xuất phiếu chuyển kho TRƯỚC, báo XECA (dòng theo lô), thủ kho in tờ khai; tài xế xác nhận
+ * SAU CÙNG — chỉ khi số thực nhận bằng số đã xuất ở mọi dòng, có ảnh hàng và ảnh tờ khai đã ký. Không PIN/OTP.
+ * Xác nhận b7 = bằng chứng đã bàn giao tờ khai (tờ khai -> Đã bàn giao trong cùng transaction).
+ */
 def(LEG.HN_TO_SN, 'pick_up', {
     step: 7, from: [S.HN_ACCEPTED], to: S.PICKED_UP, roles: [ROLE.DRV_HN], event: 'transport_request.picked_up',
     guard: (req, input, deps) => {
-        const r = checkLines(input, deps, {refLabel: 'yêu cầu'});
-        if (photosOf(input).length === 0) r.errors.push('Bắt buộc ít nhất 1 ảnh lô hàng đã lên xe');
-        if (!['pin', 'otp', 'signature'].includes(input.confirm_method)){
-            r.errors.push('Thiếu xác nhận của thủ kho BTCOM (PIN/OTP/chữ ký)');
+        if (!(Number(req.shipped_report_no) > 0)){
+            return {errors: ['Kho tổng BTCOM chưa xuất phiếu chuyển kho trên Lilog — chờ thủ kho xuất kho rồi nhận hàng']};
         }
-        if (isBlank(input.confirm_by)) r.errors.push('Thiếu tên thủ kho BTCOM xác nhận');
+        const tk = deps.docs && deps.docs.tokhai;
+        if (!tk || tk.status !== 'issued'){
+            return {errors: ['Chưa có tờ khai gửi hàng — thủ kho phải in tờ khai trên Lilog trước khi giao hàng']};
+        }
+        const r = checkLines(input, deps, {refLabel: 'đã xuất'});
+        if (r.hasDiff){
+            r.errors.push('Số thực nhận khác số đã xuất — dùng "Báo chênh lệch" để thủ kho điều chỉnh trên Lilog');
+        }
+        if (!photosOfKind(input, 'goods').length) r.errors.push('Bắt buộc ảnh hàng');
+        if (!photosOfKind(input, 'tokhai').length) r.errors.push('Bắt buộc ảnh tờ khai đã ký');
+        return {errors: r.errors, lines: r.lines, docs: [{kind: 'tokhai', op: 'handed_over'}]};
+    },
+});
+def(LEG.HN_TO_SN, 'report_pickup_diff', {
+    step: 7, from: [S.HN_ACCEPTED], to: null, roles: [ROLE.DRV_HN], event: null,
+    guard: (req, input, deps) => {
+        if (!(Number(req.shipped_report_no) > 0)) return {errors: ['Lilog chưa báo xuất kho — chưa có số đã xuất để đối chiếu']};
+        const r = checkLines(input, deps, {refLabel: 'đã xuất'});
+        if (!r.hasDiff) r.errors.push('Không có dòng nào lệch số đã xuất');
+        if (!photosOf(input).length) r.errors.push('Báo chênh lệch phải có ảnh');
         return {errors: r.errors, lines: r.lines};
     },
 });
@@ -261,8 +419,8 @@ def(LEG.HN_TO_SN, 'request_handover', {
     step: 8, from: [S.PICKED_UP], to: S.AWAITING_HANDOVER, roles: [ROLE.DRV_HN], event: null,
     guard: (req, input, deps, ctx) => {
         const errors = checkGeofence(deps.geo.station, input, ctx, deps.geo.radius_m, 'điểm bàn giao tại bến');
-        // App tự sinh mã (hiện được cả khi ngoại tuyến, SPEC §6.3); không gửi thì server sinh.
-        const code = /^\d{6}$/.test(String(input.handover_code || '')) ? String(input.handover_code) : newHandoverCode();
+        // Mã dẫn xuất (T4): app tài xế XECA hiện cùng mã khi ngoại tuyến; chưa có khoá (test) thì sinh ngẫu nhiên.
+        const code = deps.handover_code || (/^\d{6}$/.test(String(input.handover_code || '')) ? String(input.handover_code) : newHandoverCode());
         const handover = {code, step: 8, at: deps.now.toISOString()};
         return {errors, meta: {handover}};
     },
@@ -271,15 +429,26 @@ def(LEG.HN_TO_SN, 'receive_handover', {
     step: 9, from: [S.AWAITING_HANDOVER], to: S.HANDED_OVER, roles: [ROLE.DRV_SN], event: 'transport_request.handed_over',
     guard: (req, input, deps) => {
         const r = checkLines(input, deps, {refLabel: 'đã nhận tại kho tổng', requirePhotoOnDiff: true});
-        const expected = req.meta && req.meta.handover && req.meta.handover.code;
-        if (!isBlank(input.handover_code) && String(input.handover_code) !== String(expected)){
-            r.errors.push('Mã bàn giao không đúng');
-        }
-        return {errors: r.errors, lines: r.lines};
+        const expected = (req.meta && req.meta.handover && req.meta.handover.code) || deps.handover_code;
+        // Mã bàn giao bắt buộc ở b9, kể cả khi hai bên cùng ngoại tuyến (YCBS-01 §5.4).
+        if (isBlank(input.handover_code)) r.errors.push('Phải nhập mã bàn giao 6 số do tài xế XECA đọc');
+        else if (String(input.handover_code) !== String(expected)) r.errors.push('Mã bàn giao không đúng');
+        if (!photosOfKind(input, 'goods').length) r.errors.push('Bắt buộc ảnh hàng');
+        // Lệch số: biên bản chênh lệch điện tử, tài xế XECA xác nhận (confirm_diff_report).
+        return {errors: r.errors, lines: r.lines, docs: r.hasDiff ? [{kind: 'bbcl', op: 'create', step: 9}] : []};
     },
 });
+def(LEG.HN_TO_SN, 'confirm_diff_report', {
+    step: 9, from: [S.HANDED_OVER, S.IN_TRANSIT, S.AWAITING_STOCK_IN, S.CLOSED], to: null, roles: [ROLE.DRV_HN], event: null,
+    guard: (req, input, deps) => {
+        const b = deps.docs && deps.docs.bbcl9;
+        if (!b || b.status !== 'pending') return {errors: ['Không có biên bản chênh lệch tại bến chờ xác nhận']};
+        return {errors: [], docs: [{kind: 'bbcl', op: 'confirm', step: 9}]};
+    },
+});
+// Giai đoạn 2 (YCBS-01 §5.4: "từ chối tại bến" làm ở tài liệu số 02) — không nằm trong role mặc định (phase: 2).
 def(LEG.HN_TO_SN, 'refuse_handover', {
-    step: 9, from: [S.AWAITING_HANDOVER], to: S.HANDOVER_REFUSED, roles: [ROLE.DRV_SN], event: 'transport_request.handover_refused',
+    step: 9, from: [S.AWAITING_HANDOVER], to: S.HANDOVER_REFUSED, roles: [ROLE.DRV_SN], event: 'transport_request.handover_refused', phase: 2,
     guard: (req, input) => {
         const errors = requireReason(input);
         if (photosOf(input).length === 0) errors.push('Từ chối nhận phải có ảnh');
@@ -300,9 +469,17 @@ def(LEG.HN_TO_SN, 'stock_in', {
     step: 12, from: [S.AWAITING_STOCK_IN], to: S.CLOSED, roles: [ROLE.OPS3], event: 'transport_request.stocked_in',
     // b13: hệ thống thông báo + đóng đơn — ghi thêm mốc 13 trong cùng transaction.
     follow_up_step: 13,
-    guard: (req, input, deps) => {
-        const r = checkLines(input, deps, {refLabel: 'đã nhận tại bến', requirePhotoOnDiff: true, requireLot: true});
-        return {errors: r.errors, lines: r.lines};
+    guard: stockInGuard,
+});
+def(LEG.HN_TO_SN, 'report_weight_diff', {
+    step: 12, from: [S.AWAITING_STOCK_IN, S.CLOSED], to: null, roles: [ROLE.OPS3], event: null,
+    guard: (req, input) => {
+        const w = input.weight_report || {};
+        const errors = [];
+        if (isBlank(w.product_code)) errors.push('Chọn mã hàng cân mẫu');
+        if (!(Number(w.sample_qty) > 0) || !(Number(w.sample_kg) > 0)) errors.push('Nhập số lượng cân và khối lượng cân được');
+        if (!photosOf(input).length) errors.push('Phải có ảnh cân');
+        return {errors, meta: {}};
     },
 });
 
@@ -355,9 +532,27 @@ def(LEG.SN_TO_POST, 'unassign_trip', {
     step: 16, from: [S.ASSIGNED], to: S.CONFIRMED, roles: [ROLE.OPS3], event: null,
     guard: () => ({errors: [], patch: {trip: null}, meta: {printed_at: null}}),
 });
-def(LEG.SN_TO_POST, 'mark_printed', {
+// b17 (YCBS-01 §5.7, §7.2): in phiếu xuất kho 03 liên mẫu PX — thay "Đã in phiếu giao". Thiếu dữ liệu in thì chặn.
+def(LEG.SN_TO_POST, 'print_px', {
     step: 17, from: [S.ASSIGNED], to: null, roles: [ROLE.OPS3], event: null,
-    guard: (req, input, deps) => ({errors: [], meta: {printed_at: deps.now.toISOString()}}),
+    guard: (req, input, deps) => {
+        const errors = (deps.px_errors || []).slice();
+        const cur = deps.docs && deps.docs.px;
+        if (cur && cur.status !== 'printed' && cur.status !== 'cancelled'){
+            errors.push('Tài xế đã nhận phiếu — không in lại được ở bước này');
+        }
+        if (cur && cur.status === 'printed' && isBlank(input.reason)) errors.push('In lại phải ghi lý do');
+        return {errors, docs: [{kind: 'px', op: 'print'}]};
+    },
+});
+def(LEG.SN_TO_POST, 'receive_px', {
+    step: 17, from: [S.ASSIGNED], to: null, roles: [ROLE.DRV_SN], event: null,
+    guard: (req, input, deps) => {
+        const px = deps.docs && deps.docs.px;
+        if (!px || px.status !== 'printed') return {errors: ['Vận hành chưa in phiếu xuất kho']};
+        if (!isBlank(input.px_no) && String(input.px_no) !== String(px.no)) return {errors: [`Phiếu quét được (${input.px_no}) không phải phiếu ${px.no}`]};
+        return {errors: [], docs: [{kind: 'px', op: 'received_by_driver'}]};
+    },
 });
 def(LEG.SN_TO_POST, 'ship', {
     step: 17, from: [S.ASSIGNED], to: S.SHIPPED, roles: [ROLE.DRV_SN], event: 'transport_request.shipped',
@@ -372,23 +567,46 @@ def(LEG.SN_TO_POST, 'ship', {
                 break;
             }
         }
-        if (!(req.meta && req.meta.printed_at)) r.errors.push('Vận hành chưa in phiếu giao');
+        const px = deps.docs && deps.docs.px;
+        if (!px || px.status !== 'received_by_driver') r.errors.push('Tài xế chưa nhận phiếu xuất kho 03 liên');
         return {errors: r.errors, lines: r.lines};
     },
 });
 def(LEG.SN_TO_POST, 'deliver', {
     step: 18, from: [S.SHIPPED], to: S.DELIVERED, roles: [ROLE.DRV_SN], event: 'transport_request.delivered',
     guard: (req, input, deps, ctx) => {
-        const r = checkLines(input, deps, {refLabel: 'đã xuất kho'});
+        const r = checkLines(input, deps, {refLabel: 'đã xuất kho', requirePhotoOnDiff: true});
         if (isBlank(input.confirm_by)) r.errors.push('Phải nhập tên người nhận VNPOST');
         if (!Number.isFinite(ctx.lat) || !Number.isFinite(ctx.lng)) r.errors.push('Cần toạ độ tại bưu điện');
-        const res = {errors: r.errors, lines: r.lines};
+        const res = {errors: r.errors, lines: r.lines, charge: {kind: 'delivered'},
+            meta: input.no_signature ? {no_signature: true} : undefined};
         // Bưu điện từ chối toàn bộ -> trả về kho (URD b18 ngoại lệ).
         if (r.errors.length === 0 && r.total === 0){
             res.to = S.RETURNED;
             res.event = 'transport_request.returned';
+            res.charge = {kind: 'returned'};
         }
         return res;
+    },
+});
+// b18 – bưu điện đóng cửa / không có người nhận: giữ "Đã xuất kho – đang giao" để giao lại (lượt giao lại, D12).
+def(LEG.SN_TO_POST, 'delivery_failed', {
+    step: 18, from: [S.SHIPPED], to: null, roles: [ROLE.DRV_SN], event: null,
+    guard: (req, input, deps, ctx) => {
+        const errors = requireReason(input);
+        if (!Number.isFinite(ctx.lat) || !Number.isFinite(ctx.lng)) errors.push('Cần toạ độ tại bưu điện');
+        if (!photosOf(input).length) errors.push('Bắt buộc ảnh tại bưu điện');
+        return {errors, charge: {kind: 'failed_attempt'}};
+    },
+});
+// b18 – phần không giao được: Vận hành đối tác bấm Trả về kho, nhập số thực về kèm ảnh; BTCOM quyết định trên Lilog (D10, D13).
+def(LEG.SN_TO_POST, 'return_to_warehouse', {
+    step: 18, from: [S.SHIPPED], to: S.RETURNED, roles: [ROLE.OPS3], event: 'transport_request.returned',
+    guard: (req, input, deps) => {
+        const r = checkLines(Object.assign({}, input, {lines: (input.lines || []).map(l => Object.assign({reason: l.reason || 'Trả về kho'}, l))}),
+            deps, {refLabel: 'đã xuất kho'});
+        if (!photosOf(input).length) r.errors.push('Trả về kho phải có ảnh');
+        return {errors: r.errors, lines: r.lines, charge: {kind: 'returned'}};
     },
 });
 def(LEG.SN_TO_POST, 'complete', {
@@ -403,8 +621,24 @@ def(LEG.SN_TO_POST, 'complete', {
 });
 def(LEG.SN_TO_POST, 'archive', {
     step: 20, from: [S.COMPLETED], to: S.ARCHIVED, roles: [ROLE.OPS3], event: null,
-    guard: () => ({errors: []}),
+    guard: () => ({errors: [], docs: [{kind: 'px', op: 'two_returned'}]}),
 });
+def(LEG.SN_TO_POST, 'receive_copy3', {
+    step: 20, from: [S.ARCHIVED], to: null, roles: [ROLE.OPSX], event: null,
+    guard: (req, input, deps) => {
+        const px = deps.docs && deps.docs.px;
+        if (!px || px.status !== 'two_returned') return {errors: ['Chưa nhận 02 liên — chưa ghi nhận liên 3 được']};
+        return {errors: [], docs: [{kind: 'px', op: 'copy3_received'}]};
+    },
+});
+
+// Ghi chú trên đơn của Vận hành XECA (YCBS-01 §5.4, §8.2) — không đổi trạng thái.
+for (const leg of [LEG.HN_TO_SN, LEG.SN_TO_POST]){
+    def(leg, 'add_note', {
+        step: 0, from: Object.values(S), to: null, roles: [ROLE.OPSX], event: null,
+        guard: (req, input) => ({errors: isBlank(input.notes) ? ['Nhập nội dung ghi chú'] : []}),
+    });
+}
 
 function startOfDay(d){
     const x = new Date(d);
@@ -432,7 +666,12 @@ function availableActions(req, roles, permOk){
         .map(a => a.name);
 }
 
-function isLocked(leg, status){
+/**
+ * Lilog còn sửa / huỷ được không (YCBS-01 §5.8): KV1 tới trước khi Lilog báo xuất kho (b7); KV2 tới trước b17 xác nhận xuất kho.
+ * [req] (tuỳ chọn) có shipped_report_no: KV1 đã báo xuất kho thì khoá dù đang ở trạng thái nào.
+ */
+function isLocked(leg, status, req){
+    if (leg === LEG.HN_TO_SN && req && Number(req.shipped_report_no) > 0) return true;
     return (LOCKED_FROM[leg] || []).includes(status) || status === S.CANCELLED;
 }
 
@@ -441,6 +680,7 @@ function checkPhotos(photos){
     if (photos === undefined) return [];
     if (!Array.isArray(photos)) return ['photos phải là mảng'];
     const errors = [];
+    if (photos.length > MAX_PHOTOS) errors.push(`Tối đa ${MAX_PHOTOS} ảnh mỗi thao tác`);
     for (const p of photos){
         if (!p || typeof p.url !== 'string' || !p.url) errors.push('Ảnh thiếu url');
         else if (p.kind && !PHOTO_KINDS.includes(p.kind)) errors.push(`Loại ảnh không hợp lệ: ${p.kind}`);
@@ -452,6 +692,6 @@ function checkPhotos(photos){
 const TERMINAL_STATUSES = [S.CLOSED, S.COMPLETED, S.ARCHIVED, S.CANCELLED, S.REJECTED, S.HANDOVER_REFUSED, S.RETURNED];
 
 module.exports = {
-    LEG, S, STATUS_TEXT, ROLE, ACTIONS, PHOTO_KINDS, TERMINAL_STATUSES,
-    getAction, actionsFor, availableActions, isLocked, checkLines, checkGeofence, checkPhotos,
+    LEG, S, STATUS_TEXT, STATUS_TEXT_TPL, statusText, ROLE, ACTIONS, PHOTO_KINDS, MAX_PHOTOS, TERMINAL_STATUSES,
+    getAction, actionsFor, availableActions, isLocked, checkLines, checkGeofence, checkPhotos, handoverCode, handoverHash, isoDate,
 };

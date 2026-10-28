@@ -51,6 +51,8 @@ Phản hồi của XECA:
 
 ## 4. Sự kiện nhận từ XECA (L4)
 
+> **Yêu cầu bổ sung số 01 — giai đoạn 1 (26/10/2026, chưa hiện thực):** nút Xuất kho XECA và In tờ khai ở b7 (Lilog xuất trước, sự kiện picked_up chỉ cập nhật trạng thái), báo xuất kho và sửa lô sang XECA, lệnh giao b14 tạo từ phiếu OUT có sẵn kèm đơn giá và quy cách, tra tồn kho Sao Nghệ. Xem [SPEC-ycbs01-giai-doan-1](SPEC-ycbs01-giai-doan-1.md).
+
 `payload.lines[].source_line_id` = id dòng phiếu kho Lilog; `qty` là **số thực tế** theo đơn vị của dòng.
 
 | event_type | Bước | Lilog xử lý |

@@ -10,6 +10,9 @@ const {KvError, CODES} = require('../lib/errors');
 const {normalizeDates} = require('../lib/dates');
 const {listDrivers, HUB_TYPES} = require('../lib/drivers');
 const {hubsOfParty} = require('../lib/hubs');
+const documents = require('../lib/documents');
+const tokhaiApi = require('../lib/tokhai-api');
+const stock = require('../lib/stock');
 const required = true;
 
 /**
@@ -40,6 +43,18 @@ class KvRequest extends Model {
             trip: {datatype: 'UUID', label: 'Chuyến giao', relationship: {model: 'kv.trip', ondelete: 'SET NULL'}},
             hub: {datatype: 'UUID', label: 'Kho trung chuyển', relationship: {model: 'kv.hub', ondelete: 'SET NULL'}},
             total_weight: {datatype: DATATYPES.DECIMAL_3, label: 'Tổng kg'},
+            // YCBS-01 (SPEC-ycbs01 §3.1)
+            group_code: {datatype: DATATYPES.SHORT_STRING, label: 'Mã nhóm đơn'},
+            receiver_name: {datatype: DATATYPES.STRING, label: 'Người nhận tại bến'},
+            receiver_phone: {datatype: 'VARCHAR(30)', label: 'SĐT người nhận tại bến'},
+            receiver_time: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Giờ hẹn người nhận'},
+            receiver_note: {datatype: DATATYPES.STRING, label: 'Ghi chú người nhận'},
+            receiver_changed_at: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Người nhận đổi lúc'},
+            bus_trip: {datatype: DATATYPES.SHORT_STRING, label: 'Chuyến xe'},
+            v4_order_code: {datatype: DATATYPES.SHORT_STRING, label: 'Mã đơn V4'},
+            shipped_report_no: {datatype: DATATYPES.INTEGER, default: '0', label: 'Số lần Lilog báo xuất kho'},
+            shipped_at: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Lilog xuất kho lúc'},
+            delivery_attempts: {datatype: DATATYPES.SMALLINT, default: '0', label: 'Số lượt giao'},
             meta: {datatype: DATATYPES.JSONB, label: 'Meta'},
         }, db);
         this._unique = ['source_system', 'source_id'];
@@ -54,9 +69,13 @@ class KvRequest extends Model {
             count: auth.VIEW.id,
             act: true,          // quyền theo từng action (kv_bNN_<action>) kiểm trong lib/transition.js
             ingest: auth.INGEST.id,
+            // Lilog cấp số / lấy tệp in tờ khai (YCBS-01 §11.2 L5) — tài khoản dịch vụ tích hợp.
+            tokhai: auth.INGEST.id,
             drivers: auth.VIEW.id,
             me: auth.VIEW.id,
             my_jobs: auth.DRIVER.id,
+            exchanges: auth.VIEW.id,
+            stock: auth.VIEW.id,
             get_fields: true,
         };
     }
@@ -71,9 +90,11 @@ class KvRequest extends Model {
         const rows = await super.search(scoped, options);
         const hubOf = rows.length && rows[0].hub !== undefined ? await this._hubsOf(rows) : new Map();
         for (const r of rows){
-            r.status_text = sm.STATUS_TEXT[r.status] || r.status;
-            normalizeDates(r, ['requested_date']);
             if (r.hub !== undefined) r.hub_info = hubOf.get(r.hub) || null;
+            r.status_text = sm.statusText(r.status, r.hub_info && r.hub_info.partner);
+            normalizeDates(r, ['requested_date']);
+            // SĐT người nhận tại bến chỉ ở chi tiết, cho đúng người được xem (SPEC-ycbs01 §9.3).
+            delete r.receiver_phone;
         }
         return rows;
     }
@@ -84,11 +105,13 @@ class KvRequest extends Model {
      */
     async _read_for_print(domains){
         const rows = await this.search(domains);
-        return rows.map(r => {
-            const tk = r.meta && r.meta.tokhai;
-            if (!tk) throw new KvError(CODES.VALIDATION, `${r.code} chưa có tờ khai gửi hàng (sinh khi đối tác nhận tại bến — b9)`);
-            return Object.assign({id: r.id, code: tk.no}, tk);
-        });
+        const out = [];
+        for (const r of rows){
+            const doc = (await documents.current(this.pool, r.id)).tokhai;
+            if (!doc) throw new KvError(CODES.VALIDATION, `${r.code} chưa có tờ khai gửi hàng (cấp khi thủ kho in trên Lilog ở bước 7)`);
+            out.push(Object.assign({id: r.id, code: doc.no}, doc.data));
+        }
+        return out;
     }
 
     async count(domains = [], options = {}){
@@ -122,9 +145,11 @@ class KvRequest extends Model {
             trip = normalizeDates((await this.pool.query('SELECT * FROM kv_trip WHERE id = $1', [req.trip])).rows[0] || null, ['delivery_date']);
         }
         const can = perm => this.db.app.auth.user_can(this.user, perm);
-        const hasAny = role => (access.PERMS_BY_ROLE[role] || []).some(can);
+        // Nút thao tác theo quyền CẤP TƯỜNG MINH (T5): Quản trị / Hỗ trợ không thấy nút nghiệp vụ.
+        const granted = transition.grantedFn(this.db, this.user);
+        const hasAny = role => (access.PERMS_BY_ROLE[role] || []).some(granted);
         const roles = access.assignedRoles(this.user, req, trip ? trip.driver : null);
-        const permOk = def => access.canAct(def, can, roles);
+        const permOk = def => access.canAct(def, granted, roles);
         // Tài xế được gán mở chi tiết = đã xem thông báo việc của yêu cầu này (URD 8.2, SPEC §6.2).
         if (roles.length) await markSeen(this.pool, id, this.user.party_id);
         // Vận hành mở chi tiết = đã đọc thông báo chuông web của yêu cầu này, không nhắc lại (URD b2, SPEC §6.5).
@@ -135,20 +160,75 @@ class KvRequest extends Model {
                     p.name AS driver_name
              FROM kv_notice n LEFT JOIN res_party p ON p.id = n.party_id WHERE n.request = $1 ORDER BY n.sent_at`, [id])).rows : undefined;
         // Mã bàn giao chỉ hiển thị cho bên giao: người có quyền b8 (tài xế XECA) hoặc b5 (vận hành XECA) — bên nhận (b9) phải hỏi.
-        if (req.meta && req.meta.handover && !can(auth.KV_B08_REQUEST_HANDOVER.id) && !can(auth.KV_B05_ASSIGN_HN.id)){
+        if (req.meta && req.meta.handover && !granted(auth.KV_B08_REQUEST_HANDOVER.id) && !granted(auth.KV_B05_ASSIGN_HN.id)){
             req.meta = Object.assign({}, req.meta, {handover: Object.assign({}, req.meta.handover, {code: undefined})});
         }
+        const docs = (await documents.current(this.pool, id)).all;
+        const tk = docs.find(d => d.kind === 'tokhai' && d.status !== 'cancelled') || null;
+        // Mã bàn giao dẫn xuất (T4): tài xế XECA nhận mã để hiện khi ngoại tuyến ở b8; tài xế đối tác chỉ nhận bản băm để kiểm b9.
+        const secret = transition.handoverSecret(this.db);
+        let handover = null;
+        if (req.leg === sm.LEG.HN_TO_SN && tk && secret){
+            const code = sm.handoverCode(secret, id, tk.no);
+            if (roles.includes(sm.ROLE.DRV_HN)) handover = {code};
+            else if (roles.includes(sm.ROLE.DRV_SN)) handover = {hash: sm.handoverHash(code, id)};
+        }
+        // Người nhận tại bến (YCBS-01 §5.4): chỉ tài xế XECA được gán (khi đơn chưa đóng) và người có quyền xem thấy SĐT.
+        const terminal = sm.TERMINAL_STATUSES.includes(req.status);
+        const seePhone = (roles.includes(sm.ROLE.DRV_HN) && !terminal) || (!roles.length && (can(auth.VIEW.id) || can(auth.VIEW_ALL.id)));
+        // search() bỏ SĐT khỏi mọi kết quả; chi tiết đọc riêng khi người xem được thấy.
+        const phone = seePhone && req.leg === sm.LEG.HN_TO_SN
+            ? (await this.pool.query('SELECT receiver_phone FROM kv_request WHERE id = $1', [id])).rows[0].receiver_phone : undefined;
+        if (seePhone) req.receiver_phone = phone;
+        const counterpart = req.leg === sm.LEG.HN_TO_SN ? {
+            name: req.receiver_name, phone, time: req.receiver_time,
+            note: req.receiver_note, changed_at: req.receiver_changed_at,
+        } : null;
+        if (!seePhone) delete req.receiver_phone;
+        // Đơn giá bán in trên phiếu PX (vận hành đối tác in) — chỉ ẩn với tài xế được gán.
+        const seePrice = !roles.length;
+        if (!seePrice) lines.forEach(l => { delete l.unit_price; });
         // Tên tài xế đang gán trên yêu cầu — màn chi tiết không phải tải cả danh sách tài xế (SPEC §2c).
         const assigned = [req.hn_driver, req.sn_driver, trip && trip.driver].filter(Boolean);
         const driver_names = assigned.length ? Object.fromEntries((await this.pool.query(
             'SELECT id, name FROM res_party WHERE id = ANY($1::int[])', [assigned])).rows.map(r => [r.id, r.name])) : {};
+        const hub = (await this._hubsOf([req])).get(req.hub) || null;
+        req.status_text = sm.statusText(req.status, hub && hub.partner);
         return {
-            request: req, lines, checkpoints, trip, roles, notices, driver_names,
-            hub: (await this._hubsOf([req])).get(req.hub) || null,
+            request: req, lines, checkpoints, trip, roles, notices, driver_names, hub, counterpart, handover,
+            documents: docs.map(d => ({id: d.id, kind: d.kind, no: d.no, revision: d.revision, status: d.status, step: d.step,
+                issued_at: d.issued_at, cancelled_at: d.cancelled_at, cancel_reason: d.cancel_reason,
+                // Bản chụp phiếu PX có đơn giá: không gửi cho tài xế.
+                data: d.kind === 'px' && !seePrice ? undefined : d.data})),
+            tokhai: tk ? {no: tk.no, status: tk.status, issued_at: tk.issued_at} : null,
             actions: sm.availableActions(req, null, permOk),
             // App tài xế chỉ hiện nút của các bước tài xế (server là nguồn duy nhất quyết định).
             driver_actions: sm.availableActions(req, access.DRIVER_ROLES, permOk),
         };
+    }
+
+    /** Lilog cấp số / lấy tệp in tờ khai (YCBS-01 §11.2 L5). */
+    async tokhai(args){
+        return tokhaiApi.issue(this.db, this.user, args || {});
+    }
+
+    /** Nhật ký trao đổi Lilog ↔ XECA của đơn (YCBS-01 §11.1: tra cứu được theo mã đơn ở cả hai hệ thống). */
+    async exchanges(id){
+        await this.get_visible(id);
+        const out = (await this.pool.query(
+            `SELECT 'out' AS dir, event_type, seq, status, attempts, last_error, sent_at, created_at FROM kv_outbox WHERE request = $1
+             ORDER BY seq`, [id])).rows;
+        const inn = (await this.pool.query(
+            `SELECT 'in' AS dir, event_type, NULL::int AS seq, 'done' AS status, created_at FROM kv_inbox WHERE request = $1 ORDER BY created_at`,
+            [id])).rows;
+        return out.concat(inn).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    }
+
+    /** Tồn kho kho trung chuyển, tra từ Lilog (YCBS-01 §11.3) — người của đối tác chỉ tra được kho của mình. */
+    async stock(hubId){
+        const mine = await hubsOfParty(this.pool, this.user && this.user.party_id);
+        if (mine.length && !mine.includes(hubId)) throw new KvError(CODES.NOT_FOUND);
+        return stock.hubStock(this.db, hubId);
     }
 
     /** Hồ sơ người đăng nhập cho app/web (SPEC app tài xế B1). */
@@ -157,12 +237,18 @@ class KvRequest extends Model {
         const can = perm => this.db.app.auth.user_can(u, perm);
         const hasAny = role => (access.PERMS_BY_ROLE[role] || []).some(can);
         const party = u.party_id ? (await this.pool.query('SELECT name FROM res_party WHERE id = $1', [u.party_id])).rows[0] : null;
+        const minVersion = (await this.pool.query("SELECT _value FROM res_setting WHERE id = 'xeca-khovan.app.min_version'")).rows[0];
         return {
+            // Buộc cập nhật (YCBS-01 §12.3): app thấp hơn bản này hiện màn hình cập nhật.
+            min_app_version: minVersion && minVersion._value && minVersion._value !== '-' ? minVersion._value : null,
+            server_time: new Date().toISOString(),
             username: u.username, name: (party && party.name) || u.name || u.username, party_id: u.party_id || null,
             is_driver: !!(u.party_id && can(auth.DRIVER.id) && (hasAny(sm.ROLE.DRV_HN) || hasAny(sm.ROLE.DRV_SN))),
             // Loại tài xế suy từ quyền bước (ADR XK-0009): có bước của tài xế XECA / tài xế đối tác.
             driver_types: [hasAny(sm.ROLE.DRV_HN) && 'xeca', hasAny(sm.ROLE.DRV_SN) && '3pl'].filter(Boolean),
             is_ops: hasAny(sm.ROLE.OPS3) || hasAny(sm.ROLE.OPSX) || can(auth.VIEW_ALL.id) || can(auth.MANAGE.id),
+            // Nút Test provider của Lilog kiểm tài khoản dịch vụ có quyền nhận yêu cầu (SPEC-ycbs01 §13).
+            can_ingest: can(auth.INGEST.id),
         };
     }
 
@@ -183,17 +269,18 @@ class KvRequest extends Model {
             : [['kv_request.status', 'NOT IN', terminal]];
         const rows = await super.search(statusCond.concat(access.scopeDomains(scope)),
             {limit: 100, orderBy: ['updated_at', 'DESC']});
-        const can = perm => this.db.app.auth.user_can(u, perm);
+        const granted = transition.grantedFn(this.db, u);
         const hubOf = await this._hubsOf(rows);
         return rows.map(r => {
             normalizeDates(r, ['requested_date']);
             const roles = access.assignedRoles(u, r, r.trip ? tripDriver.get(r.trip) : null);
+            const hub = hubOf.get(r.hub) || null;
             return {
-                id: r.id, code: r.code, leg: r.leg, status: r.status, status_text: sm.STATUS_TEXT[r.status] || r.status,
+                id: r.id, code: r.code, leg: r.leg, status: r.status, status_text: sm.statusText(r.status, hub && hub.partner),
                 pickup: r.pickup, drop_point: r.drop_point, requested_date: r.requested_date,
                 pickup_time: r.pickup_time, hn_arrive_time: r.hn_arrive_time, trip: r.trip, total_weight: r.total_weight,
-                my_roles: roles, actions: sm.availableActions(r, access.DRIVER_ROLES, def => access.canAct(def, can, roles)), updated_at: r.updated_at,
-                hub: hubOf.get(r.hub) || null,
+                my_roles: roles, actions: sm.availableActions(r, access.DRIVER_ROLES, def => access.canAct(def, granted, roles)), updated_at: r.updated_at,
+                hub, bus_trip: r.bus_trip, receiver_time: r.receiver_time,
             };
         });
     }

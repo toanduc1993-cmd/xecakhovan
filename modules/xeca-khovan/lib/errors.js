@@ -23,6 +23,10 @@ const CODES = {
     WAITING_COUNTERPART: 'WAITING_COUNTERPART',
     // Chặng 1 sau b7: Lilog BTCOM chưa xuất kho xong (picked_up chưa gửi thành công) — app giữ thao tác, gửi lại sau (SPEC §3.1).
     WAITING_SOURCE: 'WAITING_SOURCE',
+    // App tài xế thấp hơn phiên bản tối thiểu (YCBS-01 §12.3): app hiện màn hình buộc cập nhật.
+    UPGRADE_REQUIRED: 'UPGRADE_REQUIRED',
+    // Trùng nghiệp vụ, vd phiếu xuất kho đã gắn một lệnh giao đang mở (YCBS-01 §5.6).
+    CONFLICT: 'CONFLICT',
 };
 
 module.exports = {KvError, CODES};

@@ -154,8 +154,8 @@ Luồng 20 bước (URD `xeca-khovan/docs/xeca/XECA_URD_QuyTrinh_PhoiHop_BTCOM_S
 
 **Việc còn mở (30/09/2026):**
 - Đối tác (Sao Nghệ…) xem tồn kho: cấp tài khoản Lilog chỉ xem (khuyên) hoặc làm màn đọc qua REST trên XECA — chờ người dùng chọn.
-- Provider mode `log` đang báo "đã gửi": đề xuất trạng thái `logged` + cảnh báo.
-- 13 test chết trong `xeca-khovan/modules/api/test/test_api_handlers.js`: hàm đã bị upstream xoá.
+- YCBS-01 giai đoạn 1 (`SPEC-ycbs01-giai-doan-1.md`, Arch Lead duyệt §17 ngày 28/10/2026): đã làm trên nhánh `feature/ycbs01` của cả 3 repo, chưa commit. Còn mở §18 (bảng lượt tính phí).
+- Lilog: `setup.js db --sync` không có `-M` lỗi ở `pu.order.plan.compare` (model ghi đè `compare` dùng để sắp thứ tự sync) — luôn sync theo module: `db --sync -M integ-xeca`.
 - Firebase production, iOS (APNs, GoogleService-Info.plist).
 - Arch Lead xác nhận bảng `kv_device`, `kv_notice`.
 - PR cho cả 3 nhánh. Hiện chỉ nhánh app đã push lên `origin`.

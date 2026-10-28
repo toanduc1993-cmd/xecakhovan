@@ -25,20 +25,43 @@ function fakePool(rows = []){
 }
 
 describe('XECA default roles', () => {
-    it('should define the six default roles as bundles of step permissions (SPEC §8b.4)', () => {
+    it('should define the default roles as bundles of step permissions (SPEC §8b.4, YCBS-01 §8.2)', () => {
         const byName = Object.fromEntries(DEFAULT_ROLES.map(r => [r.name, r.grants]));
         assert.deepEqual(Object.keys(byName), ['XECA - Vận hành XECA', 'XECA - Vận hành đối tác', 'XECA - Tài xế XECA',
-            'XECA - Tài xế đối tác', 'XECA - Lilog BTCOM', 'XECA - Quản trị']);
+            'XECA - Tài xế đối tác', 'XECA - Lilog BTCOM', 'XECA - Vận hành BTCOM', 'XECA - BTCOM xem', 'XECA - Đối soát',
+            'XECA - Hỗ trợ', 'XECA - Đối tác xem', 'XECA - Quản trị']);
         assert.deepEqual(byName['XECA - Tài xế XECA'], ['kv_view', 'kv_driver', 'kv_b06_accept_hn', 'kv_b06_decline_hn',
-            'kv_b07_pick_up', 'kv_b08_request_handover']);
+            'kv_b07_pick_up', 'kv_b07_report_pickup_diff', 'kv_b08_request_handover', 'kv_b09_confirm_diff_report']);
         assert.deepEqual(byName['XECA - Tài xế đối tác'], ['kv_view', 'kv_driver', 'kv_b04_schedule', 'kv_b09_receive_handover',
-            'kv_b09_refuse_handover', 'kv_b10_start_transit', 'kv_b11_request_stock_in', 'kv_b17_ship', 'kv_b18_deliver', 'kv_b19_complete']);
+            'kv_b10_start_transit', 'kv_b11_request_stock_in', 'kv_b17_receive_px', 'kv_b17_ship', 'kv_b18_deliver',
+            'kv_b18_delivery_failed', 'kv_b19_complete']);
+        assert.ok(!byName['XECA - Tài xế đối tác'].includes('kv_b09_refuse_handover'), 'từ chối tại bến: giai đoạn 2 (D02)');
         assert.deepEqual(byName['XECA - Lilog BTCOM'], ['kv_view', 'kv_b01_ingest']);
-        assert.deepEqual(byName['XECA - Vận hành XECA'], ['kv_view', 'kv_view_all', 'kv_b05_assign_hn']);
+        assert.ok(byName['XECA - Vận hành XECA'].includes('kv_b05_assign_hn'));
+        assert.ok(byName['XECA - Vận hành XECA'].includes('kv_b20_receive_copy3'));
+        assert.ok(!byName['XECA - Vận hành XECA'].some(g => /kv_b(03|12|15|16|17)_/.test(g)), 'XECA không làm thay Sao Nghệ (D06)');
         assert.ok(byName['XECA - Vận hành đối tác'].includes('kv_b12_stock_in'));
-        assert.ok(!byName['XECA - Vận hành đối tác'].includes('kv_view_all'), 'đối tác chỉ thấy chủ hàng được gán');
-        assert.equal(byName['XECA - Quản trị'].length, Object.values(auth).length);
+        assert.ok(byName['XECA - Vận hành đối tác'].includes('kv_b17_print_px'));
+        assert.ok(!byName['XECA - Vận hành đối tác'].includes('kv_view_all'), 'đối tác chỉ thấy kho của mình');
+        assert.ok(!byName['XECA - Vận hành đối tác'].includes('kv_price_btcom'), 'đối tác không thấy giá BTCOM');
+        assert.ok(!byName['XECA - BTCOM xem'].includes('kv_price_partner'), 'BTCOM không thấy giá Sao Nghệ');
+        assert.ok(byName['XECA - Đối soát'].includes('kv_price_btcom') && byName['XECA - Đối soát'].includes('kv_price_partner'));
+        for (const r of ['XECA - Quản trị', 'XECA - Hỗ trợ']){
+            assert.ok(!byName[r].some(g => /^kv_b\d\d_/.test(g)), `${r} không có quyền bước`);
+        }
         assert.equal(DEFAULT_ROLES.some(r => r.name === 'XECA - Tài xế'), false, 'role cũ không tạo nữa');
+    });
+
+    it('should strip step permissions from Quản trị on start (it used to hold every permission)', async () => {
+        const all = Object.values(auth).map(p => p.id).join(',');
+        const pool = fakePool([{id: 1, name: 'XECA - Quản trị', granted: all}]);
+        await ensureRoles(pool);
+        assert.ok(!pool.rows[0].granted.split(',').some(g => /^kv_b\d\d_/.test(g)));
+        assert.ok(pool.rows[0].granted.split(',').includes('kv_tariff_manage'));
+    });
+
+    it('should convert the old b17 "mark printed" permission to "print PX"', () => {
+        assert.equal(convertLegacy('kv_view,kv_b17_mark_printed'), 'kv_view,kv_b17_print_px');
     });
 
     it('should create missing roles, then be a no-op on the next start', async () => {
@@ -53,8 +76,8 @@ describe('XECA default roles', () => {
         const pool = fakePool([{id: 7, name: 'XECA - Tài xế XECA', granted: 'kv_driver,tp_view'}]);
         const r = await ensureRoles(pool);
         assert.equal(r.find(x => x.name === 'XECA - Tài xế XECA').status, 'update');
-        assert.equal(pool.rows[0].granted,
-            'kv_driver,tp_view,kv_view,kv_b06_accept_hn,kv_b06_decline_hn,kv_b07_pick_up,kv_b08_request_handover');
+        assert.equal(pool.rows[0].granted, 'kv_driver,tp_view,kv_view,kv_b06_accept_hn,kv_b06_decline_hn,kv_b07_pick_up,'
+            + 'kv_b07_report_pickup_diff,kv_b08_request_handover,kv_b09_confirm_diff_report');
     });
 
     // ADR XK-0006: role "Tài xế Sao Nghệ" -> "Tài xế đối tác" — đổi tên tại chỗ, người đang gán giữ quyền.

@@ -420,6 +420,8 @@ Vận hành không phải tự tra chat_id: màn *Kho trung chuyển* có nút *
 - Quyền: `kv_manage` (`telegram_pair_start`, `telegram_pair_check`).
 
 ### 6.4. Tờ khai gửi hàng hóa điện tử (URD b9, quyết định D11)
+
+> **Yêu cầu bổ sung số 01 — giai đoạn 1 (26/10/2026, chưa hiện thực):** trạng thái và nhãn mới, b7 Lilog xuất kho trước và tờ khai 02 liên, dòng KV1 theo lô, b12 lô/HSD chỉ đọc, phiếu PX 03 liên, bảng giá và bảng kê, role mới, lịch và cảnh báo. Xem [SPEC-ycbs01-giai-doan-1](SPEC-ycbs01-giai-doan-1.md).
 - **Căn cứ:**
   - Luật Đường bộ 2024 Điều 68: hàng ký gửi theo xe ô tô khách phải có tờ khai gồm tên, số lượng, khối lượng hàng; tên, địa chỉ, số định danh cá nhân của người gửi và người nhận. Lập **02 bản**, mỗi bên giữ 01 bản. Đơn vị vận tải kiểm tra hàng theo tờ khai và **xác nhận**.
   - Thông tư 36/2024/TT-BGTVT: đơn vị vận tải yêu cầu họ tên, địa chỉ, số CCCD, số điện thoại của người gửi và người nhận; không nhận hàng cấm, dễ cháy nổ…

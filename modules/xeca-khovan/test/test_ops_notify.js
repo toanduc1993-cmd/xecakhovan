@@ -13,18 +13,19 @@ describe('Thông báo hệ thống cho vận hành — việc chính theo trạn
         assert.deepEqual(tasks(2, sm.S.WAITING_CONFIRM), ['confirm:kv_b15_confirm', 'reject:kv_b15_reject']);
     });
 
-    it('should báo phân công tài xế XECA, nhập kho, gắn chuyến, in tờ khai, lưu trữ', () => {
+    it('should báo phân công tài xế XECA, nhập kho, gắn chuyến, in phiếu xuất kho, nhận 02 liên, nhận liên 3', () => {
         assert.deepEqual(tasks(1, sm.S.SCHEDULED), ['assign_hn:kv_b05_assign_hn']);
         assert.deepEqual(tasks(1, sm.S.AWAITING_STOCK_IN), ['stock_in:kv_b12_stock_in']);
         assert.deepEqual(tasks(2, sm.S.CONFIRMED), ['assign_trip:kv_b16_assign_trip']);
-        assert.deepEqual(tasks(2, sm.S.ASSIGNED), ['mark_printed:kv_b17_mark_printed']);
+        assert.deepEqual(tasks(2, sm.S.ASSIGNED), ['print_px:kv_b17_print_px']);
         assert.deepEqual(tasks(2, sm.S.COMPLETED), ['archive:kv_b20_archive']);
+        assert.deepEqual(tasks(2, sm.S.ARCHIVED), ['receive_copy3:kv_b20_receive_copy3']);
     });
 
     it('should NOT báo thao tác phụ hay việc của tài xế', () => {
         assert.deepEqual(tasks(1, sm.S.CONFIRMED), [], 'chỉ còn đổi tài xế (phụ) và việc tài xế b4');
         assert.deepEqual(tasks(1, sm.S.HN_ASSIGNED), []);
-        assert.deepEqual(tasks(2, sm.S.ASSIGNED, { printed_at: '2026-10-15T00:00:00Z' }), [], 'đã in thì không báo in lại');
+
     });
 });
 

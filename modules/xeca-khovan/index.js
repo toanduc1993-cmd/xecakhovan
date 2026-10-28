@@ -4,6 +4,8 @@ const core = require('template-core'),
     RouteBuilder = core.RouteBuilder;
 const providers = require('template-core/services/providers');
 const tokhai = require('./lib/tokhai');
+const px = require('./lib/px');
+const billing = require('./lib/billing');
 const p = require('./auth');
 const worker = require('./worker');
 const {KvError} = require('./lib/errors');
@@ -35,6 +37,17 @@ const root = {
         'kv.inbox',
         'kv.device',
         'kv.notice',
+        // YCBS-01 (SPEC-ycbs01 §3.2)
+        'kv.document',
+        'kv.document.print',
+        'kv.document.file',
+        'kv.tariff',
+        'kv.charge',
+        'kv.statement',
+        'kv.statement.feedback',
+        'kv.holiday',
+        'kv.owner',
+        'kv.alert',
     ],
 };
 
@@ -49,11 +62,18 @@ root.install = async function(db){
         {id: 'xeca-khovan.public_url', name: 'Địa chỉ web XECA Kho vận', description: 'Vd https://khovan.xeca.vn (không có / cuối) — ghép URL ảnh đầy đủ trong sự kiện gửi Lilog', _value: '-'},
         {id: 'xeca-khovan.notify.backup.xeca', name: 'Người dự phòng — tài xế XECA', description: 'Username (cách nhau dấu phẩy) nhận push khi tài xế XECA chưa xem việc sau 15 phút (URD 8.2)', _value: '-'},
         {id: 'xeca-khovan.notify.backup.3pl', name: 'Người dự phòng — tài xế đối tác', description: 'Username (cách nhau dấu phẩy) nhận push khi tài xế đối tác chưa xem việc sau 15 phút (URD 8.2)', _value: '-'},
+        // YCBS-01 §12.3, §8.2
+        {id: 'xeca-khovan.app.min_version', name: 'Phiên bản app tài xế tối thiểu', description: 'Vd 1.1.0 — app thấp hơn hiện màn hình buộc cập nhật, máy chủ từ chối thao tác', _value: '-'},
+        {id: 'xeca-khovan.account.lock_exempt', name: 'Tài khoản không tự khoá', description: 'Username (cách nhau dấu phẩy) không bị khoá sau 60 ngày không đăng nhập — vd tài khoản dịch vụ tích hợp', _value: '-'},
     ];
     for (const s of settings.concat(tokhai.settingDefs())){
         await Setting.write(Object.assign({category: 'xeca-khovan', module: 'xeca-khovan', datatype: 'string'}, s), {write_only: true});
     }
-    await ensureToKhaiTemplate(db);
+    await ensureTemplate(db, {category: tokhai.PRINT_CATEGORY, name: 'XECA - Tờ khai gửi hàng hóa (02 liên)',
+        description: 'Cấp số và in tại kho tổng ở b7 (Luật Đường bộ 2024 Điều 68)', tpl: require('./print-templates/to-khai')});
+    await ensureTemplate(db, {category: px.PRINT_CATEGORY, name: 'XECA - Phiếu xuất kho (03 liên)',
+        description: 'In ở b17 theo mẫu PX của đối tác', tpl: require('./print-templates/phieu-xuat-kho')});
+    await billing.ensureDefaultTariffs(db.pool);
     // Quyền theo bước (ADR XK-0009): chuyển quyền cũ trên mọi role TRƯỚC, rồi tạo/bổ sung role mặc định (SPEC §8b).
     for (const r of await migrateLegacyGrants(db.pool)){
         db.app.logger.info({role: r.name, from: r.from, to: r.to}, 'xeca-khovan: chuyển quyền cũ sang quyền theo bước');
@@ -85,24 +105,37 @@ root.install = async function(db){
 };
 
 /**
- * Mẫu in "Tờ khai gửi hàng hóa" (SPEC §6.4): danh mục + bản ghi res_printable trỏ tới mẫu mặc định của module.
- * Chỉ tạo khi CHƯA có mẫu nào của danh mục — không đè mẫu người dùng đã sửa (Cài đặt hệ thống → Mẫu In).
+ * Mẫu in mặc định của module (SPEC-ycbs01 §8): danh mục + bản ghi res_printable trỏ tới file mẫu trong print-templates/.
+ *  - Chưa có mẫu nào của danh mục: tạo.
+ *  - Bản ghi vẫn trỏ tới file mặc định của module: cập nhật ánh xạ ô (file mặc định đổi theo mã nguồn — vd bỏ ô biển số).
+ *  - Người dùng đã thay mẫu (Cài đặt hệ thống → Mẫu In): KHÔNG ghi đè, chỉ cảnh báo khi ánh xạ ô khác bản mặc định.
  */
-async function ensureToKhaiTemplate(db){
+async function ensureTemplate(db, {category, name, description, tpl}){
     const Enum = db.getModel('res.enum');
-    await Enum.write({id: tokhai.PRINT_CATEGORY, name: 'XECA - Tờ khai gửi hàng hóa', module: 'xeca-khovan',
-        category: Enum.categories.PRINTABLE, evalue: tokhai.PRINT_CATEGORY, description: 'In tại b9 (Luật Đường bộ 2024 Điều 68)'},
-    {write_only: true});
-    const exist = await db.pool.query('SELECT 1 FROM res_printable WHERE category = $1 LIMIT 1', [tokhai.PRINT_CATEGORY]);
-    if (exist.rowCount) return;
-    const tpl = require('./print-templates/to-khai');
-    await db.getModel('res.printable').write({
-        name: tpl.NAME, template: path.relative(process.cwd(), tpl.FILE), sheet: 0, module: 'xeca-khovan',
-        model: 'kv.request', category: tokhai.PRINT_CATEGORY,
-        // Cột JSON: truyền chuỗi (pg đổi mảng JS thành mảng Postgres).
-        definition: JSON.stringify(tpl.DEFINITION), read_options: JSON.stringify({}),
-    });
-    db.app.logger.info({category: tokhai.PRINT_CATEGORY}, 'xeca-khovan: đã tạo mẫu in tờ khai gửi hàng mặc định');
+    await Enum.write({id: category, name, module: 'xeca-khovan', category: Enum.categories.PRINTABLE, evalue: category, description},
+        {write_only: true});
+    const file = path.relative(process.cwd(), tpl.FILE);
+    const definition = JSON.stringify(tpl.DEFINITION);
+    const rows = (await db.pool.query('SELECT id, template, definition FROM res_printable WHERE category = $1 ORDER BY id', [category])).rows;
+    if (!rows.length){
+        await db.getModel('res.printable').write({
+            name: tpl.NAME, template: file, sheet: 0, module: 'xeca-khovan', model: 'kv.request', category,
+            // Cột JSON: truyền chuỗi (pg đổi mảng JS thành mảng Postgres).
+            definition, read_options: JSON.stringify({}),
+        });
+        db.app.logger.info({category}, 'xeca-khovan: đã tạo mẫu in mặc định');
+        return;
+    }
+    const current = rows[0];
+    const curDef = typeof current.definition === 'string' ? current.definition : JSON.stringify(current.definition);
+    if (curDef === definition) return;
+    if (current.template === file){
+        await db.pool.query('UPDATE res_printable SET definition = $2, name = $3, updated_at = NOW() WHERE id = $1', [current.id, definition, tpl.NAME]);
+        db.app.logger.info({category}, 'xeca-khovan: cập nhật ánh xạ ô của mẫu in mặc định');
+    } else {
+        db.app.logger.warn({category, template: current.template},
+            'xeca-khovan: mẫu in đã được thay — ánh xạ ô khác bản mặc định mới (vd tờ khai bỏ ô biển số, thêm 02 liên); tải mẫu mới ở Mẫu In nếu cần');
+    }
 }
 
 providers.register_file(path.resolve(__dirname, './providers/lilog-btcom'));
@@ -147,18 +180,94 @@ function jsonCall(method){
     };
 }
 
+/**
+ * Gọi model của module từ web (SPEC-ycbs01 §7–§10): chỉ các (model, method) liệt kê dưới; quyền theo permissions() của model.
+ * Trả kèm error.details như jsonCall.
+ */
+const WEB_CALLS = {
+    'kv.request': ['exchanges', 'stock'],
+    'kv.document': ['list'],
+    'kv.tariff': ['list', 'save'],
+    'kv.statement': ['list', 'lines', 'close', 'confirm', 'feedback', 'adjust'],
+    'kv.holiday': ['list', 'set_year'],
+    'kv.owner': ['list', 'save'],
+};
+async function modelCall(req, res){
+    try {
+        const {model, method} = req.body || {};
+        if (!(WEB_CALLS[model] || []).includes(method)) throw new KvError('INVALID_ACTION', `Không gọi được ${model}.${method}`);
+        const M = req.db.getModel(model, {user: req.user});
+        const perm = M.permissions()[method];
+        if (perm !== true) req.required({id: perm});
+        const args = Array.isArray(req.body.args) ? req.body.args : [];
+        res.json({ok: true, result: await M[method](...args)});
+    } catch (e){
+        const known = e instanceof KvError || e instanceof ValidationError;
+        if (!known) req.core.logger.error({err: e.message}, 'xeca-khovan api error');
+        res.json({ok: false, code: e.code || 'ERROR', message: e.message, details: e.details || []});
+    }
+}
+
+/**
+ * In chứng từ (SPEC-ycbs01 §8): tờ khai (xem lại sau bàn giao — thủ kho in trên Lilog) và phiếu xuất kho PX 03 liên (b17).
+ * ?id=<kv_document.id>&n=<lần in> — dòng "BẢN IN LẠI LẦN n" theo lần in đã ghi nhật ký. Phạm vi theo yêu cầu (get_visible).
+ */
+async function printDocument(req, res, next){
+    try {
+        req.required(p.VIEW);
+        const doc = (await req.db.pool.query('SELECT * FROM kv_document WHERE id = $1', [req.query.id])).rows[0];
+        if (!doc || !['tokhai', 'px'].includes(doc.kind)) throw new KvError('NOT_FOUND');
+        await req.db.getModel('kv.request', {user: req.user}).get_visible(doc.request);
+        const last = Number((await req.db.pool.query('SELECT COALESCE(MAX(print_no), 1) AS n FROM kv_document_print WHERE document = $1', [doc.id]))
+            .rows[0].n);
+        const n = Math.min(Math.max(Number(req.query.n) || last, 1), last);
+        const print = require('./lib/print');
+        const file = doc.kind === 'tokhai'
+            ? await print.render(req.db, tokhai.PRINT_CATEGORY, tokhai.printData(doc, n), {copies: tokhai.copies()})
+            : await print.render(req.db, px.PRINT_CATEGORY, Object.assign({}, doc.data, {reprint_text: n > 1 ? `BẢN IN LẠI LẦN ${n - 1}` : ''}),
+                {copies: px.copies(doc.data && doc.data.set_text)});
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(doc.no)}.pdf"`);
+        res.end(file.buffer);
+    } catch (e){
+        next(e);
+    }
+}
+
+/** Biên bản chênh lệch (YCBS-01 §7.3): trang in (trình duyệt in / lưu PDF), có mã biên bản. */
+async function showBbcl(req, res, next){
+    try {
+        req.required(p.VIEW);
+        const doc = (await req.db.pool.query("SELECT * FROM kv_document WHERE id = $1 AND kind = 'bbcl'", [req.query.id])).rows[0];
+        if (!doc) throw new KvError('NOT_FOUND');
+        const r = await req.db.getModel('kv.request', {user: req.user}).get_visible(doc.request);
+        res.locals.doc = doc;
+        res.locals.req = r;
+        res.render('xeca-khovan:bbcl');
+    } catch (e){
+        next(e);
+    }
+}
+
 rt.get('kv-requests', '/', render('requests', p.VIEW));
 rt.get('kv-request', '/request', render('request', p.VIEW));
 rt.get('kv-trips', '/trips', render('trips', p.VIEW));
 rt.get('kv-hubs', '/hubs', render('hubs', p.MANAGE));
+rt.get('kv-doc', '/doc', printDocument);
+rt.get('kv-bbcl', '/bbcl', showBbcl);
+rt.get('kv-statements', '/statements', render('statements', p.VIEW));
+rt.get('kv-settings', '/settings', render('settings', p.VIEW));
 rt.post('kv-api-detail', '/api/detail', jsonCall('detail'));
 rt.post('kv-api-act', '/api/act', jsonCall('act'));
+rt.post('kv-api-call', '/api/call', modelCall);
 rt.build(root.router);
 
 nav.register([
     {parent: 'root', id: 'kv-requests', url: 'kv-requests', text: 'Yêu cầu vận chuyển', p: p.VIEW},
     {parent: 'root', id: 'kv-trips', url: 'kv-trips', text: 'Chuyến giao bưu điện', p: p.VIEW},
+    {parent: 'root', id: 'kv-statements', url: 'kv-statements', text: 'Bảng kê tháng', p: p.VIEW},
     {parent: 'root', id: 'kv-hubs', url: 'kv-hubs', text: 'Kho trung chuyển', p: p.MANAGE},
+    {parent: 'root', id: 'kv-settings', url: 'kv-settings', text: 'Bảng giá, ngày lễ, nhóm BTCOM', p: p.MANAGE},
 ]);
 
 root.init = function(app){

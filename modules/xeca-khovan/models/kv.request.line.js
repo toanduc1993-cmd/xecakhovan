@@ -22,6 +22,12 @@ class KvRequestLine extends Model {
             lot: {datatype: DATATYPES.SHORT_STRING, label: 'Lô'},
             expired_date: {datatype: DATATYPES.DATE, label: 'Hạn dùng'},
             sort_order: {datatype: DATATYPES.INTEGER, label: 'Thứ tự'},
+            // YCBS-01 (SPEC-ycbs01 §3.1). Chặng 1: dòng đơn được thay bằng dòng theo lô khi Lilog báo xuất kho (T2).
+            unit_weight: {datatype: DATATYPES.DECIMAL_3, label: 'kg/đơn vị lúc phát hành'},
+            unit_price: {datatype: 'NUMERIC(15,2)', label: 'Đơn giá bán (phiếu OUT)'},
+            pack_size: {datatype: DATATYPES.DECIMAL_3, label: 'Quy cách (đơn vị/thùng)'},
+            missing_expiry: {datatype: DATATYPES.BOOLEAN, default: 'false', label: 'Thiếu hạn dùng'},
+            stock_in_status: {datatype: 'VARCHAR(20)', label: 'Kết quả nhập kho b12'},
         }, db);
     }
 
@@ -38,7 +44,13 @@ class KvRequestLine extends Model {
         }
         await Request.get_visible(ids[0]);
         const rows = await super.search(domains, Object.assign({orderBy: ['sort_order', 'ASC']}, options));
-        return rows.map(r => normalizeDates(r, ['expired_date']));
+        // Đơn giá bán (phiếu OUT) in trên phiếu xuất kho PX do vận hành đối tác in (YCBS-01 §7.2) — chỉ ẩn với tài xế.
+        const can = p => this.db.app.auth.user_can(this.user, p);
+        const seePrice = !can(auth.DRIVER.id) || can(auth.VIEW_ALL.id);
+        return rows.map(r => {
+            if (!seePrice) delete r.unit_price;
+            return normalizeDates(r, ['expired_date']);
+        });
     }
 }
 

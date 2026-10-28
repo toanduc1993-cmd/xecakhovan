@@ -4,7 +4,7 @@
  * chỉ retry đúng adapter đó, không gửi lặp ở kênh đã thành công.
  * Không đưa PII vào nội dung (chỉ mã yêu cầu, bước, trạng thái, người thao tác).
  */
-const {STATUS_TEXT, S, LEG, ROLE, ACTIONS, availableActions} = require('./state-machine');
+const {statusText, S, LEG, ROLE, ACTIONS, availableActions} = require('./state-machine');
 const crypto = require('crypto');
 const {getProvider, readSetting, SETTING} = require('./providers');
 const queues = require('./queues');
@@ -13,12 +13,34 @@ const auth = require('../auth');
 const {hubsOfParty} = require('./hubs');
 
 const STEP_TEXT = {
-    1: 'BTCOM cập nhật yêu cầu', 2: 'Yêu cầu mới từ BTCOM', 3: 'Đối tác xác nhận/từ chối', 4: 'Tài xế đối tác chốt lịch',
-    5: 'XECA phân công tài xế', 6: 'Tài xế XECA nhận việc', 7: 'Đã nhận hàng tại kho tổng', 8: 'Yêu cầu bàn giao tại bến',
+    1: 'BTCOM sửa đơn', 2: 'Đơn giao kho mới từ BTCOM', 3: 'Đối tác xác nhận/từ chối', 4: 'Tài xế đối tác chốt lịch',
+    5: 'XECA phân công tài xế XECA', 6: 'Tài xế XECA nhận việc', 7: 'Tài xế XECA nhận hàng tại kho tổng', 8: 'Yêu cầu bàn giao tại bến',
     9: 'Bàn giao tại bến', 10: 'Bắt đầu vận chuyển về kho', 11: 'Yêu cầu nhập kho', 12: 'Đã nhập kho trung chuyển',
-    14: 'Lệnh giao bưu điện mới', 15: 'Xác nhận lệnh giao', 16: 'Gán chuyến giao', 17: 'Xuất kho',
-    18: 'Đã giao bưu điện', 19: 'Hoàn tất giao', 20: 'Đã lưu biên bản',
+    14: 'Lệnh giao bưu điện mới', 15: 'Xác nhận lệnh giao', 16: 'Gán chuyến giao', 17: 'Xuất kho giao bưu điện',
+    18: 'Giao bưu điện', 19: 'Hoàn tất giao', 20: 'Đã nhận 02 liên',
 };
+// Thao tác không đổi trạng thái / hệ thống — nhãn riêng (YCBS-01).
+const ACTION_TEXT = {
+    lilog_shipped: 'Kho tổng đã xuất phiếu chuyển kho — chờ in tờ khai', lilog_adjusted: 'Kho tổng điều chỉnh xuất kho — in lại tờ khai, thu hồi 02 liên cũ',
+    lilog_lot_updated: 'BTCOM sửa lô / hạn dùng', report_pickup_diff: 'Tài xế XECA báo chênh lệch tại kho tổng — thủ kho điều chỉnh trên Lilog',
+    delivery_failed: 'Giao không được — chờ giao lại', return_to_warehouse: 'Trả về kho — BTCOM quyết định trên Lilog trong 02 ngày làm việc',
+    report_weight_diff: 'Đối tác báo lệch khối lượng cân mẫu', source_update: 'BTCOM sửa đơn — đối tác xác nhận lại', source_cancel: 'BTCOM huỷ đơn',
+    print_px: 'Đã in phiếu xuất kho 03 liên', receive_px: 'Tài xế đã nhận phiếu xuất kho', receive_copy3: 'XECA đã nhận liên 3',
+    set_receiver: 'Cập nhật người nhận tại bến', add_note: 'Ghi chú của Vận hành XECA',
+};
+
+/**
+ * Nhóm Telegram nhận tin (YCBS-01 §9.1): xeca = nhóm XECA (mọi đơn), hub = nhóm của kho trung chuyển, btcom = nhóm chủ hàng
+ * (chênh lệch b7, nhập kho b13, hết hạn, thiếu hạn dùng, hàng trả về kho). Cảnh báo SLA truyền targets riêng.
+ */
+const BTCOM_ACTIONS = ['report_pickup_diff', 'lilog_adjusted', 'stock_in', 'return_to_warehouse', 'report_weight_diff'];
+function targetsFor(n){
+    if (Array.isArray(n.targets) && n.targets.length) return n.targets;
+    const out = ['xeca', 'hub'];
+    const flagged = n.flags && (n.flags.expired || n.flags.damaged || n.flags.missing_expiry);
+    if (BTCOM_ACTIONS.includes(n.action) || flagged || n.to_status === S.RETURNED) out.push('btcom');
+    return out;
+}
 
 const TIME_FMT = new Intl.DateTimeFormat('vi-VN', {timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit',
     day: '2-digit', month: '2-digit', year: 'numeric', hour12: false});
@@ -45,15 +67,19 @@ function scheduleLines(req){
  * @param {object} [sched] {pickup_time, hn_arrive_time} — ghi ở bước chốt ngày giờ (b4, b5).
  */
 function formatMessage(n, hub, sched){
+    const what = ACTION_TEXT[n.action] || STEP_TEXT[n.step] || n.action;
     const lines = [
         `[XECA Kho vận] ${n.code}`,
-        `${STEP_TEXT[n.step] || n.action} — ${STATUS_TEXT[n.to_status] || n.to_status}`,
+        `${what} — ${statusText(n.to_status, hub && hub.partner)}`,
     ];
     if (hub) lines.push(`Kho: ${[hub.partner, hub.name].filter(Boolean).join(' · ')}`);
     if (SCHEDULE_STEPS.includes(n.step)) lines.push(...scheduleLines(sched));
     lines.push(`Người thực hiện: ${n.actor}`);
     if (n.diff > 0) lines.push(`CẢNH BÁO: ${n.diff} dòng chênh lệch số lượng`);
-    if (n.sla) lines.push(`SLA: ${n.sla}`);
+    if (n.flags && n.flags.expired) lines.push(`CẢNH BÁO: ${n.flags.expired} dòng hết hạn — không nhập kho, hàng để riêng chờ BTCOM xử lý`);
+    if (n.flags && n.flags.damaged) lines.push(`CẢNH BÁO: ${n.flags.damaged} dòng hỏng — không nhập kho, có biên bản`);
+    if (n.flags && n.flags.missing_expiry) lines.push(`Lưu ý: ${n.flags.missing_expiry} dòng thiếu hạn sử dụng — BTCOM bổ sung trên Lilog`);
+    if (n.sla) lines.push(n.action === 'sla' ? n.sla : `SLA: ${n.sla}`);
     return lines.join('\n');
 }
 
@@ -62,7 +88,7 @@ const DRIVER_ACTION_TEXT = {
     schedule: 'Chốt lịch nhận hàng tại bến', accept_hn: 'Nhận việc', pick_up: 'Nhận hàng tại kho tổng',
     request_handover: 'Yêu cầu bàn giao tại bến', receive_handover: 'Nhận hàng tại bến',
     start_transit: 'Bắt đầu vận chuyển về kho', request_stock_in: 'Yêu cầu nhập kho trung chuyển',
-    ship: 'Nhận hàng xuất kho', deliver: 'Giao cho bưu điện', complete: 'Hoàn tất giao',
+    receive_px: 'Nhận phiếu xuất kho 03 liên', ship: 'Xác nhận xuất kho', deliver: 'Giao cho bưu điện', complete: 'Hoàn tất giao',
 };
 const STOP_TEXT = {[S.CANCELLED]: 'Yêu cầu đã huỷ — dừng thực hiện', [S.REJECTED]: 'Đối tác từ chối yêu cầu — dừng thực hiện'};
 
@@ -104,12 +130,12 @@ function planPush(req, tripDriver){
  */
 const OPS_TASK_TEXT = {
     confirm: 'Xác nhận', reject: 'Từ chối', assign_hn: 'Phân công tài xế XECA', stock_in: 'Nhập kho trung chuyển',
-    assign_trip: 'Gắn chuyến giao', mark_printed: 'In tờ khai', archive: 'Lưu trữ',
+    assign_trip: 'Gắn chuyến giao', print_px: 'In phiếu xuất kho 03 liên', archive: 'Nhận 02 liên', receive_copy3: 'Nhận liên 3',
 };
 function opsTasks(req){
     const defs = Object.values(ACTIONS);
     return availableActions(req, [ROLE.OPS3, ROLE.OPSX])
-        .filter(name => OPS_TASK_TEXT[name] && !(name === 'mark_printed' && req.meta && req.meta.printed_at))
+        .filter(name => OPS_TASK_TEXT[name])
         .map(name => {
             const def = defs.find(d => d.leg === req.leg && d.name === name);
             return {name, text: OPS_TASK_TEXT[name], perm: auth.stepPermId(def)};
@@ -155,8 +181,21 @@ async function xecaOps(db){
 }
 
 /** Các nhóm nhận tin: nhóm vận hành XECA + nhóm của kho trung chuyển; bỏ rỗng / "-" / trùng. */
-function telegramChats(opsGroup, hubChat){
-    return [...new Set([opsGroup, hubChat].map(c => (c == null ? '' : String(c).trim())).filter(c => c && c !== '-'))];
+function telegramChats(...chats){
+    return [...new Set(chats.map(c => (c == null ? '' : String(c).trim())).filter(c => c && c !== '-'))];
+}
+
+/** Nhóm Telegram của chủ hàng (kv_owner.telegram_chat) — bảng chưa có (42P01) thì không có. */
+async function ownerChat(db, requestId){
+    if (!requestId) return null;
+    try {
+        const r = (await db.pool.query(
+            'SELECT o.telegram_chat FROM kv_request r JOIN kv_owner o ON o.owner = r.owner WHERE r.id = $1', [requestId])).rows[0];
+        return r ? r.telegram_chat : null;
+    } catch (e){
+        if (e.code === '42P01') return null;
+        throw e;
+    }
 }
 
 /** Kho trung chuyển của yêu cầu {name, partner, telegram_chat}. Cột telegram_chat chưa sync (42703) thì bỏ qua cột đó. */
@@ -181,9 +220,13 @@ function escapeMarkdown(text){
  * @param {(hub: object|null) => string} text nội dung thô (escape Markdown ở đây)
  * @param {{provider?: object, code?: string}} [opts]
  */
-async function sendTelegram(db, requestId, text, {provider, code} = {}){
+async function sendTelegram(db, requestId, text, {provider, code, targets} = {}){
+    const want = targets || ['xeca', 'hub'];
     const hub = await hubOfRequest(db, requestId);
-    const chats = telegramChats(await readSetting(db, 'xeca-khovan.telegram.ops_group'), hub && hub.telegram_chat);
+    const chats = telegramChats(
+        want.includes('xeca') ? await readSetting(db, 'xeca-khovan.telegram.ops_group') : null,
+        want.includes('hub') ? hub && hub.telegram_chat : null,
+        want.includes('btcom') ? await ownerChat(db, requestId) : null);
     const tg = chats.length ? (provider || await getProvider(db, SETTING.TELEGRAM)) : null;
     if (!tg || !chats.length){
         db.app.logger.warn({code}, 'kv notify: chưa cấu hình provider telegram hoặc nhóm Telegram (ops_group / kho trung chuyển)');
@@ -213,6 +256,8 @@ const adapters = {
         if (!n.request_id) return {skipped: true};
         const req = (await db.pool.query('SELECT * FROM kv_request WHERE id = $1', [n.request_id])).rows[0];
         if (!req) return {skipped: true};
+        // b13: thông báo nhập kho cho Vận hành BTCOM — chuông web XECA (YCBS-01 §5.5; người dùng chốt 26/10/2026).
+        if (n.action === 'stock_in') await notifyBtcomOps(db, req, n);
         const tasks = opsTasks(req);
         if (!tasks.length) return {skipped: true};
         // Không gửi trùng khi job chạy lại: khoá theo phiên bản yêu cầu.
@@ -229,7 +274,7 @@ const adapters = {
 
         const recipients = await opsRecipients(db, req, tasks.map(t => t.perm));
         const when = SCHEDULE_STEPS.includes(n.step) ? scheduleLines(req).join(' · ') : '';
-        const message = `[XECA ${req.code}] ${STEP_TEXT[n.step] || n.action} — ${STATUS_TEXT[req.status] || req.status}${where}. ` +
+        const message = `[XECA ${req.code}] ${ACTION_TEXT[n.action] || STEP_TEXT[n.step] || n.action} — ${statusText(req.status, hub && hub.partner)}${where}. ` +
             `${when ? `${when}. ` : ''}Cần: ${tasks.map(t => t.text).join(' / ')}`;
         for (const r of recipients) await write(r.id, message);
         if (recipients.length){
@@ -251,7 +296,7 @@ const adapters = {
         const sched = n.request_id && SCHEDULE_STEPS.includes(n.step)
             ? (await db.pool.query('SELECT pickup_time, hn_arrive_time FROM kv_request WHERE id = $1', [n.request_id])).rows[0]
             : null;
-        return sendTelegram(db, n.request_id, hub => formatMessage(n, hub, sched), {provider, code: n.code});
+        return sendTelegram(db, n.request_id, hub => formatMessage(n, hub, sched), {provider, code: n.code, targets: targetsFor(n)});
     },
     async fcm(db, n, provider){
         if (!n.request_id) return {skipped: true}; // cảnh báo SLA / outbox dead: chỉ gửi Telegram vận hành
@@ -261,6 +306,19 @@ const adapters = {
         if (!req) return {skipped: true};
         const trip = req.trip ? (await db.pool.query('SELECT driver FROM kv_trip WHERE id = $1', [req.trip])).rows[0] : null;
         const plan = planPush(req, trip && trip.driver);
+        // b9 lệch số: biên bản chênh lệch chờ tài xế XECA xác nhận (YCBS-01 §5.4) — chỉ báo khi biên bản vừa lập.
+        if (n.action === 'receive_handover' && n.diff > 0 && req.hn_driver && !plan.some(p => p.party === req.hn_driver)){
+            plan.push({party: req.hn_driver, body: 'Cần làm: Xác nhận biên bản chênh lệch tại bến'});
+        }
+        // BTCOM sửa đơn trên Lilog: tài xế đã gán bị gỡ — báo cả hai (YCBS-01 §5.8).
+        for (const party of n.unassigned || []){
+            if (!plan.some(p => p.party === party)) plan.push({party, body: 'BTCOM sửa đơn — bạn đã được gỡ khỏi đơn này'});
+        }
+        if (n.action === 'sla' && n.targets && n.targets.includes('driver') && req.sn_driver){
+            plan.push({party: req.sn_driver, body: `Nhắc: ${n.sla}`});
+        } else if (n.action === 'sla'){
+            return {skipped: true};
+        }
         if (!plan.length) return {skipped: true};
         const fcm = provider || await getProvider(db, SETTING.FCM);
         if (!fcm) db.app.logger.warn({code: n.code}, 'kv notify: chưa có Service Provider xeca-fcm');
@@ -334,8 +392,10 @@ async function recordPush(db, req, party, result){
  */
 async function pushToParty(db, fcm, req, party, body, opts = {}){
     const all = opts.usernames
-        ? (await db.pool.query('SELECT token, username FROM kv_device WHERE username = ANY($1)', [opts.usernames])).rows
-        : (await db.pool.query('SELECT token, username FROM kv_device WHERE party_id = $1', [party])).rows;
+        ? (await db.pool.query(`SELECT d.token, d.username FROM kv_device d JOIN account a ON a.username = d.username
+             WHERE d.username = ANY($1) AND a.active`, [opts.usernames])).rows
+        : (await db.pool.query(`SELECT d.token, d.username FROM kv_device d JOIN account a ON a.username = d.username
+             WHERE d.party_id = $1 AND a.active`, [party])).rows;
     const devices = all.filter(d => d.username !== opts.excludeUsername);
     const byUser = new Map();
     for (const d of devices){
@@ -356,6 +416,23 @@ async function pushToParty(db, fcm, req, party, body, opts = {}){
         }
     }
     return out;
+}
+
+/** Chuông web cho Vận hành BTCOM của chủ hàng (có quyền xem giá BTCOM, phạm vi theo chủ hàng). */
+async function notifyBtcomOps(db, req, n){
+    const recipients = await opsRecipients(db, req, [auth.PRICE_BTCOM.id]);
+    const key = `${req.id}:${req.version}:btcom`;
+    const dup = await db.pool.query("SELECT 1 FROM sys_notification WHERE meta->>'kv_key' = $1 LIMIT 1", [key]);
+    if (dup.rowCount) return 0;
+    const extra = n.flags && (n.flags.expired || n.flags.damaged) ? ' — có dòng không nhập kho, xem biên bản' : '';
+    for (const r of recipients){
+        await db.pool.query(
+            `INSERT INTO sys_notification (message, receiver, is_read, target_url, meta, created_at, updated_at)
+             VALUES ($1, $2, false, $3, $4, NOW(), NOW())`,
+            [`[XECA ${req.code}] Đã nhập kho đối tác${extra}`, r.id, `/admin/xeca-khovan/request?id=${req.id}`,
+                JSON.stringify({kv_key: key, oid: `kv.request:${req.id}`, request_id: req.id})]);
+    }
+    return recipients.length;
 }
 
 const ADAPTERS = Object.keys(adapters);
@@ -385,4 +462,4 @@ async function notify(db, n, providers = {}){
 }
 
 module.exports = {notify, notifyOne, ADAPTERS, formatMessage, escapeMarkdown, planPush, fmtTime, scheduleLines, pushToParty, pushOutcome, recordNotice, recordPush,
-    DRIVER_ACTION_TEXT, opsTasks, opsRecipients, telegramChats, sendTelegram};
+    DRIVER_ACTION_TEXT, ACTION_TEXT, opsTasks, opsRecipients, telegramChats, sendTelegram, targetsFor};

@@ -263,6 +263,19 @@ process.on('message', async (msg) => {
         let wb;
         if (msg.print_template) {
             wb = await print(template, data);
+            // Nhiều liên trong một tệp (XECA Kho vận: tờ khai 02 liên, phiếu xuất kho 03 liên — SPEC-ycbs01 §8):
+            // msg.copies = [{cell: 'G1', text: 'Liên 1/2 – …'}, …]. Sheet đã điền được nhân bản, mỗi bản ghi nhãn liên riêng.
+            if (Array.isArray(msg.copies) && msg.copies.length) {
+                const sheets = wb.getWorksheets();
+                const base = template.sheet || 0;
+                const indexes = [base];
+                for (let i = 1; i < msg.copies.length; i++) indexes.push(sheets.addCopy(base));
+                msg.copies.forEach((c, i) => {
+                    const ws = sheets.get(indexes[i]);
+                    if (c.name) ws.setName(String(c.name).slice(0, 31));
+                    if (c.cell) ws.getCells().get(c.cell).putValue(c.text || '');
+                });
+            }
         } else if (msg.print_table) {
             wb = print_table(model, data);
         } else {

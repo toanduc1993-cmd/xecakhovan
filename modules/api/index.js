@@ -25,6 +25,8 @@ const root = {
             try{
                 const p = await app.auth.get_permission_dict(jwt_payload.sub);
                 const user = await User.findById(jwt_payload.sub);
+                // Tài khoản bị khoá: từ chối ngay mọi mã truy cập còn hạn (XECA Kho vận YCBS-01 §8.2).
+                if (!user || user.active === false) return done(null, false);
                 user.permissions = p;
                 const roles = await User.roles.search([['user_id', '=', user.id]]);
                 user.roles = roles.map(r => r.role_id);
@@ -37,7 +39,7 @@ const root = {
         passport.use(new BasicStrategy(async function(username, pass, done){
             try{
                 const user = await User.findForAuth(username);
-                if (!user || !(await app.auth.verify(user.password, pass))) return done(null, false);
+                if (!user || user.active === false || !(await app.auth.verify(user.password, pass))) return done(null, false);
                 if (!user.password.startsWith('$argon2')) {
                     app.auth.hashAsync(pass)
                         .then(newHash => User._write({ id: user.id, password: newHash }, {}, { no_db_log: true }))

@@ -3,6 +3,9 @@ const assert = require('node:assert/strict');
 
 const ctrl = require('../api');
 
+// Upstream (b99dc09d "upgrade module api") chỉ còn ctrl.execute — bỏ các test của ctrl.search/write/read/delete
+// đã bị xoá (SPEC-ycbs01 §13: 13 test chết).
+
 function makeRes() {
     const res = {
         _status: 200,
@@ -41,115 +44,6 @@ function makeReq({ body = {}, user = { admin: true, username: 'test' }, model = 
 }
 
 // ─── ctrl.search ───
-describe('ctrl.search', () => {
-    it('should return ok response with pagination meta', async () => {
-        const req = makeReq({ body: { model: 'sale.order', page: 1, perpage: 10 } });
-        const res = makeRes();
-        await ctrl.search(req, res, () => {});
-        assert.equal(res._body.error, null);
-        assert.ok(Array.isArray(res._body.data));
-        assert.equal(res._body.meta.page, 1);
-        assert.equal(res._body.meta.perpage, 10);
-        assert.ok('total' in res._body.meta);
-    });
-
-    it('should default to page=1 perpage=20 when not provided', async () => {
-        const req = makeReq({ body: { model: 'sale.order' } });
-        const res = makeRes();
-        await ctrl.search(req, res, () => {});
-        assert.equal(res._body.meta.page, 1);
-        assert.equal(res._body.meta.perpage, 20);
-    });
-
-    it('should return all items when fetchall=true', async () => {
-        const model = {
-            permissions: () => ({ read: true }),
-            _base_permissions: () => ({}),
-            search: async () => [{ id: 1 }, { id: 2 }],
-            count: async () => 999,
-        };
-        const req = makeReq({ body: { model: 'sale.order', fetchall: true }, model });
-        const res = makeRes();
-        await ctrl.search(req, res, () => {});
-        assert.equal(res._body.data.length, 2);
-        assert.equal(res._body.meta.total, 2);
-    });
-});
-
-// ─── ctrl.write ───
-describe('ctrl.write', () => {
-    it('should return ok with written record', async () => {
-        const req = makeReq({ body: { model: 'sale.order', args: { name: 'test' } } });
-        const res = makeRes();
-        await ctrl.write(req, res, () => {});
-        assert.equal(res._body.error, null);
-        assert.ok(res._body.data);
-    });
-
-    it('should return fail on write error', async () => {
-        const model = {
-            permissions: () => ({ write: true }),
-            _base_permissions: () => ({}),
-            write: async () => { throw new Error('DB error'); },
-        };
-        const req = makeReq({ body: { model: 'sale.order', args: {} }, model });
-        const res = makeRes();
-        await ctrl.write(req, res, () => {});
-        assert.equal(res._status, 500);
-        assert.equal(res._body.data, null);
-        assert.equal(res._body.error.code, 'WRITE_ERROR');
-    });
-});
-
-// ─── ctrl.read ───
-describe('ctrl.read', () => {
-    it('should return ok with single record', async () => {
-        const req = makeReq({ body: { model: 'sale.order', id: 1 } });
-        const res = makeRes();
-        await ctrl.read(req, res, () => {});
-        assert.equal(res._body.error, null);
-        assert.equal(res._body.data.id, 1);
-    });
-
-    it('should return fail on read error', async () => {
-        const model = {
-            permissions: () => ({ read: true }),
-            _base_permissions: () => ({}),
-            read: async () => { throw new Error('not found'); },
-        };
-        const req = makeReq({ body: { model: 'sale.order', id: 999 }, model });
-        const res = makeRes();
-        await ctrl.read(req, res, () => {});
-        assert.equal(res._status, 500);
-        assert.equal(res._body.error.code, 'READ_ERROR');
-    });
-});
-
-// ─── ctrl.delete ───
-describe('ctrl.delete', () => {
-    it('should return ok with deleted count', async () => {
-        const req = makeReq({ body: { model: 'sale.order', ids: [1, 2] } });
-        const res = makeRes();
-        await ctrl.delete(req, res, () => {});
-        assert.equal(res._body.error, null);
-        assert.equal(res._body.data.deleted, 1);
-    });
-
-    it('should return 400 when no records deleted', async () => {
-        const model = {
-            permissions: () => ({ write: true }),
-            _base_permissions: () => ({}),
-            remove: async () => ({ rowCount: 0 }),
-        };
-        const req = makeReq({ body: { model: 'sale.order', ids: [999] }, model });
-        const res = makeRes();
-        await ctrl.delete(req, res, () => {});
-        assert.equal(res._status, 400);
-        assert.equal(res._body.error.code, 'DELETE_FAILED');
-    });
-});
-
-// ─── ctrl.execute — blacklist / security ───
 describe('ctrl.execute — security blacklist', () => {
     function makeExecReq(body) {
         return {
@@ -475,68 +369,3 @@ describe('ctrl.execute2', () => {
 });
 
 // ─── ctrl.delete — permission paths ───
-describe('ctrl.delete — permission branches', () => {
-    it('should check write perm when delete perm undefined', async () => {
-        let requiredCalled = false;
-        const model = {
-            permissions: () => ({ write: { id: 'sale_write' } }),
-            _base_permissions: () => ({}),
-            remove: async () => ({ rowCount: 1 }),
-        };
-        const req = {
-            ...makeReq({ body: { model: 'sale.order', ids: [1] }, model }),
-            required: () => { requiredCalled = true; },
-        };
-        const res = makeRes();
-        await ctrl.delete(req, res, () => {});
-        assert.ok(requiredCalled);
-    });
-
-    it('should check delete perm when defined and not true', async () => {
-        let requiredCalled = false;
-        const model = {
-            permissions: () => ({ delete: { id: 'sale_delete' } }),
-            _base_permissions: () => ({}),
-            remove: async () => ({ rowCount: 1 }),
-        };
-        const req = {
-            ...makeReq({ body: { model: 'sale.order', ids: [1] }, model }),
-            required: () => { requiredCalled = true; },
-        };
-        const res = makeRes();
-        await ctrl.delete(req, res, () => {});
-        assert.ok(requiredCalled);
-    });
-
-    it('should return 500 on remove exception', async () => {
-        const model = {
-            permissions: () => ({ delete: true }),
-            _base_permissions: () => ({}),
-            remove: async () => { throw new Error('lock timeout'); },
-        };
-        const req = makeReq({ body: { model: 'sale.order', ids: [1] }, model });
-        const res = makeRes();
-        await ctrl.delete(req, res, () => {});
-        assert.equal(res._status, 500);
-        assert.equal(res._body.error.code, 'DELETE_ERROR');
-    });
-});
-
-// ─── ctrl.search — count branch ───
-describe('ctrl.search — count branch', () => {
-    it('should call model.count when items fill the page', async () => {
-        let countCalled = false;
-        const items = Array.from({ length: 20 }, (_, i) => ({ id: i }));
-        const model = {
-            permissions: () => ({ read: true }),
-            _base_permissions: () => ({}),
-            search: async () => items,
-            count: async () => { countCalled = true; return 100; },
-        };
-        const req = makeReq({ body: { model: 'sale.order', page: 1, perpage: 20 }, model });
-        const res = makeRes();
-        await ctrl.search(req, res, () => {});
-        assert.ok(countCalled);
-        assert.equal(res._body.meta.total, 100);
-    });
-});

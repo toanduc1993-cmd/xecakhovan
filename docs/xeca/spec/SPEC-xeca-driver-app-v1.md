@@ -79,6 +79,8 @@ Các API có sẵn:
 
 ### 4.4. Form thao tác (một màn dùng chung, cấu hình theo action)
 
+> **Yêu cầu bổ sung số 01 — giai đoạn 1 (26/10/2026, chưa hiện thực):** buộc cập nhật, ngoại tuyến không mất dữ liệu, ảnh ≤ 10 tấm 1.600 px; b7 ảnh tờ khai và báo chênh lệch; khối Người nhận tại bến; mã bàn giao kiểm được khi ngoại tuyến; b17 nhận phiếu, b18 giao lại. Xem [SPEC-ycbs01-giai-doan-1](SPEC-ycbs01-giai-doan-1.md).
+
 | Action | Bước | Trường nhập | Bắt buộc phía app (server vẫn kiểm lại) |
 |---|---|---|---|
 | `schedule` | 4 | Ngày + giờ có mặt tại bến; lý do (nếu lệch ngày) | Giờ ≥ hiện tại + 4h |

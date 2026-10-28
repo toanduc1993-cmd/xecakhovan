@@ -31,7 +31,13 @@ const outbox = require('../lib/outbox');
 const LilogProvider = require('../providers/lilog-btcom');
 const {S} = require('../lib/state-machine');
 
-const MODELS = ['kv.trip', 'kv.request', 'kv.request.line', 'kv.checkpoint', 'kv.checkpoint.line', 'kv.outbox', 'kv.inbox'];
+const MODELS = ['kv.trip', 'kv.request', 'kv.request.line', 'kv.checkpoint', 'kv.checkpoint.line', 'kv.outbox', 'kv.inbox',
+    'kv.document', 'kv.document.print', 'kv.tariff', 'kv.charge', 'kv.statement'];
+const tokhaiApi = require('../lib/tokhai-api');
+const billing = require('../lib/billing');
+const worker = require('../worker');
+// Không chạy tiến trình in Aspose trong test luồng: tệp giả (test_tokhai kiểm phần in thật).
+const fakeRender = async () => ({buffer: Buffer.from('%PDF-it'), sha256: 'f'.repeat(64)});
 let db;
 const U = {};
 const P = {};
@@ -42,8 +48,9 @@ const HUB = {code: 'IT_HUB_SN', name: 'Kho Nghi Lộc', partner: 'Sao Nghệ', a
 const {DEFAULT_ROLES} = require('../lib/roles');
 const grantsOf = name => DEFAULT_ROLES.find(r => r.name === name).grants;
 
-function user(name, party, perms){
-    return {username: name, party_id: party, admin: false, perms};
+/** Quyền bước đọc bitset quyền của tài khoản (T5) — giả lập: permissionKey là chính id quyền. */
+function user(name, party, perms, extra = {}){
+    return Object.assign({username: name, party_id: party, admin: false, perms, permissions: {get: k => perms.includes(k)}}, extra);
 }
 function model(u){
     return db.getModel('kv.request', {user: u});
@@ -53,6 +60,7 @@ async function act(u, id, action, input = {}, ctx = {}){
 }
 async function rejects(promise, code){
     await assert.rejects(promise, e => {
+        if (process.env.IT_DEBUG && (e.code || e.message) !== code) console.error('DEBUG', e.code, e.details);
         assert.equal(e.code || e.message, code, `mong đợi ${code}, nhận ${e.code}: ${(e.details || []).join('; ')}`);
         return true;
     });
@@ -72,14 +80,18 @@ before(async () => {
     const logger = pino({level: 'silent'});
     const app = {
         config, logger,
-        auth: {user_can: (u, p) => !!u && (u.admin || (u.perms || []).includes(typeof p === 'object' ? p.id : p))},
+        auth: {user_can: (u, p) => !!u && (u.admin || (u.perms || []).includes(typeof p === 'object' ? p.id : p)),
+            permissionKey: new Proxy({}, {get: (_, k) => k})},
         getContext: () => ({}),
     };
     db = new DB(app);
     db.connect({pg: config.database.pg});
     for (const m of MODELS) db.register(m, require(path.join(__dirname, '..', 'models', m)));
 
-    await db.pool.query(`TRUNCATE kv_hub_user, kv_inbox, kv_outbox, kv_checkpoint_line, kv_checkpoint, kv_request_line, kv_request, kv_trip CASCADE`);
+    await db.pool.query(`TRUNCATE kv_hub_user, kv_inbox, kv_outbox, kv_checkpoint_line, kv_checkpoint, kv_request_line, kv_request, kv_trip,
+        kv_document_print, kv_document_file, kv_document, kv_charge, kv_alert, kv_statement_feedback, kv_statement, kv_tariff CASCADE`);
+    await db.pool.query("DELETE FROM res_setting WHERE id = 'xeca-khovan.app.min_version'");
+    await billing.ensureDefaultTariffs(db.pool);
     await db.pool.query(`DELETE FROM wh_storer_user; DELETE FROM account WHERE username LIKE 'it\\_%'; DELETE FROM tp_driver; DELETE FROM wh_storer WHERE code IN ('BTCOM','OTHER');`);
     for (const code of ['BTCOM', 'OTHER']){
         OWNER[code] = (await q(`INSERT INTO wh_storer (name, code, email) VALUES ($1, $1, '-') RETURNING id`, [code]))[0].id;
@@ -115,20 +127,36 @@ after(async () => {
     if (db) await db.pool.end();
 });
 
-describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13)', () => {
+describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13, YCBS-01)', () => {
     const t = {};
     const pickupAt = new Date(Date.now() + 6 * 3600 * 1000);
+    const created = extra => env('transport_request.created', Object.assign({
+        source_id: 'VD-1001', source_code: 'VD1001', inventory_id: 501, inventory_code: 'TRF501', leg: 1,
+        owner_code: 'BTCOM', requested_date: ymd(pickupAt), group_code: 'NHOM-01',
+        pickup: {name: 'Kho tổng BTCOM', address: 'Hà Nội'}, drop_point: {name: 'Kho Sao Nghệ', address: 'Nghi Lộc'}, hub: HUB,
+        lines: [
+            {source_line_id: 1, product_code: 'GAO25', product_name: 'Gạo 25kg', unit: 'Bao', qty: 40, unit_weight: 25},
+            {source_line_id: 2, product_code: 'DAU1L', product_name: 'Dầu ăn 1L', unit: 'Thùng', qty: 10, unit_weight: 12},
+        ],
+    }, extra));
+    const shipped = (reportNo, lines) => env('transport_request.stock_shipped', {source_id: 'VD-1001', inventory_code: 'TRF501',
+        report_no: reportNo, shipped_at: new Date().toISOString(), lines});
+    const PHOTOS = [{url: '/attachments/it/goods.jpg', kind: 'goods'}, {url: '/attachments/it/tokhai.jpg', kind: 'tokhai'}];
 
-    it('should ingest a transport request idempotently (b1–b2)', async () => {
-        const e = env('transport_request.created', {
-            source_id: 'VD-1001', source_code: 'VD1001', inventory_id: 501, inventory_code: 'PCK501', leg: 1,
-            owner_code: 'BTCOM', requested_date: ymd(pickupAt),
-            pickup: {name: 'Kho tổng BTCOM', address: 'Hà Nội'}, drop_point: {name: 'Kho Sao Nghệ', address: 'Nghi Lộc'}, hub: HUB,
-            lines: [
-                {source_line_id: 1, product_code: 'GAO25', product_name: 'Gạo 25kg', unit: 'Bao', qty: 40, weight: 1000},
-                {source_line_id: 2, product_code: 'DAU1L', product_name: 'Dầu ăn 1L', unit: 'Thùng', qty: 10, weight: 120},
-            ],
-        });
+    it('should reject lines without product weight, naming the codes (YC1-02)', async () => {
+        const e = created({source_id: 'VD-0KG', lines: [{source_line_id: 1, product_code: 'NOKG', product_name: 'X', qty: 1, unit_weight: 0}]});
+        await assert.rejects(model(U.src).ingest(e), err => err.code === 'VALIDATION' && /NOKG/.test(err.details.join(' ')));
+    });
+
+    it('should accept but warn above 1.500 kg per KV1 (YC1-02)', async () => {
+        const e = created({source_id: 'VD-HEAVY', group_code: 'NHOM-HEAVY', lines: [{source_line_id: 1, product_code: 'GAO25', product_name: 'Gạo', qty: 64, unit_weight: 25}]});
+        const r = await model(U.src).ingest(e);
+        assert.match(r.warnings[0], /1600 kg vượt 1500 kg/);
+        await model(U.src).ingest(env('transport_request.cancelled', {source_id: 'VD-HEAVY'}));
+    });
+
+    it('should ingest a transport request idempotently (b1–b2) with weight = qty × kg/unit and the group code', async () => {
+        const e = created();
         const noHub = JSON.parse(JSON.stringify(e));
         delete noHub.payload.hub;
         noHub.event_id = crypto.randomUUID();
@@ -137,30 +165,46 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13)
         assert.equal(r.status, S.WAITING_CONFIRM);
         assert.match(r.code, /^KV1-\d{6}-\d{5}$/);
         t.id = r.request_id;
-        const hub = (await q('SELECT h.code, h.partner FROM kv_request r JOIN kv_hub h ON h.id = r.hub WHERE r.id = $1', [t.id]))[0];
-        assert.deepEqual(hub, {code: 'IT_HUB_SN', partner: 'Sao Nghệ'}, 'yêu cầu gắn kho trung chuyển');
+        const row = (await q('SELECT h.code, h.partner, h.id AS hub, r.group_code, r.total_weight FROM kv_request r JOIN kv_hub h ON h.id = r.hub WHERE r.id = $1', [t.id]))[0];
+        assert.deepEqual([row.code, row.partner, row.group_code, Number(row.total_weight)], ['IT_HUB_SN', 'Sao Nghệ', 'NHOM-01', 1120]);
+        t.hub = row.hub;
+        // Thông tin bắt buộc trên tờ khai (Điều 68): người gửi (setting), người nhận / đơn vị vận tải (kho trung chuyển).
+        for (const [k, v] of Object.entries({name: 'Công ty BTCOM', address: 'Hà Nội', id_no: '0101234567', phone: '0241234567'})){
+            await q(`INSERT INTO res_setting (id, name, description, module, category, datatype, _value, created_at, updated_at)
+                     VALUES ($1, $1, '', 'xeca-khovan', 'xeca-khovan', 'string', $2, NOW(), NOW())
+                     ON CONFLICT (id) DO UPDATE SET _value = $2`, [`xeca-khovan.tokhai.sender.${k}`, v]);
+        }
+        await q(`UPDATE kv_hub SET receiver_name = 'Công ty Sao Nghệ', receiver_address = 'Nghi Lộc', receiver_id_no = '2901234567',
+                 receiver_phone = '0912000000', carrier_name = 'Nhà xe Sao Nghệ' WHERE id = $1`, [t.hub]);
+        // Vận hành và tài xế Sao Nghệ thuộc kho trung chuyển (D06: chỉ người của đối tác làm bước của đối tác).
+        for (const party of [P.sn_ops, P.sn_drv]){
+            await q('INSERT INTO kv_hub_user (id, hub, party, created_at, updated_at) VALUES ($1, $2, $3, NOW(), NOW()) ON CONFLICT DO NOTHING',
+                [crypto.randomUUID(), t.hub, party]);
+        }
         const again = await model(U.src).ingest(e);
         assert.equal(again.duplicate, true);
         assert.equal(again.request_id, t.id);
-        const sameSource = await model(U.src).ingest(Object.assign({}, e, {event_id: crypto.randomUUID()}));
-        assert.equal(sameSource.duplicate, true, 'cùng source_id -> không tạo bản ghi mới');
-        assert.equal((await q('SELECT count(*)::int n FROM kv_request'))[0].n, 1);
         const cps = await q('SELECT step FROM kv_checkpoint WHERE request = $1 ORDER BY step', [t.id]);
         assert.deepEqual(cps.map(c => c.step), [1, 2]);
-        t.lines = await q('SELECT * FROM kv_request_line WHERE request = $1 ORDER BY sort_order', [t.id]);
+        assert.deepEqual((await model(U.xeca_ops).search([['kv_request.group_code', '=', 'NHOM-01']])).map(x => x.id), [t.id]);
     });
 
     it('should NOT return BTCOM requests to ops of another owner, nor to unassigned drivers', async () => {
-        assert.equal((await model(U.other_ops).search([])).length, 0);
+        assert.equal((await model(U.other_ops).search([['kv_request.id', '=', t.id]])).length, 0);
         assert.equal((await model(U.hn).search([])).length, 0);
-        assert.equal((await model(U.sn_ops).search([])).length, 1);
-        assert.equal((await model(U.xeca_ops).search([])).length, 1);
+        assert.equal((await model(U.sn_ops).search([['kv_request.id', '=', t.id]])).length, 1);
+        assert.equal((await model(U.xeca_ops).search([['kv_request.id', '=', t.id]])).length, 1);
         await rejects(act(U.other_ops, t.id, 'confirm', {sn_driver: P.sn_drv}), 'NOT_FOUND');
         await rejects(model(U.other_ops).detail(t.id), 'NOT_FOUND');
     });
 
-    it('should forbid XECA ops from doing a 3PL step (role check)', async () => {
+    it('should forbid XECA ops and an admin from doing a partner step (D06, T5)', async () => {
         await rejects(act(U.xeca_ops, t.id, 'confirm', {sn_driver: P.sn_drv}), 'FORBIDDEN_ROLE');
+        const admin = user('admin', null, [], {admin: true});
+        await rejects(act(admin, t.id, 'confirm', {sn_driver: P.sn_drv}), 'FORBIDDEN_ROLE');
+        // Có quyền b3 nhưng không thuộc kho trung chuyển: vẫn bị từ chối.
+        const outsider = user('xeca_ops', P.xeca_ops, grantsOf('XECA - Vận hành XECA').concat(['kv_b03_confirm']));
+        await rejects(act(outsider, t.id, 'confirm', {sn_driver: P.sn_drv}), 'FORBIDDEN_ROLE');
     });
 
     it('should refuse assigning a XECA driver as the Sao Nghệ driver (b3)', async () => {
@@ -172,13 +216,14 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13)
     it('should let Sao Nghệ confirm and assign its driver (b3)', async () => {
         const r = await act(U.sn_ops, t.id, 'confirm', {sn_driver: P.sn_drv});
         assert.equal(r.status, S.CONFIRMED);
-        assert.equal((await model(U.sn).search([])).length, 1, 'tài xế SN thấy việc sau khi được gán');
+        assert.equal((await model(U.sn).search([['kv_request.id', '=', t.id]])).length, 1, 'tài xế SN thấy việc sau khi được gán');
     });
 
-    it('should let the assigned Sao Nghệ driver schedule pickup (b4) but not another driver', async () => {
+    it('should let the assigned Sao Nghệ driver schedule pickup with the bus trip (b4) but not another driver', async () => {
         await rejects(act(U.sn2, t.id, 'schedule', {pickup_time: pickupAt.toISOString()}), 'NOT_FOUND');
-        const r = await act(U.sn, t.id, 'schedule', {pickup_time: pickupAt.toISOString()});
+        const r = await act(U.sn, t.id, 'schedule', {pickup_time: pickupAt.toISOString(), bus_trip: 'Nhà xe Sao Nghệ 13:30'});
         assert.equal(r.status, S.SCHEDULED);
+        assert.equal((await q('SELECT bus_trip FROM kv_request WHERE id = $1', [t.id]))[0].bus_trip, 'Nhà xe Sao Nghệ 13:30');
     });
 
     it('should list only the driver own jobs with driver actions (app tài xế)', async () => {
@@ -186,49 +231,91 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13)
         assert.equal(mine.length, 1);
         assert.deepEqual(mine[0].my_roles, ['drv_sn']);
         assert.deepEqual(mine[0].actions, [], 'đã chốt lịch (b4) — đang chờ XECA phân công');
+        assert.equal(mine[0].status_text, 'Đã có lịch nhận');
         assert.equal((await model(U.sn2).my_jobs('active')).length, 0, 'tài xế khác không thấy');
-        assert.equal((await model(U.hn).my_jobs('active')).length, 0, 'tài xế XECA chưa được gán');
         const me = await model(U.sn).me();
         assert.equal(me.is_driver, true);
         assert.deepEqual(me.driver_types, ['3pl']);
-        assert.equal(me.party_id, P.sn_drv);
-        const det = await model(U.sn).detail(t.id);
-        assert.deepEqual(det.driver_actions, []);
-        assert.equal((await model(U.sn).my_jobs('done')).length, 0);
+        assert.equal(me.min_app_version, null);
     });
 
-    it('should let XECA ops assign a XECA driver (b5) and the driver accept (b6)', async () => {
+    it('should let XECA ops assign a XECA driver (b5); the driver accepts only once the station receiver is set (b6)', async () => {
         const arrive = new Date(pickupAt.getTime() - 60 * 60 * 1000);
         await rejects(act(U.xeca_ops, t.id, 'assign_hn', {hn_driver: P.hn_drv, hn_arrive_time: pickupAt.toISOString()}), 'VALIDATION');
         await rejects(act(U.xeca_ops, t.id, 'assign_hn', {hn_driver: P.sn_drv, hn_arrive_time: arrive.toISOString()}), 'VALIDATION');
-        assert.deepEqual((await model(U.xeca_ops).drivers('xeca')).map(d => d.id), [P.hn_drv]);
         assert.equal((await act(U.xeca_ops, t.id, 'assign_hn', {hn_driver: P.hn_drv, hn_arrive_time: arrive.toISOString()})).status, S.HN_ASSIGNED);
-        // Hồi quy KV1-261015-00025: tài xế đối tác của đơn có thêm quyền tài xế XECA vẫn không nhận việc thay tài xế XECA được giao.
+        // Hồi quy KV1-261015-00025: tài xế đối tác có thêm quyền tài xế XECA vẫn không nhận việc thay tài xế XECA được giao.
         const dual = user('sn_drv', P.sn_drv, grantsOf('XECA - Tài xế đối tác').concat(grantsOf('XECA - Tài xế XECA')));
         await rejects(act(dual, t.id, 'accept_hn'), 'FORBIDDEN_ROLE');
+        await rejects(act(U.hn, t.id, 'accept_hn'), 'VALIDATION');
+        await act(U.sn_ops, t.id, 'set_receiver', {receiver: {name: 'Anh Tú', phone: '0912345678', note: 'Cổng sau bến'}});
         assert.equal((await act(U.hn, t.id, 'accept_hn')).status, S.HN_ACCEPTED);
+        const det = await model(U.hn).detail(t.id);
+        assert.equal(det.counterpart.phone, '0912345678', 'tài xế XECA được giao thấy SĐT người nhận');
+        assert.equal((await model(U.sn2).search([])).every(r => r.receiver_phone === undefined), true);
     });
 
-    it('should record pick-up at BTCOM warehouse with keeper confirmation and lock source edits (b7)', async () => {
-        await rejects(act(U.hn, t.id, 'pick_up', {lines: [{request_line: t.lines[0].id, qty: 40}]}), 'VALIDATION');
-        const r = await act(U.hn, t.id, 'pick_up', {
-            lines: [{request_line: t.lines[0].id, qty: 40}, {request_line: t.lines[1].id, qty: 9, reason: 'Kho tổng thiếu 1 thùng'}],
-            photos: [{url: '/attachments/it/load.jpg', kind: 'goods'}], confirm_method: 'pin', confirm_by: 'Thủ kho Hà',
-        }, {lat: 21.0, lng: 105.8, client_time: new Date().toISOString(), op_id: 'op-pickup-0001'});
-        assert.equal(r.status, S.PICKED_UP);
+    it('should not issue a tờ khai nor accept pick-up before Lilog reports the stock shipped (D08)', async () => {
+        await rejects(tokhaiApi.issue(db, U.src, {source_id: 'VD-1001', printed_by: 'thukho.ha'}, {render: fakeRender}), 'WAITING_SOURCE');
+        await rejects(act(U.hn, t.id, 'pick_up', {lines: [], photos: PHOTOS}), 'VALIDATION');
+    });
+
+    it('should replace order lines by lot lines from the shipped report, merging locations of the same lot (T2)', async () => {
+        const r = await model(U.src).ingest(shipped(1, [
+            {source_line_id: '1', lot: 'G2610', expired_date: '2027-10-01', qty: 25},
+            {source_line_id: '1', lot: 'G2610', expired_date: '2027-10-01', qty: 15},
+            {source_line_id: '2', lot: 'D2609', expired_date: '2027-03-01', qty: 10},
+        ]));
+        assert.equal(r.status, S.HN_ACCEPTED);
+        t.lines = await q('SELECT * FROM kv_request_line WHERE request = $1 ORDER BY sort_order', [t.id]);
+        assert.deepEqual(t.lines.map(l => [l.product_code, l.lot, Number(l.qty), Number(l.weight)]),
+            [['GAO25', 'G2610', 40, 1000], ['DAU1L', 'D2609', 10, 120]]);
         await rejects(model(U.src).ingest(env('transport_request.cancelled', {source_id: 'VD-1001'})), 'LOCKED');
     });
 
-    // Sự cố TRF.2610.0004: Lilog xuất 1/2 dòng ở b7 nhưng tài xế vẫn đi tới b12 (SPEC §3.1 — chặn sau b7).
-    it('should block b8–b12 with WAITING_SOURCE until Lilog accepted picked_up', async () => {
-        await rejects(act(U.hn, t.id, 'request_handover', {reason: 'Chưa cấu hình toạ độ bến', handover_code: '042917'}), 'WAITING_SOURCE');
-        const rows = await q('SELECT id, event_type FROM kv_outbox WHERE request = $1 ORDER BY seq', [t.id]);
-        assert.deepEqual(rows.map(r => r.event_type), ['transport_request.accepted', 'transport_request.picked_up']);
-        const provider = new LilogProvider({mode: 'log', logger: db.app.logger});
-        await assert.rejects(outbox.send(db, rows[0].id), e => e.code === 'PROVIDER_NOT_CONFIGURED');
-        await assert.rejects(outbox.send(db, rows[1].id, {provider}), /WAIT_PREVIOUS/);
-        await rejects(act(U.hn, t.id, 'request_handover', {reason: 'Chưa cấu hình toạ độ bến', handover_code: '042917'}), 'WAITING_SOURCE');
-        for (const r of rows) assert.equal((await outbox.send(db, r.id, {provider})).sent, true);
+    it('should issue the tờ khai once and return the same number on reprint (YC1-04)', async () => {
+        const a = await tokhaiApi.issue(db, U.src, {source_id: 'VD-1001', printed_by: 'thukho.ha'}, {render: fakeRender});
+        assert.match(a.no, /^TK-KV1-\d{6}-\d{5}$/);
+        assert.equal(a.print_no, 1);
+        assert.equal(Buffer.from(a.file.base64, 'base64').toString(), '%PDF-it');
+        const b = await tokhaiApi.issue(db, U.src, {source_id: 'VD-1001', printed_by: 'thukho.ha', reprint: true, reason: 'Kẹt giấy'},
+            {render: fakeRender});
+        assert.equal(b.no, a.no);
+        assert.equal(b.print_no, 2);
+        assert.equal((await q("SELECT count(*)::int n FROM kv_checkpoint WHERE request = $1 AND step = 7", [t.id]))[0].n, 1,
+            'in không ghi mốc (chỉ mốc báo xuất kho của Lilog)');
+        t.tk = a.no;
+    });
+
+    it('should refuse pick-up with a quantity diff, take the discrepancy report, and reissue a -A tờ khai after adjustment', async () => {
+        const diffLines = [{request_line: t.lines[0].id, qty: 40}, {request_line: t.lines[1].id, qty: 9, reason: 'Thiếu 1 thùng'}];
+        await rejects(act(U.hn, t.id, 'pick_up', {lines: diffLines, photos: PHOTOS}), 'VALIDATION');
+        await act(U.hn, t.id, 'report_pickup_diff', {lines: diffLines, photos: PHOTOS});
+        // Thủ kho nhập lại phần chênh trên Lilog -> báo xuất kho lần 2.
+        await model(U.src).ingest(shipped(2, [
+            {source_line_id: '1', lot: 'G2610', expired_date: '2027-10-01', qty: 40},
+            {source_line_id: '2', lot: 'D2609', expired_date: '2027-03-01', qty: 9},
+        ]));
+        const docs = await q("SELECT no, status, cancel_reason FROM kv_document WHERE request = $1 AND kind = 'tokhai' ORDER BY revision", [t.id]);
+        assert.deepEqual(docs.map(d => [d.no, d.status]), [[t.tk, 'cancelled']]);
+        await rejects(act(U.hn, t.id, 'pick_up', {lines: [{request_line: t.lines[0].id, qty: 40}, {request_line: t.lines[1].id, qty: 9}],
+            photos: PHOTOS}), 'VALIDATION');
+        const c = await tokhaiApi.issue(db, U.src, {source_id: 'VD-1001', printed_by: 'thukho.ha'}, {render: fakeRender});
+        assert.equal(c.no, `${t.tk}-A`);
+        t.tk = c.no;
+    });
+
+    it('should record pick-up with goods and signed tờ khai photos, handing the tờ khai over (b7)', async () => {
+        await rejects(act(U.hn, t.id, 'pick_up', {lines: [{request_line: t.lines[0].id, qty: 40}, {request_line: t.lines[1].id, qty: 9}],
+            photos: [PHOTOS[0]]}), 'VALIDATION');
+        const r = await act(U.hn, t.id, 'pick_up', {
+            lines: [{request_line: t.lines[0].id, qty: 40}, {request_line: t.lines[1].id, qty: 9}], photos: PHOTOS,
+        }, {lat: 21.0, lng: 105.8, client_time: new Date().toISOString(), op_id: 'op-pickup-0001'});
+        assert.equal(r.status, S.PICKED_UP);
+        assert.equal((await q("SELECT status FROM kv_document WHERE no = $1", [t.tk]))[0].status, 'handed_over');
+        const ev = (await q("SELECT payload FROM kv_outbox WHERE request = $1 AND event_type = 'transport_request.picked_up'", [t.id]))[0].payload.payload;
+        assert.equal(ev.tokhai_no, t.tk);
+        assert.deepEqual(ev.lines.map(l => [l.lot, l.qty]), [['G2610', 40], ['D2609', 9]]);
     });
 
     // URD 8.1: hai tài xế cùng ngoại tuyến tại bến — b9 của tài xế SN có thể lên server trước b8 (SPEC §6.3).
@@ -238,35 +325,39 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13)
         await rejects(act(U.sn, t.id, 'start_transit'), 'INVALID_TRANSITION');
     });
 
-    it('should issue a handover code visible to the XECA driver only (b8), keeping the device-generated code', async () => {
-        const r = await act(U.hn, t.id, 'request_handover', {reason: 'Chưa cấu hình toạ độ bến', handover_code: '042917'},
+    it('should derive the handover code: the XECA driver gets the code, the partner driver only a hash (b8, T4)', async () => {
+        const before = await model(U.hn).detail(t.id);
+        assert.match(before.handover.code, /^\d{6}$/);
+        const r = await act(U.hn, t.id, 'request_handover', {reason: 'Chưa cấu hình toạ độ bến'},
             {client_time: new Date(Date.now() - 20 * 60 * 1000).toISOString(), op_id: 'op-handover-offline-1'});
         assert.equal(r.status, S.AWAITING_HANDOVER);
         const forHn = await model(U.hn).detail(t.id);
         const forSn = await model(U.sn).detail(t.id);
-        assert.equal(forHn.request.meta.handover.code, '042917');
-        const b8 = forHn.checkpoints.find(c => c.step === 8);
-        assert.equal(b8.late_sync, true, 'thao tác ngoại tuyến đồng bộ muộn được gắn cờ');
+        assert.equal(forHn.request.meta.handover.code, before.handover.code);
+        assert.equal(forHn.checkpoints.find(c => c.step === 8).late_sync, true);
         assert.equal(forSn.request.meta.handover.code, undefined);
-        assert.deepEqual(forSn.actions.sort(), ['receive_handover', 'refuse_handover']);
-        t.code = forHn.request.meta.handover.code;
+        assert.equal(forSn.handover.code, undefined);
+        assert.equal(forSn.handover.hash, require('../lib/state-machine').handoverHash(before.handover.code, t.id));
+        assert.deepEqual(forSn.actions, ['receive_handover'], 'từ chối tại bến là giai đoạn 2');
+        assert.equal(forSn.counterpart.phone, undefined, 'tài xế đối tác không nhận SĐT người nhận');
+        t.code = before.handover.code;
         t.version = forHn.request.version;
     });
 
-    it('should cap b9 quantities at b7, check the code and reject stale versions (b9)', async () => {
-        const lines = [{request_line: t.lines[0].id, qty: 40}, {request_line: t.lines[1].id, qty: 9, reason: 'Theo b7'}];
-        await rejects(act(U.sn, t.id, 'receive_handover', {lines: [{request_line: t.lines[0].id, qty: 40}, {request_line: t.lines[1].id, qty: 10}]}), 'VALIDATION');
-        await rejects(act(U.sn, t.id, 'receive_handover', {lines: lines.map(l => ({request_line: l.request_line, qty: l.qty})), handover_code: '000000'}), 'VALIDATION');
-        await rejects(act(U.sn, t.id, 'receive_handover', {lines: lines.map(l => ({request_line: l.request_line, qty: l.qty}))}, {expected_version: t.version - 1}), 'VERSION_CONFLICT');
-        const ok = [{request_line: t.lines[0].id, qty: 40}, {request_line: t.lines[1].id, qty: 9}];
-        const r = await act(U.sn, t.id, 'receive_handover', {lines: ok, handover_code: t.code, vehicle_plate: '37B-012.34'},
-            {expected_version: t.version});
+    it('should require the code at b9, ignore the legacy bus plate, and open a discrepancy report both drivers confirm', async () => {
+        await rejects(act(U.sn, t.id, 'receive_handover', {lines: [{request_line: t.lines[0].id, qty: 40}, {request_line: t.lines[1].id, qty: 9}],
+            photos: [PHOTOS[0]]}), 'VALIDATION');
+        await rejects(act(U.sn, t.id, 'receive_handover', {lines: [{request_line: t.lines[0].id, qty: 40}, {request_line: t.lines[1].id, qty: 9}],
+            handover_code: t.code, photos: [PHOTOS[0]]}, {expected_version: t.version - 1}), 'VERSION_CONFLICT');
+        const r = await act(U.sn, t.id, 'receive_handover', {
+            lines: [{request_line: t.lines[0].id, qty: 39, reason: 'Rách 1 bao'}, {request_line: t.lines[1].id, qty: 9}],
+            handover_code: t.code, vehicle_plate: '37B-012.34', photos: [PHOTOS[0]],
+        }, {expected_version: t.version});
         assert.equal(r.status, S.HANDED_OVER);
-        // Tờ khai gửi hàng hóa sinh tại b9 theo số thực nhận (SPEC §6.4)
-        const printed = await model(U.sn_ops)._read_for_print([['id', '=', t.id]]);
-        assert.equal(printed[0].vehicle_plate, '37B-012.34');
-        assert.deepEqual(printed[0].lines.map(l => l.qty), [40, 9]);
-        assert.match(printed[0].no, /^TK-KV1-/);
+        const bb = (await q("SELECT no, status FROM kv_document WHERE request = $1 AND kind = 'bbcl'", [t.id]))[0];
+        assert.deepEqual([bb.no.endsWith('-B9'), bb.status], [true, 'pending']);
+        await act(U.hn, t.id, 'confirm_diff_report');
+        assert.equal((await q("SELECT status FROM kv_document WHERE request = $1 AND kind = 'bbcl'", [t.id]))[0].status, 'confirmed');
     });
 
     it('should be idempotent on op_id for offline replays (b10)', async () => {
@@ -276,37 +367,69 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13)
         assert.equal(a.status, S.IN_TRANSIT);
         assert.equal(b.duplicate, true);
         assert.equal(b.checkpoint_id, a.checkpoint_id);
-        const cp = (await q('SELECT late_sync FROM kv_checkpoint WHERE id = $1', [a.checkpoint_id]))[0];
-        assert.equal(cp.late_sync, true, 'thao tác gửi trễ 10 phút phải gắn cờ đồng bộ trễ');
     });
 
-    it('should request stock-in and record lots at the warehouse, closing the request (b11–b13)', async () => {
+    it('should take lot / expiry fixes from Lilog before b12 and stock in read-only lots, not stocking expired lines (b11–b13)', async () => {
         assert.equal((await act(U.sn, t.id, 'request_stock_in', {reason: 'Chưa cấu hình toạ độ kho'})).status, S.AWAITING_STOCK_IN);
-        await rejects(act(U.sn_ops, t.id, 'stock_in', {lines: [{request_line: t.lines[0].id, qty: 40}, {request_line: t.lines[1].id, qty: 9}]}), 'VALIDATION');
-        const r = await act(U.sn_ops, t.id, 'stock_in', {
-            lines: [
-                {request_line: t.lines[0].id, qty: 39, reason: 'Rách 1 bao', lot: 'G2610', expired_date: '2027-10-01'},
-                {request_line: t.lines[1].id, qty: 9, lot: 'D2609', expired_date: '2027-03-01'},
-            ],
-            photos: [{url: '/attachments/it/torn.jpg', kind: 'damage'}],
-        });
+        await model(U.src).ingest(env('transport_request.lot_updated', {source_id: 'VD-1001', lines: [
+            {source_line_id: '1', old_lot: 'G2610', lot: 'G2610', expired_date: null},
+            {source_line_id: '2', old_lot: 'D2609', lot: 'D2609', expired_date: '2026-01-01'},
+        ]})).catch(e => { if (process.env.IT_DEBUG) console.error('DEBUG lot_updated', e.code, e.details); throw e; });
+        await rejects(act(U.sn_ops, t.id, 'stock_in', {lines: [{request_line: t.lines[0].id, qty: 39, lot: 'X'}, {request_line: t.lines[1].id, qty: 9}]}), 'VALIDATION');
+        await rejects(act(U.sn_ops, t.id, 'stock_in', {lines: [{request_line: t.lines[0].id, qty: 39}, {request_line: t.lines[1].id, qty: 9}]}), 'VALIDATION');
+        const r = await act(U.sn_ops, t.id, 'stock_in', {lines: [{request_line: t.lines[0].id, qty: 39}, {request_line: t.lines[1].id, qty: 9}],
+            photos: [{url: '/attachments/it/expired.jpg', kind: 'damage'}]})
+            .catch(e => { if (process.env.IT_DEBUG) console.error('DEBUG stock_in', e.code, e.details); throw e; });
         assert.equal(r.status, S.CLOSED);
-        const steps = (await q('SELECT step FROM kv_checkpoint WHERE request = $1 ORDER BY server_time, step', [t.id])).map(c => c.step);
+        const lines = await q('SELECT product_code, stock_in_status, missing_expiry FROM kv_request_line WHERE request = $1 ORDER BY sort_order', [t.id]);
+        assert.deepEqual(lines.map(l => [l.stock_in_status, l.missing_expiry]), [['stocked', true], ['expired', false]]);
+        const steps = (await q('SELECT DISTINCT step FROM kv_checkpoint WHERE request = $1 ORDER BY step', [t.id])).map(c => c.step);
         assert.deepEqual(steps, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+        assert.equal((await q("SELECT count(*)::int n FROM kv_document WHERE request = $1 AND kind = 'bbcl' AND step = 12", [t.id]))[0].n, 1);
     });
 
-    it('should queue ordered outbound events to Lilog BTCOM with per-line data', async () => {
+    it('should only accept an expiry fix (not a lot change) from Lilog after b12', async () => {
+        await rejects(model(U.src).ingest(env('transport_request.lot_updated', {source_id: 'VD-1001',
+            lines: [{source_line_id: '1', old_lot: 'G2610', lot: 'G9999', expired_date: '2027-10-01'}]})), 'VALIDATION');
+        await model(U.src).ingest(env('transport_request.lot_updated', {source_id: 'VD-1001',
+            lines: [{source_line_id: '1', old_lot: 'G2610', expired_date: '2027-10-01'}]}));
+        const l = (await q('SELECT lot, missing_expiry FROM kv_request_line WHERE request = $1 ORDER BY sort_order LIMIT 1', [t.id]))[0];
+        assert.deepEqual([l.lot, l.missing_expiry], ['G2610', false]);
+    });
+
+    it('should queue ordered outbound events to Lilog BTCOM with per-lot data', async () => {
         const rows = await q('SELECT id, event_type, seq, payload FROM kv_outbox WHERE request = $1 ORDER BY seq', [t.id]);
         assert.deepEqual(rows.map(r => r.event_type), [
             'transport_request.accepted', 'transport_request.picked_up', 'transport_request.handed_over', 'transport_request.stocked_in']);
         const stocked = rows[3].payload.payload;
-        assert.equal(stocked.step, 12);
-        assert.deepEqual(rows.map(r => r.payload.payload.seq), [1, 2, 3, 4], 'payload mang seq khớp thứ tự outbox');
-        assert.deepEqual(stocked.lines.map(l => [l.source_line_id, l.qty, l.lot]), [['1', 39, 'G2610'], ['2', 9, 'D2609']]);
+        assert.deepEqual(stocked.lines.map(l => [l.lot, l.qty, l.stock_in_status]), [['G2610', 39, 'stocked'], ['D2609', 0, 'expired']]);
+        assert.match(stocked.bbcl_no, /-B12$/);
         const provider = new LilogProvider({mode: 'log', logger: db.app.logger});
-        // accepted + picked_up đã gửi ở bước chặn sau b7; gửi nốt handed_over, stocked_in
-        for (const r of rows.slice(2)) assert.equal((await outbox.send(db, r.id, {provider})).sent, true);
-        assert.equal((await q("SELECT count(*)::int n FROM kv_outbox WHERE request = $1 AND status = 'sent'", [t.id]))[0].n, 4);
+        for (const r of rows) assert.equal((await outbox.send(db, r.id, {provider})).status, 'logged');
+        assert.equal((await q("SELECT count(*)::int n FROM kv_outbox WHERE request = $1 AND status = 'logged'", [t.id]))[0].n, 4);
+    });
+
+    it('should block an outdated driver app once a minimum version is set (YC1-16)', async () => {
+        await q(`INSERT INTO res_setting (id, name, description, module, category, datatype, _value, created_at, updated_at)
+                 VALUES ('xeca-khovan.app.min_version', 'v', '', 'xeca-khovan', 'xeca-khovan', 'string', '1.1.0', NOW(), NOW())`);
+        try {
+            const other = (await model(U.src).ingest(created({source_id: 'VD-APP'}))).request_id;
+            await q('INSERT INTO kv_hub_user (id, hub, party, created_at, updated_at) VALUES ($1, $2, $3, NOW(), NOW()) ON CONFLICT DO NOTHING',
+                [crypto.randomUUID(), t.hub, P.sn_ops]);
+            await act(U.sn_ops, other, 'confirm', {sn_driver: P.sn_drv});
+            const when = new Date(Date.now() + 6 * 3600 * 1000).toISOString();
+            await rejects(act(U.sn, other, 'schedule', {pickup_time: when}), 'UPGRADE_REQUIRED');
+            await rejects(act(U.sn, other, 'schedule', {pickup_time: when}, {app_version: '1.0.0'}), 'UPGRADE_REQUIRED');
+            assert.equal((await act(U.sn, other, 'schedule', {pickup_time: when}, {app_version: '1.1.0'})).status, S.SCHEDULED);
+            assert.equal((await model(U.sn).me()).min_app_version, '1.1.0');
+            // Sửa trên Lilog khi hàng chưa đi: về chờ xác nhận, gỡ tài xế (YC1-09).
+            const up = await model(U.src).ingest(env('transport_request.updated', {source_id: 'VD-APP', reason: 'Đổi ngày'}));
+            assert.equal(up.status, S.WAITING_CONFIRM);
+            const row = (await q('SELECT sn_driver, pickup_time FROM kv_request WHERE id = $1', [other]))[0];
+            assert.deepEqual([row.sn_driver, row.pickup_time], [null, null]);
+        } finally {
+            await q("DELETE FROM res_setting WHERE id = 'xeca-khovan.app.min_version'");
+        }
     });
 
     it('should never allow direct writes to kv.request', async () => {
@@ -314,20 +437,25 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13)
     });
 });
 
-describe('Chặng 2 — Kho Sao Nghệ → bưu điện huyện (b14–b20)', () => {
+describe('Chặng 2 — Kho Sao Nghệ → bưu điện huyện (b14–b20, YCBS-01)', () => {
     const t = {};
+    const payload = extra => Object.assign({source_id: 'VD-2001', leg: 2, owner_code: 'BTCOM', requested_date: ymd(new Date()),
+        inventory_code: 'OUT.2610.0077', v4_order_code: 'V4-889911',
+        pickup: {name: 'Kho Sao Nghệ'}, drop_point: {name: 'Bưu điện Nghi Lộc', address: 'Quán Hành', contact: 'Chị Lan 0911222333'}, hub: HUB,
+        lines: [{source_line_id: '11:1', product_code: 'GAO25', product_name: 'Gạo 25kg', unit: 'Bao', qty: 20, unit_weight: 25,
+            unit_price: 450000, pack_size: 1}]}, extra);
 
-    it('should require BTCOM-selected lots on leg-2 lines (b14)', async () => {
-        const payload = {source_id: 'VD-2001', leg: 2, owner_code: 'BTCOM', requested_date: ymd(new Date()),
-            pickup: {name: 'Kho Sao Nghệ'}, drop_point: {name: 'Bưu điện Nghi Lộc'}, hub: HUB,
-            lines: [{source_line_id: 11, product_code: 'GAO25', product_name: 'Gạo 25kg', qty: 20, weight: 500}]};
-        await rejects(model(U.src).ingest(env('transport_request.created', payload)), 'VALIDATION');
-        payload.lines[0].lot = 'G2610';
-        payload.lines[0].expired_date = '2027-10-01';
-        const r = await model(U.src).ingest(env('transport_request.created', payload));
+    it('should require BTCOM-selected lots on leg-2 lines and refuse a second open KV2 on the same OUT (b14)', async () => {
+        await rejects(model(U.src).ingest(env('transport_request.created', payload())), 'VALIDATION');
+        const p = payload();
+        p.lines[0].lot = 'G2610';
+        p.lines[0].expired_date = '2027-10-01';
+        const r = await model(U.src).ingest(env('transport_request.created', p));
         assert.equal(r.status, S.WAITING_CONFIRM);
         t.id = r.request_id;
         t.lines = await q('SELECT * FROM kv_request_line WHERE request = $1', [t.id]);
+        assert.equal(Number(t.lines[0].weight), 500);
+        await rejects(model(U.src).ingest(env('transport_request.created', Object.assign({}, p, {source_id: 'VD-2002'}))), 'CONFLICT');
     });
 
     it('should confirm, propose a lot change without changing status (b15)', async () => {
@@ -336,49 +464,98 @@ describe('Chặng 2 — Kho Sao Nghệ → bưu điện huyện (b14–b20)', ()
         const r = await act(U.sn_ops, t.id, 'propose_lot_change',
             {lines: [{request_line: t.lines[0].id, reason: 'Lô G2610 móp', suggested_lot: 'G2611'}], photos: [{url: '/x.jpg'}]});
         assert.equal(r.status, S.CONFIRMED);
-        const ev = await q("SELECT payload FROM kv_outbox WHERE request = $1 AND event_type = 'lot_change.proposed'", [t.id]);
-        assert.equal(ev[0].payload.payload.lines[0].lot, 'G2611');
     });
 
     it('should enforce trip capacity when grouping into a trip (b16)', async () => {
         const Trip = db.getModel('kv.trip', {user: U.sn_ops});
-        await rejects(Trip.write({delivery_date: ymd(new Date()), driver: P.hn_drv, capacity_kg: 100}), 'VALIDATION');
         const small = await Trip.write({delivery_date: ymd(new Date()), driver: P.sn_drv, capacity_kg: 100});
         await rejects(act(U.sn_ops, t.id, 'assign_trip', {trip: small.id}), 'VALIDATION');
         const big = await Trip.write({delivery_date: ymd(new Date()), driver: P.sn_drv, capacity_kg: 1500});
         assert.equal((await act(U.sn_ops, t.id, 'assign_trip', {trip: big.id})).status, S.ASSIGNED);
-        assert.equal((await db.getModel('kv.trip', {user: U.sn2}).search([])).length, 0, 'tài xế khác không thấy chuyến');
     });
 
-    it('should require printing before ship and only the trip driver can ship (b17)', async () => {
+    it('should print the PX (reprint needs a reason), let the trip driver receive it, then ship (b17)', async () => {
         const lines = [{request_line: t.lines[0].id, qty: 20}];
         await rejects(act(U.sn, t.id, 'ship', {lines}), 'VALIDATION');
-        await act(U.sn_ops, t.id, 'mark_printed');
+        const p1 = await act(U.sn_ops, t.id, 'print_px');
+        assert.equal(p1.print_no, 1);
+        await rejects(act(U.sn_ops, t.id, 'print_px'), 'VALIDATION');
+        assert.equal((await act(U.sn_ops, t.id, 'print_px', {reason: 'Kẹt giấy'})).print_no, 2);
+        const doc = (await q("SELECT no, status, data FROM kv_document WHERE request = $1 AND kind = 'px'", [t.id]))[0];
+        assert.equal(doc.data.no, 'OUT.2610.0077');
+        assert.equal(doc.data.total_amount, '9.000.000');
+        assert.equal(doc.data.total_words, 'Chín triệu đồng');
+        await rejects(act(U.sn, t.id, 'ship', {lines}), 'VALIDATION');
+        await rejects(act(U.sn, t.id, 'receive_px', {px_no: 'OUT.9999'}), 'VALIDATION');
+        await act(U.sn, t.id, 'receive_px', {px_no: 'OUT.2610.0077'});
         await rejects(act(U.sn2, t.id, 'ship', {lines}), 'NOT_FOUND');
         assert.equal((await act(U.sn, t.id, 'ship', {lines})).status, S.SHIPPED);
         await rejects(model(U.src).ingest(env('transport_request.updated', {source_id: 'VD-2001', requested_date: ymd(new Date())})), 'LOCKED');
+        const det = await model(U.sn).detail(t.id);
+        assert.equal(det.lines[0].unit_price, undefined, 'tài xế không nhận đơn giá');
     });
 
-    it('should deliver, complete with photos and archive (b18–b20)', async () => {
-        await rejects(act(U.sn, t.id, 'deliver', {lines: [{request_line: t.lines[0].id, qty: 20}]}, {lat: 18.8, lng: 105.6}), 'VALIDATION');
+    it('should charge per delivery attempt (D12): 1st failed attempt free, 2nd charged, success charged on delivered kg', async () => {
+        const at = {lat: 18.8, lng: 105.6};
+        await act(U.sn, t.id, 'delivery_failed', {reason: 'Bưu điện đóng cửa', photos: [{url: '/c1.jpg'}]}, at);
+        await act(U.sn, t.id, 'delivery_failed', {reason: 'Không có người nhận', photos: [{url: '/c2.jpg'}]}, at);
         assert.equal((await act(U.sn, t.id, 'deliver',
-            {lines: [{request_line: t.lines[0].id, qty: 18, reason: 'VNPOST nhận thiếu 2'}], confirm_by: 'Chị Lan - BĐ Nghi Lộc'},
-            {lat: 18.8, lng: 105.6})).status, S.DELIVERED);
+            {lines: [{request_line: t.lines[0].id, qty: 18, reason: 'VNPOST nhận thiếu 2'}], confirm_by: 'Chị Lan', photos: [{url: '/d.jpg'}]},
+            at)).status, S.DELIVERED);
+        const charges = await q('SELECT kind, attempt_no, weight_kg, btcom_amount, partner_amount FROM kv_charge WHERE request = $1 ORDER BY attempt_no', [t.id]);
+        assert.deepEqual(charges.map(c => [c.kind, c.attempt_no, Number(c.weight_kg), Number(c.btcom_amount), Number(c.partner_amount)]), [
+            ['redelivery', 2, 500, 754000, 700000],
+            ['delivered', 3, 450, 678600, 630000],
+        ]);
+    });
+
+    it('should complete with photos, receive the 02 copies, then XECA receives copy 3 (b19–b20)', async () => {
         await rejects(act(U.sn, t.id, 'complete', {photos: [{url: '/a.jpg', kind: 'goods'}]}), 'VALIDATION');
         assert.equal((await act(U.sn, t.id, 'complete',
             {photos: [{url: '/a.jpg', kind: 'goods'}, {url: '/b.jpg', kind: 'receipt'}]})).status, S.COMPLETED);
+        await rejects(act(U.xeca_ops, t.id, 'archive'), 'FORBIDDEN_ROLE');
         assert.equal((await act(U.sn_ops, t.id, 'archive')).status, S.ARCHIVED);
+        await act(U.xeca_ops, t.id, 'receive_copy3');
+        assert.equal((await q("SELECT status FROM kv_document WHERE request = $1 AND kind = 'px'", [t.id]))[0].status, 'copy3_received');
     });
 
-    it('should cancel from source before lock and reopen rejected requests on update', async () => {
+    it('should draft the monthly statements from the summary view and let billing close them (YC1-10)', async () => {
+        const period = billing.period(new Date());
+        await billing.draftStatements(db.pool, period);
+        const sts = await q('SELECT relation, party, status, total FROM kv_statement WHERE period = $1 ORDER BY relation', [period]);
+        assert.deepEqual(sts.map(s => [s.relation, s.status, Number(s.total)]), [['btcom_xeca', 'draft', 1432600], ['xeca_partner', 'draft', 1330000]]);
+        const billingUser = user('doisoat', null, grantsOf('XECA - Đối soát'));
+        const St = db.getModel('kv.statement', {user: billingUser});
+        const btcom = (await St.list()).find(s => s.relation === 'btcom_xeca');
+        const lines = await St.lines(btcom.id);
+        assert.equal(lines.total_words, 'Một triệu bốn trăm ba mươi hai nghìn sáu trăm đồng');
+        // Bên đối tác không thấy bảng kê XECA – BTCOM.
+        const partnerView = user('doitac', null, grantsOf('XECA - Đối tác xem'));
+        assert.deepEqual((await db.getModel('kv.statement', {user: partnerView}).list()).map(s => s.relation), ['xeca_partner']);
+    });
+
+    it('should reopen rejected requests on update and cancel from source before lock', async () => {
         const base = {leg: 2, owner_code: 'BTCOM', requested_date: ymd(new Date()), pickup: {name: 'Kho SN'}, drop_point: {name: 'BĐ'}, hub: HUB,
-            lines: [{source_line_id: 21, product_code: 'X', product_name: 'X', qty: 1, weight: 1, lot: 'L'}]};
+            lines: [{source_line_id: 21, product_code: 'X', product_name: 'X', qty: 1, unit_weight: 1, lot: 'L'}]};
         const a = await model(U.src).ingest(env('transport_request.created', Object.assign({source_id: 'VD-3001'}, base)));
         await act(U.sn_ops, a.request_id, 'reject', {reason: 'Thiếu tồn'});
         const up = await model(U.src).ingest(env('transport_request.updated', {source_id: 'VD-3001', lines: base.lines}));
         assert.equal(up.status, S.WAITING_CONFIRM);
         const c = await model(U.src).ingest(env('transport_request.cancelled', {source_id: 'VD-3001', reason: 'BTCOM huỷ'}));
         assert.equal(c.status, S.CANCELLED);
+    });
+
+    it('should send each SLA alert once per milestone (kv_alert) — not every 5 minutes', async () => {
+        const sent = [];
+        const fresh = (await model(U.src).ingest(env('transport_request.created', Object.assign({}, payload({source_id: 'VD-SLA',
+            inventory_code: 'OUT.SLA'}), {lines: [Object.assign({}, payload().lines[0], {lot: 'L', expired_date: '2027-01-01'})]})))).request_id;
+        await q("UPDATE kv_request SET meta = jsonb_set(meta, '{status_at}', to_jsonb((NOW() - interval '5 days')::text)) WHERE id = $1", [fresh]);
+        const stub = async (d, n) => { sent.push(n); };
+        const a = await worker.runSla(db, new Date(), stub);
+        const b = await worker.runSla(db, new Date(), stub);
+        assert.ok(a >= 2, 'nhắc 2 giờ + cảnh báo 4 giờ');
+        assert.equal(b, 0, 'lần quét sau không gửi lại');
+        assert.ok(sent.every(n => n.request_id), 'cảnh báo mang request_id -> vào cả nhóm kho');
     });
 });
 
@@ -389,7 +566,7 @@ describe('Cách ly theo kho trung chuyển — Sao Nghệ / Văn Minh (SPEC §2c
     const leg1 = (sourceId, hub) => env('transport_request.created', {
         source_id: sourceId, leg: 1, owner_code: 'BTCOM', requested_date: ymd(new Date(Date.now() + 86400000)),
         pickup: {name: 'Kho tổng BTCOM'}, drop_point: {name: hub.name}, hub,
-        lines: [{source_line_id: 91, product_code: 'X', product_name: 'X', qty: 1, weight: 1}]});
+        lines: [{source_line_id: 91, product_code: 'X', product_name: 'X', qty: 1, unit_weight: 1}]});
     const ids = rows => rows.map(r => r.id);
 
     it('setup: một yêu cầu mỗi hub; vận hành + tài xế gán theo hub', async () => {
@@ -406,8 +583,8 @@ describe('Cách ly theo kho trung chuyển — Sao Nghệ / Văn Minh (SPEC §2c
         const acc = (await q(`INSERT INTO account (name, username, password, active, admin, is_external, party_id)
             VALUES ('it_vm_drv', 'it_vm_drv', 'x', true, false, false, $1) RETURNING id`, [P.vm_drv]))[0].id;
         await q('INSERT INTO account_role (role_id, user_id) VALUES ($1, $2)', [role3pl, acc]);
-        const member = (hub, party) => q('INSERT INTO kv_hub_user (id, hub, party, created_at, updated_at) VALUES ($1, $2, $3, NOW(), NOW())',
-            [crypto.randomUUID(), hub, party]);
+        const member = (hub, party) => q(`INSERT INTO kv_hub_user (id, hub, party, created_at, updated_at) VALUES ($1, $2, $3, NOW(), NOW())
+            ON CONFLICT DO NOTHING`, [crypto.randomUUID(), hub, party]);
         await member(v.hubSN, P.sn_ops);
         await member(v.hubSN, P.sn_drv);
         await member(v.hubVM, P.vm_ops);

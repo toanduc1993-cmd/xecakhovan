@@ -67,9 +67,44 @@ class XecaLilogBtcomProvider extends BaseProvider {
         return {sent: true, mode: 'http', status: res.status};
     }
 
+    /**
+     * Tra tồn kho kho trung chuyển trên Lilog (YCBS-01 §11.3): GET <url gốc>/stock?warehouse=<mã kho>.
+     * url của provider là endpoint nhận sự kiện (…/integ/xeca/<id>/events) — đổi đuôi /events thành /stock.
+     * @returns {Promise<Array<{product_code, product_name, lot, expired_date, receive_date, available, unit}>>}
+     */
+    async stock(warehouseCode){
+        if (this.opts.mode !== 'http' || !this.isConfigured()) throw new Error('Provider xeca-lilog-btcom chưa ở mode http — không tra tồn được');
+        const url = String(this.opts.url).replace(/\/events\/?$/, '') + '/stock';
+        const res = await this._http.get(url, {
+            timeout: Math.min(this.opts.timeoutMs || 5000, 5000), // YCBS-01 §11.3: Lilog trả trong 5 giây
+            params: {warehouse: warehouseCode},
+            headers: {Authorization: `Bearer ${this.opts.token}`},
+            validateStatus: () => true,
+        });
+        if (res.status < 200 || res.status >= 300) throw new Error(`Lilog BTCOM trả HTTP ${res.status} khi tra tồn`);
+        return (res.data && res.data.lines) || [];
+    }
+
+    /**
+     * Nút Test (SPEC-ycbs01 §13): mode http gọi thật tới Lilog để kiểm url + token — GET …/stock không tham số
+     * cần cùng token với webhook sự kiện: 401 = token sai; 400 (thiếu warehouse) / 200 = kết nối và token đúng.
+     * mode log nói rõ là KHÔNG gửi gì.
+     */
     async test(){
+        if (this.opts.mode === 'log') return {message: 'Mode log — chỉ ghi log, KHÔNG gửi sự kiện sang Lilog', mode: 'log'};
         if (!this.isConfigured()) throw new Error('Chưa cấu hình url/token (mode=http)');
-        return {message: 'Ok', mode: this.opts.mode, url: this.opts.mode === 'http' ? this.opts.url : undefined};
+        const url = String(this.opts.url).replace(/\/events\/?$/, '') + '/stock';
+        let res;
+        try {
+            res = await this._http.get(url, {timeout: Math.min(this.opts.timeoutMs || 5000, 5000),
+                headers: {Authorization: `Bearer ${this.opts.token}`}, validateStatus: () => true});
+        } catch (e){
+            throw new Error(`Không kết nối được Lilog BTCOM (${url}): ${e.message}`);
+        }
+        if (res.status === 401 || res.status === 403) throw new Error(`Lilog từ chối token (HTTP ${res.status}) — kiểm token = webhookToken của provider bên Lilog`);
+        if (res.status === 404) throw new Error(`Không thấy endpoint (HTTP 404) — kiểm url, dạng …/integ/xeca/<id provider>/events`);
+        if (res.status >= 500) throw new Error(`Lilog BTCOM lỗi HTTP ${res.status}`);
+        return {message: 'Ok — kết nối và token đúng', mode: 'http', url: this.opts.url};
     }
 }
 
