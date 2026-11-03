@@ -259,6 +259,7 @@ Theo bảng §5.2. Đổi nhãn "tài xế nội bộ BTCOM" thành "tài xế X
   - không sửa dòng trên màn này.
 - **Phân bổ:** từ tồn khả dụng của kho Sao Nghệ (một vị trí) theo FEFO, **bỏ qua lô thiếu HSD**. Thiếu tồn thì chặn, hiện số thiếu, không tạo lệnh. Một lệnh là một bưu điện, một lượt giao; không giao một phần.
 - **Payload sang XECA:** mã phiếu xuất (`inventory_code`), `v4_order_code`, điểm bưu điện, dòng theo lô kèm HSD, `unit_price`, `pack_size`, `unit_weight`.
+  - Điểm bưu điện gửi kèm `drop_point.contact` = "người nhận · SĐT" lấy từ vận đơn (`receiver_name`, `receiver_phone` — người nhận trên phiếu, không có thì liên hệ của điểm VNPOST). XECA bắt buộc khi in PX (§8.2).
 - **XECA chống trùng:** từ chối khi phiếu xuất đã gắn một KV2 đang mở (`CONFLICT`). Kiểm trong transaction ingest bằng unique index một phần `(source_inv_code) WHERE status NOT IN (cancelled, archived, returned)`.
 
 ### 6.7. b15–17 (YC1-08)
