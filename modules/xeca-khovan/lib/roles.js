@@ -5,14 +5,19 @@
  * Không dùng ON CONFLICT: DB cũ có thể thiếu UNIQUE trên role.name.
  */
 const auth = require('../auth');
-const {ROLE} = require('./state-machine');
+const {ROLE, ACTIONS} = require('./state-machine');
 const {PERMS_BY_ROLE} = require('./access');
 
-const OPS_3PL = [auth.VIEW.id, ...PERMS_BY_ROLE[ROLE.OPS3], auth.MANAGE_TRIP.id];
+const OPS_3PL = [auth.VIEW.id, ...PERMS_BY_ROLE[ROLE.OPS3], auth.MANAGE_TRIP.id, auth.PRICE_PARTNER.id];
 const OPS_XECA = [auth.VIEW.id, auth.VIEW_ALL.id, ...PERMS_BY_ROLE[ROLE.OPSX]];
 const DRIVER_XECA = [auth.VIEW.id, auth.DRIVER.id, ...PERMS_BY_ROLE[ROLE.DRV_HN]];
 const DRIVER_3PL = [auth.VIEW.id, auth.DRIVER.id, ...PERMS_BY_ROLE[ROLE.DRV_SN]];
-const ALL = Object.values(auth).map(p => p.id);
+const isStepPerm = g => /^kv_b\d\d_/.test(g);
+// Quản trị: tài khoản, vai trò, kho, mẫu in, cài đặt, bảng giá, lịch ngày lễ, phiên bản app — KHÔNG thao tác nghiệp vụ (YCBS-01 §8.2).
+const ADMIN = Object.values(auth).map(p => p.id).filter(id => !isStepPerm(id) && id !== auth.DRIVER.id && id !== auth.INGEST.id
+    && id !== auth.BILLING.id && id !== auth.STATEMENT_BTCOM.id && id !== auth.STATEMENT_PARTNER.id);
+// Quyền của nghiệp vụ giai đoạn 2 (D02) — gỡ khỏi role mặc định.
+const PHASE2_PERMS = Object.values(ACTIONS).filter(d => d.phase === 2).map(d => auth.stepPermId(d));
 
 const DEFAULT_ROLES = [
     {name: 'XECA - Vận hành XECA', grants: OPS_XECA},
@@ -21,7 +26,13 @@ const DEFAULT_ROLES = [
     // Tài xế của đối tác trung chuyển (Sao Nghệ, Văn Minh…) — ADR XK-0006. Đổi tên từ role cũ, giữ người đang gán.
     {name: 'XECA - Tài xế đối tác', renamedFrom: ['XECA - Tài xế Sao Nghệ'], grants: DRIVER_3PL},
     {name: 'XECA - Lilog BTCOM', grants: [auth.VIEW.id, auth.INGEST.id]},
-    {name: 'XECA - Quản trị', grants: ALL},
+    // YCBS-01 §8.2 — vai trò mới.
+    {name: 'XECA - Vận hành BTCOM', grants: [auth.VIEW.id, auth.PRICE_BTCOM.id]},
+    {name: 'XECA - BTCOM xem', grants: [auth.VIEW.id, auth.PRICE_BTCOM.id, auth.STATEMENT_BTCOM.id]},
+    {name: 'XECA - Đối soát', grants: [auth.VIEW.id, auth.VIEW_ALL.id, auth.PRICE_BTCOM.id, auth.PRICE_PARTNER.id, auth.BILLING.id]},
+    {name: 'XECA - Hỗ trợ', grants: [auth.VIEW.id, auth.VIEW_ALL.id, auth.MANAGE.id, auth.SUPPORT.id], noSteps: true},
+    {name: 'XECA - Đối tác xem', grants: [auth.VIEW.id, auth.PRICE_PARTNER.id, auth.STATEMENT_PARTNER.id]},
+    {name: 'XECA - Quản trị', grants: ADMIN, noSteps: true},
 ];
 
 /**
@@ -35,9 +46,11 @@ const LEGACY_GRANTS = {
     kv_driver_3pl: DRIVER_3PL,
     kv_integration: [auth.INGEST.id],
     kv_manage: [auth.MANAGE.id, ...OPS_XECA, ...OPS_3PL],
+    // b17 "Đã in phiếu giao" đổi thành in phiếu xuất kho 03 liên (YCBS-01 §5.7).
+    kv_b17_mark_printed: ['kv_b17_print_px'],
 };
 // Id không còn định nghĩa — gỡ khỏi role sau khi đã bổ sung quyền mới.
-const REMOVED_IDS = ['kv_ops_xeca', 'kv_ops_3pl', 'kv_driver_xeca', 'kv_driver_3pl', 'kv_integration'];
+const REMOVED_IDS = ['kv_ops_xeca', 'kv_ops_3pl', 'kv_driver_xeca', 'kv_driver_3pl', 'kv_integration', 'kv_b17_mark_printed'];
 
 // Role cũ (trước khi tách 2 loại tài xế): chỉ có kv_driver -> không còn thao tác được bước nào.
 // KHÔNG tự xoá/đổi (có thể đang gán cho người dùng) — install() cảnh báo để vận hành chuyển sang role mới.
@@ -107,7 +120,9 @@ async function ensureRoles(pool, roles = DEFAULT_ROLES){
             result.push({name: r.name, status: 'create'});
             continue;
         }
-        const merged = mergeGrants(cur.granted, r.grants);
+        let merged = mergeGrants(cur.granted, r.grants);
+        // Quản trị / Hỗ trợ không có quyền bước (D06, YCBS-01 §8.1); nghiệp vụ giai đoạn 2 không nằm trong role mặc định.
+        merged = parseGrants(merged).filter(g => !(r.noSteps && isStepPerm(g)) && !PHASE2_PERMS.includes(g)).join(',');
         if (merged !== (cur.granted || '')){
             await pool.query('UPDATE role SET granted = $2, updated_at = NOW() WHERE id = $1', [cur.id, merged]);
             result.push({name: r.name, status: 'update'});
@@ -126,4 +141,4 @@ async function legacyRolesInUse(pool){
     return rs.rows;
 }
 
-module.exports = {DEFAULT_ROLES, LEGACY_ROLES, LEGACY_GRANTS, ensureRoles, mergeGrants, convertLegacy, migrateLegacyGrants, legacyRolesInUse};
+module.exports = {DEFAULT_ROLES, LEGACY_ROLES, LEGACY_GRANTS, PHASE2_PERMS, ensureRoles, mergeGrants, convertLegacy, migrateLegacyGrants, legacyRolesInUse};

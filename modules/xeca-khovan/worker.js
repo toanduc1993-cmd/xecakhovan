@@ -1,31 +1,51 @@
 /**
  * Worker module xeca-khovan: gửi outbox về Lilog BTCOM, gửi thông báo, quét SLA mỗi 5 phút.
  */
-const {Q, OUTBOX_JOB_OPTS, enqueueOutbox} = require('./lib/queues');
+const {Q, enqueueOutbox} = require('./lib/queues');
 const outbox = require('./lib/outbox');
 const {notify, notifyOne} = require('./lib/notifier');
 const {handleRemind, handleOpsRemind} = require('./lib/reminders');
 const sla = require('./lib/sla');
+const calendar = require('./lib/calendar');
+const billing = require('./lib/billing');
+const accounts = require('./lib/accounts');
 
-const SLA_STATUSES = ['waiting_confirm', 'confirmed', 'awaiting_handover', 'in_transit', 'completed'];
+const DEAD_AFTER_MS = 24 * 3600 * 1000; // YCBS-01 §11.1: tự gửi lại tối đa 24 giờ rồi báo nhóm XECA
 
-async function runSla(db, now = new Date()){
+/**
+ * Quét nhắc / cảnh báo (YCBS-01 §9.3). Mỗi (yêu cầu, quy tắc, mốc) gửi một lần: ghi kv_alert trước, chỉ gửi khi ghi mới.
+ * Trước đây dấu ghi bằng jsonb_set(meta, '{sla,<status>}') không tạo được khoá cha "sla" -> cảnh báo lặp mỗi 5 phút.
+ * Cảnh báo có request_id nên vào cả nhóm XECA và nhóm của kho (trước đây chỉ nhóm XECA).
+ */
+async function runSla(db, now = new Date(), send = notify){
+    const holidays = await calendar.holidays(db.pool);
     const rs = await db.pool.query(
-        'SELECT id, code, leg, status, meta, updated_at FROM kv_request WHERE status = ANY($1)', [SLA_STATUSES]);
+        `SELECT r.id, r.code, r.leg, r.status, r.meta, r.updated_at, r.shipped_at, r.shipped_report_no, r.pickup_time, r.sn_driver,
+                EXISTS (SELECT 1 FROM kv_document d WHERE d.request = r.id AND d.kind = 'tokhai' AND d.status <> 'cancelled') AS has_tokhai,
+                (SELECT COUNT(*) FROM kv_request_line l WHERE l.request = r.id AND l.missing_expiry) AS missing_expiry_lines
+         FROM kv_request r WHERE r.status = ANY($1)`, [sla.SLA_STATUSES]);
     let count = 0;
     for (const req of rs.rows){
-        const due = sla.evaluate(req, now);
-        for (const d of due){
-            await notify(db, {code: req.code, step: 0, action: 'sla', to_status: req.status, actor: 'system', sla: d.text, diff: 0});
-            // Ghi dấu đã cảnh báo (chỉ khoá meta.sla, không phải chuyển trạng thái).
-            await db.pool.query(
-                `UPDATE kv_request SET meta = jsonb_set(COALESCE(meta, '{}'::jsonb), ARRAY['sla', status],
-                    COALESCE(meta->'sla'->status, '[]'::jsonb) || to_jsonb($2::text)) WHERE id = $1`,
-                [req.id, d.rule]);
+        for (const d of sla.evaluate(req, now, holidays)){
+            const ins = await db.pool.query(
+                `INSERT INTO kv_alert (id, request, rule, milestone, sent_at, created_at, updated_at) VALUES ($1, $2, $3, $4, NOW(), NOW(), NOW())
+                 ON CONFLICT (request, rule, milestone) DO NOTHING RETURNING id`,
+                [require('crypto').randomUUID(), req.id, d.rule, d.milestone]);
+            if (!ins.rowCount) continue;
+            await send(db, {request_id: req.id, code: req.code, step: 0, action: 'sla', to_status: req.status, actor: 'system',
+                sla: d.text, diff: 0, targets: d.targets, rule: d.rule});
             count++;
         }
     }
     return count;
+}
+
+/** Việc hằng ngày: tự khoá tài khoản (YCBS-01 §8.2), bảng kê tháng + chấp thuận quá hạn (§6.4), làm mới bảng tổng hợp. */
+async function runDaily(db, now = new Date()){
+    const locked = await accounts.lockInactive(db, now);
+    const statements = await billing.monthlyJob(db, now);
+    await billing.refreshMv(db.pool).catch(err => db.app.logger.error({err: err.message}, 'kv refresh mv failed'));
+    return {locked, statements};
 }
 
 /**
@@ -49,14 +69,18 @@ function listen(db){
 
     const outboxQ = db.queue(Q.OUTBOX);
     outboxQ.process(async job => outbox.send(db, job.data.outbox_id));
+    // Gửi lại (job retry + sweeper 2 phút) tối đa 24 giờ kể từ khi phát sinh; quá thì dead + báo nhóm XECA (YCBS-01 §11.1).
+    // Trước đây sweeper xếp lại job mới cho dòng pending nên không bao giờ dead (số lần thử tăng mãi, không cảnh báo).
     outboxQ.on('failed', async (job, err) => {
-        const max = (job.opts && job.opts.attempts) || OUTBOX_JOB_OPTS.attempts;
-        if (job.attemptsMade >= max){
-            await outbox.markDead(db, job.data.outbox_id, err.message);
-            log.error({outbox_id: job.data.outbox_id, err: err.message}, 'kv outbox dead');
-            await notify(db, {code: job.data.outbox_id, step: 0, action: 'outbox_dead', to_status: 'dead',
-                actor: 'system', sla: `Gửi sự kiện về Lilog BTCOM thất bại: ${err.message}`, diff: 0}).catch(() => {});
-        }
+        if (err && err.code === 'WAIT_PREVIOUS') return;
+        const row = (await db.pool.query('SELECT created_at, request, event_type FROM kv_outbox WHERE id = $1', [job.data.outbox_id])).rows[0];
+        if (!row || Date.now() - new Date(row.created_at).getTime() < DEAD_AFTER_MS) return;
+        await outbox.markDead(db, job.data.outbox_id, err.message);
+        log.error({outbox_id: job.data.outbox_id, err: err.message}, 'kv outbox dead');
+        const req = row.request ? (await db.pool.query('SELECT code FROM kv_request WHERE id = $1', [row.request])).rows[0] : null;
+        await notify(db, {code: (req && req.code) || job.data.outbox_id, step: 0, action: 'outbox_dead', to_status: 'dead',
+            actor: 'system', targets: ['xeca'],
+            sla: `Gửi "${row.event_type}" về Lilog BTCOM thất bại quá 24 giờ — xử lý tay: ${err.message}`, diff: 0}).catch(() => {});
     });
 
     const notifyQ = db.queue(Q.NOTIFY);
@@ -76,6 +100,12 @@ function listen(db){
     sweepQ.process(async () => sweepOutbox(db));
     sweepQ.add({}, {repeat: {every: 2 * 60 * 1000}, jobId: 'kv-outbox-sweep', removeOnComplete: 10, removeOnFail: 10})
         .catch(err => log.error({err: err.message}, 'kv outbox sweep schedule failed'));
+
+    const dailyQ = db.queue(Q.DAILY);
+    dailyQ.process(async () => runDaily(db));
+    // 01:30 giờ Việt Nam mỗi ngày.
+    dailyQ.add({}, {repeat: {cron: '30 1 * * *', tz: 'Asia/Ho_Chi_Minh'}, jobId: 'kv-daily', removeOnComplete: 10, removeOnFail: 10})
+        .catch(err => log.error({err: err.message}, 'kv daily schedule failed'));
 }
 
-module.exports = {listen, runSla, sweepOutbox};
+module.exports = {listen, runSla, runDaily, sweepOutbox, DEAD_AFTER_MS};

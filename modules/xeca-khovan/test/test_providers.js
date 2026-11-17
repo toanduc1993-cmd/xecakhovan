@@ -43,6 +43,22 @@ describe('Provider xeca-lilog-btcom', () => {
         await assert.rejects(p.send_event(ENV), /chưa cấu hình/);
         await assert.rejects(p.test(), /Chưa cấu hình/);
     });
+
+    // SPEC-ycbs01 §13: nút Test trước đây báo Ok mà không gọi Lilog.
+    it('should call Lilog with the token on Test and explain each failure', async () => {
+        const get = status => ({calls: [], async get(url, opts){ this.calls.push({url, opts}); return {status}; }});
+        const ok = get(400);
+        const p = new LilogProvider({mode: 'http', url: 'https://lilog/integ/xeca/xecakv/events', token: 't0k', logger: silent, _http: ok});
+        assert.match((await p.test()).message, /token đúng/);
+        assert.equal(ok.calls[0].url, 'https://lilog/integ/xeca/xecakv/stock');
+        assert.equal(ok.calls[0].opts.headers.Authorization, 'Bearer t0k');
+        for (const [status, re] of [[401, /từ chối token/], [404, /Không thấy endpoint/], [502, /HTTP 502/]]){
+            const q = new LilogProvider({mode: 'http', url: 'u/events', token: 't', logger: silent, _http: get(status)});
+            await assert.rejects(q.test(), re);
+        }
+        const logMode = new LilogProvider({mode: 'log', logger: silent});
+        assert.match((await logMode.test()).message, /KHÔNG gửi/);
+    });
 });
 
 /** db giả: chỉ đủ các câu SQL mà outbox.send / notifier dùng. */
@@ -81,7 +97,15 @@ describe('Outbox gửi qua provider', () => {
         const r = await outbox.send(db, 'o1', {provider: {send_event: async e => { sent.push(e); }}});
         assert.equal(r.sent, true);
         assert.equal(sent[0], ENV);
-        assert.ok(db.updates.some(u => /status = 'sent'/.test(u.sql)));
+        assert.ok(db.updates.some(u => /SET status = \$2/.test(u.sql) && u.params.includes('sent')));
+    });
+
+    it('should mark logged (not sent) when the provider is in log mode — nothing reached Lilog', async () => {
+        const db = fakeDb([row]);
+        const r = await outbox.send(db, 'o1', {provider: {send_event: async () => ({sent: true, mode: 'log'})}});
+        assert.equal(r.sent, false);
+        assert.equal(r.status, 'logged');
+        assert.ok(db.updates.some(u => u.params && u.params.includes('logged')));
     });
 });
 

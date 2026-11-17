@@ -6,11 +6,7 @@ block subheader
     .kt-subheader__main
       a.btn.btn-sm.btn-clean.mr-2(href=url('kv-requests')) ‹ Danh sách
       h3.kt-subheader__title {{r.code || '…'}}
-      span.kt-subheader__desc(v-if="r.code") Chặng {{r.leg}}{{hub ? ' · ' + hub.partner + ' (' + hub.name + ')' : ''}} · {{statusText[r.status]}} · v{{r.version}}
-    //- Tờ khai gửi hàng hóa sinh tại b9 (SPEC §6.4) — mẫu sửa ở Cài đặt hệ thống → Mẫu In (danh mục xk.printable.tokhai)
-    .kt-subheader__toolbar(v-if="r.meta && r.meta.tokhai")
-      a.btn.btn-sm.btn-brand.mr-2(:href="printUrl('pdf')", target="_blank") In tờ khai gửi hàng (PDF)
-      a.btn.btn-sm.btn-outline-brand(:href="printUrl('excel')") Excel
+      span.kt-subheader__desc(v-if="r.code") Chặng {{r.leg}}{{hub ? ' · ' + hub.partner + ' (' + hub.name + ')' : ''}} · {{r.status_text || statusText[r.status]}} · v{{r.version}}
 block main
   .row(v-if="r.id")
     .col-lg-8
@@ -34,9 +30,27 @@ block main
               p
                 b.mr-1 Ngày yêu cầu:
                 | {{r.requested_date ? r.requested_date.slice(0, 10) : ''}} · {{r.total_weight}} kg
+                span.kt-badge.kt-badge--warning.kt-badge--inline.ml-2(v-if="r.leg === 1 && Number(r.total_weight) > 1500") vượt 1.500 kg khoang hàng
+              p(v-if="r.group_code")
+                b.mr-1 Mã nhóm đơn:
+                | {{r.group_code}}
+              p(v-if="r.v4_order_code")
+                b.mr-1 Đơn V4:
+                | {{r.v4_order_code}}
               p(v-if="r.leg === 1")
-                b.mr-1 Tài xế SN:
-                | {{driverName(r.sn_driver)}} · nhận tại bến {{fmt(r.pickup_time)}}
+                b.mr-1 Tài xế {{(hub && hub.partner) || 'đối tác'}}:
+                | {{driverName(r.sn_driver)}} · nhận tại bến {{fmt(r.pickup_time)}}{{r.bus_trip ? ' · ' + r.bus_trip : ''}}
+              //- Người nhận tại bến (YCBS-01 §5.1) — SĐT chỉ hiện cho người được xem
+              p(v-if="r.leg === 1")
+                b.mr-1 Người nhận tại bến:
+                span(v-if="counterpart && counterpart.name") {{counterpart.name}}{{counterpart.phone ? ' · ' + counterpart.phone : ''}} · hẹn {{fmt(counterpart.time)}}{{counterpart.note ? ' · ' + counterpart.note : ''}}
+                span.kt-font-danger(v-else) chưa có (bắt buộc trước bước 6)
+              p(v-if="r.leg === 1 && r.shipped_report_no > 0")
+                b.mr-1 Kho tổng đã xuất kho:
+                | {{fmt(r.shipped_at)}} · lần báo {{r.shipped_report_no}}
+              p(v-if="r.leg === 2 && r.delivery_attempts > 0")
+                b.mr-1 Lượt giao:
+                | {{r.delivery_attempts}}
               p(v-if="r.leg === 1")
                 b.mr-1 Tài xế XECA:
                 | {{driverName(r.hn_driver)}} · có mặt {{fmt(r.hn_arrive_time)}}
@@ -64,13 +78,43 @@ block main
                 tr(v-for="l in lines", :key="l.id")
                   td {{l.product_code}}
                   td {{l.product_name}} ({{l.unit}})
-                  td {{l.lot}} {{l.expired_date ? '· ' + l.expired_date.slice(0, 10) : ''}}
+                  td
+                    span {{l.lot || '—'}} · {{l.expired_date ? l.expired_date.slice(0, 10) : 'thiếu HSD'}}
+                    div.kt-font-muted(style="font-size:11px;") từ Lilog
+                    span.kt-badge.kt-badge--danger.kt-badge--inline(v-if="l.stock_in_status === 'expired'") hết hạn — không nhập
+                    span.kt-badge.kt-badge--danger.kt-badge--inline(v-if="l.stock_in_status === 'damaged'") hỏng — không nhập
+                    span.kt-badge.kt-badge--warning.kt-badge--inline(v-if="l.missing_expiry") thiếu HSD
                   td(style="text-align:right;") {{num(l.qty)}}
                   td(v-for="s in qtySteps", style="text-align:right;", :title="stepLine(s, l.id).reason || ''")
                     span(:class="{'kt-font-danger kt-font-bold': stepLine(s, l.id).reason}") {{stepLine(s, l.id).qty === undefined ? '—' : num(stepLine(s, l.id).qty)}}
                     div.kt-font-muted(v-if="stepLine(s, l.id).lot || stepLine(s, l.id).expired_date", style="font-size:11px; white-space:nowrap;")
                       span(v-if="stepLine(s, l.id).lot") Lô: {{stepLine(s, l.id).lot}}
                       span(v-if="stepLine(s, l.id).expired_date") {{stepLine(s, l.id).lot ? ' · ' : ''}}HSD: {{stepLine(s, l.id).expired_date}}
+      //- Chứng từ (YCBS-01 §7): tờ khai 02 liên, phiếu xuất kho 03 liên, biên bản chênh lệch — kèm nhật ký in
+      .kt-portlet(v-if="documents.length")
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Chứng từ
+        .kt-portlet__body.kt-portlet__body--fit
+          table.table.table-sm.mb-0
+            thead
+              tr
+                th Loại
+                th Số
+                th Trạng thái
+                th Cấp lúc
+                th
+            tbody
+              tr(v-for="d in documents", :key="d.id")
+                td {{docKind[d.kind]}}{{d.kind === 'bbcl' ? ' B' + d.step : ''}}
+                td {{d.kind === 'px' && d.data ? d.data.no : d.no}}
+                td
+                  span(:class="d.status === 'cancelled' ? 'kt-font-danger' : ''") {{docStatus[d.status] || d.status}}
+                  div.kt-font-muted(v-if="d.cancel_reason", style="font-size:11px;") {{d.cancel_reason}}
+                td {{fmt(d.issued_at)}}
+                td
+                  a(v-if="d.kind !== 'bbcl' && d.status !== 'cancelled'", :href="docUrl + '?id=' + d.id", target="_blank") Xem / in PDF
+                  a(v-if="d.kind === 'bbcl'", :href="bbclUrl + '?id=' + d.id", target="_blank") Xem biên bản
       .kt-portlet
         .kt-portlet__head
           .kt-portlet__head-label
@@ -79,12 +123,14 @@ block main
           div
             div(v-for="c in checkpoints", :key="c.id", style="border-left:3px solid #ebedf2; padding:4px 12px; margin-bottom:8px;")
               div
-                b B{{c.step}} · {{c.action}}
+                b B{{c.step}} · {{actionText[c.action] || c.action}}
                 |  → {{statusText[c.to_status] || c.to_status}}
                 span.kt-font-muted  · {{c.actor}} · {{fmt(c.client_time || c.server_time)}}
                 span.kt-badge.kt-badge--warning.kt-badge--inline.ml-2(v-if="c.late_sync") đồng bộ trễ
               div(v-if="c.reason") Lý do: {{c.reason}}
-              div(v-if="c.confirm_by") Xác nhận bởi: {{c.confirm_by}} ({{c.confirm_method || '—'}})
+              div(v-if="c.notes") Ghi chú: {{c.notes}}
+              div(v-if="c.confirm_by") Xác nhận bởi: {{c.confirm_by}}{{c.confirm_method ? ' (' + c.confirm_method + ')' : ''}}
+              div.kt-font-warning(v-if="c.clock_flag") Đồng hồ máy lệch {{Math.round((c.clock_skew_ms || 0) / 60000)}} phút — dùng giờ máy chủ
               div(v-if="c.lat") Toạ độ: {{c.lat}}, {{c.lng}}
               div(v-if="c.photos && c.photos.length")
                 a.mr-2(v-for="p in c.photos", :href="p.url", target="_blank") [{{p.kind || 'ảnh'}}]
@@ -117,6 +163,22 @@ block main
                   span.kt-font-danger(v-else) chưa xem
                 td {{fmt(n.reminded_at)}}
                 td {{fmt(n.escalated_at)}}
+      //- Tra cứu trao đổi Lilog ↔ XECA theo mã đơn (YCBS-01 §11.1)
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Trao đổi với Lilog BTCOM
+          .kt-portlet__head-toolbar
+            button.btn.btn-sm.btn-clean(@click="loadExchanges") Tải
+        .kt-portlet__body.kt-portlet__body--fit(v-if="exchanges")
+          table.table.table-sm.mb-0
+            tbody
+              tr(v-for="x in exchanges")
+                td {{x.dir === 'out' ? 'XECA → Lilog' : 'Lilog → XECA'}}
+                td {{x.event_type}}{{x.seq ? ' #' + x.seq : ''}}
+                td(:class="x.status === 'dead' ? 'kt-font-danger' : (x.status === 'logged' ? 'kt-font-warning' : '')") {{x.status}}{{x.attempts ? ' · ' + x.attempts + ' lần' : ''}}
+                td {{fmt(x.sent_at || x.created_at)}}
+                td.kt-font-danger(style="font-size:11px;") {{x.last_error}}
     .col-lg-4
       .kt-portlet
         .kt-portlet__head
@@ -136,6 +198,33 @@ block main
             select.form-control(v-model.number="form.input.sn_driver")
               option(v-for="d in drivers3pl", :value="d.id") {{d.name}}
             small.kt-font-muted(v-if="!drivers3pl.length") Chưa có tài xế đối tác của kho trung chuyển này (gán ở màn Kho trung chuyển → Người thuộc kho)
+          //- Người nhận tại bến (b3) — nhập khi xác nhận hoặc sửa sau
+          div(v-if="needs('receiver')")
+            .form-group
+              label Người nhận tại bến — họ tên
+              input.form-control(v-model="form.input.receiver.name")
+            .form-group
+              label Số điện thoại
+              input.form-control(v-model="form.input.receiver.phone")
+            .form-group
+              label Giờ hẹn
+              input.form-control(type="datetime-local", v-model="form.receiver_time_local")
+            .form-group
+              label Ghi chú
+              input.form-control(v-model="form.input.receiver.note")
+          div(v-if="needs('weight')")
+            .form-group
+              label Mã hàng cân mẫu
+              select.form-control(v-model="form.input.weight_report.product_code")
+                option(v-for="l in lines", :value="l.product_code") {{l.product_code}} · {{l.product_name}}
+            .form-group
+              label Số lượng cân / khối lượng cân được (kg)
+              .input-group
+                input.form-control(type="number", step="any", v-model.number="form.input.weight_report.sample_qty")
+                input.form-control(type="number", step="any", v-model.number="form.input.weight_report.sample_kg")
+          .form-group(v-if="needs('notes')")
+            label Ghi chú
+            textarea.form-control(rows="3", v-model="form.input.notes")
           .form-group(v-if="needs('hn_driver')")
             label Tài xế XECA
             select.form-control(v-model.number="form.input.hn_driver")
@@ -176,22 +265,21 @@ block main
                 tr
                   th Hàng
                   th(style="width:80px;") Số
-                  th(v-if="form.action === 'stock_in'") Lô
-                  th(v-if="form.action === 'stock_in'") HSD
+                  th(v-if="form.action === 'stock_in'") Lô / HSD (Lilog)
+                  th(v-if="form.action === 'stock_in'") Hỏng
                   th Lý do lệch
               tbody
                 tr(v-for="l in form.input.lines", :key="l.request_line")
                   td(style="font-size:12px;") {{lineName(l.request_line)}}
                   td
                     input.form-control.form-control-sm(type="number", min="0", step="any", v-model.number="l.qty", v-if="form.action !== 'propose_lot_change'")
+                  td(v-if="form.action === 'stock_in'", style="font-size:12px;") {{lineLot(l.request_line)}}
                   td(v-if="form.action === 'stock_in'")
-                    input.form-control.form-control-sm(v-model="l.lot")
-                  td(v-if="form.action === 'stock_in'")
-                    input.form-control.form-control-sm(type="date", v-model="l.expired_date")
+                    input(type="checkbox", v-model="l.damaged")
                   td
                     input.form-control.form-control-sm(v-model="l.reason")
-          .form-group
-            label Lý do / ghi chú
+          .form-group(v-if="!needs('notes')")
+            label {{form.action === 'print_px' ? 'Lý do in lại (bắt buộc từ lần 2)' : 'Lý do / ghi chú'}}
             input.form-control(v-model="form.input.reason")
           .form-group(v-if="needs('photos')")
             label Ảnh ({{form.input.photos.length}})
@@ -201,32 +289,59 @@ block main
           button.btn.btn-secondary(@click="form.action = null") Huỷ
 block script
   script.
+    // Thao tác trên web (YCBS-01). Thao tác của tài xế làm trên app; nhãn dưới cũng dùng cho nhật ký.
     var ACTION_TEXT = {
-      confirm: 'Xác nhận', reject: 'Từ chối', reassign_sn: 'Đổi tài xế đối tác', assign_hn: 'Phân công tài xế XECA',
-      stock_in: 'Nhập kho (lô, hạn dùng)', propose_lot_change: 'Đề xuất đổi lô / báo thiếu', assign_trip: 'Gán vào chuyến giao',
-      unassign_trip: 'Gỡ khỏi chuyến', mark_printed: 'Đã in phiếu giao', archive: 'Đã nhận biên bản giấy'
+      confirm: 'Xác nhận', reject: 'Từ chối', reassign_sn: 'Đổi tài xế đối tác', set_receiver: 'Người nhận tại bến',
+      assign_hn: 'Phân công tài xế XECA', stock_in: 'Nhập kho trung chuyển', report_weight_diff: 'Báo lệch khối lượng cân mẫu',
+      propose_lot_change: 'Đề xuất đổi lô / báo thiếu', assign_trip: 'Gán vào chuyến giao', unassign_trip: 'Gỡ khỏi chuyến',
+      print_px: 'In phiếu xuất kho 03 liên', return_to_warehouse: 'Trả về kho', archive: 'Đã nhận 02 liên',
+      receive_copy3: 'XECA đã nhận liên 3', add_note: 'Ghi chú trên đơn'
     };
+    // Nhãn nhật ký cho thao tác không bấm trên web.
+    var LOG_TEXT = {ingest: 'Nhận đơn từ Lilog', dispatch: 'Báo vận hành', source_update: 'BTCOM sửa đơn', source_cancel: 'BTCOM huỷ đơn',
+      lilog_shipped: 'Kho tổng đã xuất kho', lilog_lot_updated: 'BTCOM sửa lô / hạn dùng', schedule: 'Chốt lịch nhận', accept_hn: 'Tài xế XECA nhận việc',
+      decline_hn: 'Tài xế XECA từ chối', pick_up: 'Tài xế XECA nhận hàng (tờ khai đã bàn giao)', report_pickup_diff: 'Báo chênh lệch tại kho tổng',
+      request_handover: 'Yêu cầu bàn giao tại bến', receive_handover: 'Nhận hàng tại bến', confirm_diff_report: 'Tài xế XECA xác nhận biên bản',
+      start_transit: 'Chở về kho', request_stock_in: 'Yêu cầu nhập kho', system_notify: 'Hệ thống báo nhập kho', receive_px: 'Tài xế nhận phiếu',
+      ship: 'Xác nhận xuất kho', deliver: 'Giao bưu điện', delivery_failed: 'Giao không được', complete: 'Hoàn tất giao'};
     var NEEDS = {
-      confirm: ['sn_driver'], reassign_sn: ['sn_driver'], assign_hn: ['hn_driver', 'hn_arrive_time'],
-      stock_in: ['lines', 'photos'], propose_lot_change: ['lines', 'photos'], assign_trip: ['trip']
+      confirm: ['sn_driver', 'receiver'], reassign_sn: ['sn_driver'], set_receiver: ['receiver'], assign_hn: ['hn_driver', 'hn_arrive_time'],
+      stock_in: ['lines', 'photos'], propose_lot_change: ['lines', 'photos'], assign_trip: ['trip'],
+      return_to_warehouse: ['lines', 'photos'], report_weight_diff: ['weight', 'photos'], add_note: ['notes']
     };
     var app = new Vue({
       el: '#vueapp',
       data: {
         id: new URLSearchParams(location.search).get('id'),
-        statusText: !{JSON.stringify(kv.statusText)}, actionText: ACTION_TEXT,
+        statusText: !{JSON.stringify(kv.statusText)}, actionText: Object.assign({}, LOG_TEXT, ACTION_TEXT),
+        docKind: {tokhai: 'Tờ khai gửi hàng', px: 'Phiếu xuất kho', bbcl: 'Biên bản chênh lệch'},
+        docStatus: {issued: 'Đã cấp số', handed_over: 'Đã bàn giao', cancelled: 'Đã huỷ', printed: 'Đã in 03 liên',
+          received_by_driver: 'Tài xế đã nhận phiếu', two_returned: 'Đã nhận 02 liên', copy3_received: 'XECA đã nhận liên 3',
+          pending: 'Chờ tài xế XECA xác nhận', confirmed: 'Đã xác nhận'},
+        documents: [], counterpart: null, exchanges: null, docUrl: '#{url("kv-doc")}', bbclUrl: '#{url("kv-bbcl")}',
         r: {}, lines: [], checkpoints: [], notices: [], hub: null, trip: null, actions: [], driverNames: {}, drivers3pl: [], driversXeca: [], trips: [],
         tripDrivers: [], newTrip: {open: false, delivery_date: '', driver: null, note: ''},
         form: {action: null, input: {}, hn_arrive_local: ''}, errors: [], busy: false
       },
       computed: {
-        webActions: function(){ var self = this; return this.actions.filter(function(a){ return self.actionText[a]; }); },
+        webActions: function(){ return this.actions.filter(function(a){ return ACTION_TEXT[a]; }); },
         qtySteps: function(){ return this.r.leg === 1 ? [7, 9, 12] : [17, 18]; }
       },
       created: function(){ this.load(); },
       methods: {
-        printUrl: function(format){
-          return '#{url("common-model-print")}?model=kv.request&pcat=xk.printable.tokhai&format=' + format + '&id=' + this.r.id;
+        call: function(model, method, args){
+          return this.$http.post('#{url("kv-api-call")}', {model: model, method: method, args: args}).then(function(res){
+            if (!res.body.ok){ var e = new Error(res.body.message); e.details = res.body.details; throw e; }
+            return res.body.result;
+          });
+        },
+        loadExchanges: function(){
+          var vm = this;
+          vm.call('kv.request', 'exchanges', [vm.id]).then(function(x){ vm.exchanges = x; }).catch(function(e){ toastr.error(e.message); });
+        },
+        lineLot: function(id){
+          var l = this.lines.find(function(x){ return x.id === id; });
+          return l ? (l.lot || '—') + ' · ' + (l.expired_date ? l.expired_date.slice(0, 10) : 'thiếu HSD') : '';
         },
         api: function(name, args){
           var urls = {detail: '#{url("kv-api-detail")}', act: '#{url("kv-api-act")}'};
@@ -240,6 +355,8 @@ block script
           vm.api('detail', [vm.id]).then(function(d){
             vm.r = d.request; vm.lines = d.lines; vm.checkpoints = d.checkpoints; vm.trip = d.trip; vm.actions = d.actions;
             vm.notices = d.notices || [];
+            vm.documents = d.documents || [];
+            vm.counterpart = d.counterpart || null;
             vm.hub = d.hub || null;
             vm.driverNames = d.driver_names || {};
             // Tài xế đối tác lọc theo kho trung chuyển của yêu cầu (SPEC §2c) — nạp sau khi biết hub.
@@ -295,17 +412,22 @@ block script
         open: function(a){
           var vm = this;
           vm.errors = [];
-          var input = {reason: '', photos: []};
+          var input = {reason: '', photos: [], notes: ''};
           if ((NEEDS[a] || []).indexOf('lines') >= 0){
-            var prev = a === 'stock_in' ? vm.lastStep(9) : null;
+            var prevAction = a === 'stock_in' ? 'receive_handover' : (a === 'return_to_warehouse' ? 'ship' : null);
+            var prev = prevAction ? vm.lastAction(prevAction) : null;
             input.lines = vm.lines.map(function(l){
               var p = prev && prev.find(function(x){ return x.request_line === l.id; });
-              return {request_line: l.id, qty: Number(p ? p.qty : l.qty), reason: '', lot: '', expired_date: ''};
+              return {request_line: l.id, qty: Number(p ? p.qty : l.qty), reason: '', lot: '', damaged: false};
             });
           }
+          var c = vm.counterpart || {};
+          if ((NEEDS[a] || []).indexOf('receiver') >= 0) input.receiver = {name: c.name || '', phone: c.phone || '', note: c.note || ''};
+          if (a === 'report_weight_diff') input.weight_report = {product_code: vm.lines.length ? vm.lines[0].product_code : '', sample_qty: null, sample_kg: null};
           if (a === 'assign_trip') vm.loadTrips();
           // b5: điền sẵn giờ có mặt = giờ đối tác chốt (b4) − 30 phút.
-          vm.form = {action: a, input: input, hn_arrive_local: a === 'assign_hn' ? vm.arriveBefore(30) : ''};
+          vm.form = {action: a, input: input, hn_arrive_local: a === 'assign_hn' ? vm.arriveBefore(30) : '',
+            receiver_time_local: c.time ? vm.localInput(c.time) : (vm.r.pickup_time ? vm.localInput(vm.r.pickup_time) : '')};
         },
         /** Giờ đối tác chốt (pickup_time) trừ [minutes] phút, dạng datetime-local theo giờ máy người dùng; chưa chốt thì rỗng. */
         arriveBefore: function(minutes){
@@ -314,8 +436,18 @@ block script
           d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
           return d.toISOString().slice(0, 16);
         },
+        localInput: function(ts){
+          var d = new Date(ts);
+          d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+          return d.toISOString().slice(0, 16);
+        },
+        // Số theo dòng của mốc gần nhất có số ở bước [step] (bỏ mốc không có dòng: báo xuất kho, xác nhận biên bản…).
         lastStep: function(step){
-          var cps = this.checkpoints.filter(function(c){ return c.step === step; });
+          var cps = this.checkpoints.filter(function(c){ return c.step === step && c.lines && c.lines.length; });
+          return cps.length ? cps[cps.length - 1].lines : null;
+        },
+        lastAction: function(action){
+          var cps = this.checkpoints.filter(function(c){ return c.action === action; });
           return cps.length ? cps[cps.length - 1].lines : null;
         },
         stepLine: function(step, lineId){
@@ -335,7 +467,13 @@ block script
         clean: function(){
           var a = this.form.action, src = this.form.input, input = {};
           if (src.reason) input.reason = src.reason;
+          if (src.notes) input.notes = src.notes;
           if (src.photos && src.photos.length) input.photos = src.photos;
+          if (src.weight_report) input.weight_report = src.weight_report;
+          if (src.receiver){
+            input.receiver = {name: src.receiver.name, phone: src.receiver.phone, note: src.receiver.note,
+              time: this.form.receiver_time_local ? new Date(this.form.receiver_time_local).toISOString() : null};
+          }
           ['sn_driver', 'hn_driver', 'trip'].forEach(function(k){ if (src[k]) input[k] = src[k]; });
           if (this.form.hn_arrive_local) input.hn_arrive_time = new Date(this.form.hn_arrive_local).toISOString();
           if (src.lines){
@@ -348,8 +486,8 @@ block script
               }
               o.qty = Number(l.qty);
               if (l.reason) o.reason = l.reason;
-              if (l.lot) o.lot = l.lot;
-              if (l.expired_date) o.expired_date = l.expired_date;
+              // b12: lô / hạn dùng lấy từ Lilog — không gửi lên (YCBS-01 §5.5).
+              if (a === 'stock_in' && l.damaged) o.damaged = true;
               return o;
             }).filter(Boolean);
           }
@@ -358,8 +496,11 @@ block script
         submit: function(){
           var vm = this;
           vm.busy = true; vm.errors = [];
-          vm.api('act', [vm.id, vm.form.action, vm.clean(), {expected_version: vm.r.version}]).then(function(){
+          var action = vm.form.action;
+          vm.api('act', [vm.id, action, vm.clean(), {expected_version: vm.r.version}]).then(function(res){
             toastr.success('Đã ghi nhận');
+            // b17: mở bản in phiếu xuất kho 03 liên của lần in vừa ghi nhật ký.
+            if (action === 'print_px' && res && res.document_id) window.open('#{url("kv-doc")}?id=' + res.document_id + '&n=' + res.print_no, '_blank');
             vm.form = {action: null, input: {}, hn_arrive_local: ''};
             vm.load();
           }).catch(function(e){

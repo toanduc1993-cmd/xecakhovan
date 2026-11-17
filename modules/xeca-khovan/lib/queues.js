@@ -7,6 +7,7 @@ const Q = {
     REMIND: 'kv-remind',
     SLA: 'kv-sla',
     OUTBOX_SWEEP: 'kv-outbox-sweep',
+    DAILY: 'kv-daily',
 };
 
 const OUTBOX_JOB_OPTS = {

@@ -29,6 +29,9 @@ class KvCheckpoint extends Model {
             confirm_method: {datatype: 'VARCHAR(20)', label: 'Cách xác nhận'},
             confirm_by: {datatype: DATATYPES.STRING, label: 'Người xác nhận'},
             op_id: {datatype: 'VARCHAR(100)', unique: true, label: 'Mã thao tác (idempotency)'},
+            // YCBS-01 §12.1: lệch đồng hồ máy so với máy chủ khi đồng bộ; > 5 phút thì dùng giờ máy chủ và gắn cờ.
+            clock_skew_ms: {datatype: DATATYPES.INTEGER, label: 'Lệch đồng hồ máy (ms)'},
+            clock_flag: {datatype: DATATYPES.BOOLEAN, default: 'false', label: 'Đồng hồ máy lệch'},
             meta: {datatype: DATATYPES.JSONB, label: 'Meta'},
         }, db);
     }

@@ -25,8 +25,8 @@ function remindDb({n, req = REQ, settings = {}, devices = []}){
                 const v = settings[params[0]];
                 return {rowCount: v ? 1 : 0, rows: v ? [{_value: v}] : []};
             }
-            if (sql.startsWith('SELECT token, username FROM kv_device WHERE party_id')) return {rows: devices.filter(d => d.party_id === params[0])};
-            if (sql.startsWith('SELECT token, username FROM kv_device WHERE username')) return {rows: devices.filter(d => params[0].includes(d.username))};
+            if (sql.startsWith('SELECT d.token, d.username FROM kv_device d') && /party_id/.test(sql)) return {rows: devices.filter(d => d.party_id === params[0])};
+            if (sql.startsWith('SELECT d.token, d.username FROM kv_device d') && /ANY/.test(sql)) return {rows: devices.filter(d => params[0].includes(d.username))};
             updates.push({sql, params});
             return {rowCount: 1, rows: []};
         }},

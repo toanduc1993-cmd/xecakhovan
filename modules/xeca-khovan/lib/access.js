@@ -16,6 +16,7 @@ const {ROLE, LEG, ACTIONS} = require('./state-machine');
 // Quyền bước gom theo người THƯỜNG làm action (def.roles chỉ là mô tả) — dùng dựng role mặc định và suy loại tài xế, không để phân quyền.
 const PERMS_BY_ROLE = {};
 for (const def of Object.values(ACTIONS)){
+    if (def.phase === 2) continue; // nghiệp vụ giai đoạn 2 (YCBS-01 D02): không vào role mặc định
     for (const r of def.roles){
         (PERMS_BY_ROLE[r] = PERMS_BY_ROLE[r] || []).push(auth.stepPermId(def));
     }

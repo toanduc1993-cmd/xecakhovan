@@ -25,7 +25,7 @@ async function send(db, outboxId, opts = {}){
     if (row.status === 'sent') return {skipped: 'already_sent'};
 
     const before = await db.pool.query(
-        "SELECT 1 FROM kv_outbox WHERE request = $1 AND seq < $2 AND status <> 'sent' LIMIT 1", [row.request, row.seq]);
+        "SELECT 1 FROM kv_outbox WHERE request = $1 AND seq < $2 AND status NOT IN ('sent', 'logged') LIMIT 1", [row.request, row.seq]);
     if (before.rowCount > 0) throw new WaitPrevious();
 
     try {
@@ -35,11 +35,13 @@ async function send(db, outboxId, opts = {}){
             e.code = 'PROVIDER_NOT_CONFIGURED';
             throw e;
         }
-        await provider.send_event(row.payload);
+        const r = await provider.send_event(row.payload);
+        // mode 'log' không gửi đi: ghi 'logged' (không phải 'sent') để màn trao đổi thấy rõ chưa sang Lilog (SPEC-ycbs01 §13).
+        const status = r && r.mode === 'log' ? 'logged' : 'sent';
         await db.pool.query(
-            "UPDATE kv_outbox SET status = 'sent', attempts = attempts + 1, sent_at = NOW(), last_error = NULL, updated_at = NOW() WHERE id = $1",
-            [outboxId]);
-        return {sent: true};
+            'UPDATE kv_outbox SET status = $2, attempts = attempts + 1, sent_at = NOW(), last_error = NULL, updated_at = NOW() WHERE id = $1',
+            [outboxId, status]);
+        return {sent: status === 'sent', status};
     } catch (e){
         await db.pool.query(
             'UPDATE kv_outbox SET attempts = attempts + 1, last_error = $2, updated_at = NOW() WHERE id = $1',

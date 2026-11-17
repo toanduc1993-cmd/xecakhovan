@@ -1,0 +1,43 @@
+extends /layout
+block vars
+  - var title = "Biên bản chênh lệch"
+block main
+  //- YCBS-01 §7.3: biên bản điện tử — in từ trình duyệt (Ctrl+P / Lưu PDF) khi cần, có mã biên bản.
+  .kt-portlet
+    .kt-portlet__head
+      .kt-portlet__head-label
+        h3.kt-portlet__head-title Biên bản chênh lệch #{doc.no}
+      .kt-portlet__head-toolbar
+        button.btn.btn-sm.btn-brand(onclick="window.print()") In / Lưu PDF
+    .kt-portlet__body
+      p
+        b Đơn:
+        |  #{req.code} · bước #{doc.step} · lập bởi #{doc.data && doc.data.by} lúc #{doc.issued_at ? new Date(doc.issued_at).toLocaleString('vi-VN') : ''}
+      p
+        b Trạng thái:
+        |  #{doc.status === 'confirmed' ? 'Các bên đã xác nhận' : 'Chờ tài xế XECA xác nhận'}
+      if doc.data && doc.data.reason
+        p
+          b Lý do chung:
+          |  #{doc.data.reason}
+      table.table.table-sm.table-bordered
+        thead
+          tr
+            th Mã hàng
+            th Lô
+            th(style="text-align:right;") Số thực tế
+            th Kết quả
+            th Lý do
+        tbody
+          each l in (doc.data && doc.data.lines) || []
+            tr
+              td= l.product_code
+              td= l.lot || ''
+              td(style="text-align:right;")= l.qty
+              td= l.stock_in_status === 'expired' ? 'Hết hạn — không nhập' : (l.stock_in_status === 'damaged' ? 'Hỏng — không nhập' : (l.stock_in_status === 'short' ? 'Nhập thiếu' : ''))
+              td= l.reason || ''
+      if doc.data && doc.data.photos && doc.data.photos.length
+        p
+          b Ảnh:
+          each ph in doc.data.photos
+            a.ml-2(href=ph.url, target="_blank")= '[' + (ph.kind || 'ảnh') + ']'

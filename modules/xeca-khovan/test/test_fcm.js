@@ -45,7 +45,7 @@ function fcmDb({req, devices}){
         hasModel: () => false,
         pool: {query: async (sql, params) => {
             if (sql.startsWith('SELECT id, code, leg, status')) return {rows: req ? [req] : []};
-            if (sql.startsWith('SELECT token, username FROM kv_device WHERE party_id')){
+            if (sql.startsWith('SELECT d.token, d.username FROM kv_device d')){
                 return {rows: devices.filter(d => d.party_id === params[0])};
             }
             if (sql.startsWith('UPDATE kv_notice SET push_status')){

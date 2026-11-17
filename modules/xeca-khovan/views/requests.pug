@@ -14,6 +14,7 @@ block subheader
         option(value="") Tất cả trạng thái
         option(v-for="(text, key) in statusText", :value="key") {{text}}
       input.form-control.form-control-sm.mr-2(v-model="q", placeholder="Mã yêu cầu / mã nguồn", style="width:180px;", @keyup.enter="load(0)")
+      input.form-control.form-control-sm.mr-2(v-model="group", placeholder="Mã nhóm đơn", style="width:130px;", @keyup.enter="load(0)")
       button.btn.btn-sm.btn-brand(@click="load(0)", :disabled="busy") Lọc
 block main
   .row
@@ -22,11 +23,15 @@ block main
         .kt-portlet__head
           .kt-portlet__head-label
             h3.kt-portlet__head-title {{total}} yêu cầu
+          //- b20: Vận hành XECA ghi nhận liên 3 gộp nhiều lệnh (YCBS-01 §5.7) — lọc "Đã nhận 02 liên" rồi chọn
+          .kt-portlet__head-toolbar(v-if="status === 'archived'")
+            button.btn.btn-sm.btn-brand(@click="copy3", :disabled="busy || !picked.length") XECA đã nhận liên 3 ({{picked.length}})
         .kt-portlet__body.kt-portlet__body--fit
           .table-responsive
             table.table.table-striped.table-hover
               thead
                 tr
+                  th(v-if="status === 'archived'")
                   th Mã
                   th Chặng
                   th Đối tác
@@ -38,8 +43,11 @@ block main
                   th Cập nhật
               tbody
                 tr(v-for="r in rows", :key="r.id")
+                  td(v-if="status === 'archived'")
+                    input(type="checkbox", :value="r.id", v-model="picked")
                   td
                     a(:href=`'${url('kv-request')}?id=' + r.id`) {{r.code}}
+                    div.kt-font-muted(v-if="r.group_code", style="font-size:11px;") nhóm {{r.group_code}}
                   td {{r.leg}}
                   td {{r.hub_info ? r.hub_info.partner + ' · ' + r.hub_info.name : '—'}}
                   td {{r.source_code || r.source_id}}
@@ -61,7 +69,7 @@ block script
       el: '#vueapp',
       data: {
         statusText: !{JSON.stringify(kv.statusText)},
-        leg: '', status: '', q: '', rows: [], total: 0, page: 0, size: 50, busy: false
+        leg: '', status: '', q: '', group: '', rows: [], total: 0, page: 0, size: 50, busy: false, picked: []
       },
       created: function(){ this.load(0); },
       methods: {
@@ -69,6 +77,7 @@ block script
           var d = [];
           if (this.leg) d.push(['leg', '=', parseInt(this.leg, 10)]);
           if (this.status) d.push(['status', '=', this.status]);
+          if (this.group) d.push(['group_code', '=', this.group.trim()]);
           if (this.q){ d.push('|'); d.push(['code', 'ILIKE', '%' + this.q + '%']); d.push(['source_code', 'ILIKE', '%' + this.q + '%']); }
           return d;
         },
@@ -78,13 +87,29 @@ block script
         },
         load: function(page){
           var vm = this;
-          vm.busy = true; vm.page = page;
+          vm.busy = true; vm.page = page; vm.picked = [];
           Promise.all([
             vm.call('search', [vm.domains(), {limit: vm.size, offset: page * vm.size, orderBy: ['updated_at', 'DESC']}]),
             vm.call('count', [vm.domains(), {}])
           ]).then(function(r){ vm.rows = r[0]; vm.total = r[1]; })
             .catch(function(e){ toastr.error(e.message); })
             .finally(function(){ vm.busy = false; });
+        },
+        copy3: function(){
+          var vm = this, ids = vm.picked.slice(), ok = 0, fails = [];
+          vm.busy = true;
+          var next = function(i){
+            if (i >= ids.length){
+              toastr.success('Đã ghi nhận liên 3: ' + ok + ' lệnh');
+              if (fails.length) toastr.error(fails.join('; '));
+              return vm.load(vm.page);
+            }
+            return vm.$http.post('#{url("kv-api-act")}', {args: [ids[i], 'receive_copy3', {}, {}]}).then(function(res){
+              if (res.body.ok) ok++; else fails.push((res.body.details || [res.body.message]).join(', '));
+              return next(i + 1);
+            });
+          };
+          next(0);
         },
         badge: function(s){
           if (['closed', 'archived', 'completed'].indexOf(s) >= 0) return 'kt-badge--success';

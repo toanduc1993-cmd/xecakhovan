@@ -1,0 +1,103 @@
+extends /layout
+block vars
+  - var title = "Bảng giá, ngày lễ, nhóm Telegram BTCOM"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+block main
+  .row
+    //- YCBS-01 §6.2: bảng giá có hiệu lực từ – đến; mỗi bên chỉ thấy giá của mình
+    .col-lg-6
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Bảng giá (đồng/kg, gồm VAT)
+        .kt-portlet__body.kt-portlet__body--fit
+          table.table.table-sm.mb-0
+            thead
+              tr
+                th Quan hệ
+                th Bên
+                th(style="text-align:right;") Đơn giá
+                th Hiệu lực
+            tbody
+              tr(v-for="t in tariffs", :key="t.id")
+                td {{relText[t.relation]}}
+                td {{t.party || 'tất cả'}}
+                td(style="text-align:right;") {{Number(t.price_per_kg).toLocaleString('vi-VN')}}
+                td {{day(t.valid_from)}} → {{t.valid_to ? day(t.valid_to) : '…'}}
+        .kt-portlet__foot
+          .form-row
+            .col-4
+              select.form-control.form-control-sm(v-model="nt.relation")
+                option(value="btcom_xeca") BTCOM → XECA
+                option(value="xeca_partner") XECA → đối tác
+            .col-3
+              input.form-control.form-control-sm(type="number", v-model.number="nt.price_per_kg", placeholder="Đơn giá")
+            .col-3
+              input.form-control.form-control-sm(type="date", v-model="nt.valid_from")
+            .col-2
+              button.btn.btn-sm.btn-brand(@click="saveTariff", :disabled="busy") Thêm
+          small.kt-font-muted Dòng mới phải có ngày bắt đầu sau dòng đang hiệu lực; đặt ngày kết thúc cho dòng cũ nếu cần.
+    //- YCBS-01 §9.2: ngày lễ theo năm
+    .col-lg-3
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Ngày lễ {{year}}
+        .kt-portlet__body
+          div(v-for="(h, i) in holidays", :key="i").form-row.mb-1
+            .col-5
+              input.form-control.form-control-sm(type="date", v-model="h.day")
+            .col-6
+              input.form-control.form-control-sm(v-model="h.name")
+            .col-1
+              a.kt-font-danger(href="javascript:;", @click="holidays.splice(i, 1)") ×
+          a(href="javascript:;", @click="holidays.push({day: year + '-01-01', name: ''})") + Thêm ngày
+          .mt-2
+            button.btn.btn-sm.btn-brand(@click="saveHolidays", :disabled="busy") Lưu ngày lễ
+    //- YCBS-01 §9.1: nhóm Telegram của chủ hàng (chênh lệch b7, nhập kho, hết hạn, thiếu HSD, trả về kho)
+    .col-lg-3
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Nhóm Telegram chủ hàng
+        .kt-portlet__body
+          div(v-for="o in owners", :key="o.owner").form-group
+            label {{o.code}} · {{o.name}}
+            .input-group.input-group-sm
+              input.form-control(v-model="o.telegram_chat", placeholder="chat_id, vd -100…")
+              .input-group-append
+                button.btn.btn-outline-brand(@click="saveOwner(o)", :disabled="busy") Lưu
+block script
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        tariffs: [], holidays: [], owners: [], year: new Date().getFullYear(), busy: false,
+        nt: {relation: 'btcom_xeca', price_per_kg: null, valid_from: new Date().toISOString().slice(0, 10)},
+        relText: {btcom_xeca: 'BTCOM → XECA', xeca_partner: 'XECA → đối tác'}
+      },
+      created: function(){ this.load(); },
+      methods: {
+        call: function(model, method, args){
+          return this.$http.post('#{url("kv-api-call")}', {model: model, method: method, args: args}).then(function(res){
+            if (!res.body.ok){ var e = new Error(res.body.message); e.details = res.body.details; throw e; }
+            return res.body.result;
+          });
+        },
+        err: function(e){ toastr.error((e.details && e.details.length && e.details.join('; ')) || e.message); },
+        load: function(){
+          var vm = this;
+          vm.call('kv.tariff', 'list', []).then(function(r){ vm.tariffs = r; }).catch(function(){});
+          vm.call('kv.holiday', 'list', [vm.year]).then(function(r){ vm.holidays = r; }).catch(function(){});
+          vm.call('kv.owner', 'list', []).then(function(r){ vm.owners = r; }).catch(function(){});
+        },
+        run: function(p){ var vm = this; vm.busy = true; return p.then(function(){ toastr.success('Đã lưu'); vm.load(); }).catch(vm.err).then(function(){ vm.busy = false; }); },
+        saveTariff: function(){ this.run(this.call('kv.tariff', 'save', [this.nt])); },
+        saveHolidays: function(){ this.run(this.call('kv.holiday', 'set_year', [this.year, this.holidays])); },
+        saveOwner: function(o){ this.run(this.call('kv.owner', 'save', [o.owner, o.telegram_chat])); },
+        day: function(d){ return d ? String(d).slice(0, 10) : ''; }
+      }
+    });
