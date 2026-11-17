@@ -3,8 +3,10 @@
 # GitHub không deploy production.
 #
 #   deploy/gcp/deploy.sh            build + push -> xem trước DB (dryrun) -> hỏi y/n -> sync bảng kv_* -> cập nhật deployment
+#                                   (dryrun không có thay đổi -> tự bỏ qua sync)
 #   deploy/gcp/deploy.sh -y         không hỏi (trừ khi dryrun có lệnh MẤT DỮ LIỆU)
-#   deploy/gcp/deploy.sh --skip-db  bỏ bước DB — chỉ khi chắc chắn bản mới không đổi model kv_*
+#   deploy/gcp/deploy.sh --skip-db  bỏ cả dryrun lẫn sync — chỉ khi chắc chắn bản mới không đổi model kv_*
+#   deploy/gcp/deploy.sh --force-sync        vẫn sync khi dryrun không có thay đổi
 #   deploy/gcp/deploy.sh --allow-data-loss   chấp nhận lệnh mất dữ liệu (DROP COLUMN…) mà không phải gõ xác nhận
 #   deploy/gcp/deploy.sh --rollback chạy lại image trước đó (kubectl rollout undo) — KHÔNG quay lại DB
 #   deploy/gcp/deploy.sh --apply    áp manifest deploy/gcp (đổi cấu trúc) mà GIỮ image đang chạy;
@@ -27,6 +29,7 @@ ASSUME_YES=false
 ROLLBACK=false
 APPLY=false
 SKIP_DB=false
+FORCE_SYNC=false
 ALLOW_LOSS=false
 for arg in "$@"; do
     case "$arg" in
@@ -34,11 +37,15 @@ for arg in "$@"; do
         --rollback) ROLLBACK=true ;;
         --apply) APPLY=true ;;
         --skip-db) SKIP_DB=true ;;
+        --force-sync) FORCE_SYNC=true ;;
         --allow-data-loss) ALLOW_LOSS=true ;;
-        -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
         *) echo "Tham số lạ: $arg" >&2; exit 2 ;;
     esac
 done
+
+# Ctrl+C dừng hẳn script: docker bắt SIGINT rồi thoát mã 1, `if docker …` sẽ đi tiếp nhánh khác (17/11/2026).
+trap 'echo; echo "Đã dừng (Ctrl+C)." >&2; exit 130' INT
 
 die() { echo "Lỗi: $*" >&2; exit 1; }
 step() { echo "==> $*"; }
@@ -52,9 +59,13 @@ confirm() {
 mkdir -p "$LOG_DIR"
 cd "$(git rev-parse --show-toplevel)"
 
+# kubectl (gke-gcloud-auth-plugin) và docker (docker-credential-gcloud) đều lấy token qua gcloud; gcloud có thể treo im lặng
+# khi làm mới token (17/11/2026) — kiểm trước, có giới hạn thời gian, báo cách xử lý.
+step "Kiểm tra đăng nhập gcloud"
+timeout 60 gcloud auth print-access-token >/dev/null 2>&1 \
+    || die "gcloud không lấy được token sau 60s — chạy 'gcloud auth print-access-token >/dev/null' (đăng nhập lại nếu được hỏi; treo thì kiểm tra mạng/IPv6) rồi chạy lại"
 step "Kiểm tra kết nối cụm ($CONTEXT)"
 kubectl config get-contexts "$CONTEXT" >/dev/null 2>&1 || die "không có kubectl context $CONTEXT"
-# gke-gcloud-auth-plugin có thể treo im lặng khi làm mới token (17/11/2026) — giới hạn thời gian, báo cách xử lý.
 timeout 90 kubectl --context "$CONTEXT" -n "$NAMESPACE" --request-timeout=60s get namespace "$NAMESPACE" -o name >/dev/null \
     || die "không gọi được cụm — chạy 'gcloud auth print-access-token >/dev/null' (đăng nhập lại nếu được hỏi) rồi chạy lại"
 # Lần đầu chưa có deployment: chỉ build + push, in bước tiếp (README "Dựng lần đầu").
@@ -109,8 +120,12 @@ IMAGE="${REPO}:${TAG}"
 
 # 2. Build + push (bỏ qua build nếu tag đã có trên registry)
 step "Build + push $IMAGE"
-if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then
+rc=0
+timeout 90 docker manifest inspect "$IMAGE" >/dev/null 2>&1 || rc=$?
+if [[ "$rc" == 0 ]]; then
     echo "Image $IMAGE đã có trên registry — không build lại"
+elif [[ "$rc" == 124 ]]; then
+    die "kiểm tra image trên registry quá 90s (docker-credential-gcloud) — xem lại đăng nhập gcloud rồi chạy lại"
 else
     docker build --pull \
         --build-arg GIT_HASH="$(git rev-parse HEAD)" \
@@ -137,13 +152,18 @@ echo "Bản mới : $IMAGE"
 
 # 3. DB: dryrun bằng image MỚI (model mới là nguồn) -> sync -> cập nhật app ngay sau, để pod cũ chạy trên schema mới ít nhất.
 # setup-job.sh thoát 3 khi dryrun có lệnh mất dữ liệu (DROP COLUMN…), khác 0 còn lại là lỗi chạy.
+# Dryrun in cả cột/bảng lẫn index/sequence/view còn thiếu (lib/schema.js) — không in dòng nào thì sync không có gì để làm.
 DB_PLAN=skip
 if ! $SKIP_DB; then
     step "Xem trước thay đổi DB (dryrun, không ghi)"
+    DRY_LOG=$(mktemp)
+    trap 'rm -f "$DRY_LOG"' EXIT
     rc=0
-    deploy/gcp/setup-job.sh -y --image "$IMAGE" dryrun || rc=$?
+    deploy/gcp/setup-job.sh -y --image "$IMAGE" dryrun 2>&1 | tee "$DRY_LOG" || rc=${PIPESTATUS[0]}
+    # Dòng thay đổi = dòng không trống giữa tiêu đề "DRY-RUN:" và dòng tổng kết của setup.js.
+    CHANGES=$(awk '/^DRY-RUN:/{on=1; next} /^Không có lệnh nào làm mất dữ liệu|lệnh MẤT DỮ LIỆU\. Sao lưu/{on=0} on && NF' "$DRY_LOG" | wc -l)
     case "$rc" in
-        0) DB_PLAN=sync ;;
+        0) if [[ "$CHANGES" -eq 0 ]] && ! $FORCE_SYNC; then DB_PLAN=none; else DB_PLAN=sync; fi ;;
         3) DB_PLAN=sync-loss ;;
         *) die "dryrun lỗi — đọc log ở trên, chưa đổi gì trên production" ;;
     esac
@@ -151,7 +171,8 @@ fi
 
 case "$DB_PLAN" in
     skip) PLAN_TEXT="bỏ qua DB (--skip-db), cập nhật app" ;;
-    *) PLAN_TEXT="sync bảng kv_* theo dryrun ở trên, rồi cập nhật app" ;;
+    none) PLAN_TEXT="dryrun không có thay đổi — bỏ qua sync, chỉ cập nhật app" ;;
+    *) PLAN_TEXT="sync bảng kv_* theo dryrun ở trên (${CHANGES} thay đổi), rồi cập nhật app" ;;
 esac
 if [[ "$DB_PLAN" == sync-loss ]] && ! $ALLOW_LOSS; then
     echo
@@ -164,7 +185,7 @@ confirm "Cập nhật production: ${PLAN_TEXT}?" || { echo "Đã dừng — chư
 # 4. Ghi lệnh rollback trước khi đổi
 echo "$(date -Iseconds) $(whoami) ${CURRENT_IMAGE} -> ${IMAGE} (db: ${DB_PLAN}) | rollback: kubectl --context ${CONTEXT} -n ${NAMESPACE} set image deployment/${DEPLOYMENT} ${CONTAINER}=${CURRENT_IMAGE}" >> "$LOG"
 
-if [[ "$DB_PLAN" != skip ]]; then
+if [[ "$DB_PLAN" == sync || "$DB_PLAN" == sync-loss ]]; then
     step "Sync bảng kv_*"
     deploy/gcp/setup-job.sh -y --image "$IMAGE" sync \
         || die "sync DB lỗi — app VẪN chạy bản cũ ${CURRENT_IMAGE}. Đọc log, sửa rồi chạy lại deploy.sh (image đã có, không build lại)"

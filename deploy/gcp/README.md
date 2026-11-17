@@ -156,10 +156,10 @@ deploy/gcp/deploy.sh --rollback
 1. build + push image;
 2. chạy `setup.js db --dryrun -M xeca-khovan` bằng image **mới** (Job `setup-job.yaml`) và in thay đổi;
 3. hỏi y/n. Nếu dryrun có lệnh **MẤT DỮ LIỆU** (DROP COLUMN…) thì phải gõ `mat du lieu`, kể cả khi chạy `-y`. Muốn bỏ qua phải dùng `--allow-data-loss`;
-4. `setup.js db --sync -M xeca-khovan`. Sync lỗi thì dừng, app vẫn chạy bản cũ;
+4. `setup.js db --sync -M xeca-khovan`. Dryrun không in thay đổi nào (kể cả index/sequence/view còn thiếu) thì **tự bỏ qua** bước này; muốn vẫn sync thì thêm `--force-sync`. Sync lỗi thì dừng, app vẫn chạy bản cũ;
 5. set image, chờ rollout.
 
-`--skip-db` bỏ bước 2–4, chỉ dùng khi chắc chắn bản mới không đổi model `kv_*`. `--rollback` chỉ quay lại image, **không** quay lại DB.
+`--skip-db` bỏ cả bước 2 và 4 (không dryrun), chỉ dùng khi chắc chắn bản mới không đổi model `kv_*`. `--rollback` chỉ quay lại image, **không** quay lại DB.
 
 Chạy lẻ một lệnh DB (lần dựng đầu, sửa tay): `deploy/gcp/setup-job.sh dryrun | sync | '<lệnh>'`. Mặc định dùng image `prod-<HEAD>`, đổi bằng `--image`.
 
