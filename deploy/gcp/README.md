@@ -10,8 +10,9 @@
 | `route.yaml` | `HTTPRoute` `khovan.xeca.vn` gắn vào Gateway dùng chung; `HealthCheckPolicy` (`/health`), `GCPBackendPolicy` (timeout 120s) |
 | `gateway/` | **Dùng chung, cần Arch Lead duyệt khi sửa**: namespace `xeca-gateway`, Gateway `xeca` (IP `xeca-gateway`, certmap `xeca-gateway`), route HTTP → HTTPS |
 | `runtime.example.js` | Mẫu config — bản thật **không commit** |
-| `setup-job.yaml` | Job tạo / cập nhật bảng (chạy tay, không nằm trong kustomization) |
-| `deploy.sh` | Phát hành / rollback, chạy tay |
+| `setup-job.yaml` | Job tạo / cập nhật bảng (không nằm trong kustomization) |
+| `setup-job.sh` | Chạy một lệnh DB bằng `setup-job.yaml` (`dryrun`, `sync`, lệnh tuỳ ý) |
+| `deploy.sh` | Phát hành (kèm dryrun + sync DB) / rollback, chạy tay |
 
 Biến dùng trong các lệnh dưới:
 
@@ -110,18 +111,11 @@ deploy/gcp/deploy.sh
 export IMAGE=asia-southeast1-docker.pkg.dev/$PROJECT/xeca-prd-registry/production/xeca-khovan:prod-<sha>   # dòng script in ra
 ```
 
-**6. Tạo bảng — trước khi chạy app**, bằng Job `setup-job.yaml` (cùng image, cùng Secret config). Mỗi lần một lệnh; xem log rồi xoá Job:
+**6. Tạo bảng — trước khi chạy app**, bằng `setup-job.sh` (Job `setup-job.yaml`, cùng image, cùng Secret config). Mỗi lần một lệnh; Job giữ lại để đọc log, tự xoá sau 1 ngày:
 
 ```bash
-job() {  # job '<lệnh>'
-    kubectl --context $CTX -n $NS delete job xeca-khovan-setup --ignore-not-found
-    sed -e "s#__IMAGE__#$IMAGE#" -e "s#__CMD__#$1#" deploy/gcp/setup-job.yaml | kubectl --context $CTX apply -f -
-    kubectl --context $CTX -n $NS wait --for=condition=Ready pod -l app=xeca-khovan-setup --timeout=5m || true
-    kubectl --context $CTX -n $NS logs -f job/xeca-khovan-setup
-}
-job 'node scripts/setup.js db --dryrun -M xeca-khovan'   # xem trước
-job 'scripts/xk/setup-db.sh'                              # sync model + migration chọn lọc
-kubectl --context $CTX -n $NS delete job xeca-khovan-setup
+deploy/gcp/setup-job.sh --image $IMAGE dryrun                  # xem trước
+deploy/gcp/setup-job.sh --image $IMAGE 'scripts/xk/setup-db.sh' # DB mới: sync model + migration chọn lọc
 ```
 
 **7. Chạy app + route:**
@@ -154,9 +148,22 @@ kubectl --context $CTX -n $NS exec deploy/xeca-khovan -- node scripts/setup.js p
 
 ```bash
 git checkout main && git pull
-deploy/gcp/deploy.sh          # build, push, hỏi y/n, set image, chờ rollout
+deploy/gcp/deploy.sh          # build, push, dryrun DB, hỏi y/n, sync bảng kv_*, set image, chờ rollout
 deploy/gcp/deploy.sh --rollback
 ```
+
+`deploy.sh` làm theo thứ tự:
+1. build + push image;
+2. chạy `setup.js db --dryrun -M xeca-khovan` bằng image **mới** (Job `setup-job.yaml`) và in thay đổi;
+3. hỏi y/n. Nếu dryrun có lệnh **MẤT DỮ LIỆU** (DROP COLUMN…) thì phải gõ `mat du lieu`, kể cả khi chạy `-y`. Muốn bỏ qua phải dùng `--allow-data-loss`;
+4. `setup.js db --sync -M xeca-khovan`. Sync lỗi thì dừng, app vẫn chạy bản cũ;
+5. set image, chờ rollout.
+
+`--skip-db` bỏ bước 2–4, chỉ dùng khi chắc chắn bản mới không đổi model `kv_*`. `--rollback` chỉ quay lại image, **không** quay lại DB.
+
+Chạy lẻ một lệnh DB (lần dựng đầu, sửa tay): `deploy/gcp/setup-job.sh dryrun | sync | '<lệnh>'`. Mặc định dùng image `prod-<HEAD>`, đổi bằng `--image`.
+
+Module khác (Lilog BTCOM) deploy và sync riêng bên đó.
 
 Nhật ký và lệnh rollback từng lần: `~/.xeca-khovan/deploy.log`.
 

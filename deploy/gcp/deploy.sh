@@ -2,9 +2,11 @@
 # Phát hành XECA Kho vận lên production GKE (SPEC-trien-khai-gcp §5). Chạy TAY từ máy người deploy —
 # GitHub không deploy production.
 #
-#   deploy/gcp/deploy.sh            build + push + hỏi y/n rồi cập nhật deployment
-#   deploy/gcp/deploy.sh -y         không hỏi
-#   deploy/gcp/deploy.sh --rollback chạy lại image trước đó (kubectl rollout undo)
+#   deploy/gcp/deploy.sh            build + push -> xem trước DB (dryrun) -> hỏi y/n -> sync bảng kv_* -> cập nhật deployment
+#   deploy/gcp/deploy.sh -y         không hỏi (trừ khi dryrun có lệnh MẤT DỮ LIỆU)
+#   deploy/gcp/deploy.sh --skip-db  bỏ bước DB — chỉ khi chắc chắn bản mới không đổi model kv_*
+#   deploy/gcp/deploy.sh --allow-data-loss   chấp nhận lệnh mất dữ liệu (DROP COLUMN…) mà không phải gõ xác nhận
+#   deploy/gcp/deploy.sh --rollback chạy lại image trước đó (kubectl rollout undo) — KHÔNG quay lại DB
 #   deploy/gcp/deploy.sh --apply    áp manifest deploy/gcp (đổi cấu trúc) mà GIỮ image đang chạy;
 #                                   IMAGE=<image> deploy/gcp/deploy.sh --apply  — lần đầu, chưa có deployment
 #
@@ -24,17 +26,22 @@ LOG="${LOG_DIR}/deploy.log"
 ASSUME_YES=false
 ROLLBACK=false
 APPLY=false
+SKIP_DB=false
+ALLOW_LOSS=false
 for arg in "$@"; do
     case "$arg" in
         -y|--yes) ASSUME_YES=true ;;
         --rollback) ROLLBACK=true ;;
         --apply) APPLY=true ;;
-        -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+        --skip-db) SKIP_DB=true ;;
+        --allow-data-loss) ALLOW_LOSS=true ;;
+        -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
         *) echo "Tham số lạ: $arg" >&2; exit 2 ;;
     esac
 done
 
 die() { echo "Lỗi: $*" >&2; exit 1; }
+step() { echo "==> $*"; }
 kc() { kubectl --context "$CONTEXT" -n "$NAMESPACE" "$@"; }
 confirm() {
     $ASSUME_YES && return 0
@@ -45,7 +52,11 @@ confirm() {
 mkdir -p "$LOG_DIR"
 cd "$(git rev-parse --show-toplevel)"
 
+step "Kiểm tra kết nối cụm ($CONTEXT)"
 kubectl config get-contexts "$CONTEXT" >/dev/null 2>&1 || die "không có kubectl context $CONTEXT"
+# gke-gcloud-auth-plugin có thể treo im lặng khi làm mới token (17/11/2026) — giới hạn thời gian, báo cách xử lý.
+timeout 90 kubectl --context "$CONTEXT" -n "$NAMESPACE" --request-timeout=60s get namespace "$NAMESPACE" -o name >/dev/null \
+    || die "không gọi được cụm — chạy 'gcloud auth print-access-token >/dev/null' (đăng nhập lại nếu được hỏi) rồi chạy lại"
 # Lần đầu chưa có deployment: chỉ build + push, in bước tiếp (README "Dựng lần đầu").
 # --ignore-not-found: thiếu deployment thì rỗng; lỗi khác (hết phiên gcloud, sai quyền) vẫn dừng script.
 FIRST_RUN=false
@@ -59,6 +70,7 @@ fi
 if $ROLLBACK; then
     $FIRST_RUN && die "chưa có deployment/${DEPLOYMENT} — không có gì để quay lại"
     echo "Đang chạy: $CURRENT_IMAGE"
+    echo "Lưu ý: chỉ quay lại image — bảng kv_* giữ nguyên như sau lần sync gần nhất."
     confirm "Quay lại bản trước?" || exit 0
     kc rollout undo deployment/"$DEPLOYMENT"
     kc rollout status deployment/"$DEPLOYMENT" --timeout=10m
@@ -96,6 +108,7 @@ TAG="prod-${SHA}"
 IMAGE="${REPO}:${TAG}"
 
 # 2. Build + push (bỏ qua build nếu tag đã có trên registry)
+step "Build + push $IMAGE"
 if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then
     echo "Image $IMAGE đã có trên registry — không build lại"
 else
@@ -113,19 +126,52 @@ Chưa có deployment/${DEPLOYMENT} trong namespace ${NAMESPACE} — đã push im
 Image: ${IMAGE}
 Tiếp theo (deploy/gcp/README.md, Dựng lần đầu):
   export IMAGE=${IMAGE}
-  # tạo bảng bằng Job (bước 6), rồi:
+  deploy/gcp/setup-job.sh --image \${IMAGE} 'scripts/xk/setup-db.sh'   # tạo bảng (bước 6), rồi:
   IMAGE=\${IMAGE} deploy/gcp/deploy.sh --apply
 EOF
     exit 0
 fi
 
-# 3. Ghi lệnh rollback trước khi đổi
 echo "Đang chạy: $CURRENT_IMAGE"
 echo "Bản mới : $IMAGE"
-echo "$(date -Iseconds) $(whoami) ${CURRENT_IMAGE} -> ${IMAGE} | rollback: kubectl --context ${CONTEXT} -n ${NAMESPACE} set image deployment/${DEPLOYMENT} ${CONTAINER}=${CURRENT_IMAGE}" >> "$LOG"
 
-# 4. Cập nhật
-confirm "Cập nhật production?" || { echo "Đã dừng. Lệnh cập nhật: kubectl --context ${CONTEXT} -n ${NAMESPACE} set image deployment/${DEPLOYMENT} ${CONTAINER}=${IMAGE}"; exit 0; }
+# 3. DB: dryrun bằng image MỚI (model mới là nguồn) -> sync -> cập nhật app ngay sau, để pod cũ chạy trên schema mới ít nhất.
+# setup-job.sh thoát 3 khi dryrun có lệnh mất dữ liệu (DROP COLUMN…), khác 0 còn lại là lỗi chạy.
+DB_PLAN=skip
+if ! $SKIP_DB; then
+    step "Xem trước thay đổi DB (dryrun, không ghi)"
+    rc=0
+    deploy/gcp/setup-job.sh -y --image "$IMAGE" dryrun || rc=$?
+    case "$rc" in
+        0) DB_PLAN=sync ;;
+        3) DB_PLAN=sync-loss ;;
+        *) die "dryrun lỗi — đọc log ở trên, chưa đổi gì trên production" ;;
+    esac
+fi
+
+case "$DB_PLAN" in
+    skip) PLAN_TEXT="bỏ qua DB (--skip-db), cập nhật app" ;;
+    *) PLAN_TEXT="sync bảng kv_* theo dryrun ở trên, rồi cập nhật app" ;;
+esac
+if [[ "$DB_PLAN" == sync-loss ]] && ! $ALLOW_LOSS; then
+    echo
+    echo "!! Dryrun có lệnh MẤT DỮ LIỆU (dòng '!! MẤT DỮ LIỆU' ở trên). Sao lưu DB trước nếu cần."
+    read -r -p "Gõ 'mat du lieu' để chấp nhận, Enter để dừng: " reply
+    [[ "$reply" == "mat du lieu" ]] || { echo "Đã dừng — chưa đổi gì trên production."; exit 0; }
+fi
+confirm "Cập nhật production: ${PLAN_TEXT}?" || { echo "Đã dừng — chưa đổi gì trên production."; exit 0; }
+
+# 4. Ghi lệnh rollback trước khi đổi
+echo "$(date -Iseconds) $(whoami) ${CURRENT_IMAGE} -> ${IMAGE} (db: ${DB_PLAN}) | rollback: kubectl --context ${CONTEXT} -n ${NAMESPACE} set image deployment/${DEPLOYMENT} ${CONTAINER}=${CURRENT_IMAGE}" >> "$LOG"
+
+if [[ "$DB_PLAN" != skip ]]; then
+    step "Sync bảng kv_*"
+    deploy/gcp/setup-job.sh -y --image "$IMAGE" sync \
+        || die "sync DB lỗi — app VẪN chạy bản cũ ${CURRENT_IMAGE}. Đọc log, sửa rồi chạy lại deploy.sh (image đã có, không build lại)"
+fi
+
+# 5. Cập nhật app
+step "Cập nhật deployment"
 kc set image deployment/"$DEPLOYMENT" "${CONTAINER}=${IMAGE}"
 kc annotate deployment/"$DEPLOYMENT" kubernetes.io/change-cause="deploy ${TAG} by $(whoami)" --overwrite >/dev/null
 if ! kc rollout status deployment/"$DEPLOYMENT" --timeout=10m; then
