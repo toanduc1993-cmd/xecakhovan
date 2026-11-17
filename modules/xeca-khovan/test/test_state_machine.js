@@ -259,6 +259,35 @@ describe('KvRequest chặng 1 — guard', () => {
         const d = deps({lines: [Object.assign({}, L1, {lot: null}), L2], ref_qty: new Map([['l1', 10], ['l2', 5]])});
         assert.ok(run(1, 'stock_in', {}, {lines: fullLines()}, d).errors.some(e => /thiếu lô từ Lilog/.test(e)));
     });
+
+    // Sự cố KV1-261115-00006: đơn tạo theo flow cũ (trước golive YCBS-01) chờ b12, dòng đơn không có lô.
+    describe('đơn theo flow cũ (SPEC-ycbs01 §6.5)', () => {
+        const noLot = deps({lines: [Object.assign({}, L1, {lot: null, expired_date: null}), Object.assign({}, L2, {lot: null, expired_date: null})],
+            ref_qty: new Map([['l1', 10], ['l2', 5]])});
+        const stockIn = req => run(1, 'stock_in', req, {lines: fullLines()}, noLot);
+
+        it('should stock in lines without lot when created before 09:00 17/11/2026 without a stock report', () => {
+            const r = stockIn({created_at: '2026-11-15T16:32:06.840Z', shipped_report_no: null});
+            assert.deepEqual(r.errors, []);
+            assert.equal(r.line_flags.get('l1').stock_in_status, 'stocked');
+            assert.equal(r.line_flags.get('l1').missing_expiry, true);
+        });
+
+        it('should still require lots for requests created at or after 09:00 17/11/2026', () => {
+            assert.ok(stockIn({created_at: '2026-11-17T02:00:00.000Z', shipped_report_no: 0}).errors.some(e => /thiếu lô từ Lilog/.test(e)));
+            assert.ok(stockIn({created_at: '2026-11-17T01:59:59.999Z', shipped_report_no: 0}).errors.length === 0);
+        });
+
+        it('should still require lots for old requests that already have a stock report (flow mới)', () => {
+            assert.ok(stockIn({created_at: '2026-11-15T16:32:06.840Z', shipped_report_no: 1}).errors.some(e => /thiếu lô từ Lilog/.test(e)));
+        });
+
+        it('should keep the other b12 rules for old requests: short quantity needs a photo', () => {
+            const r = run(1, 'stock_in', {created_at: '2026-11-15T16:32:06.840Z'}, {lines: fullLines(8, 5)}, noLot);
+            assert.ok(r.errors.length > 0);
+            assert.ok(!r.errors.some(e => /thiếu lô từ Lilog/.test(e)));
+        });
+    });
 });
 
 describe('KvRequest chặng 2 — guard', () => {

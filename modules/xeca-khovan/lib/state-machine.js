@@ -216,14 +216,27 @@ function isoDate(d){
     return t.toISOString().slice(0, 10);
 }
 
+// Golive YCBS-01: KV1 tạo trước mốc này mà không có báo xuất kho chạy theo flow cũ (SPEC-ycbs01 §6.5).
+const LEGACY_FLOW_BEFORE = new Date('2026-11-17T09:00:00+07:00');
+
+/**
+ * KV1 theo flow cũ: Lilog đã xuất kho khi nhận picked_up, dòng XECA là dòng đơn không có lô. b12 không đòi lô —
+ * Lilog nhập theo các dòng đã xuất, giữ lô gốc (sự cố KV1-261115-00006).
+ */
+function isLegacyFlow(req){
+    if (!req || req.leg !== LEG.HN_TO_SN || Number(req.shipped_report_no) > 0 || !req.created_at) return false;
+    return new Date(req.created_at) < LEGACY_FLOW_BEFORE;
+}
+
 /**
  * b12 (YCBS-01 §5.5): lô và hạn dùng chỉ đọc từ Lilog — từ chối dữ liệu gửi lên có lot/expired_date. Vận hành chỉ nhập số
  * thực nhập + lý do, đánh dấu dòng hỏng (damaged + ảnh). Dòng hết hạn (HSD trước ngày nhập) / hỏng: không nhập kho (qty 0),
- * có biên bản. Dòng thiếu HSD: vẫn nhập, gắn cờ. Dòng thiếu lô: chặn (BTCOM xử lý trên Lilog).
+ * có biên bản. Dòng thiếu HSD: vẫn nhập, gắn cờ. Dòng thiếu lô: chặn (BTCOM xử lý trên Lilog), trừ đơn theo flow cũ.
  */
 function stockInGuard(req, input, deps){
     const given = Array.isArray(input.lines) ? input.lines : [];
     const errors = [];
+    const lotRequired = !isLegacyFlow(req);
     if (given.some(l => l.lot !== undefined || l.expired_date !== undefined || l.mfg_date !== undefined)){
         return {errors: ['Lô và hạn dùng lấy từ Lilog, không nhập ở bước 12']};
     }
@@ -234,7 +247,7 @@ function stockInGuard(req, input, deps){
     let notStocked = false;
     for (const line of deps.lines){
         const l = byId.get(line.id);
-        if (isBlank(line.lot)) errors.push(`Dòng ${line.product_code}: thiếu lô từ Lilog — BTCOM bổ sung trên Lilog`);
+        if (lotRequired && isBlank(line.lot)) errors.push(`Dòng ${line.product_code}: thiếu lô từ Lilog — BTCOM bổ sung trên Lilog`);
         const exp = line.expired_date ? String(line.expired_date).slice(0, 10) : null;
         if (exp && exp < today){
             flags.set(line.id, {stock_in_status: 'expired', missing_expiry: false});

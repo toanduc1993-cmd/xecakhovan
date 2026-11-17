@@ -250,6 +250,12 @@ Theo bảng §5.2. Đổi nhãn "tài xế nội bộ BTCOM" thành "tài xế X
   - Lilog nhập theo lô gốc của phiếu chuyển kho.
 - **b13:** Telegram nhóm BTCOM, nhóm XECA; thông báo cho Vận hành BTCOM (chuông web).
 - **Nhắc thiếu HSD:** hằng ngày tới khi có HSD (§9.3).
+- **Đơn chạy theo flow cũ (ngoại lệ T1, golive 17/11/2026):**
+  - áp dụng cho KV1 **tạo trước 09:00 ngày 17/11/2026** (giờ Việt Nam) **và** không có báo xuất kho (`shipped_report_no` = 0/trống) — Lilog đã xuất kho khi nhận `picked_up` theo flow cũ, dòng XECA là dòng đơn, không có lô;
+  - b12 **không bắt buộc lô** cho các đơn này; các quy tắc còn lại giữ nguyên (lệch số phải có ảnh và biên bản, hỏng phải mô tả, hết hạn không nhập khi có HSD);
+  - `stocked_in` gửi dòng không lô; Lilog nhập theo các dòng đã xuất của dòng gốc, giữ lô gốc (`batch_id`);
+  - đơn tạo từ 09:00 17/11/2026, hoặc đã có báo xuất kho, vẫn bắt buộc lô như trên.
+  - Sự cố: KV1-261115-00006 (TO.2611.2095) chờ b12 khi lên bản, 52 dòng không lô.
 
 ### 6.6. b14 (YC1-07) — Lilog
 
