@@ -181,7 +181,9 @@ Model mới `xeca.request.create(data)`, gọi qua `/system/model/execute`, vali
   - validate input;
   - dựng dữ liệu phiếu và vận đơn theo chặng: loại phiếu, chủ hàng chung, `wh_sources`;
   - kiểm tra trước: thiếu cấu hình, thiếu tồn, tổng lô ≠ số lượng;
-  - xử lý lỗi sau bước 2 theo D-C.
+  - xử lý lỗi sau bước 2 theo D-C;
+  - "Thử lại" khi lô trong kế hoạch đã hết: lập lại FEFO, lưu `hold_plan`; kế hoạch còn đủ thì giữ nguyên lô đã chọn;
+  - D-D: tạo vận đơn từ dòng phiếu chỉ gắn vận đơn đã huỷ thì được; gắn vận đơn chưa huỷ thì vẫn chặn.
 - **Cách ly:** người dùng không được gán chủ hàng X thì không tạo được yêu cầu cho X và không thấy tồn của X.
 - **Tích hợp** (Lilog + XECA LAB): tạo chặng 1 → XECA nhận KV1; tạo chặng 2 có lô → XECA nhận KV2, dòng có `lot` và hạn dùng.
 
@@ -191,7 +193,8 @@ Model mới `xeca.request.create(data)`, gọi qua `/system/model/execute`, vali
 |---|---|---|
 | D-A | Nơi nhận chặng 2 lấy từ đâu | Chọn trong **mọi khách hàng đang hoạt động** của `wh_customer`, **không** yêu cầu `rt_customer_ext.pos_type = 'vnpost'` (đổi 19/11/2026). Ô chọn tìm trên server theo mã khách, mã điểm hoặc tên (tối đa 25 kết quả). Danh sách phiếu OUT chặng 2 cũng không lọc theo loại điểm. Địa chỉ, tên, SĐT lấy từ khách hàng; không có địa chỉ ở khách và phiếu thì vẫn chặn tạo lệnh |
 | D-B | Chọn lô chặng 2 | **Hệ thống đề xuất FEFO** (hạn gần trước). BTCOM xem và sửa lô từng dòng trước khi gửi (quyết định D3: BTCOM chọn lô) |
-| D-C | Hỏng sau khi đã tạo phiếu + vận đơn (bước 3–4) | **Giữ nháp, cho "Thử lại"** từ màn Liên kết: tiếp tục giữ lô rồi chuyển Sẵn sàng. Không tự xoá, vì xoá tự động phiếu kho dễ sai hơn |
+| D-C | Hỏng sau khi đã tạo phiếu + vận đơn (bước 3–4) | **Giữ nháp, cho "Thử lại"** từ màn Liên kết: tiếp tục giữ lô rồi chuyển Sẵn sàng. Không tự xoá, vì xoá tự động phiếu kho dễ sai hơn. **Kiểm lại kế hoạch giữ lô trước khi giữ** (bổ sung 19/11/2026): còn đủ tồn ở đúng lô và vị trí đã chọn thì giữ nguyên lô BTCOM chọn; thiếu (lô đã bị phiếu khác giữ / xuất trong lúc vận đơn nằm nháp) thì lập lại FEFO cho các dòng chưa giữ trên tồn hiện tại, như §6.6 SPEC-ycbs01, lưu vào `xeca_link.hold_plan` rồi giữ. Không đủ tồn thì báo thiếu từng sản phẩm, vận đơn vẫn nháp |
+| D-D | Vận đơn XECA đã huỷ còn giữ dòng phiếu | **Không** (19/11/2026). Huỷ vận đơn (`tp.order.cancel`, chỉ từ Nháp) giữ nguyên liên kết `tp_order_wh` (sự kiện `transport_request.cancelled` còn đọc phiếu qua liên kết này). Lõi `tp.order.write` khi kiểm "dòng đã được thêm vào vận đơn khác" **bỏ qua liên kết của vận đơn đã huỷ (99)**, nên tạo lại vận đơn từ cùng phiếu được — khớp với danh sách phiếu OUT (chỉ ẩn phiếu gắn vận đơn XECA chưa huỷ). Sửa nhỏ trong module `transport`, có comment để PR ngược upstream |
 
 ## 8. Kho trung chuyển `xeca_hub` (ADR XK-0006)
 - **Cột:**
