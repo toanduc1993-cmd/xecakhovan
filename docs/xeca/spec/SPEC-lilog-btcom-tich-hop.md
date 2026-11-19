@@ -143,10 +143,10 @@ Chỉ cần sai một chỗ, như quên chủ hàng (sự cố TO.2609.0001) hay
 |---|---|---|
 | Chủ hàng | Chọn trong các chủ hàng được gán (mặc định BTCOM). **Dùng chung cho phiếu và vận đơn** | như chặng 1 |
 | Kho nguồn | Chọn trong các kho người dùng có quyền tạo phiếu | Kho của hub đã chọn (`xeca_hub.warehouse`) |
-| Nơi nhận | Kho của hub đã chọn | Điểm VNPOST (D-A) |
+| Nơi nhận | Kho của hub đã chọn | Khách hàng đang hoạt động (D-A) |
 | Ngày mong muốn | `planned_date` | `planned_date` |
 | Dòng hàng | Sản phẩm, đơn vị, số lượng. Hiện tồn khả dụng tại kho nguồn | Sản phẩm, đơn vị, số lượng + **lô** (D-B). Hiện tồn theo lô, hạn dùng |
-| Người nhận (tên, SĐT) | Mặc định từ kho của hub, sửa được | Mặc định từ điểm VNPOST, sửa được |
+| Người nhận (tên, SĐT) | Mặc định từ kho của hub, sửa được | Mặc định từ khách hàng nhận, sửa được |
 | Ghi chú | → phiếu + vận đơn | như chặng 1 |
 
 Hệ thống tự điền, người dùng không chọn:
@@ -189,7 +189,7 @@ Model mới `xeca.request.create(data)`, gọi qua `/system/model/execute`, vali
 
 | # | Câu hỏi | Chốt |
 |---|---|---|
-| D-A | Nơi nhận chặng 2 lấy từ đâu | Chọn trong khách hàng là **điểm VNPOST** (`rt_customer_ext.pos_type = 'vnpost'`). Địa chỉ, tên, SĐT lấy từ khách hàng |
+| D-A | Nơi nhận chặng 2 lấy từ đâu | Chọn trong **mọi khách hàng đang hoạt động** của `wh_customer`, **không** yêu cầu `rt_customer_ext.pos_type = 'vnpost'` (đổi 19/11/2026). Ô chọn tìm trên server theo mã khách, mã điểm hoặc tên (tối đa 25 kết quả). Danh sách phiếu OUT chặng 2 cũng không lọc theo loại điểm. Địa chỉ, tên, SĐT lấy từ khách hàng; không có địa chỉ ở khách và phiếu thì vẫn chặn tạo lệnh |
 | D-B | Chọn lô chặng 2 | **Hệ thống đề xuất FEFO** (hạn gần trước). BTCOM xem và sửa lô từng dòng trước khi gửi (quyết định D3: BTCOM chọn lô) |
 | D-C | Hỏng sau khi đã tạo phiếu + vận đơn (bước 3–4) | **Giữ nháp, cho "Thử lại"** từ màn Liên kết: tiếp tục giữ lô rồi chuyển Sẵn sàng. Không tự xoá, vì xoá tự động phiếu kho dễ sai hơn |
 
