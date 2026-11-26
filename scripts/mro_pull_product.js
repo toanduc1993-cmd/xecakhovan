@@ -1,4 +1,5 @@
 const moment = require('moment');
+const modulePath = require('../core/lib/module-path'); // "transport" → modules/transport; "@scope/tên" → gói npm
 const config = require('../config'),
 logger = require('template-core/services/logger'),
 DB = require('template-core/db');
@@ -24,7 +25,7 @@ const pull = {
             let modules = app.config.modules;
             let models = [];
             for(let module of modules){
-                let _path = path.join("../modules", module);
+                let _path = modulePath.resolve(module);
                 let _module = require(_path)
                 if (_module.models){
                     if (argv.module && argv.module == module){

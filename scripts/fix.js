@@ -3,6 +3,7 @@ const config = require('../config'),
 
 const Auth = require('../core/auth');
 const moment = require('moment');
+const modulePath = require('../core/lib/module-path'); // "transport" → modules/transport; "@scope/tên" → gói npm
 const customer_merge = require('../modules/warehouse/lib/customer-merge');
 
 let app = {
@@ -115,7 +116,7 @@ const database = {
             const path = require('path');
             let modules = app.config.modules;
             for (let module of modules) {
-                let _path = path.join("../modules", module);
+                let _path = modulePath.resolve(module);
                 let _module = require(_path)
                 if (_module.models) {
                     for (let file of _module.models) {
@@ -150,7 +151,7 @@ const instock_date = {
             const path = require('path');
             let modules = app.config.modules;
             for (let module of modules) {
-                let _path = path.join("../modules", module);
+                let _path = modulePath.resolve(module);
                 let _module = require(_path)
                 if (_module.models) {
                     for (let file of _module.models) {
@@ -210,7 +211,7 @@ const update_hold = {
             const path = require('path');
             let modules = app.config.modules;
             for (let module of modules) {
-                let _path = path.join("../modules", module);
+                let _path = modulePath.resolve(module);
                 let _module = require(_path)
                 if (_module.models) {
                     for (let file of _module.models) {

@@ -1,4 +1,5 @@
 const moment = require('moment');
+const modulePath = require('../core/lib/module-path'); // "transport" → modules/transport; "@scope/tên" → gói npm
 const config = require('../config'),
     logger = require('template-core/services/logger'),
     DB = require('../core/db');
@@ -35,7 +36,7 @@ const user = {
             const path = require('path'), fs = require('fs');
             let modules = ['system'];
             for (let module of modules) {
-                let _path = path.join("../modules", module);
+                let _path = modulePath.resolve(module);
                 let _module = require(_path)
                 if (_module.models) {
                     for (let file of _module.models) {
@@ -156,10 +157,10 @@ const database = {
             }
 
             for (let module of modules) {
-                let _path = path.join("../modules", module);
+                let _path = modulePath.resolve(module);
                 let _module = require(_path)
                 if (_module.models) {
-                    if (argv.module && argv.module == module) {
+                    if (argv.module && modulePath.matches(module, argv.module)) {
                         models = _module.models;
                     }
                     for (let file of _module.models) {
@@ -280,11 +281,11 @@ const install = {
             }
             let _modules = {};
             for (let module of modules) {
-                let _path = path.join("../modules", module);
+                let _path = modulePath.resolve(module);
                 let _module = require(_path)
-                _modules[module] = _module;
+                _modules[modulePath.moduleName(module)] = _module;
                 if (_module.models) {
-                    if (argv.module && argv.module == module) {
+                    if (argv.module && modulePath.matches(module, argv.module)) {
                         models = _module.models;
                     }
                     for (let file of _module.models) {
@@ -296,9 +297,9 @@ const install = {
             }
             let remains = argv._.slice(1);
             for (let module of remains) {
-                if (_modules[module] && _modules[module].install) {
+                if (_modules[modulePath.moduleName(module)] && _modules[modulePath.moduleName(module)].install) {
                     console.log("============= Installing", module, "=================");
-                    await _modules[module].install(app.db);
+                    await _modules[modulePath.moduleName(module)].install(app.db);
                     console.log("OK")
                 }
             }
@@ -333,11 +334,11 @@ const btcom = {
             }
             let _modules = {};
             for (let module of modules) {
-                let _path = path.join("../modules", module);
+                let _path = modulePath.resolve(module);
                 let _module = require(_path)
-                _modules[module] = _module;
+                _modules[modulePath.moduleName(module)] = _module;
                 if (_module.models) {
-                    if (argv.module && argv.module == module) {
+                    if (argv.module && modulePath.matches(module, argv.module)) {
                         models = _module.models;
                     }
                     for (let file of _module.models) {
@@ -489,7 +490,7 @@ const nhanhvn = {
             const path = require('path'), fs = require('fs');
             let modules = app.config.modules;
             for (let module of modules) {
-                let _path = path.join("../modules", module);
+                let _path = modulePath.resolve(module);
                 let _module = require(_path)
                 if (_module.models) {
                     for (let file of _module.models) {

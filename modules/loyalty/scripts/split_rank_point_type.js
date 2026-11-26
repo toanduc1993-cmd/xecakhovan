@@ -40,6 +40,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const modulePath = require('../../../core/lib/module-path'); // "transport" → modules/transport; "@scope/tên" → gói npm
 const config = require('../../../config');
 const core = require('template-core');
 const DB = require('template-core/db');
@@ -90,7 +91,7 @@ async function boot() {
     app.db = db;
 
     for (const name of config.modules) {
-        const dir = path.join(__dirname, '..', '..', name);
+        const dir = modulePath.resolve(name);
         let mod;
         try {
             mod = require(dir);
