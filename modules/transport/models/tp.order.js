@@ -428,6 +428,20 @@ class TpOrder extends Model {
     async cancel(id){
         return this._update_status(id, this.statuses.DRAFT.id, this.statuses.CANCELLED.id);
     }
+
+    /**
+     * Số vận đơn CHƯA HUỶ đang gắn dòng phiếu kho (kiểm trùng khi thêm wh_sources).
+     * cancel() không gỡ tp_order_wh (sự kiện huỷ của integ-xeca còn đọc phiếu qua liên kết này), nên đếm cả vận đơn
+     * đã huỷ thì dòng phiếu bị khoá vĩnh viễn — không tạo lại được vận đơn từ cùng phiếu (XECA chặng 2, 19/11/2026,
+     * SPEC-lilog-btcom-tich-hop §7.7 D-D).
+     */
+    async _count_active_wh_links(invLineId, _client){
+        const rs = await (_client || this.pool).query(
+            `SELECT count(*)::int AS n FROM tp_order_wh m
+             JOIN tp_order_line tl ON tl.id = m.torder_line JOIN tp_order o ON o.id = tl.tporder
+             WHERE m.inventory_line = $1 AND o.status <> $2`, [invLineId, this.statuses.CANCELLED.id]);
+        return rs.rows[0].n;
+    }
     async reset_status(id){
         return this._update_status(id, [
             this.statuses.READY.id,
@@ -595,7 +609,7 @@ class TpOrder extends Model {
                 if (line.wh_sources){
                     for(let sl of line.wh_sources){
                         //check if it dupplicate
-                        let c = await TpOrderWh.count([['inventory_line', '=', sl.id]], {_client});
+                        let c = await this._count_active_wh_links(sl.id, _client);
                         //TODO: if quantity is less than the quantity of the source line
                         // it is still possible to add.
                         // however, to keep it simple, just check if is exist 

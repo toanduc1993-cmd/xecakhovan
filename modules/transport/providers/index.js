@@ -1,10 +1,4 @@
 
-const providers = {
-    'vge': require('./vge'),
-    'vge': require('./vge'),
-    'vge': require('./vge'),
-    'vge': require('./vge'),
-}
 
 module.exports = {
     list: function(){
@@ -12,6 +6,7 @@ module.exports = {
             {id: 'vge', text: 'VGE'},
             {id: 'grab', text: 'Grab'},
             {id: 'general', text: 'General'},
+            {id: 'xeca', text: 'XECA Kho vận'},
         ]
     },
     create(model){

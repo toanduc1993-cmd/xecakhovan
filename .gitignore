@@ -16,3 +16,8 @@ tmp/
 
 # Bản .docx của HDSD sinh bằng scripts/xk/md2docx.py — chỉ lưu bản .md
 docs/xeca/HDSD_*.docx
+
+# Giả lập Lilog BTCOM (scripts/lilog-sim.sh): config có mật khẩu, gói integ-xeca là repo riêng
+config/lilog-sim.js
+packages/integ-xeca/
+config/xeca-test.js

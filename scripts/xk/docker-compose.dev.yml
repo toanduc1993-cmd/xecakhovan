@@ -13,5 +13,11 @@ services:
     image: redis:7-alpine
     container_name: xk-redis
     ports: ["127.0.0.1:6392:6379"]
+  # Redis RIÊNG cho Lilog giả lập (scripts/lilog-sim.sh): pub/sub không tách theo số DB, dùng chung xk-redis
+  # thì hai tiến trình nhận nhầm sự kiện của nhau.
+  xk-redis-sim:
+    image: redis:7-alpine
+    container_name: xk-redis-sim
+    ports: ["127.0.0.1:6393:6379"]
 volumes:
   xk-pg-data:

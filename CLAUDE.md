@@ -65,6 +65,18 @@ npm run lint
 deploy/gcp/deploy.sh [--rollback]                          # phát hành production GKE, chạy tay từ nhánh main (deploy/gcp/README.md)
 ```
 
+## Giả lập Lilog BTCOM (test gói `integ-xeca` ở máy)
+Gói `@liberico-ai/integ-xeca` (module tích hợp phía Lilog, repo riêng của team XECA) chạy được trên chính mã nguồn này
+như một tiến trình thứ hai: `config/lilog-sim.js`, cổng 3417, DB `lilog_sim_test`, Redis `xk-redis-sim` (6393).
+Hướng dẫn đầy đủ: `docs/xeca/HUONG_DAN_TEST_INTEG_XECA.md` · Spec: `SPEC-integ-xeca-tach-goi.md` §4.8.
+```bash
+scripts/lilog-sim.sh check | link | init-db | seed | setup-xeca ... | connect <user> <mk> | start | smoke | test
+```
+- Gói đặt trong `packages/integ-xeca/` (gitignored), nối vào `node_modules/@liberico-ai/integ-xeca` bằng `link` (chạy lại sau `npm install`).
+- `config/lilog-sim.js`, `config/xeca-test.js` gitignored — tạo từ `*.template.js`. Chỉ DB local `*_test`.
+- `warehouse` / `transport` ở đây có thêm phần Lilog đã sửa cho XECA (`close_shortage`, provider `xeca`, `tp.order.wh.permissions()`,
+  `o_cancel`, đếm vận đơn chưa huỷ) — chỉ gói dùng; module `xeca-khovan` không gọi. Thay đổi ngoài gói phía Lilog phải đưa sang đây (SPEC §7.3).
+
 ## Cấm
 - Sửa hoặc tạo phiếu kho (`wh.inventory`) trên XECA để thay cho Lilog BTCOM.
 - Query DB của Lilog BTCOM. Chỉ tích hợp qua REST + queue (XK-0003).

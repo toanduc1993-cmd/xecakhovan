@@ -85,6 +85,7 @@ class WhInventory extends Model {
             get_materials: true,
             push_btcom_v3: auth.INV_CREATE.id,
             print_lines: auth.VIEW.id,
+            close_shortage: auth.INV_CLOSE_SHORTAGE.id,
         }
     }
     lines(){
@@ -1669,6 +1670,63 @@ class WhInventory extends Model {
      * Chủ hàng tự hủy phiếu xuất
      * @param {*} data 
      */
+    /**
+     * Chốt chênh lệch phiếu điều chuyển nội bộ (tích hợp XECA Kho vận — L5).
+     * Phần hàng đã xuất khỏi kho nguồn (SHIPPED) nhưng kho đích báo không nhận được sẽ bị
+     * ghi nhận hao hụt: dòng -> CANCELED (tồn kho nguồn đã trừ khi xuất, kho đích không cộng),
+     * ghi lịch sử kèm lý do, tính lại trạng thái phiếu (thường -> COMPLETED).
+     * Trước đây phần này treo SHIPPED mãi và phiếu kẹt IN_RECEIVING.
+     * @param {number} id phiếu kho
+     * @param {number[]} line_ids các dòng SHIPPED cần chốt; rỗng = toàn bộ dòng SHIPPED còn lại
+     * @param {string} reason lý do (bắt buộc)
+     */
+    async close_shortage(id, line_ids, reason){
+        if (!this._user_can(auth.INV_CLOSE_SHORTAGE)){
+            throw new Error('Bạn không có quyền ' + auth.INV_CLOSE_SHORTAGE.text);
+        }
+        if (!reason || !String(reason).trim()){
+            throw new Error('Phải nhập lý do chốt chênh lệch');
+        }
+        let inv = await this.findById(id);
+        if (inv.operation != this.operations.INTERNAL.id){
+            throw new Error('Chỉ chốt chênh lệch cho phiếu điều chuyển nội bộ');
+        }
+        if (! await this._check_permission(inv.destination, auth.INV_RECEIVE)){
+            throw new Error('Bạn không có quyền ' + auth.INV_RECEIVE.text + ' tại kho đích');
+        }
+        const Line = this.db.getModel('wh.inventory.line');
+        let shipped = await Line.search([['inventory', '=', id], ['status', '=', this.line_status.SHIPPED.id]]);
+        if (Array.isArray(line_ids) && line_ids.length){
+            shipped = shipped.filter(l => line_ids.map(Number).includes(l.id));
+        }
+        if (shipped.length == 0){
+            throw new Error('Không có dòng đã xuất nào chờ nhận để chốt');
+        }
+        const History = this.db.getModel('wh.invt.history');
+        let _client = await this.pool.connect();
+        try {
+            await _client.query("BEGIN");
+            for (let line of shipped){
+                await Line._write({id: line.id, status: this.line_status.CANCELED.id}, {_client});
+            }
+            await History.write({
+                who: this.user.username,
+                category: 'inventory.shortage.close',
+                action: 'Chốt chênh lệch (hao hụt)',
+                inventory: id,
+                info: {reason, lines: shipped.map(l => ({id: l.id, product: l.product, qty_base: l.qty_base, batch_id: l.batch_id}))}
+            }, {_client});
+            await this._update_status(inv, {_client});
+            await _client.query("COMMIT");
+        } catch (error) {
+            await _client.query("ROLLBACK");
+            throw error;
+        } finally {
+            _client.release();
+        }
+        return {ok: true, closed: shipped.length};
+    }
+
     async o_cancel(data){
         let inv = await this.findOne([['reference', '=', data.code]]);
         if (inv && inv.meta.btcom_v3_code == data.code){
@@ -1682,6 +1740,7 @@ class WhInventory extends Model {
                 inv.status != this.statuses.SHIPPABLE.id){
                 throw new Error('Không thể hủy phiếu xuất kho');
             }
+            const Line = this.db.getModel('wh.inventory.line');
             let _client = await this.pool.connect();
             try {
                 await _client.query("BEGIN");
@@ -1694,7 +1753,6 @@ class WhInventory extends Model {
                     await Line._write({id: line.id, status: this.line_status.CANCELED.id}, {_client});
                 }
 
-                const Line = this.db.getModel('wh.inventory.line');
                 const History = this.db.getModel('wh.invt.history');
                 let history = {
                     who: this.user.username, 
