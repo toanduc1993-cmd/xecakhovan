@@ -23,6 +23,7 @@ const arr = {
     INV_SELECT_DATE: {text: "Chọn ngày xuất/nhập", id: 'wh_inv_select_date'},
     INV_CANCEL: {text: "Hủy phiếu (cho chủ hàng)", id: 'wh_inv_cancel'},
     INV_CANCEL_LINE: {text: "Hủy dòng chưa xuất", id: 'wh_inv_cancel_line'},
+    INV_CLOSE_SHORTAGE: {text: "Chốt chênh lệch điều chuyển (hao hụt)", id: 'wh_inv_close_shortage'},
     ALL_WAREHOUSE: {text: "Gắn tất cả các kho", id: 'wh_all_warehouse'},
     INV_INSTOCK: {text: "Xem tồn kho", id: 'wh_view_instock'},
     REPORT_XNT: {text: "Báo cáo xuất nhập tồn", id: 'wh_report_xnt'},

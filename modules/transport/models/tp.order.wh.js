@@ -14,6 +14,15 @@ class TpOrderWh extends Model {
             quantity: {datatype: DATATYPES.FLOAT, label: 'Số lượng'},
         }, db);
     }
+
+    // Bắt buộc có: common.execute (check_join, từ 11/2023) đọc permissions().read của MỌI model được
+    // join. Thiếu hàm này thì base trả undefined -> "Cannot read properties of undefined (reading 'read')"
+    // ở hộp thoại "Thêm từ phiếu xuất/nhập" của vận đơn (join wh.inventory.line -> tp.order.wh).
+    permissions(){
+        return {
+            read: auth.VIEW.id,
+        }
+    }
 }
 
 module.exports = TpOrderWh;
