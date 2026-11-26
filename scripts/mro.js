@@ -1,4 +1,5 @@
 const moment = require('moment');
+const modulePath = require('../core/lib/module-path'); // "transport" → modules/transport; "@scope/tên" → gói npm
 const config = require('../config'),
     DB = require('template-core/db');
 const axios = require('axios'), fs = require('fs');
@@ -195,7 +196,7 @@ function load_all_models(){
     let modules = app.config.modules;
     let models = [];
     for (let module of modules) {
-        let _path = path.join("../modules", module);
+        let _path = modulePath.resolve(module);
         let _module = require(_path)
         if (_module.models) {
             for (let file of _module.models) {

@@ -16,6 +16,7 @@
 const debug = require('debug')('express:view');
 const path = require('path');
 const fs = require('fs');
+const modulePath = require('./module-path');
 
 /**
  * Module variables.
@@ -121,7 +122,8 @@ View.prototype.lookup = function lookup(name) {
         //this is for module view
         const _index = name.indexOf(':');
         const moduleName = name.substr(0, _index);
-        const root = this.moduleRoot.replace(':module', moduleName);
+        // modules/<tên>/views, hoặc <gói>/views nếu config.modules ghi "@scope/<tên>".
+        const root = modulePath.viewsDir(moduleName);
         const loc = resolve(root, name.substr(_index+1));
         const dir = dirname(loc);
         const file = basename(loc);

@@ -1,6 +1,7 @@
 const config = require('../config'),
     DB = require('../core/db');
 
+const modulePath = require('../core/lib/module-path'); // "transport" → modules/transport; "@scope/tên" → gói npm
 const Auth = require('../core/auth');
 
 /**
@@ -24,8 +25,8 @@ async function init() {
     app.db = db;
     const path = require('path');
     for (const module of app.config.modules || []) {
-        const _module = require(path.join('../modules', module));
-        for (const file of _module.models || []) db.register(file, require(path.join('../modules', module, 'models', file)));
+        const _module = require(modulePath.resolve(module));
+        for (const file of _module.models || []) db.register(file, require(modulePath.modelPath(module, file)));
     }
 
     const apply = process.argv.includes('--apply');

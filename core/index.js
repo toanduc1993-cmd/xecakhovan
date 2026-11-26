@@ -21,6 +21,8 @@ var saga = {
     utils: require('./lib/utils'),
     models: require('./db/models/base'),
     hooks: require('./lib/hooks'),
+    // Module đã nạp: require('template-core').modules.get('transport') (core/lib/module-registry.js)
+    modules: require('./lib/module-registry'),
 }
 
 function SagaApp(config) {

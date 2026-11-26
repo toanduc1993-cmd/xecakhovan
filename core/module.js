@@ -4,6 +4,8 @@ const
     _ = require('lodash'),
     RouteBuilder = require('./lib/routebuilder');
 const moment = require('moment');
+const modulePath = require('./lib/module-path');
+const moduleRegistry = require('./lib/module-registry');
 //Load modules
 var rt = new RouteBuilder("");
 var root = {
@@ -44,9 +46,13 @@ function load(app, modules){
     });
     for(let i=0; i<modules.length; i++){
         //delete cache of this provider, so the new code take effect
-        let _path = '../modules/' + modules[i];
+        // `transport` → modules/transport; `@scope/tên` → gói npm (core/lib/module-path.js)
+        const _path = modulePath.resolve(modules[i]);
         delete require.cache[require.resolve(_path)]
         const _module = require(_path);
+        modulePath.verifyExport(modules[i], _module);
+        // Đăng ký TRƯỚC init() theo TÊN NGẮN: module đứng sau lấy được qua core.modules.get('integ-xeca')
+        moduleRegistry.register(modulePath.moduleName(modules[i]), _module);
         if ( typeof _module.init === 'function'){
             _module.init(app);
         }
@@ -75,8 +81,7 @@ function load(app, modules){
         root.router.use(_module.prefix, _module.router);
     }
     for(let i=0; i<modules.length; i++){
-        let _path = '../modules/' + modules[i];
-        const _module = require(_path);
+        const _module = moduleRegistry.get(modulePath.moduleName(modules[i]));
         if ( typeof _module.loaded === 'function'){
             try{
                 _module.loaded(app);

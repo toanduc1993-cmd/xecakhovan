@@ -45,6 +45,7 @@
 const path = require('path');
 const moment = require('moment');
 const config = require('../../../config');
+const modulePath = require('../../../core/lib/module-path'); // "transport" → modules/transport; "@scope/tên" → gói npm
 const core = require('template-core');
 const DB = require('template-core/db');
 const Auth = require('template-core/auth');
@@ -183,7 +184,7 @@ async function boot() {
 
     // Đăng ký toàn bộ model của các module đang bật (engine cần wh.customer, sale.order, ...).
     for (const name of config.modules) {
-        const dir = path.join(__dirname, '..', '..', name);
+        const dir = modulePath.resolve(name);
         let mod;
         try {
             mod = require(dir);
