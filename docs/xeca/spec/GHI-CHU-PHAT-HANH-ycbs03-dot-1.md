@@ -153,7 +153,7 @@ kv.statement DO $$ BEGIN ... CREATE UNIQUE INDEX kv_statement_relation_party_per
 
 ## Q. Lỗi phân quyền có sẵn – vai trò Quản trị và Hỗ trợ (sửa trong đợt 1)
 
-Nhánh `fix/ycbs03-quyen-quan-tri-ho-tro` (kho `xecakhovan`). Đặc tả: `SPEC-xeca-khovan-v1.md` §8b.5.
+Nhánh `fix/ycbs03-quyen-quan-tri-ho-tro` (kho `xecakhovan`), commit `6e711a50`, gộp vào `dot-1/ycbs03` ở `6b10b927`. Đặc tả: `SPEC-xeca-khovan-v1.md` §8b.5.
 
 ### Q.1. Lỗi là gì
 
@@ -706,7 +706,7 @@ Chạy được trên máy chủ Linux và máy Mac; không cần thư viện m�
 
 ## J. Gói J – Tài xế XECA báo thiếu ở bước 7 thì Lilog cập nhật (YC3-10) — nghiệm thu 01/12/2026
 
-Nhánh `feature/ycbs03-goi-j-bao-thieu` ở cả hai kho, **chưa commit**. Đặc tả: `docs/xeca/spec/SPEC-ycbs03-goi-J-bao-thieu-buoc-7.md`.
+Nhánh `feature/ycbs03-goi-j-bao-thieu` ở cả hai kho: `xecakhovan` `46ab0f2c` (mã, kiểm thử), `d282e569` (tài liệu), gộp vào `dot-1/ycbs03` ở `5ff6d63e`; `integ-XECA` `fe8b02d`, gộp ở `e446010`. Đặc tả: `docs/xeca/spec/SPEC-ycbs03-goi-J-bao-thieu-buoc-7.md`.
 
 ### J.1. Thay đổi người dùng sẽ thấy
 - **Tài xế XECA** (ứng dụng hiện tại, không cần bản mới): báo chênh lệch như cũ; đơn hiện "Đang chờ Lilog cập nhật số xuất kho", chưa nhận
