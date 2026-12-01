@@ -14,6 +14,7 @@ const sm = require('./lib/state-machine');
 const {ensureRoles, migrateLegacyGrants, legacyRolesInUse} = require('./lib/roles');
 const contact = require('./lib/contact');
 const driverEvents = require('./lib/driver-events');
+const shortage = require('./lib/shortage');
 // Phông chứng từ phục vụ cho trang in biên bản chênh lệch (views/bbcl.pug) — chỉ các tệp này (YCBS-03 gói A).
 const FONT_DIR = path.join(__dirname, 'print-templates', 'fonts');
 const FONT_FILES = ['Tinos-Regular.ttf', 'Tinos-Bold.ttf', 'Tinos-Italic.ttf', 'Tinos-BoldItalic.ttf'];
@@ -78,6 +79,11 @@ root.install = async function(db){
         {id: driverEvents.SETTING, name: 'Báo Lilog khi tài xế XECA nhận việc (chặng 1)',
             description: 'true = gửi sự kiện transport_request.driver_accepted / driver_released. Chỉ bật sau khi Lilog đã cài gói integ-xeca nhận được hai sự kiện này (ghi chú phát hành YCBS-03 Gói H)',
             _value: 'false'},
+        // YCBS-03 Gói J: báo Lilog khi tài xế XECA báo thiếu ở bước 7. Đặt GIỐNG integ.xeca.pickup_shortage_mode của Lilog.
+        {id: shortage.SETTING, name: 'Báo Lilog khi tài xế XECA báo thiếu ở bước 7',
+            description: 'off (mặc định) = không gửi; approve = gửi, Lilog chờ thủ kho duyệt (cảnh báo sau 15 phút); auto = gửi, Lilog tự nhập lại ' +
+                '(cảnh báo sau 5 phút). Chỉ bật sau khi Lilog đã cài gói integ-xeca nhận được sự kiện transport_request.pickup_shortage',
+            _value: 'off'},
     ];
     for (const s of settings.concat(tokhai.settingDefs())){
         await Setting.write(Object.assign({category: 'xeca-khovan', module: 'xeca-khovan', datatype: 'string'}, s), {write_only: true});

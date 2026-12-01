@@ -2,6 +2,7 @@ const {Model, DATATYPES} = require('template-core').models;
 const {withSchema} = require('../lib/schema');
 const auth = require('../auth');
 const sm = require('../lib/state-machine');
+const shortage = require('../lib/shortage'); // YCBS-03 Gói J: "Đang chờ Lilog cập nhật số xuất kho"
 const access = require('../lib/access');
 const {markSeen, markOpsRead} = require('../lib/reminders');
 const transition = require('../lib/transition');
@@ -92,7 +93,7 @@ class KvRequest extends Model {
         const hubOf = rows.length && rows[0].hub !== undefined ? await this._hubsOf(rows) : new Map();
         for (const r of rows){
             if (r.hub !== undefined) r.hub_info = hubOf.get(r.hub) || null;
-            r.status_text = sm.statusText(r.status, r.hub_info && r.hub_info.partner);
+            r.status_text = shortage.statusTextOf(r, sm.statusText(r.status, r.hub_info && r.hub_info.partner));
             normalizeDates(r, ['requested_date']);
             // SĐT người nhận tại bến chỉ ở chi tiết, cho đúng người được xem (SPEC-ycbs01 §9.3).
             delete r.receiver_phone;
@@ -194,7 +195,7 @@ class KvRequest extends Model {
         const driver_names = assigned.length ? Object.fromEntries((await this.pool.query(
             'SELECT id, name FROM res_party WHERE id = ANY($1::int[])', [assigned])).rows.map(r => [r.id, r.name])) : {};
         const hub = (await this._hubsOf([req])).get(req.hub) || null;
-        req.status_text = sm.statusText(req.status, hub && hub.partner);
+        req.status_text = shortage.statusTextOf(req, sm.statusText(req.status, hub && hub.partner));
         // Người nhận tại bưu điện: đủ contact_name / contact_phone / contact (YCBS-03 gói A).
         req.drop_point = withContact(req.drop_point);
         return {
@@ -279,7 +280,7 @@ class KvRequest extends Model {
             const roles = access.assignedRoles(u, r, r.trip ? tripDriver.get(r.trip) : null);
             const hub = hubOf.get(r.hub) || null;
             return {
-                id: r.id, code: r.code, leg: r.leg, status: r.status, status_text: sm.statusText(r.status, hub && hub.partner),
+                id: r.id, code: r.code, leg: r.leg, status: r.status, status_text: shortage.statusTextOf(r, sm.statusText(r.status, hub && hub.partner)),
                 pickup: r.pickup, drop_point: withContact(r.drop_point), requested_date: r.requested_date,
                 pickup_time: r.pickup_time, hn_arrive_time: r.hn_arrive_time, trip: r.trip, total_weight: r.total_weight,
                 my_roles: roles, actions: sm.availableActions(r, access.DRIVER_ROLES, def => access.canAct(def, granted, roles)), updated_at: r.updated_at,

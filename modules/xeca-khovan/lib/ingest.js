@@ -15,6 +15,7 @@ const {assertValid} = require('./validators');
 const {KvError, CODES} = require('./errors');
 const queues = require('./queues');
 const documents = require('./documents');
+const shortage = require('./shortage');
 
 const MAX_KV1_KG = 1500; // sức chứa khoang hàng xe khách — cảnh báo, không chặn (YCBS-01 §5.1)
 const round3 = n => Math.round(Number(n || 0) * 1000) / 1000;
@@ -169,12 +170,14 @@ async function handleCreated(client, env, user){
     return {request_id: id, code, status: sm.S.WAITING_CONFIRM, warnings, notify: {step: p.leg === 1 ? 2 : 14, action: 'ingest'}};
 }
 
-async function findForChange(client, env){
+async function findForChange(client, env, opts = {}){
     const rs = await client.query(
         'SELECT * FROM kv_request WHERE source_system = $1 AND source_id = $2 FOR UPDATE', [env.source, String(env.payload.source_id)]);
     if (rs.rowCount === 0) throw new KvError(CODES.NOT_FOUND, `Không có yêu cầu nguồn ${env.payload.source_id}`);
     const req = rs.rows[0];
-    if (sm.isLocked(req.leg, req.status, req)){
+    // YCBS-03 Gói J (quyết định 4): tài xế báo không có hàng nào ở b7 -> BTCOM huỷ vận đơn trên Lilog; cho huỷ dù kho tổng đã xuất kho.
+    const emptyPickup = opts.cancel && shortage.pending(req) && req.meta.shortage.all_zero;
+    if (!emptyPickup && sm.isLocked(req.leg, req.status, req)){
         const why = req.leg === sm.LEG.HN_TO_SN && Number(req.shipped_report_no) > 0
             ? 'kho tổng đã xuất kho (bước 7)' : `đã ở "${sm.STATUS_TEXT[req.status]}"`;
         throw new KvError(CODES.LOCKED, `Yêu cầu ${req.code} ${why} — không sửa/huỷ được trên hệ thống, liên hệ Vận hành XECA`);
@@ -224,7 +227,7 @@ async function handleUpdated(client, env, user){
 }
 
 async function handleCancelled(client, env, user){
-    const req = await findForChange(client, env);
+    const req = await findForChange(client, env, {cancel: true});
     const meta = Object.assign({}, req.meta || {}, {status_at: new Date().toISOString()});
     await client.query(
         'UPDATE kv_request SET status=$2, version=version+1, trip=NULL, meta=$3, updated_at=NOW() WHERE id=$1',
@@ -285,6 +288,9 @@ async function handleStockShipped(client, env, user){
     if (!lines.length) throw new KvError(CODES.VALIDATION, 'Báo xuất kho không có dòng nào');
     await upsertLines(client, req.id, lines);
     meta.shipped = {report_no: reportNo, inventory_code: p.inventory_code || req.source_inv_code, at: p.shipped_at || new Date().toISOString()};
+    // YCBS-03 Gói J: Lilog đã cập nhật số xuất kho sau khi tài xế báo thiếu — hết chờ, mở khoá nhận hàng.
+    const afterShortage = !!(meta.shortage && Number(meta.shortage.report_no) < reportNo);
+    if (afterShortage) delete meta.shortage;
     await client.query(
         `UPDATE kv_request SET shipped_report_no = $2, shipped_at = NOW(), total_weight = $3, meta = $4, version = version + 1,
             source_inv_code = COALESCE($5, source_inv_code), updated_at = NOW() WHERE id = $1`,
@@ -292,9 +298,33 @@ async function handleStockShipped(client, env, user){
     const cancelled = reportNo > 1
         ? await documents.cancelOpen(client, req.id, ['tokhai'], `Điều chỉnh xuất kho lần ${reportNo - 1}`) : 0;
     await checkpoint(client, req.id, 7, 'lilog_shipped', req.status, req.status, user.username,
-        {meta: {event_id: env.event_id, report_no: reportNo, inventory_code: p.inventory_code || null, tokhai_cancelled: cancelled}});
+        {meta: {event_id: env.event_id, report_no: reportNo, inventory_code: p.inventory_code || null, tokhai_cancelled: cancelled,
+            after_shortage: afterShortage || undefined}});
     return {request_id: req.id, code: req.code, status: req.status,
         notify: {step: 7, action: reportNo > 1 ? 'lilog_adjusted' : 'lilog_shipped'}};
+}
+
+/**
+ * YCBS-03 Gói J — thủ kho kho tổng "Không đồng ý" số tài xế báo thiếu (Lilog, chế độ approve): {source_id, report_no, reason, by}.
+ * Mở khoá nhận hàng, ghi điểm kiểm (lịch sử), báo tài xế XECA và nhóm XECA, BTCOM. Báo cho lần báo thiếu đã cũ / đã xử lý -> bỏ qua.
+ */
+async function handleShortageDeclined(client, env, user){
+    const p = env.payload;
+    const rs = await client.query('SELECT * FROM kv_request WHERE source_system = $1 AND source_id = $2 FOR UPDATE',
+        [env.source, String(p.source_id)]);
+    if (rs.rowCount === 0) throw new KvError(CODES.NOT_FOUND, `Không có yêu cầu nguồn ${p.source_id}`);
+    const req = rs.rows[0];
+    if (!(p.reason || '').trim()) throw new KvError(CODES.VALIDATION, 'Phải có lý do không đồng ý');
+    const s = req.meta && req.meta.shortage;
+    if (!s || s.declined_at || Number(s.report_no) !== Number(p.report_no || 0)){
+        return {request_id: req.id, code: req.code, status: req.status, stale: true};
+    }
+    const meta = Object.assign({}, req.meta, {shortage: Object.assign({}, s, {declined_at: new Date().toISOString(),
+        declined_reason: String(p.reason).slice(0, 250), declined_by: p.by || null})});
+    await client.query('UPDATE kv_request SET meta = $2, version = version + 1, updated_at = NOW() WHERE id = $1', [req.id, JSON.stringify(meta)]);
+    await checkpoint(client, req.id, 7, 'lilog_shortage_declined', req.status, req.status, user.username,
+        {reason: String(p.reason).slice(0, 250), meta: {event_id: env.event_id, report_no: s.report_no, by: p.by || null}});
+    return {request_id: req.id, code: req.code, status: req.status, notify: {step: 7, action: 'lilog_shortage_declined', reason: p.reason}};
 }
 
 /**
@@ -345,6 +375,7 @@ const HANDLERS = {
     'transport_request.cancelled': handleCancelled,
     'transport_request.stock_shipped': handleStockShipped,
     'transport_request.lot_updated': handleLotUpdated,
+    'transport_request.shortage_declined': handleShortageDeclined,
 };
 
 async function ingest(db, user, env){
@@ -373,7 +404,7 @@ async function ingest(db, user, env){
     }
     if (result.notify){
         await queues.enqueueNotify(db, {request_id: result.request_id, code: result.code, step: result.notify.step,
-            action: result.notify.action, to_status: result.status, actor: user.username, diff: 0,
+            action: result.notify.action, to_status: result.status, actor: user.username, diff: 0, reason: result.notify.reason || undefined,
             unassigned: result.notify.unassigned || undefined})
             .catch(err => db.app.logger.error({err: err.message}, 'kv notify enqueue failed'));
     }
@@ -381,4 +412,5 @@ async function ingest(db, user, env){
         warnings: result.warnings && result.warnings.length ? result.warnings : undefined};
 }
 
-module.exports = {ingest};
+// handleShortageDeclined, handleCancelled, handleStockShipped: kiểm thử đi đường thật của Gói J (test/test_shortage_path.js).
+module.exports = {ingest, handleShortageDeclined, handleCancelled, handleStockShipped};

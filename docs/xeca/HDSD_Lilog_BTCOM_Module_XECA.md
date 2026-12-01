@@ -1,6 +1,8 @@
 # HƯỚNG DẪN SỬ DỤNG — MODULE XECA TRÊN LILOG BTCOM
 
-**Phiên bản:** 1.5 · **Ngày:** 01/12/2026 · gói `@liberico-ai/integ-xeca` 2.0.0
+**Phiên bản:** 1.6 · **Ngày:** 01/12/2026 · gói `@liberico-ai/integ-xeca` 2.0.0
+
+**Mới trong bản 1.6:** tài xế XECA báo thiếu ở bước 7 — thủ kho "Duyệt nhập lại" hoặc "Không đồng ý" trên màn Vận đơn gửi XECA (mục 5a).
 
 **Mới trong bản 1.5:** khối nhập đè người nhận chặng 2 tô nổi, tự cuộn tới, câu lỗi chỉ tới chỗ sửa (mục 4.1); bấm vào dòng vận đơn để xem chi tiết hàng hoá và điểm đến (mục 5).
 
@@ -255,6 +257,41 @@ chặng 1 và chặng 2, chỉ để xem — ai mở được trang "Vận đơn
 | Điểm đến — chặng 2 | Bưu điện (mã điểm VNPOST), địa chỉ, người nhận, số điện thoại |
 
 Số kiện chưa có ở đây (làm ở đợt sau). Lịch sử trạng thái và sự kiện xem trên form vận đơn (Vận chuyển → Vận đơn).
+
+---
+
+## 5a. Tài xế XECA báo thiếu khi nhận hàng ở bước 7 (YCBS-03 Gói J)
+
+Khi tài xế XECA nhập số thực nhận ít hơn số đã xuất (kể cả 0) và chụp ảnh trên ứng dụng, XECA báo sang Lilog. Cách Lilog xử lý tuỳ thiết lập
+**`integ.xeca.pickup_shortage_mode`** (quản trị đặt theo ghi chú phát hành):
+
+| Thiết lập | Lilog làm gì | Thủ kho làm gì |
+|---|---|---|
+| `off` (mặc định) | Ghi lịch sử, báo chuông thủ kho | Tự "Nhập lại phần chênh" như trước |
+| `approve` (đợt 1) | Chờ thủ kho duyệt | Bấm **"Duyệt nhập lại"** hoặc **"Không đồng ý"** |
+| `auto` | Tự nhập lại ngay | Chỉ in tờ khai mới |
+
+**Ở chế độ `approve`:**
+1. Chuông Lilog báo "Tài xế báo thiếu khi nhận hàng — vào Vận đơn gửi XECA để Duyệt nhập lại hoặc Không đồng ý". Thẻ **Đã xác nhận** có số
+   đỏ **"N chờ duyệt nhập lại"**.
+2. Ngay dưới dòng vận đơn có khung đỏ: bảng **mã hàng, tên hàng, lô, đã xuất, tài xế báo, sẽ nhập lại kho tổng**; ảnh tài xế chụp (bấm để
+   xem lớn; cần đang đăng nhập web XECA trên cùng trình duyệt).
+3. **"Duyệt nhập lại"** (cần quyền «XECA - Xuất kho, in tờ khai», được gán chủ hàng và được gán **kho tổng** của phiếu): Lilog tạo phiếu nhập
+   trả `XECA-NL-<vận đơn>-<lần>` vào đúng vị trí, lô, hạn dùng đã xuất, nhập kho ngay, báo XECA số xuất kho mới. XECA huỷ tờ khai cũ — thủ kho
+   bấm **"In tờ khai"** để in tờ mới, hai bên ký, **thu hồi 02 liên cũ**. Nhãn "Tài xế báo thiếu, đã nhập lại — in tờ khai mới" mất khi in xong.
+4. **"Không đồng ý"** (bắt buộc lý do): không nhập lại; XECA mở khoá cho tài xế, báo tài xế và nhóm XECA, BTCOM. Hai bên đếm lại: đủ hàng thì
+   tài xế nhận theo số đã xuất; vẫn thiếu thì tài xế báo thiếu lại.
+5. **Tài xế báo không có hàng nào:** duyệt thì nhập lại toàn bộ; Lilog **không** báo xuất kho mới. BTCOM huỷ vận đơn trên Lilog (form vận đơn)
+   → XECA huỷ đơn.
+
+**Hàng thực tế NHIỀU hơn số đã xuất:** ứng dụng không cho tài xế nhập vượt số đã xuất ("Chỉ nhận đúng số đã xuất; hàng thừa để lại kho và báo
+thủ kho xuất bổ sung trên Lilog nếu cần gửi thêm"). Cần gửi thêm thì thủ kho **xuất bổ sung trên Lilog** cho vận đơn và **in tờ khai mới**; tài xế
+**không nhận quá số trên tờ khai**.
+
+**Phần "đang đi đường" còn treo (lỗi có sẵn của Lilog, cả khi nhập lại tay):** sau khi nhập lại, phiếu chuyển kho vẫn ghi phần đó là đã xuất,
+đang đi đường. Sau khi kho trung chuyển nhập kho (bước 12), phần này còn treo trên phiếu chuyển kho. Người có quyền nhập kho tại kho trung
+chuyển bấm **"Chốt chênh lệch"** trên phiếu chuyển kho, ghi lý do **"Đã nhập lại kho tổng — phiếu NK…"**. Lưu ý: lịch sử phiếu sẽ ghi
+"Chốt chênh lệch (hao hụt)" dù không phải hao hụt — đang chờ đội quản trị Lilog trả lời (ghi chú phát hành J.6).
 
 ---
 
