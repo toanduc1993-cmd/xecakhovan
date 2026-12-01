@@ -22,6 +22,9 @@ thủ kho nhập "Tổng số kiện thực giao" khi "Xuất kho XECA" (chặng
   - theo lô: **mỗi dòng con tự tính lại `round(qty_base / items_per_box, 2)`**, không đối chiếu số gốc.
 - **Thử thật (VD84, phiếu CK46): dòng gốc 25 chai = 2,08; sau "Xuất kho XECA" lấy 20 chai lô 110 (1,67) + 5 chai lô 125 (0,42) = 2,09 — LỆCH 0,01.**
   → **Số kiện của Lilog không ổn định khi tách theo lô** (điều kiện dừng lại hỏi).
+- **Sau khi kho trung chuyển nhập kho (bước 12)**, Lilog đổi `org_line_id` của dòng tách về chính nó (VD85, phiếu CK47: dòng 131 trỏ 131 thay vì 130)
+  — mối nối dòng gốc / dòng tách mất. Chi tiết đơn hàng trên Lilog vì vậy cộng số kiện **mọi dòng phiếu cùng mặt hàng** khi mặt hàng chỉ có một dòng
+  trên vận đơn (chỉ dùng mối nối khi nhiều dòng cùng mặt hàng). Báo xuất kho không bị ảnh hưởng (lập trước khi nhập kho, "Gửi lại" dùng bản đã lưu).
 - Chặng 2: lô đang giữ nằm ở `wh_inventory_line_out` (`line_source, line, quantity, batch_id`) — **không có `qty_box` theo lô**; chỉ dòng phiếu có
   `qty_box`. Dòng giữ nhiều lô thì Lilog không có số kiện từng lô.
 
