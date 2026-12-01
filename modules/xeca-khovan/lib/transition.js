@@ -21,6 +21,7 @@ const queues = require('./queues');
 const auth = require('../auth');
 const {driverHasType} = require('./drivers');
 const driverEvents = require('./driver-events');
+const shortage = require('./shortage');
 
 const LATE_SYNC_MS = 120 * 1000;
 const CLOCK_SKEW_MS = 5 * 60 * 1000; // YCBS-01 §12.1
@@ -377,7 +378,13 @@ async function act(db, user, id, action, input = {}, ctx = {}){
             const driverEvent = driverEvents.eventFor(req.leg, req.status, toStatus);
             if (driverEvent && await driverEvents.isOn(client)) eventType = driverEvent;
         }
+        // YCBS-03 Gói J: tài xế báo thiếu ở b7 -> báo Lilog (khi bật xeca-khovan.lilog.pickup_shortage_events), chờ Lilog cập nhật số xuất kho.
+        const shortagePlan = action === 'report_pickup_diff' && req.leg === sm.LEG.HN_TO_SN
+            ? shortage.prepare({action, req, cpLines: g.lines || [], lines, mode: await shortage.mode(client), now, user}) : null;
+        const shortageInfo = shortagePlan && shortagePlan.info;
+        if (shortagePlan) eventType = shortagePlan.eventType;
         const meta = Object.assign({}, req.meta || {}, g.meta || {});
+        if (shortagePlan) meta.shortage = shortagePlan.metaShortage;
         if (toStatus !== req.status) meta.status_at = now.toISOString();
 
         const sets = ['status = $3', 'version = version + 1', 'meta = $4', 'updated_at = NOW()'];
@@ -434,11 +441,14 @@ async function act(db, user, id, action, input = {}, ctx = {}){
             const linesById = new Map(lines.map(l => [l.id, l]));
             const publicUrl = cp.photos && cp.photos.length ? await loadPublicUrl(client, db.app && db.app.logger) : '';
             const env = envelope(eventType, updated, cp, cpLines, linesById, Number(await nextSeq(client, id)), publicUrl, docInfo);
+            if (shortageInfo) shortage.decorate(env, req, shortageInfo);
             post.outbox.push(await insertOutbox(client, id, env));
         }
 
         await client.query('COMMIT');
-        post.notify = {request_id: id, code: updated.code, leg: updated.leg, step: def.step, action,
+        // Gói J: tin "đã gửi Lilog" / "không có hàng nào — huỷ đơn" thay cho tin báo chênh lệch thường.
+        const notifyAction = shortagePlan ? shortagePlan.notifyAction : action;
+        post.notify = {request_id: id, code: updated.code, leg: updated.leg, step: def.step, action: notifyAction,
             from_status: req.status, to_status: toStatus, actor: user.username,
             // YCBS-03 Gói H (quyết định 6): tin từ chối kèm mã vận đơn Lilog và lý do.
             source_code: updated.source_code || undefined, reason: input.reason || undefined,

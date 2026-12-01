@@ -15,6 +15,9 @@
  */
 const crypto = require('crypto');
 const {distanceMeters} = require('./geo');
+const shortage = require('./shortage');
+// YCBS-03 Gói J (quyết định 01/12/2026): bước 7 không cho nhập vượt số đã xuất — câu báo nói cách xử lý (ứng dụng hiện tại hiện nguyên câu).
+const OVER_SHIPPED_HINT = 'Chỉ nhận đúng số đã xuất; hàng thừa để lại kho và báo thủ kho xuất bổ sung trên Lilog nếu cần gửi thêm.';
 
 const LEG = {HN_TO_SN: 1, SN_TO_POST: 2};
 
@@ -140,7 +143,7 @@ function checkLines(input, deps, opts = {}){
             continue;
         }
         if (qty > ref){
-            errors.push(`Dòng ${line.product_code}: ${qty} vượt số ${opts.refLabel || 'yêu cầu'} ${ref}`);
+            errors.push(`Dòng ${line.product_code}: ${qty} vượt số ${opts.refLabel || 'yêu cầu'} ${ref}${opts.overHint ? `. ${opts.overHint}` : ''}`);
         }
         if (qty !== ref){
             hasDiff = true;
@@ -403,6 +406,11 @@ def(LEG.HN_TO_SN, 'decline_hn', {
 def(LEG.HN_TO_SN, 'pick_up', {
     step: 7, from: [S.HN_ACCEPTED], to: S.PICKED_UP, roles: [ROLE.DRV_HN], event: 'transport_request.picked_up',
     guard: (req, input, deps) => {
+        // YCBS-03 Gói J: đã báo thiếu, Lilog chưa báo số xuất kho mới (và chưa "Không đồng ý") -> chưa nhận hàng được.
+        if (shortage.pending(req)){
+            return {errors: [req.meta.shortage.all_zero ? 'Đã báo không có hàng nào — chờ BTCOM huỷ đơn'
+                : 'Đang chờ Lilog cập nhật số xuất kho sau khi báo thiếu — chờ thủ kho xử lý rồi in tờ khai mới']};
+        }
         if (!(Number(req.shipped_report_no) > 0)){
             return {errors: ['Kho tổng BTCOM chưa xuất phiếu chuyển kho trên Lilog — chờ thủ kho xuất kho rồi nhận hàng']};
         }
@@ -410,7 +418,7 @@ def(LEG.HN_TO_SN, 'pick_up', {
         if (!tk || tk.status !== 'issued'){
             return {errors: ['Chưa có tờ khai gửi hàng — thủ kho phải in tờ khai trên Lilog trước khi giao hàng']};
         }
-        const r = checkLines(input, deps, {refLabel: 'đã xuất'});
+        const r = checkLines(input, deps, {refLabel: 'đã xuất', overHint: OVER_SHIPPED_HINT});
         if (r.hasDiff){
             r.errors.push('Số thực nhận khác số đã xuất — dùng "Báo chênh lệch" để thủ kho điều chỉnh trên Lilog');
         }
@@ -423,7 +431,7 @@ def(LEG.HN_TO_SN, 'report_pickup_diff', {
     step: 7, from: [S.HN_ACCEPTED], to: null, roles: [ROLE.DRV_HN], event: null,
     guard: (req, input, deps) => {
         if (!(Number(req.shipped_report_no) > 0)) return {errors: ['Lilog chưa báo xuất kho — chưa có số đã xuất để đối chiếu']};
-        const r = checkLines(input, deps, {refLabel: 'đã xuất'});
+        const r = checkLines(input, deps, {refLabel: 'đã xuất', overHint: OVER_SHIPPED_HINT});
         if (!r.hasDiff) r.errors.push('Không có dòng nào lệch số đã xuất');
         if (!photosOf(input).length) r.errors.push('Báo chênh lệch phải có ảnh');
         return {errors: r.errors, lines: r.lines};

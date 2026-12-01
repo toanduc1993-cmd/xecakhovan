@@ -23,6 +23,10 @@ const STEP_TEXT = {
 const ACTION_TEXT = {
     lilog_shipped: 'Kho tổng đã xuất phiếu chuyển kho — chờ in tờ khai', lilog_adjusted: 'Kho tổng điều chỉnh xuất kho — in lại tờ khai, thu hồi 02 liên cũ',
     lilog_lot_updated: 'BTCOM sửa lô / hạn dùng', report_pickup_diff: 'Tài xế XECA báo chênh lệch tại kho tổng — thủ kho điều chỉnh trên Lilog',
+    // YCBS-03 Gói J
+    pickup_shortage: 'Tài xế XECA báo thiếu tại kho tổng — đã gửi Lilog, chờ cập nhật số xuất kho',
+    pickup_empty: 'Tài xế XECA báo không có hàng nào của đơn — huỷ đơn theo luồng huỷ hiện có (BTCOM huỷ vận đơn trên Lilog)',
+    lilog_shortage_declined: 'Thủ kho kho tổng không đồng ý số tài xế báo thiếu — hai bên đếm lại, tài xế nhận hàng hoặc báo thiếu lại',
     delivery_failed: 'Giao không được — chờ giao lại', return_to_warehouse: 'Trả về kho — BTCOM quyết định trên Lilog trong 02 ngày làm việc',
     report_weight_diff: 'Đối tác báo lệch khối lượng cân mẫu', source_update: 'BTCOM sửa đơn — đối tác xác nhận lại', source_cancel: 'BTCOM huỷ đơn',
     print_px: 'Đã in phiếu xuất kho 03 liên', receive_px: 'Tài xế đã nhận phiếu xuất kho', receive_copy3: 'XECA đã nhận liên 3',
@@ -34,7 +38,9 @@ const ACTION_TEXT = {
  * (chênh lệch b7, nhập kho b13, hết hạn, thiếu hạn dùng, hàng trả về kho). Cảnh báo SLA truyền targets riêng.
  */
 // reject: đối tác từ chối đơn — báo ngay nhóm BTCOM (YCBS-03 Gói H, quyết định 6).
-const BTCOM_ACTIONS = ['report_pickup_diff', 'lilog_adjusted', 'stock_in', 'return_to_warehouse', 'report_weight_diff', 'reject'];
+const BTCOM_ACTIONS = ['report_pickup_diff', 'lilog_adjusted', 'stock_in', 'return_to_warehouse', 'report_weight_diff', 'reject',
+    // YCBS-03 Gói J
+    'pickup_shortage', 'pickup_empty', 'lilog_shortage_declined'];
 function targetsFor(n){
     if (Array.isArray(n.targets) && n.targets.length) return n.targets;
     const out = ['xeca', 'hub'];
@@ -75,7 +81,7 @@ function formatMessage(n, hub, sched){
     ];
     if (hub) lines.push(`Kho: ${[hub.partner, hub.name].filter(Boolean).join(' · ')}`);
     // Đối tác từ chối / nhắc đơn bị từ chối (YCBS-03 Gói H): mã vận đơn Lilog + lý do để BTCOM tìm và xử lý trên Lilog.
-    if (n.action === 'reject' || n.rule === 'rejected_daily'){
+    if (n.action === 'reject' || n.action === 'lilog_shortage_declined' || n.rule === 'rejected_daily'){
         if (n.source_code) lines.push(`Vận đơn Lilog: ${n.source_code}`);
         lines.push(`Lý do: ${n.reason || '(không ghi)'}`);
     }
@@ -313,6 +319,13 @@ const adapters = {
         const trip = req.trip ? (await db.pool.query('SELECT driver FROM kv_trip WHERE id = $1', [req.trip])).rows[0] : null;
         const plan = planPush(req, trip && trip.driver);
         // b9 lệch số: biên bản chênh lệch chờ tài xế XECA xác nhận (YCBS-01 §5.4) — chỉ báo khi biên bản vừa lập.
+        // YCBS-03 Gói J: tin cho tài xế XECA khi Lilog cập nhật số xuất kho / thủ kho không đồng ý số báo thiếu.
+        const hnText = n.action === 'lilog_adjusted' ? 'Số xuất kho đã cập nhật, chờ tờ khai mới'
+            : n.action === 'lilog_shortage_declined' ? `Thủ kho không đồng ý số báo thiếu — đếm lại với thủ kho${n.reason ? ` (${n.reason})` : ''}` : null;
+        if (hnText && req.hn_driver){
+            const i = plan.findIndex(p => p.party === req.hn_driver);
+            if (i >= 0) plan[i] = Object.assign({}, plan[i], {body: hnText}); else plan.push({party: req.hn_driver, body: hnText});
+        }
         if (n.action === 'receive_handover' && n.diff > 0 && req.hn_driver && !plan.some(p => p.party === req.hn_driver)){
             plan.push({party: req.hn_driver, body: 'Cần làm: Xác nhận biên bản chênh lệch tại bến'});
         }

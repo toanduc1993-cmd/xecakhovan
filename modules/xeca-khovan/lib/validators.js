@@ -39,7 +39,9 @@ const ingestSchema = {
     properties: {
         event_type: {enum: ['transport_request.created', 'transport_request.updated', 'transport_request.cancelled',
             // YCBS-01 §11.2: Lilog báo đã xuất phiếu chuyển kho (b7) / sửa lô, hạn dùng sau b7.
-            'transport_request.stock_shipped', 'transport_request.lot_updated']},
+            'transport_request.stock_shipped', 'transport_request.lot_updated',
+            // YCBS-03 Gói J: thủ kho kho tổng không đồng ý số tài xế báo thiếu.
+            'transport_request.shortage_declined']},
         event_id: {type: 'string', format: 'uuid'},
         timestamp: {type: 'string', minLength: 10},
         source: {type: 'string', minLength: 1, maxLength: 50},
@@ -66,6 +68,7 @@ const ingestSchema = {
                     },
                 },
                 reason: {type: 'string', maxLength: 250},
+                by: {type: 'string', maxLength: 100},
                 // YCBS-01 §5.1, §5.6
                 group_code: {type: 'string', maxLength: 50},
                 receiver: receiverSchema,

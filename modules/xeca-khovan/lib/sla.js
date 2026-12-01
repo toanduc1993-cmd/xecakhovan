@@ -15,6 +15,8 @@ const MINUTE = 60 * 1000;
 const DAY_WORK = (calendar.WORK_END_H - calendar.WORK_START_H) * HOUR;
 
 const statusAt = r => (r.meta && r.meta.status_at) || r.updated_at;
+const shortage = require('./shortage');
+const waitingShortage = mode => r => shortage.pending(r) && !r.meta.shortage.all_zero && r.meta.shortage.mode === mode;
 
 const RULES = [
     {id: 'confirm_remind', working: true, limit_ms: 2 * HOUR, targets: ['hub'],
@@ -35,6 +37,13 @@ const RULES = [
         since: r => r.pickup_time, milestone: r => `pickup-${new Date(r.pickup_time).toISOString()}`,
         applies: r => r.leg === LEG.HN_TO_SN && [S.PICKED_UP, S.AWAITING_HANDOVER].includes(r.status) && r.pickup_time,
         text: 'Quá giờ hẹn nhận tại bến 30 phút'},
+    // YCBS-03 Gói J: báo thiếu ở b7 mà Lilog chưa cập nhật số xuất kho — 15 phút (thủ kho duyệt) / 5 phút (tự động), một lần mỗi lần báo.
+    {id: 'shortage_wait_approve', working: false, limit_ms: shortage.WAIT_MS.approve, targets: ['xeca', 'btcom'],
+        since: r => r.meta.shortage.at, milestone: r => `shortage-${r.meta.shortage.at}`, applies: waitingShortage('approve'),
+        text: 'Tài xế XECA báo thiếu tại kho tổng 15 phút, thủ kho chưa duyệt nhập lại trên Lilog — xe đang chờ'},
+    {id: 'shortage_wait_auto', working: false, limit_ms: shortage.WAIT_MS.auto, targets: ['xeca', 'btcom'],
+        since: r => r.meta.shortage.at, milestone: r => `shortage-${r.meta.shortage.at}`, applies: waitingShortage('auto'),
+        text: 'Tài xế XECA báo thiếu tại kho tổng 5 phút, Lilog chưa cập nhật số xuất kho — kiểm lỗi tích hợp'},
     {id: 'transit_18h', working: false, limit_ms: 18 * HOUR, targets: ['xeca', 'hub'],
         applies: r => r.status === S.IN_TRANSIT, text: 'Đang về kho quá 18 giờ'},
     {id: 'two_copies_2d', working: true, limit_ms: 2 * DAY_WORK, targets: ['hub', 'xeca'],

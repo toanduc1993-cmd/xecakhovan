@@ -92,7 +92,7 @@ before(async () => {
         kv_document_print, kv_document_file, kv_document, kv_charge, kv_alert, kv_statement_feedback, kv_statement, kv_tariff CASCADE`);
     await db.pool.query("DELETE FROM res_setting WHERE id = 'xeca-khovan.app.min_version'");
     // YCBS-03 Gói H phương án A: bộ kiểm thử giả định gửi sự kiện tài xế đang TẮT (mặc định); DB thử có thể đang bật cho bộ giả lập.
-    await db.pool.query("DELETE FROM res_setting WHERE id = 'xeca-khovan.lilog.driver_events'");
+    await db.pool.query("DELETE FROM res_setting WHERE id IN ('xeca-khovan.lilog.driver_events', 'xeca-khovan.lilog.pickup_shortage_events')");
     await billing.ensureDefaultTariffs(db.pool);
     await db.pool.query(`DELETE FROM wh_storer_user; DELETE FROM account WHERE username LIKE 'it\\_%'; DELETE FROM tp_driver; DELETE FROM wh_storer WHERE code IN ('BTCOM','OTHER');`);
     for (const code of ['BTCOM', 'OTHER']){
@@ -460,6 +460,57 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13,
             assert.deepEqual(await types(off), ['transport_request.accepted', driverEvents.ACCEPTED]);
         } finally {
             await q('DELETE FROM res_setting WHERE id = $1', [driverEvents.SETTING]);
+        }
+    });
+
+    // YCBS-03 Gói J: tài xế báo thiếu ở b7 -> sự kiện pickup_shortage, khoá nhận hàng tới khi Lilog báo số mới hoặc "Không đồng ý".
+    it('should send pickup_shortage when on, lock pick-up while waiting, unlock on Lilog decline, clear on the next stock report', async () => {
+        const shortage = require('../lib/shortage');
+        const arrive = new Date(pickupAt.getTime() - 60 * 60 * 1000);
+        const r = await model(U.src).ingest(created({source_id: 'VD-1004', source_code: 'VD1004', inventory_id: 1004, inventory_code: 'TRF1004'}));
+        const id = r.request_id;
+        await act(U.sn_ops, id, 'confirm', {sn_driver: P.sn_drv});
+        await act(U.sn, id, 'schedule', {pickup_time: pickupAt.toISOString()});
+        await act(U.xeca_ops, id, 'assign_hn', {hn_driver: P.hn_drv, hn_arrive_time: arrive.toISOString()});
+        await act(U.sn_ops, id, 'set_receiver', {receiver: {name: 'Anh Tú', phone: '0912345678'}});
+        await act(U.hn, id, 'accept_hn');
+        const report = (no, lines) => model(U.src).ingest(env('transport_request.stock_shipped', {source_id: 'VD-1004', inventory_code: 'TRF1004',
+            report_no: no, shipped_at: new Date().toISOString(), lines}));
+        await report(1, [{source_line_id: '1', lot: 'G1', expired_date: '2027-10-01', qty: 40}, {source_line_id: '2', lot: 'D1', expired_date: '2027-03-01', qty: 10}]);
+        const lines = await q('SELECT * FROM kv_request_line WHERE request = $1 ORDER BY sort_order', [id]);
+        const diff = [{request_line: lines[0].id, qty: 40}, {request_line: lines[1].id, qty: 6, reason: 'Thiếu 4 thùng'}];
+        await q(`INSERT INTO res_setting (id, name, description, module, category, datatype, _value, created_at, updated_at)
+                 VALUES ($1, 'v', '', 'xeca-khovan', 'xeca-khovan', 'string', 'approve', NOW(), NOW())`, [shortage.SETTING]);
+        try {
+            await act(U.hn, id, 'report_pickup_diff', {lines: diff, photos: PHOTOS});
+            const ev = (await q('SELECT payload FROM kv_outbox WHERE request = $1 AND event_type = $2', [id, shortage.EVENT]))[0].payload.payload;
+            assert.deepEqual([ev.report_no, ev.lines.length, ev.lines[0].source_line_id, ev.lines[0].lot, ev.lines[0].shipped, ev.lines[0].received],
+                [1, 1, '2', 'D1', 10, 6]);
+            const pickLines = [{request_line: lines[0].id, qty: 40}, {request_line: lines[1].id, qty: 10}];
+            await assert.rejects(act(U.hn, id, 'pick_up', {lines: pickLines, photos: PHOTOS}), e => /Đang chờ Lilog cập nhật số xuất kho/.test(JSON.stringify(e.details || e.message)));
+            assert.equal((await model(U.hn).detail(id)).request.status_text, 'Đang chờ Lilog cập nhật số xuất kho');
+            // Lilog: thủ kho không đồng ý -> mở khoá (pick_up không còn báo "Đang chờ Lilog").
+            await model(U.src).ingest(env('transport_request.shortage_declined', {source_id: 'VD-1004', report_no: 1, reason: 'Đã giao đủ', by: 'thukho.ha'}));
+            await assert.rejects(act(U.hn, id, 'pick_up', {lines: pickLines, photos: PHOTOS}), e => !/Đang chờ Lilog/.test(JSON.stringify(e.details || e.message)));
+            assert.equal((await q("SELECT count(*)::int n FROM kv_checkpoint WHERE request = $1 AND action = 'lilog_shortage_declined'", [id]))[0].n, 1);
+            // Báo thiếu lại, Lilog nhập lại và báo lần 2 -> hết chờ, dòng còn số mới.
+            await act(U.hn, id, 'report_pickup_diff', {lines: diff, photos: PHOTOS});
+            assert.equal(shortage.pending((await q('SELECT * FROM kv_request WHERE id = $1', [id]))[0]), true);
+            await report(2, [{source_line_id: '1', lot: 'G1', expired_date: '2027-10-01', qty: 40}, {source_line_id: '2', lot: 'D1', expired_date: '2027-03-01', qty: 6}]);
+            const after = (await q('SELECT * FROM kv_request WHERE id = $1', [id]))[0];
+            assert.deepEqual([shortage.pending(after), after.meta.shortage, Number(after.shipped_report_no)], [false, undefined, 2]);
+            // Mọi dòng bằng 0: sự kiện all_zero, nhận hàng bị khoá chờ huỷ đơn.
+            const lines2 = await q('SELECT * FROM kv_request_line WHERE request = $1 ORDER BY sort_order', [id]);
+            await act(U.hn, id, 'report_pickup_diff', {lines: lines2.map(l => ({request_line: l.id, qty: 0, reason: 'Không có hàng'})), photos: PHOTOS});
+            const ev2 = (await q('SELECT payload FROM kv_outbox WHERE request = $1 AND event_type = $2 ORDER BY seq DESC LIMIT 1', [id, shortage.EVENT]))[0].payload.payload;
+            assert.deepEqual([ev2.report_no, ev2.all_zero, ev2.lines.length], [2, true, 2]);
+            await assert.rejects(act(U.hn, id, 'pick_up', {lines: lines2.map(l => ({request_line: l.id, qty: Number(l.qty)})), photos: PHOTOS}),
+                e => /chờ BTCOM huỷ đơn/.test(JSON.stringify(e.details || e.message)));
+            // BTCOM huỷ vận đơn trên Lilog: được dù kho tổng đã xuất kho (chỉ khi đang chờ huỷ sau báo không có hàng).
+            const c = await model(U.src).ingest(env('transport_request.cancelled', {source_id: 'VD-1004', reason: 'Không có hàng'}));
+            assert.equal(c.status, S.CANCELLED);
+        } finally {
+            await q('DELETE FROM res_setting WHERE id = $1', [shortage.SETTING]);
         }
     });
 
