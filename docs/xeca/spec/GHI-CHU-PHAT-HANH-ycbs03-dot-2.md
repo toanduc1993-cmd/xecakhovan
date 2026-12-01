@@ -86,6 +86,8 @@ kv.charge CREATE INDEX IF NOT EXISTS kv_mv_charge_month_period_index ON kv_mv_ch
 
 - **Lilog tách theo lô khi xuất kho làm lệch tổng số kiện** (dòng con tự tính lại `round(số lượng ÷ quy cách, 2)`): thử thật 2,08 thành 1,67 + 0,42
   = 2,09. XECA hiện đúng số Lilog. Không sửa (ngoài gói) — câu hỏi C.9 số 1.
+- **Lilog đổi `org_line_id` của dòng tách về chính nó khi nhập kho trung chuyển** (mối nối dòng gốc / dòng tách mất sau bước 12). Chi tiết đơn hàng trên
+  Lilog cộng số kiện mọi dòng phiếu cùng mặt hàng (khi mặt hàng chỉ có một dòng trên vận đơn) nên vẫn đúng. Không sửa (ngoài gói).
 - Bản trước của Gói C có hai bản sửa (XECA giữ quy cách, đơn giá khi tách dòng theo lô; gói gửi quy cách chặng 1). **Đã gỡ** — cách mới không dùng
   quy cách ở chặng 1, phiếu xuất kho (chặng 2) và đơn giá không đi qua chỗ đó.
 
