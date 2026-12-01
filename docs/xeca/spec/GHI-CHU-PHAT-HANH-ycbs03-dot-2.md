@@ -105,10 +105,15 @@ kv.charge CREATE INDEX IF NOT EXISTS kv_mv_charge_month_period_index ON kv_mv_ch
 
 ### C.9. Câu hỏi cho đội quản trị Lilog
 
-1. Hàm `wh.inventory.ship` khi tách một dòng theo lô tính lại `qty_box` của mỗi dòng con bằng `round(qty_base / items_per_box, 2)`, nên tổng các dòng
-   con có thể khác dòng gốc 0,01 (thử: 2,08 thành 1,67 + 0,42). Có sửa để chia theo tỉ lệ và dòng cuối nhận phần còn lại (như khi tách theo vị trí)
-   không? Cùng chỗ: mặt hàng không có quy cách thì phép chia cho rỗng — hiện mô hình dòng bỏ giá trị lỗi nên dòng trống, cần xác nhận.
-2. Phiếu lập trước khi khai quy cách không có `qty_box` (Lilog không tính lại khi khai quy cách sau). Có cần lệnh tính lại cho phiếu đang mở không?
+Bốn điểm dưới đây là cách Lilog đang xử lý "Số kiện" (`wh_inventory_line.qty_box`); XECA hiện đúng số Lilog, không tự tính. Đã thử trên bộ giả lập
+(bản sao mã Lilog); cần đội quản trị Lilog xác nhận trên Lilog thật và cho biết có sửa không.
+
+| # | Hiện tượng | Thử thật | Ảnh hưởng | Câu hỏi |
+|---|---|---|---|---|
+| a | **Tổng số kiện lệch 0,01 sau khi tách lô.** Khi "Xuất kho XECA" lấy một dòng từ nhiều lô, hàm `wh.inventory.ship` tách dòng và tính lại `qty_box` của mỗi dòng con bằng `round(qty_base / items_per_box, 2)`, không đối chiếu số gốc | VD84 (CK46): dòng 25 chai = 2,08 → 20 chai 1,67 + 5 chai 0,42 = **2,09** | Tổng số kiện của yêu cầu đổi 0,01 sau báo xuất kho; tờ khai, phiếu, bảng kê hiện số đã đổi | Có sửa để chia theo tỉ lệ và dòng con cuối nhận phần còn lại (như khi tách theo vị trí) không? Mặt hàng không có quy cách thì phép chia cho rỗng ra giá trị lỗi và bị bỏ — xác nhận dòng để trống là đúng ý |
+| b | **Lilog đổi `org_line_id` của dòng tách khi nhập kho trung chuyển**, mối nối dòng gốc với dòng tách mất | VD85 (CK47): trước nhập kho dòng 131 trỏ 130; sau bước 12 dòng 131 trỏ chính nó | Không lần ra dòng tách thuộc dòng gốc nào sau nhập kho. Gói đang cộng số kiện theo mặt hàng khi mặt hàng chỉ có một dòng trên vận đơn; nhiều dòng cùng mặt hàng thì có thể thiếu | Việc đổi `org_line_id` khi `receive` là cố ý không? Có trường nào khác giữ mối nối dòng gốc sau nhập kho không? |
+| c | **Phiếu lập trước khi khai quy cách không có số kiện**, Lilog không tính lại khi khai quy cách sau | GAO25: CK1, XK2–XK4, NK1, NK2 trống dù hiện có quy cách 1 | Đơn của các phiếu này hiện "Lilog chưa có số kiện" | Có lệnh hoặc thao tác tính lại `qty_box` cho phiếu đang mở sau khi khai quy cách không? Nếu không, BTCOM có cần lập lại phiếu không? |
+| d | **Lô đã nhập lại một phần không có số kiện** (Gói J "Duyệt nhập lại"): phiếu nhập trả có `qty_box` riêng, nhưng dòng trên phiếu chuyển kho giữ số kiện cũ, không có số cho phần còn lại | Theo mã `returnDiff` (gói nhập lại bằng phiếu nhập trả; phiếu chuyển kho không đổi) | Gói gửi số kiện trống cho lô đó trong báo xuất kho lần sau (không tự trừ) | Có muốn gói lấy số kiện phần còn lại = số kiện dòng đã xuất − số kiện phiếu nhập trả (cả hai là số Lilog) không? Hay giữ trống? |
 
 ### C.10. Môi trường thử ở máy (nhóm phát triển)
 
