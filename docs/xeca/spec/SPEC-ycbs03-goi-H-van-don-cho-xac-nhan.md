@@ -349,3 +349,22 @@ trả 500. Sau khi sửa, Lilog trả 404, XECA đánh dấu `dead`. `VD-2001` s
   (bật chặn trước tồn kho; tắt như cũ), `test_link_status.js` (quy tắc "Gửi lại", cờ dòng), `test_provider.js` (`ship_report_error`,
   xoá tài xế khi gửi sửa / huỷ), `test_worker.js`.
 - Đầu cuối trên bộ giả lập: chặng 1 với thiết lập bật và tắt.
+
+## 12. Kéo lên đợt 1 sau bấm thử lần 2 (yêu cầu 01/12/2026): chi tiết đơn hàng trên "Vận đơn gửi XECA" — Gói I mục 4 (YC3-05)
+
+Phát hành cùng Gói H (cùng màn hình, cùng gói 2.0.0); ghi ở đây vì Gói I chưa có đặc tả riêng.
+
+- Bấm vào dòng vận đơn (bốn thẻ, chặng 1 và 2) mở / đóng phần chi tiết ngay dưới dòng. Cột nút không mở chi tiết. Chỉ đọc.
+- Quyền: `integ_xeca_view` (như danh sách; không lọc theo chủ hàng — quyết định 8, mục 9).
+- Dữ liệu (`lib/order-detail.js`, hàm `xeca.link.order_detail`):
+  - dòng hàng theo dòng phiếu kho gắn vận đơn (`tp_order_wh`), bỏ dòng huỷ: mã hàng, tên hàng, đơn vị tính (`res_unit`), số lượng lúc
+    tạo lệnh (`tp_order_line.quantity` — dòng phiếu gốc có thể bị tách khi xuất theo vị trí), khối lượng như dữ liệu gửi XECA
+    (`tp_order_line.weight`, không có thì kg / đơn vị cơ bản × số cơ bản);
+  - chặng 2: lô, hạn dùng, số đang giữ (`wh_inventory_line_out`, quy về đơn vị dòng);
+  - chặng 1 đã "Xuất kho XECA": lô, hạn dùng, số đã xuất theo lần báo mới nhất (`xeca_link.shipped_lines`, đã trừ phần nhập lại);
+  - dòng tổng số lượng, khối lượng;
+  - điểm đến: chặng 1 — kho trung chuyển (đối tác), địa chỉ, người nhận tại bến (`xeca_link.receiver`); chặng 2 — bưu điện (khách hàng
+    của phiếu xuất kho), địa chỉ giao, người nhận, số điện thoại (trên vận đơn, gồm giá trị nhập đè).
+- Không làm: số kiện (Gói C và phần còn lại của Gói I).
+- Kiểm thử: `test/test_order_detail.js`.
+

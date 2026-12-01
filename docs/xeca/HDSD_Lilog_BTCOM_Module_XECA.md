@@ -2,7 +2,7 @@
 
 **Phiên bản:** 1.5 · **Ngày:** 01/12/2026 · gói `@liberico-ai/integ-xeca` 2.0.0
 
-**Mới trong bản 1.5:** khối nhập đè người nhận chặng 2 tô nổi, tự cuộn tới, câu lỗi chỉ tới chỗ sửa (mục 4.1).
+**Mới trong bản 1.5:** khối nhập đè người nhận chặng 2 tô nổi, tự cuộn tới, câu lỗi chỉ tới chỗ sửa (mục 4.1); bấm vào dòng vận đơn để xem chi tiết hàng hoá và điểm đến (mục 5).
 
 **Mới trong bản 1.4:** thủ kho kho tổng chỉ "Xuất kho XECA" khi tài xế XECA đã nhận việc (bước 6) — khi bật thiết lập; cảnh báo và nút "Gửi lại báo xuất kho" khi Lilog đã xuất kho mà XECA chưa nhận báo; nút "Gửi lại" chỉ có khi lần gửi gần nhất bị lỗi (mục 2, 5, 11).
 
@@ -241,13 +241,20 @@ XECA (vd nhận hàng) do XECA tự gửi lại.
 **"Xuất kho XECA", "In tờ khai"** chỉ có ở đơn **đã xác nhận**. Đơn chưa xác nhận bấm (hoặc gọi thẳng) đều bị chặn với thông báo "Đối tác chưa
 xác nhận" (đơn bị từ chối: "Đối tác đã từ chối: <lý do>"); tồn kho không đổi.
 
-### Chi tiết vận đơn
+### Chi tiết đơn hàng (bấm vào dòng vận đơn)
 
-Nhấn vào vận đơn để xem chi tiết:
-- **Thông tin XECA:** mã yêu cầu, trạng thái hiện tại, lịch sử trạng thái.
-- **Dòng hàng:** số lượng yêu cầu và số lượng thực tế theo từng bước (nhận b7, bàn giao b9, nhập kho b12, giao b18).
-- **Sự kiện:** danh sách sự kiện đã nhận từ XECA (thời điểm, loại, kết quả xử lý).
-- **Lỗi:** nếu sự kiện xử lý lỗi, hiển thị mã lỗi và mô tả.
+Bấm vào một dòng vận đơn (bất kỳ chỗ nào trừ cột nút) để mở phần chi tiết ngay dưới dòng; bấm lại để đóng. Dùng được ở cả bốn thẻ,
+chặng 1 và chặng 2, chỉ để xem — ai mở được trang "Vận đơn gửi XECA" đều xem được.
+
+| Phần | Nội dung |
+|---|---|
+| Hàng hoá | Mã hàng, tên hàng, đơn vị tính, số lượng (lúc tạo lệnh), khối lượng (kg); dòng **Tổng** số lượng và khối lượng |
+| Lô — chặng 2 | Lô, hạn dùng, số **đang giữ** của từng dòng |
+| Lô — chặng 1 đã "Xuất kho XECA" | Lô, hạn dùng, số **đã xuất** theo lần báo xuất kho mới nhất (đã trừ phần nhập lại). Chưa xuất kho thì không có cột này |
+| Điểm đến — chặng 1 | Kho trung chuyển (đối tác), địa chỉ, người nhận tại bến nếu có |
+| Điểm đến — chặng 2 | Bưu điện (mã điểm VNPOST), địa chỉ, người nhận, số điện thoại |
+
+Số kiện chưa có ở đây (làm ở đợt sau). Lịch sử trạng thái và sự kiện xem trên form vận đơn (Vận chuyển → Vận đơn).
 
 ---
 
