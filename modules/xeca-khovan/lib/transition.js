@@ -14,6 +14,7 @@ const documents = require('./documents');
 const px = require('./px');
 const billing = require('./billing');
 const hubs = require('./hubs');
+const contact = require('./contact');
 const {assertValid} = require('./validators');
 const {KvError, CODES} = require('./errors');
 const queues = require('./queues');
@@ -361,7 +362,8 @@ async function act(db, user, id, action, input = {}, ctx = {}){
             at: clock.at,
             docs,
             handover_code: secret && docs.tokhai ? sm.handoverCode(secret, id, docs.tokhai.no) : null,
-            px_errors: action === 'print_px' ? px.missingFields(req, lines) : [],
+            // Giá trị giữ chỗ lấy từ thiết lập xeca-khovan.print.invalid_values (YCBS-03 gói A).
+            px_errors: action === 'print_px' ? px.missingFields(req, lines, {invalid: await contact.loadInvalid(client)}) : [],
         };
 
         const g = def.guard(req, input, deps, ctx) || {};

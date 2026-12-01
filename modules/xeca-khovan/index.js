@@ -12,6 +12,10 @@ const {KvError} = require('./lib/errors');
 const {ValidationError} = require('./lib/validators');
 const sm = require('./lib/state-machine');
 const {ensureRoles, migrateLegacyGrants, legacyRolesInUse} = require('./lib/roles');
+const contact = require('./lib/contact');
+// Phông chứng từ phục vụ cho trang in biên bản chênh lệch (views/bbcl.pug) — chỉ các tệp này (YCBS-03 gói A).
+const FONT_DIR = path.join(__dirname, 'print-templates', 'fonts');
+const FONT_FILES = ['Tinos-Regular.ttf', 'Tinos-Bold.ttf', 'Tinos-Italic.ttf', 'Tinos-BoldItalic.ttf'];
 
 /**
  * Module XECA Kho vận (ADR XK-0001..0005). Nghiệp vụ luồng 20 bước BTCOM → đối tác trung chuyển → VNPOST.
@@ -65,6 +69,10 @@ root.install = async function(db){
         // YCBS-01 §12.3, §8.2
         {id: 'xeca-khovan.app.min_version', name: 'Phiên bản app tài xế tối thiểu', description: 'Vd 1.1.0 — app thấp hơn hiện màn hình buộc cập nhật, máy chủ từ chối thao tác', _value: '-'},
         {id: 'xeca-khovan.account.lock_exempt', name: 'Tài khoản không tự khoá', description: 'Username (cách nhau dấu phẩy) không bị khoá sau 60 ngày không đăng nhập — vd tài khoản dịch vụ tích hợp', _value: '-'},
+        // YCBS-03 gói A: giá trị giữ chỗ — chặn in phiếu xuất kho, cảnh báo tờ khai, chặn lưu thông tin kho trung chuyển.
+        {id: contact.SETTING_INVALID, name: 'Giá trị không hợp lệ trên chứng từ',
+            description: 'Phân cách bằng dấu |, không phân biệt hoa thường. Giống thiết lập integ.xeca.invalid_values của Lilog',
+            _value: contact.DEFAULT_INVALID.join('|')},
     ];
     for (const s of settings.concat(tokhai.settingDefs())){
         await Setting.write(Object.assign({category: 'xeca-khovan', module: 'xeca-khovan', datatype: 'string'}, s), {write_only: true});
@@ -107,7 +115,8 @@ root.install = async function(db){
 /**
  * Mẫu in mặc định của module (SPEC-ycbs01 §8): danh mục + bản ghi res_printable trỏ tới file mẫu trong print-templates/.
  *  - Chưa có mẫu nào của danh mục: tạo.
- *  - Bản ghi vẫn trỏ tới file mặc định của module: cập nhật ánh xạ ô (file mặc định đổi theo mã nguồn — vd bỏ ô biển số).
+ *  - Bản ghi vẫn trỏ tới file mặc định của module: cập nhật ánh xạ ô và tuỳ chọn in read_options (file mặc định đổi theo mã nguồn —
+ *    vd bỏ ô biển số; phiếu xuất kho giữ khối chữ ký cùng trang, print-templates/phieu-xuat-kho.js READ_OPTIONS).
  *  - Người dùng đã thay mẫu (Cài đặt hệ thống → Mẫu In): KHÔNG ghi đè, chỉ cảnh báo khi ánh xạ ô khác bản mặc định.
  */
 async function ensureTemplate(db, {category, name, description, tpl}){
@@ -116,23 +125,28 @@ async function ensureTemplate(db, {category, name, description, tpl}){
         {write_only: true});
     const file = path.relative(process.cwd(), tpl.FILE);
     const definition = JSON.stringify(tpl.DEFINITION);
-    const rows = (await db.pool.query('SELECT id, template, definition FROM res_printable WHERE category = $1 ORDER BY id', [category])).rows;
+    const readOptions = JSON.stringify(tpl.READ_OPTIONS || {});
+    const rows = (await db.pool.query('SELECT id, template, definition, read_options FROM res_printable WHERE category = $1 ORDER BY id',
+        [category])).rows;
     if (!rows.length){
         await db.getModel('res.printable').write({
             name: tpl.NAME, template: file, sheet: 0, module: 'xeca-khovan', model: 'kv.request', category,
             // Cột JSON: truyền chuỗi (pg đổi mảng JS thành mảng Postgres).
-            definition, read_options: JSON.stringify({}),
+            definition, read_options: readOptions,
         });
         db.app.logger.info({category}, 'xeca-khovan: đã tạo mẫu in mặc định');
         return;
     }
     const current = rows[0];
-    const curDef = typeof current.definition === 'string' ? current.definition : JSON.stringify(current.definition);
-    if (curDef === definition) return;
+    const asText = v => (typeof v === 'string' ? v : JSON.stringify(v == null ? {} : v));
+    const curDef = asText(current.definition);
+    if (curDef === definition && asText(current.read_options) === readOptions) return;
     if (current.template === file){
-        await db.pool.query('UPDATE res_printable SET definition = $2, name = $3, updated_at = NOW() WHERE id = $1', [current.id, definition, tpl.NAME]);
+        await db.pool.query('UPDATE res_printable SET definition = $2, name = $3, read_options = $4, updated_at = NOW() WHERE id = $1',
+            [current.id, definition, tpl.NAME, readOptions]);
         db.app.logger.info({category}, 'xeca-khovan: cập nhật ánh xạ ô của mẫu in mặc định');
-    } else {
+    } else if (curDef !== definition){
+        // Mẫu người dùng tự tải lên: không đổi gì (kể cả read_options — tuỳ chọn giữ khối chữ ký gắn với bố cục mẫu mặc định).
         db.app.logger.warn({category, template: current.template},
             'xeca-khovan: mẫu in đã được thay — ánh xạ ô khác bản mặc định mới (vd tờ khai bỏ ô biển số, thêm 02 liên); tải mẫu mới ở Mẫu In nếu cần');
     }
@@ -144,6 +158,7 @@ providers.register_file(path.resolve(__dirname, './providers/fcm'));
 const nav = new NavigationBuilder();
 const rt = new RouteBuilder(root.prefix);
 root.nav = nav;
+root.ensureTemplate = ensureTemplate; // kiểm thử (test_tokhai.js)
 root.router.use(core.auth.authenticated);
 root.router.use(async function(req, res, next){
     res.locals.moduleNavigations = nav.build(req);
@@ -223,13 +238,19 @@ async function printDocument(req, res, next){
         const n = Math.min(Math.max(Number(req.query.n) || last, 1), last);
         const print = require('./lib/print');
         const file = doc.kind === 'tokhai'
-            ? await print.render(req.db, tokhai.PRINT_CATEGORY, tokhai.printData(doc, n), {copies: tokhai.copies()})
-            : await print.render(req.db, px.PRINT_CATEGORY, Object.assign({}, doc.data, {reprint_text: n > 1 ? `BẢN IN LẠI LẦN ${n - 1}` : ''}),
-                {copies: px.copies(doc.data && doc.data.set_text)});
+            ? await print.render(req.db, tokhai.PRINT_CATEGORY, tokhai.printData(doc, n), {copies: tokhai.copies(doc.no)})
+            // printData nhận cả bản chụp lập trước YCBS-03 gói A (ô in tính lại lúc in).
+            : await print.render(req.db, px.PRINT_CATEGORY, px.printData(doc.data, n),
+                {copies: px.copies(doc.data && doc.data.set_text, (doc.data && doc.data.no) || doc.no)});
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(doc.no)}.pdf"`);
         res.end(file.buffer);
     } catch (e){
+        // Lỗi nghiệp vụ (vd máy chủ thiếu phông — YCBS-03 gói A): trả câu rõ ràng thay cho trang lỗi chung.
+        if (e instanceof KvError){
+            const status = e.code === 'NOT_FOUND' ? 404 : e.code === 'PRINT_FONT_MISSING' ? 503 : 400;
+            return res.status(status).type('text/plain; charset=utf-8').send((e.details && e.details.length ? e.details.join('; ') : e.message));
+        }
         next(e);
     }
 }
@@ -276,6 +297,11 @@ rt.get('kv-trips', '/trips', render('trips', p.VIEW));
 rt.get('kv-hubs', '/hubs', render('hubs', p.MANAGE));
 rt.get('kv-doc', '/doc', printDocument);
 rt.get('kv-bbcl', '/bbcl', showBbcl);
+rt.get('kv-font', '/fonts/:file', function(req, res, next){
+    if (!FONT_FILES.includes(req.params.file)) return next();
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(path.join(FONT_DIR, req.params.file), {headers: {'Content-Type': 'font/ttf'}});
+});
 rt.get('kv-statements', '/statements', render('statements', p.VIEW));
 rt.get('kv-statement-export', '/statements/export', exportStatement);
 rt.get('kv-settings', '/settings', render('settings', p.VIEW));

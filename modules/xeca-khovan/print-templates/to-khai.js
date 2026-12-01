@@ -10,6 +10,10 @@ const path = require('path');
 const FILE = path.join(__dirname, 'to-khai-gui-hang.xlsx');
 const NAME = 'Tờ khai gửi hàng hóa 02 liên (mẫu mặc định)';
 const ITEMS_ROW = 28; // dòng dữ liệu hàng — bị chèn thêm dòng khi nhiều mặt hàng
+// Số lượng nguyên in dấu chấm phân cách nghìn (lib/tokhai.js qtyCell / INT_FORMAT — góp ý 01/12/2026 mục 2).
+const {INT_FORMAT} = require('../lib/tokhai');
+// Chân trang mọi trang: tên sheet = "<số tờ khai> · Liên n" (lib/tokhai.js copies), số trang đánh lại từ 1 mỗi liên.
+const FOOTER = '&"Tinos,Regular"&9&A · Trang &P';
 
 /**
  * Ánh xạ ô -> dữ liệu (cú pháp res_printable.definition). YCBS-01 §7.1: không có ô biển số (D09); dòng hàng theo số đã xuất,
@@ -28,10 +32,11 @@ const DEFINITION = [
     {cell: 'C17', value: 'receiver.id_no', format: '{}'}, {cell: 'C18', value: 'receiver.phone', format: '{}'},
     {cell: 'C21', value: 'carrier.name'}, {cell: 'C22', value: 'carrier.address'},
     {cell: 'C23', value: 'carrier.phone', format: '{}'}, {cell: 'C24', value: 'route'},
-    {cell: 'E29', value: 'total_qty'}, {cell: 'F29', value: 'total_weight'},
+    // Số lượng / khối lượng in dạng chữ dấu phẩy thập phân (lib/tokhai.js printData — YCBS-03 gói A); '{}' = ghi nguyên chuỗi.
+    {cell: 'E29', value: 'total_qty_text', format: '{}'}, {cell: 'F29', value: 'total_weight_text', format: '{}'},
     {cell: 'A31', value: 'commitment'},
     {cell: `A${ITEMS_ROW}`, value: 'lines', cols: [['A', '$index'], ['B', 'code'], ['C', 'name'], ['D', 'unit'],
-        ['E', 'qty'], ['F', 'weight_kg'], ['G', 'lot'], ['H', 'expired_date']]},
+        ['E', 'qty_cell'], ['F', 'weight_text'], ['G', 'lot'], ['H', 'expired_date']]},
 ];
 
 /** Dựng file mẫu .xlsx bằng Aspose (Cell = require('aspose.cells.node')). */
@@ -41,15 +46,17 @@ function build(Cell, out = FILE){
     const ws = wb.getWorksheets().get(0);
     ws.setName('To khai');
     const cells = ws.getCells();
-    const style = ({bold, size, italic, center, wrap, border} = {}) => {
+    const style = ({bold, size, italic, center, right, wrap, border, number} = {}) => {
         const s = wb.createStyle();
-        s.getFont().setName('Times New Roman');
+        s.getFont().setName('Tinos');
         s.getFont().setSize(size || 11);
         if (bold) s.getFont().setIsBold(true);
         if (italic) s.getFont().setIsItalic(true);
         if (center) s.setHorizontalAlignment(TextAlignmentType.Center);
+        if (right) s.setHorizontalAlignment(TextAlignmentType.Right);
         s.setVerticalAlignment(TextAlignmentType.Center);
         if (wrap) s.setIsTextWrapped(true);
+        if (number) s.setCustom(number);
         if (border){
             for (const bt of [BorderType.TopBorder, BorderType.BottomBorder, BorderType.LeftBorder, BorderType.RightBorder]){
                 s.setBorder(bt, CellBorderType.Thin, Color.Black);
@@ -94,11 +101,12 @@ function build(Cell, out = FILE){
     ['STT', 'Mã hàng', 'Tên hàng', 'ĐVT', 'Số lượng', 'Khối lượng (kg)', 'Lô', 'Hạn dùng'].forEach((h, i) =>
         put(`${'ABCDEFGH'[i]}27`, h, style({bold: true, center: true, wrap: true, border: true})));
     ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].forEach(c =>
-        put(`${c}${ITEMS_ROW}`, '', style({border: true, wrap: true, center: c === 'A' || c === 'D'})));
+        put(`${c}${ITEMS_ROW}`, '', style({border: true, wrap: true, center: c === 'A' || c === 'D', right: c === 'E' || c === 'F',
+            number: c === 'E' ? INT_FORMAT : undefined})));
     put('A29', 'Tổng cộng', style({bold: true, center: true, border: true}), [28, 0, 1, 4]);
     ['B29', 'C29', 'D29', 'G29', 'H29'].forEach(r => put(r, undefined, style({border: true})));
-    put('E29', '', style({bold: true, border: true}));
-    put('F29', '', style({bold: true, border: true}));
+    put('E29', '', style({bold: true, border: true, right: true}));
+    put('F29', '', style({bold: true, border: true, right: true}));
 
     put('A31', '', style({italic: true, wrap: true}), [30, 0, 1, 8]);
     ws.getCells().setRowHeight(30, 32);
@@ -118,11 +126,13 @@ function build(Cell, out = FILE){
     ps.setOrientation(PageOrientationType.Portrait);
     ps.setFitToPagesWide(1);
     ps.setFitToPagesTall(0);
+    ps.setFooter(1, FOOTER);
+    ps.setFirstPageNumber(1);
     wb.save(out);
     return out;
 }
 
-module.exports = {FILE, NAME, DEFINITION, ITEMS_ROW, build};
+module.exports = {FILE, NAME, DEFINITION, ITEMS_ROW, FOOTER, build};
 
 if (require.main === module){
     console.log('Đã tạo', build(require('aspose.cells.node')));

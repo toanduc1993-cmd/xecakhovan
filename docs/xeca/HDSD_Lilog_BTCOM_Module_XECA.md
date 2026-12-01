@@ -1,6 +1,8 @@
 # HƯỚNG DẪN SỬ DỤNG — MODULE XECA TRÊN LILOG BTCOM
 
-**Phiên bản:** 1.1 · **Ngày:** 16/10/2026
+**Phiên bản:** 1.2 · **Ngày:** 01/12/2026 · gói `@liberico-ai/integ-xeca` 2.0.0
+
+**Mới trong bản 1.2:** chặng 2 kiểm người nhận tại bưu điện trước khi tạo lệnh giao, nhập đè họ tên và số điện thoại ngay trên màn hình (mục 4.1).
 
 **Mới trong bản 1.1:** xuất kho ở bước 7 tự chọn lô và vị trí theo hạn dùng trên cả kho nguồn, gom nhiều vị trí (mục 10); các bước sau bước 7 chờ xuất kho xong (mục 10, 11); nhãn SĐT người nhận ghi tên nơi nhận (mục 3).
 
@@ -141,6 +143,33 @@ Chặng 2 giao hàng từ kho trung chuyển đến bưu điện huyện (VNPOST
 - **Giữ lô tự động:** hệ thống tự giữ lô (`hold` + `_allocated`) để đảm bảo không bị xuất cho đơn khác.
 - **Tổng lô phải bằng số lượng:** tổng số lượng các lô chọn cho mỗi dòng phải bằng số lượng yêu cầu.
 - **Một dòng nhiều lô:** nếu một sản phẩm lấy từ nhiều lô, hệ thống tự tách thành nhiều dòng XECA (mỗi dòng 1 lô).
+
+### 4.1. Kiểm người nhận tại bưu điện, nhập đè (gói 2.0.0)
+
+Phiếu xuất kho XECA in ở bước 17 bắt buộc có đủ **tên bưu điện, địa chỉ, họ tên người nhận, số điện thoại**. Lilog kiểm ngay khi tạo
+lệnh giao chặng 2 để không phải sửa sau.
+
+1. Ở **Chặng 2**, chọn một phiếu xuất kho trong bảng **Phiếu xuất kho**.
+2. Khối **Người nhận tại bưu điện** hiện:
+   - điểm giao và địa chỉ;
+   - họ tên, số điện thoại **theo phiếu / danh mục khách hàng**;
+   - **Sẽ gửi XECA**: họ tên, số điện thoại sẽ dùng.
+3. Nếu có lỗi (ô trống, giá trị giữ chỗ như "Không có", "N/A", "0", hoặc số điện thoại sai: phải 9–11 chữ số, không phải một chữ số
+   lặp lại như `0000000000`):
+   - **khung đỏ** — đang bật chặn: không tạo được lệnh;
+   - **khung vàng** — chưa bật chặn: vẫn tạo được, nhưng XECA sẽ không in được phiếu xuất kho tới khi sửa.
+4. Sửa ngay bằng cách **nhập đè** vào ô *Họ tên người nhận* / *Số điện thoại*. Số điện thoại được phép có dấu cách, dấu chấm, dấu gạch,
+   `+84` — hệ thống tự chuẩn hoá.
+   - Giá trị nhập đè **chỉ ghi vào vận đơn**, không sửa danh mục khách hàng. Muốn sửa lâu dài thì sửa danh mục khách hàng.
+   - Lịch sử vận đơn ghi dòng *"XECA: nhập đè người nhận khi tạo lệnh giao"* kèm người nhập, giá trị trước và sau.
+5. Nhấn **"Tạo và gửi XECA"**.
+
+**Cấu hình** (Hệ thống → Cài đặt, nhóm `integ.xeca`):
+
+| Thiết lập | Ý nghĩa | Mặc định |
+|---|---|---|
+| `integ.xeca.invalid_values` | Các giá trị coi như trống, phân cách bằng dấu `\|`. Giữ giống thiết lập `xeca-khovan.print.invalid_values` bên XECA | `Không có\|Không\|0\|N/A\|-\|.` |
+| `integ.xeca.block_invalid_drop` | `true` = không cho tạo lệnh khi người nhận sai; `false` = chỉ cảnh báo | `false` — bật sau khi BTCOM sửa xong danh mục khách hàng |
 
 ---
 

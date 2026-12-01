@@ -20,6 +20,8 @@ config/runtime.js
 # Cấu hình thử ở máy (DB *_test, bộ giả lập Lilog) — có mật khẩu cục bộ, không đóng vào image
 config/xeca-test.js
 config/lilog-sim.js
+# Gói integ-xeca (worktree của kho integ-XECA, chỉ để chạy giả lập Lilog ở máy) — gắn vào vùng chứa lúc chạy
+packages/integ-xeca
 
 # Dữ liệu chạy — giữ bằng volume, không đóng vào image
 media

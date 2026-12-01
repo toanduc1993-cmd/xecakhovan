@@ -3,7 +3,15 @@ block vars
   - var title = "Biên bản chênh lệch"
 block main
   //- YCBS-01 §7.3: biên bản điện tử — in từ trình duyệt (Ctrl+P / Lưu PDF) khi cần, có mã biên bản.
-  .kt-portlet
+  //- YCBS-03 gói A: cùng phông Tinos với phiếu xuất kho và tờ khai (tệp phông phục vụ từ mô-đun, index.js kv-font).
+  style.
+    @font-face { font-family: 'Tinos'; font-weight: 400; font-style: normal; src: url('/admin/xeca-khovan/fonts/Tinos-Regular.ttf') format('truetype'); }
+    @font-face { font-family: 'Tinos'; font-weight: 700; font-style: normal; src: url('/admin/xeca-khovan/fonts/Tinos-Bold.ttf') format('truetype'); }
+    @font-face { font-family: 'Tinos'; font-weight: 400; font-style: italic; src: url('/admin/xeca-khovan/fonts/Tinos-Italic.ttf') format('truetype'); }
+    @font-face { font-family: 'Tinos'; font-weight: 700; font-style: italic; src: url('/admin/xeca-khovan/fonts/Tinos-BoldItalic.ttf') format('truetype'); }
+    .kv-bbcl, .kv-bbcl * { font-family: 'Tinos', 'Times New Roman', serif !important; }
+    @media print { .kv-bbcl .kt-portlet__head-toolbar { display: none; } }
+  .kt-portlet.kv-bbcl
     .kt-portlet__head
       .kt-portlet__head-label
         h3.kt-portlet__head-title Biên bản chênh lệch #{doc.no}
