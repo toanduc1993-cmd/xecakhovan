@@ -42,6 +42,11 @@ const RULES = [
     {id: 'returned_1d', working: true, limit_ms: DAY_WORK, targets: ['btcom', 'xeca'],
         applies: r => r.leg === LEG.SN_TO_POST && r.status === S.RETURNED,
         text: 'Hàng trả về kho 1 ngày làm việc chưa có quyết định của BTCOM (hạn 02 ngày làm việc — D10)'},
+    // Đối tác từ chối quá 02 ngày làm việc chưa được huỷ / gửi lại trên Lilog: nhắc BTCOM + XECA mỗi ngày làm việc một lần (YCBS-03 Gói H,
+    // quyết định 5). Lilog gửi lại -> "Chờ xác nhận", huỷ -> "Đã huỷ": không còn ở rejected nên tự dừng.
+    {id: 'rejected_daily', working: true, limit_ms: 2 * DAY_WORK, targets: ['btcom', 'xeca'], daily: true,
+        applies: r => r.status === S.REJECTED,
+        text: 'Đơn bị đối tác từ chối quá 02 ngày làm việc chưa được huỷ hoặc gửi lại — BTCOM xử lý trên Lilog (Vận chuyển → XECA → Vận đơn gửi XECA)'},
     // Thiếu hạn dùng sau nhập kho: nhắc nhóm BTCOM hằng ngày tới khi Lilog báo lại (YCBS-01 §5.5).
     {id: 'missing_expiry_daily', working: false, limit_ms: 0, targets: ['btcom', 'xeca'], daily: true,
         applies: r => r.leg === LEG.HN_TO_SN && r.status === S.CLOSED && Number(r.missing_expiry_lines) > 0,
@@ -63,8 +68,14 @@ function evaluate(req, now, holidays){
     for (const rule of RULES){
         if (!rule.applies(req)) continue;
         if (rule.daily){
-            // Nhắc trong giờ làm việc, mỗi ngày một lần.
+            // Nhắc trong giờ làm việc, mỗi ngày một lần; có limit_ms thì chỉ từ khi quá hạn (vd 02 ngày làm việc kể từ lúc vào trạng thái).
             if (!calendar.isWorkingDay(now, holidays) || now.getHours() < calendar.WORK_START_H || now.getHours() >= calendar.WORK_END_H) continue;
+            if (rule.limit_ms > 0){
+                const since = new Date(rule.since ? rule.since(req) : statusAt(req));
+                if (Number.isNaN(since.getTime())) continue;
+                const elapsed = rule.working ? calendar.workingMsBetween(since, now, holidays) : now.getTime() - since.getTime();
+                if (elapsed < rule.limit_ms) continue;
+            }
             due.push({rule: rule.id, milestone: `day-${vnDay(now)}`, text: rule.text, targets: rule.targets});
             continue;
         }
@@ -80,7 +91,7 @@ function evaluate(req, now, holidays){
 }
 
 const SLA_STATUSES = [...new Set([S.WAITING_CONFIRM, S.CONFIRMED, S.SCHEDULED, S.HN_ACCEPTED, S.PICKED_UP, S.AWAITING_HANDOVER,
-    S.IN_TRANSIT, S.COMPLETED, S.RETURNED, S.CLOSED])];
+    S.IN_TRANSIT, S.COMPLETED, S.RETURNED, S.CLOSED, S.REJECTED])];
 
 // Tương thích tên cũ: workingMsBetween không ngày lễ.
 const workingMsBetween = (start, end) => calendar.workingMsBetween(start, end);

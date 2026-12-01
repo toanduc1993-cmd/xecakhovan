@@ -434,6 +434,8 @@ async function act(db, user, id, action, input = {}, ctx = {}){
         await client.query('COMMIT');
         post.notify = {request_id: id, code: updated.code, leg: updated.leg, step: def.step, action,
             from_status: req.status, to_status: toStatus, actor: user.username,
+            // YCBS-03 Gói H (quyết định 6): tin từ chối kèm mã vận đơn Lilog và lý do.
+            source_code: updated.source_code || undefined, reason: input.reason || undefined,
             diff: cpLines.filter(l => l.reason).length,
             flags: {expired: cpLines.filter(l => l.stock_in_status === 'expired').length,
                 damaged: cpLines.filter(l => l.stock_in_status === 'damaged').length,

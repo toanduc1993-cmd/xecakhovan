@@ -405,3 +405,19 @@ describe('checkPhotos', () => {
         assert.ok(sm.checkPhotos(ten.concat([{url: '/x'}])).some(e => /Tối đa 10/.test(e)));
     });
 });
+
+describe('YCBS-03 Gói H — sự kiện rejected gửi Lilog có lý do (tài liệu yêu cầu mục 4.4 việc 1)', () => {
+    const {envelope} = require('../lib/transition');
+    for (const leg of [1, 2]){
+        it(`should require a reason to reject (leg ${leg}) and put it in the rejected event`, () => {
+            const def = sm.ACTIONS[`${leg}:reject`];
+            assert.equal(def.event, 'transport_request.rejected');
+            assert.ok(def.guard({}, {}).errors.length > 0, 'thiếu lý do thì không từ chối được');
+            assert.deepEqual(def.guard({}, {reason: 'Kho không đủ xe'}).errors, []);
+            const e = envelope(def.event, {code: 'KV2-1', source_system: 'lilog-btcom', source_id: '8', leg}, {step: def.step, to_status: 'rejected',
+                server_time: '2026-12-01T03:00:00Z', actor: 'demo.vanhanh-doitac', reason: 'Kho không đủ xe'}, [], new Map(), 1, '');
+            assert.equal(e.payload.reason, 'Kho không đủ xe');
+            assert.equal(e.payload.status, 'rejected');
+        });
+    }
+});

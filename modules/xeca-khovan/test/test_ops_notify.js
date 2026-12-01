@@ -229,3 +229,27 @@ describe('Thông báo — kèm ngày giờ đã chốt', () => {
         assert.equal(p.body, 'Cần làm: Nhận việc — Nhận tại bến: 09:00 16/10/2026 · Tài xế XECA có mặt tại bến: 08:30 16/10/2026');
     });
 });
+
+describe('YCBS-03 Gói H — đối tác từ chối: báo ngay nhóm BTCOM và nhóm XECA, kèm mã vận đơn, mã yêu cầu, lý do (quyết định 6)', () => {
+    const {targetsFor} = require('../lib/notifier');
+
+    it('should send the reject message to the BTCOM group too, with the Lilog waybill code and the reason', () => {
+        const n = {code: 'KV2-261201-00125', step: 15, action: 'reject', to_status: 'rejected', actor: 'demo.vanhanh-doitac',
+            source_code: 'VD9', reason: 'Kho không đủ xe ngày này'};
+        assert.deepEqual(targetsFor(n), ['xeca', 'hub', 'btcom']);
+        const msg = formatMessage(n, {partner: 'Sao Nghệ', name: 'Kho Nghi Lộc'});
+        assert.match(msg, /KV2-261201-00125/);
+        assert.match(msg, /Sao Nghệ từ chối/);
+        assert.match(msg, /Vận đơn Lilog: VD9/);
+        assert.match(msg, /Lý do: Kho không đủ xe ngày này/);
+    });
+
+    it('should carry the code and reason in the 2-working-day reminder, and not change other messages', () => {
+        const r = formatMessage({code: 'KV1-1', step: 0, action: 'sla', to_status: 'rejected', actor: 'system', rule: 'rejected_daily',
+            sla: 'Đơn bị đối tác từ chối quá 02 ngày làm việc', source_code: 'VD12', reason: 'Sai ngày'});
+        assert.match(r, /Vận đơn Lilog: VD12\nLý do: Sai ngày/);
+        const other = formatMessage({code: 'KV1-1', step: 3, action: 'confirm', to_status: 'confirmed', actor: 'x', source_code: 'VD1', reason: 'y'});
+        assert.doesNotMatch(other, /Vận đơn Lilog|Lý do/);
+        assert.deepEqual(targetsFor({action: 'confirm', to_status: 'confirmed'}), ['xeca', 'hub']);
+    });
+});

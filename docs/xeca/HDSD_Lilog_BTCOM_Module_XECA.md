@@ -1,6 +1,6 @@
 # HƯỚNG DẪN SỬ DỤNG — MODULE XECA TRÊN LILOG BTCOM
 
-**Phiên bản:** 1.2 · **Ngày:** 01/12/2026 · gói `@liberico-ai/integ-xeca` 2.0.0
+**Phiên bản:** 1.3 · **Ngày:** 01/12/2026 · gói `@liberico-ai/integ-xeca` 2.0.0
 
 **Mới trong bản 1.2:** chặng 2 kiểm người nhận tại bưu điện trước khi tạo lệnh giao, nhập đè họ tên và số điện thoại ngay trên màn hình (mục 4.1).
 
@@ -67,6 +67,19 @@ Ngoài quyền XECA, người dùng còn cần các quyền Lilog tiêu chuẩn:
 - `wh_inv_ship` tại kho trung chuyển (giữ lô chặng 2).
 - `tp_create_torder`, `tp_status_20` (tạo và chuyển trạng thái vận đơn).
 - Được gán chủ hàng BTCOM (`wh.storer.user`).
+
+### Quyền của thủ kho kho tổng ("Xuất kho XECA", "In tờ khai" — bước 7)
+
+Thủ kho cần **đủ cả bốn** (kiểm trên bộ giả lập 01/12/2026):
+
+| Cần có | Ở đâu | Thiếu thì màn hình hiện gì |
+|---|---|---|
+| Quyền xem `integ_xeca_view` | Vai trò Lilog | Không mở được trang "Vận đơn gửi XECA" |
+| Quyền **"XECA - Xuất kho, in tờ khai"** (`integ_xeca_ship`) | Vai trò Lilog | Không có nút "Xuất kho XECA", "In tờ khai", "Nhập lại phần chênh", "Gửi lại lô / HSD"; dòng vận đơn chặng 1 đã xác nhận hiện ghi chú *Xuất kho, in tờ khai: cần quyền «XECA - Xuất kho, in tờ khai»*. Gọi thẳng đường dẫn tờ khai: "Access denied!" |
+| Được gán **chủ hàng** của vận đơn | Chủ hàng → người dùng (`wh.storer.user`) | Bấm nút: "Bạn không được gán chủ hàng của vận đơn này" |
+| Quyền **xuất kho** (`wh_inv_ship`) tại **kho tổng** (kho nguồn của phiếu chuyển kho) | Kho → người dùng kho, vai trò có `wh_inv_ship` | Bấm "Xuất kho XECA": *Bạn không có quyền Xác nhận ship tại kho HN (…) — nhờ quản trị gán tài khoản vào kho này với vai trò có quyền xuất kho*. Không có gì bị trừ tồn |
+
+**Khi nào bấm "Xuất kho XECA":** nút chỉ có ở vận đơn **chặng 1** trong thẻ "Đã xác nhận" (chặng 2 không có nút này — xuất kho chặng 2 do XECA làm ở bước 17). XECA chỉ nhận báo xuất kho khi **tài xế XECA đã nhận việc (bước 6)**, tức là sau khi tài xế đối tác chốt lịch (bước 4) và Vận hành XECA phân công tài xế XECA (bước 5). Bấm sớm hơn thì Lilog đã xuất kho nhưng XECA từ chối báo xuất kho; khi tài xế XECA đã nhận việc, bấm "Gửi lại" để gửi lại báo xuất kho rồi mới "In tờ khai". Tờ khai cấp được khi kho trung chuyển đã khai đủ thông tin bên nhận (tên, mã số thuế / số định danh, điện thoại) trên XECA.
 
 ---
 
@@ -177,18 +190,31 @@ lệnh giao chặng 2 để không phải sửa sau.
 
 **Đường dẫn:** Vận chuyển → XECA → Vận đơn gửi XECA
 
-### Danh sách vận đơn XECA
+### Danh sách vận đơn XECA — bốn thẻ (gói 2.0.0, YCBS-03 Gói H)
 
-Màn hình hiển thị tất cả vận đơn có đơn vị vận chuyển XECA:
+Danh sách chia theo trạng thái phía XECA, mỗi thẻ có số đếm. Mở trang thì vào thẻ **Đã xác nhận**.
+
+| Thẻ | Gồm vận đơn |
+|---|---|
+| Chờ đối tác xác nhận | XECA đã nhận, đối tác chưa xác nhận (kể cả đơn vừa gửi lại sau khi bị từ chối — có dòng "Lần trước bị từ chối: …") |
+| Đối tác từ chối | Đối tác đã từ chối — có lý do và thời điểm từ chối |
+| Đã xác nhận | Đối tác đã xác nhận và mọi bước sau đó |
+| Chưa gửi / đã huỷ | Vận đơn nháp, gửi lỗi, đã huỷ — không tính vào ba thẻ trên |
+
+Đơn chờ xác nhận và đơn bị từ chối **không** được coi là đang vận chuyển. Bộ lọc chặng / "Đang lỗi gửi" áp trong thẻ đang chọn.
 
 | Cột | Mô tả |
 |---|---|
-| Mã vận đơn | Mã vận đơn Lilog |
-| Mã XECA | Mã yêu cầu bên XECA (VD: `KV1-261001-00001`) |
+| Vận đơn | Mã vận đơn Lilog (và mã nhóm đơn chặng 1) |
 | Chặng | 1 hoặc 2 |
-| Trạng thái XECA | Trạng thái hiện tại trên XECA (chờ xác nhận, đang giao, hoàn tất…) |
-| Trạng thái vận đơn | Trạng thái phiếu trên Lilog (DRAFT, READY, PICKED, COMPLETED…) |
-| Lỗi | Hiển thị lỗi nếu gửi XECA thất bại |
+| Phiếu kho | Mã phiếu kho |
+| Mã XECA | Mã yêu cầu bên XECA (VD: `KV1-261001-00001`) |
+| Trạng thái XECA | Tên trạng thái giống trên XECA (VD "Chờ Sao Nghệ xác nhận", "Sao Nghệ từ chối", "Đã nhập kho Sao Nghệ") |
+| Xuất kho | Chặng 1: đã xuất kho XECA lần mấy |
+| Lỗi gần nhất | Lỗi gửi / nhận sự kiện |
+
+**"Xuất kho XECA", "In tờ khai"** chỉ có ở đơn **đã xác nhận**. Đơn chưa xác nhận bấm (hoặc gọi thẳng) đều bị chặn với thông báo "Đối tác chưa
+xác nhận" (đơn bị từ chối: "Đối tác đã từ chối: <lý do>"); tồn kho không đổi.
 
 ### Chi tiết vận đơn
 
@@ -202,20 +228,25 @@ Nhấn vào vận đơn để xem chi tiết:
 
 ## 6. Xử lý khi đối tác từ chối
 
-Khi vận hành đối tác (Sao Nghệ) **từ chối** yêu cầu (bước 3 hoặc bước 15), Lilog nhận sự kiện `transport_request.rejected`:
+Khi vận hành đối tác **từ chối** yêu cầu (bước 3 hoặc bước 15):
 
-1. Hệ thống ghi lịch sử vận đơn và gửi **thông báo** cho người tạo vận đơn.
-2. Trạng thái XECA chuyển thành `rejected`.
-3. Thông báo hiện lý do từ chối của đối tác.
+1. Vận đơn sang thẻ **Đối tác từ chối**, hiện lý do và thời điểm.
+2. Lilog ghi lịch sử vận đơn và thông báo người phụ trách kho nguồn.
+3. XECA báo ngay nhóm Telegram BTCOM và nhóm XECA (mã yêu cầu, mã vận đơn Lilog, lý do). Quá **02 ngày làm việc** chưa huỷ / gửi lại thì
+   nhắc hai nhóm này mỗi ngày làm việc một lần.
 
-### Cách xử lý
+### Cách xử lý — ba nút trên dòng vận đơn (quyền "XECA - Tạo yêu cầu", được gán chủ hàng của vận đơn)
 
-1. Xem lý do từ chối trên trang **Vận đơn gửi XECA**.
-2. Sửa thông tin vận đơn (số lượng, dòng hàng, ngày…) nếu cần.
-3. Chuyển vận đơn về **Nháp** (DRAFT).
-4. Sửa xong, chuyển lại **Sẵn sàng** (READY).
-5. Hệ thống tự gửi `transport_request.updated` sang XECA.
-6. Trên XECA, yêu cầu quay lại trạng thái *Chờ đối tác xác nhận* để đối tác duyệt lại.
+| Nút | Làm gì |
+|---|---|
+| **Huỷ** | Huỷ vận đơn (về Nháp rồi Huỷ), XECA đóng đơn. Lô đang giữ được **nhả** (lệnh khác giữ được). Phiếu do màn "Tạo yêu cầu XECA" tạo thì **huỷ cả phiếu**; lệnh tạo từ phiếu xuất kho có sẵn thì **giữ phiếu** (tạo lệnh giao khác từ phiếu đó được). Lý do huỷ không bắt buộc |
+| **Sửa và gửi lại** | Vận đơn về **Nháp**, **giữ lô**, mở form vận đơn để sửa (ngày, ghi chú, người nhận…). Sửa xong quay lại bấm **Thử lại**: chuyển Sẵn sàng và gửi lại XECA; đơn về "Chờ đối tác xác nhận" |
+| **Gửi lại không sửa** | Gửi lại nguyên vận đơn (vd đã thống nhất lại qua điện thoại). **Bắt buộc lý do**; lý do ghi vào lịch sử vận đơn và gửi kèm sang XECA |
+
+Mọi thao tác ghi lịch sử vận đơn (người làm, lý do). Nút "Gửi lại" chung không dùng được cho đơn bị từ chối.
+
+**Huỷ bị dừng giữa chừng** (mất mạng, lỗi quyền…): bấm **Huỷ** lần nữa — hệ thống làm tiếp bước còn thiếu, bỏ qua bước đã xong. Vận đơn đã
+huỷ mà còn giữ lô hiện ở thẻ "Chưa gửi / đã huỷ" với dòng đỏ "Còn giữ lô — bấm Huỷ để nhả".
 
 ---
 
