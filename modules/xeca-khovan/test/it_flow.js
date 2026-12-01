@@ -91,6 +91,8 @@ before(async () => {
     await db.pool.query(`TRUNCATE kv_hub_user, kv_inbox, kv_outbox, kv_checkpoint_line, kv_checkpoint, kv_request_line, kv_request, kv_trip,
         kv_document_print, kv_document_file, kv_document, kv_charge, kv_alert, kv_statement_feedback, kv_statement, kv_tariff CASCADE`);
     await db.pool.query("DELETE FROM res_setting WHERE id = 'xeca-khovan.app.min_version'");
+    // YCBS-03 Gói H phương án A: bộ kiểm thử giả định gửi sự kiện tài xế đang TẮT (mặc định); DB thử có thể đang bật cho bộ giả lập.
+    await db.pool.query("DELETE FROM res_setting WHERE id = 'xeca-khovan.lilog.driver_events'");
     await billing.ensureDefaultTariffs(db.pool);
     await db.pool.query(`DELETE FROM wh_storer_user; DELETE FROM account WHERE username LIKE 'it\\_%'; DELETE FROM tp_driver; DELETE FROM wh_storer WHERE code IN ('BTCOM','OTHER');`);
     for (const code of ['BTCOM', 'OTHER']){
