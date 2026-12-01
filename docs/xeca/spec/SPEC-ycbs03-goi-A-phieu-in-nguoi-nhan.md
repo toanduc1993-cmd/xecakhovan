@@ -210,3 +210,11 @@ Cách sửa trong mô-đun:
   chuỗi "45.000", `receiver_contact` ghép) — trước đây in lại phiếu cũ bằng mẫu mới sẽ trống Giá, Tiền, người nhận.
 - Chân trang chiếm lề dưới (lề 1,4 cm, chân trang cách mép 0,5 cm): 15 dòng vẫn vừa một trang mỗi liên; 16 dòng sang trang 2, khối chữ ký
   đi cùng 3 dòng hàng cuối (mục 11).
+
+## 13. Tổng số trang theo liên, khối lượng có dấu chấm phân cách nghìn (góp ý 01/12/2026, lần 4)
+
+- **"Trang x/y" trong từng liên:** được duyệt sửa thêm bộ in của lõi (thêm 10 dòng, commit riêng): tuỳ chọn mẫu in
+  `read_options.copy_page_total` (mặc định tắt) — sau khi nhân liên, thay `&N` trong chân trang mỗi sheet bằng số trang của sheet đó
+  (`getPrintingPageBreaks`). Chân trang hai mẫu: `&"Tinos,Regular"&9&A · Trang &P/&N`; `READ_OPTIONS` của cả hai mẫu bật tuỳ chọn.
+  Mẫu không bật: `&N` vẫn là tổng cả tệp như trước (đối chiếu bộ in cũ / mới: giống hệt). Thay cho phần "chưa làm được" ở mục 12.
+- **Khối lượng:** như số lượng — `vnQty` / `qtyCell`, cột mang `INT_FORMAT` ("1.250,5", "1.250"); ô tổng ghi nguyên chuỗi.

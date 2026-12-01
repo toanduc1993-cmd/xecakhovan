@@ -28,11 +28,12 @@ const FOOTER_LAST_ROW = 23; // hàng cuối của khối cuối phiếu (tên ng
 // Định dạng số có điều kiện: in dấu chấm phân cách nghìn như chữ. Bộ in của lõi đổi chuỗi "45.000" thành số 45 (lỗi in Giá trước
 // YCBS-03), nên Giá / Tiền của dòng hàng truyền số nguyên đồng (lib/px.js); từ 1 tỷ đồng truyền sẵn chuỗi có dấu chấm.
 const VND_FORMAT = '[>=1000000]#\\.000\\.000;[>=1000]#\\.000;0';
-// Số lượng nguyên cũng in dấu chấm phân cách nghìn ("1.396" — góp ý 01/12/2026 mục 2); số lẻ là chuỗi "1.396,5" (lib/tokhai.js qtyCell).
+// Số lượng, trọng lượng nguyên in dấu chấm phân cách nghìn ("1.396" — góp ý 01/12/2026); số lẻ là chuỗi "1.396,5" (lib/tokhai.js qtyCell).
 const QTY_FORMAT = VND_FORMAT;
-// Chân trang mọi trang (góp ý 01/12/2026 mục 1): tên sheet = "<mã phiếu> · Liên n" (lib/px.js copies), số trang đánh lại từ 1 mỗi liên.
+// Chân trang mọi trang (góp ý 01/12/2026 mục 1): tên sheet = "<mã phiếu> · Liên n" (lib/px.js copies), số trang đánh lại từ 1 mỗi liên;
+// &N = tổng số trang của liên nhờ tuỳ chọn copy_page_total của bộ in (READ_OPTIONS).
 // Phông Tinos ghi rõ (thiếu thì Aspose dùng phông mặc định, PDF có phông khác Tinos).
-const FOOTER = '&"Tinos,Regular"&9&A · Trang &P';
+const FOOTER = '&"Tinos,Regular"&9&A · Trang &P/&N';
 
 /** Chỉ số cột (0..) -> chữ cột Excel. */
 function col(i){
@@ -47,7 +48,7 @@ const TABLE = [
     ['code', 'Mã hàng hoá', 2, 3, {shrink: true}],
     ['name', 'Tên hàng hoá', 5, 14, {shrink: true}],
     ['packs', 'Số kiện hàng', 19, 4, {shrink: true}],
-    ['weight_kg', 'Trọng lượng (kg)', 23, 3, {right: true}],
+    ['weight_cell', 'Trọng lượng (kg)', 23, 3, {right: true, number: QTY_FORMAT}],
     ['unit', 'ĐVT', 26, 2, {center: true, shrink: true}],
     ['qty_cell', 'Số lượng', 28, 3, {right: true, number: QTY_FORMAT}],
     ['price_cell', 'Giá', 31, 3, {right: true, number: VND_FORMAT}],
@@ -77,7 +78,7 @@ const DEFINITION = [
     {cell: `${col(FIELD_LABEL_SPAN)}8`, value: 'receiver_name', format: '{}'},
     {cell: `${col(FIELD_LABEL_SPAN)}9`, value: 'receiver_phone', format: '{}'},
     {cell: `${col(FIELD_LABEL_SPAN)}10`, value: 'description'},
-    {cell: at('packs', TOTAL_ROW), value: 'total_packs'}, {cell: at('weight_kg', TOTAL_ROW), value: 'total_weight', format: '{}'},
+    {cell: at('packs', TOTAL_ROW), value: 'total_packs'}, {cell: at('weight_cell', TOTAL_ROW), value: 'total_weight', format: '{}'},
     {cell: at('qty_cell', TOTAL_ROW), value: 'total_qty', format: '{}'}, {cell: at('amount_cell', TOTAL_ROW), value: 'total_amount', format: '{}'},
     {cell: `${col(6)}16`, value: 'total_words'},
     {cell: `${col(2 * SIGN_SPAN)}${FOOTER_LAST_ROW}`, value: 'prepared_by'},
@@ -89,7 +90,7 @@ const DEFINITION = [
  * tên người lập) không đủ chỗ trên trang chứa dòng Tổng thì ngắt trang sao cho khối đó đi cùng 3 dòng hàng cuối và dòng Tổng.
  * install() ghi vào res_printable.read_options của mẫu mặc định.
  */
-const READ_OPTIONS = {keep_footer: {lines: `A${ITEMS_ROW}`, last_row: FOOTER_LAST_ROW, min_lines: 3}};
+const READ_OPTIONS = {keep_footer: {lines: `A${ITEMS_ROW}`, last_row: FOOTER_LAST_ROW, min_lines: 3}, copy_page_total: true};
 
 function build(Cell, out = FILE){
     const {TextAlignmentType, BorderType, CellBorderType, Color, PaperSizeType, PageOrientationType} = Cell;
@@ -153,7 +154,7 @@ function build(Cell, out = FILE){
     // Dòng tổng: "Tổng" gộp STT + Mã + Tên; các ô số căn phải.
     tableCell(TOTAL_ROW, 0, TABLE[3][2], 'Tổng', {bold: true, center: true});
     for (const [key, , start, span] of TABLE.slice(3)){
-        const sum = {packs: {center: true}, weight_kg: {right: true}, qty_cell: {right: true}, amount_cell: {right: true}}[key];
+        const sum = {packs: {center: true}, weight_cell: {right: true}, qty_cell: {right: true}, amount_cell: {right: true}}[key];
         tableCell(TOTAL_ROW, start, span, sum ? '' : undefined, Object.assign({bold: true}, sum || {}));
     }
     put(16, 0, 6, 'Số tiền bằng chữ:', {bold: true});

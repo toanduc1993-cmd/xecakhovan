@@ -146,13 +146,14 @@ const qtyCell = n => (Number.isInteger(round3(n)) && Math.abs(round3(n)) < 1e9 ?
 
 /**
  * Dữ liệu in: bản chụp + dòng "BẢN IN LẠI LẦN n" khi in lại + số lượng / khối lượng (tính lúc in, nên tờ khai đã cấp trước
- * đây in lại cũng đúng định dạng; bản chụp giữ nguyên số). Số lượng có dấu chấm phân cách nghìn; khối lượng không.
+ * đây in lại cũng đúng định dạng; bản chụp giữ nguyên số). Số lượng và khối lượng có dấu chấm phân cách nghìn (góp ý 01/12/2026).
  */
 function printData(doc, printNo){
     const d = doc.data || {};
+    const noWeight = l => l.weight_kg === '' || l.weight_kg == null;
     const lines = (d.lines || []).map(l => Object.assign({}, l, {qty_text: vnQty(l.qty), qty_cell: qtyCell(l.qty),
-        weight_text: l.weight_kg === '' || l.weight_kg == null ? '' : vnNum(l.weight_kg)}));
-    return Object.assign({id: doc.id, code: doc.no}, d, {lines, total_qty_text: vnQty(d.total_qty), total_weight_text: vnNum(d.total_weight),
+        weight_text: noWeight(l) ? '' : vnQty(l.weight_kg), weight_cell: noWeight(l) ? '' : qtyCell(l.weight_kg)}));
+    return Object.assign({id: doc.id, code: doc.no}, d, {lines, total_qty_text: vnQty(d.total_qty), total_weight_text: vnQty(d.total_weight),
         reprint_text: printNo > 1 ? `BẢN IN LẠI LẦN ${printNo - 1}` : ''});
 }
 

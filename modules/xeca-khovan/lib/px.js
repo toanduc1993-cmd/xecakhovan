@@ -3,7 +3,7 @@
  * Liên 1 bưu điện giữ, liên 2 đối tác, liên 3 XECA. Không có cột lô, không in QR. Số phiếu = mã phiếu OUT của Lilog.
  */
 const {vndWords} = require('./vnd-words');
-// vnNum (khối lượng), vnQty / qtyCell (số lượng, có dấu chấm phân cách nghìn) — dùng chung với tờ khai (lib/tokhai.js).
+// vnQty / qtyCell (số lượng, khối lượng: dấu chấm phân cách nghìn, dấu phẩy thập phân) — dùng chung với tờ khai (lib/tokhai.js).
 const {vnTime, vnDate, vnNum, vnQty, qtyCell, sheetName} = require('./tokhai');
 const contact = require('./contact');
 
@@ -63,7 +63,7 @@ function buildPx(p){
         // Cột "Mã vụ việc" đã bỏ (quyết định 01/12/2026). qty / weight_kg in dạng chữ theo kiểu Việt Nam; ô in tính lại ở printData.
         return {
             index: i + 1, code: l.product_code, name: l.product_name, unit: l.unit || '', qty_value: qty, qty: vnQty(qty), qty_cell: qtyCell(qty),
-            packs: packText(qty, l.pack_size, l.unit) || '', weight_value: round3(l.weight), weight_kg: vnNum(l.weight),
+            packs: packText(qty, l.pack_size, l.unit) || '', weight_value: round3(l.weight), weight_kg: vnQty(l.weight), weight_cell: qtyCell(l.weight),
             price: vnd(l.unit_price), amount: vnd(amount), price_cell: vndCell(l.unit_price), amount_cell: vndCell(amount),
             amount_value: amount, expired_date: vnDate(l.expired_date),
         };
@@ -85,7 +85,7 @@ function buildPx(p){
         description: `Xuất trước đơn hàng ${p.req.v4_order_code || ''} cho ${drop.name || ''}`.replace(/\s+/g, ' ').trim(),
         lines: items,
         total_qty: vnQty(items.reduce((s, i) => s + i.qty_value, 0)),
-        total_weight: vnNum(items.reduce((s, i) => s + i.weight_value, 0)),
+        total_weight: vnQty(items.reduce((s, i) => s + i.weight_value, 0)),
         total_packs: totalPacks,
         total_amount: vnd(total),
         total_value: total,
@@ -109,7 +109,7 @@ function printData(data, printNo = 1){
         const qty = l.qty_value != null ? Number(l.qty_value) : Number(l.qty) || 0;
         const weight = l.weight_value != null ? Number(l.weight_value) : Number(l.weight_kg) || 0;
         const amount = l.amount_value != null ? Number(l.amount_value) : parseVnd(l.amount);
-        return Object.assign({}, l, {qty_value: qty, qty: vnQty(qty), qty_cell: qtyCell(qty), weight_value: weight, weight_kg: vnNum(weight),
+        return Object.assign({}, l, {qty_value: qty, qty: vnQty(qty), qty_cell: qtyCell(qty), weight_value: weight, weight_kg: vnQty(weight), weight_cell: qtyCell(weight),
             price_cell: vndCell(parseVnd(l.price)), amount_cell: vndCell(amount), amount_value: amount});
     });
     const who = d.receiver_name !== undefined ? {name: d.receiver_name, phone: d.receiver_phone}
@@ -121,7 +121,7 @@ function printData(data, printNo = 1){
         receiver_name: who.name || '', receiver_phone: who.phone ? contact.normalizePhone(who.phone) : '',
         lines,
         total_qty: vnQty(lines.reduce((s, l) => s + l.qty_value, 0)),
-        total_weight: vnNum(lines.reduce((s, l) => s + l.weight_value, 0)),
+        total_weight: vnQty(lines.reduce((s, l) => s + l.weight_value, 0)),
         reprint_text: printNo > 1 ? `BẢN IN LẠI LẦN ${printNo - 1}` : '',
     });
 }
