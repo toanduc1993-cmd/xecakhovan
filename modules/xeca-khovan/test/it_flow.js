@@ -92,7 +92,7 @@ before(async () => {
         kv_document_print, kv_document_file, kv_document, kv_charge, kv_alert, kv_statement_feedback, kv_statement, kv_tariff CASCADE`);
     await db.pool.query("DELETE FROM res_setting WHERE id = 'xeca-khovan.app.min_version'");
     // YCBS-03 Gói H phương án A: bộ kiểm thử giả định gửi sự kiện tài xế đang TẮT (mặc định); DB thử có thể đang bật cho bộ giả lập.
-    await db.pool.query("DELETE FROM res_setting WHERE id IN ('xeca-khovan.lilog.driver_events', 'xeca-khovan.lilog.pickup_shortage_events')");
+    await db.pool.query("DELETE FROM res_setting WHERE id IN ('xeca-khovan.lilog.driver_events', 'xeca-khovan.lilog.pickup_shortage_events', 'xeca-khovan.packs.enabled')");
     await billing.ensureDefaultTariffs(db.pool);
     await db.pool.query(`DELETE FROM wh_storer_user; DELETE FROM account WHERE username LIKE 'it\\_%'; DELETE FROM tp_driver; DELETE FROM wh_storer WHERE code IN ('BTCOM','OTHER');`);
     for (const code of ['BTCOM', 'OTHER']){
@@ -511,6 +511,50 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13,
             assert.equal(c.status, S.CANCELLED);
         } finally {
             await q('DELETE FROM res_setting WHERE id = $1', [shortage.SETTING]);
+        }
+    });
+
+    // YCBS-03 Gói C: số kiện — kiện gom lẻ (Lilog gửi kèm báo xuất kho), b7 / b9 xác nhận nhanh theo kiện, gửi lặp cùng op_id ghi một lần.
+    it('should confirm b7 and b9 by pack count when packs are on, fill line quantities, and record a resent b9 only once', async () => {
+        const packs = require('../lib/packs');
+        const arrive = new Date(pickupAt.getTime() - 60 * 60 * 1000);
+        const r = await model(U.src).ingest(created({source_id: 'VD-1005', source_code: 'VD1005', inventory_id: 1005, inventory_code: 'TRF1005',
+            lines: [{source_line_id: 1, product_code: 'NUOC500', product_name: 'Nước suối 500ml', unit: 'chai', qty: 25, unit_weight: 0.5, pack_size: 12}]}));
+        const id = r.request_id;
+        await act(U.sn_ops, id, 'confirm', {sn_driver: P.sn_drv});
+        await act(U.sn, id, 'schedule', {pickup_time: pickupAt.toISOString()});
+        await act(U.xeca_ops, id, 'assign_hn', {hn_driver: P.hn_drv, hn_arrive_time: arrive.toISOString()});
+        await act(U.sn_ops, id, 'set_receiver', {receiver: {name: 'Anh Tú', phone: '0912345678'}});
+        await q(`INSERT INTO res_setting (id, name, description, module, category, datatype, _value, created_at, updated_at)
+                 VALUES ($1, 'v', '', 'xeca-khovan', 'xeca-khovan', 'string', 'true', NOW(), NOW())`, [packs.SETTING]);
+        try {
+            await act(U.hn, id, 'accept_hn');
+            // Thủ kho nhập 1 kiện gom lẻ khi "Xuất kho XECA" (gói 2.1.0) -> XECA: 25 chai = 2 thùng + 1 chai, tổng 3 kiện.
+            await model(U.src).ingest(env('transport_request.stock_shipped', {source_id: 'VD-1005', inventory_code: 'TRF1005', report_no: 1,
+                shipped_at: new Date().toISOString(), loose_packs: 1, lines: [{source_line_id: '1', lot: 'N1', expired_date: '2027-12-31', qty: 25}]}));
+            const d = await model(U.hn).detail(id);
+            assert.deepEqual([d.packs.enabled, d.packs.expected, Object.values(d.packs.lines)[0], d.packs.modes.pick_up], [true, 3, '2 thùng + 1 chai', 'quick']);
+            await tokhaiApi.issue(db, U.src, {source_id: 'VD-1005', printed_by: 'thukho.ha'}, {render: fakeRender});
+            const tk = (await q("SELECT data FROM kv_document WHERE request = $1 AND kind = 'tokhai'", [id]))[0].data;
+            assert.equal(tk.total_packs, 3, 'tờ khai có tổng số kiện');
+            // b7: khớp 3 kiện, không gửi từng dòng -> hệ thống tự điền 25.
+            await act(U.hn, id, 'pick_up', {packs_received: 3, photos: PHOTOS});
+            const b7 = (await q("SELECT c.meta, cl.qty FROM kv_checkpoint c JOIN kv_checkpoint_line cl ON cl.checkpoint = c.id WHERE c.request = $1 AND c.action = 'pick_up'", [id]))[0];
+            assert.deepEqual([b7.meta.packs, Number(b7.qty)], [{mode: 'quick', expected: 3, received: 3, diff: false}, 25]);
+            const ev = (await q("SELECT payload FROM kv_outbox WHERE request = $1 AND event_type = 'transport_request.picked_up'", [id]))[0].payload;
+            assert.equal(JSON.stringify(ev).includes('packs'), false, 'số kiện không gửi Lilog');
+            await act(U.hn, id, 'request_handover', {reason: 'Chưa cấu hình toạ độ bến'});
+            const code = (await model(U.hn).detail(id)).handover.code;
+            // b9 ngoại tuyến gửi lại hai lần cùng op_id: một mốc.
+            const ctx = {op_id: 'op-goi-c-b9-0001', client_time: new Date().toISOString()};
+            const a = await act(U.sn, id, 'receive_handover', {packs_received: 3, handover_code: code, photos: [PHOTOS[0]]}, ctx);
+            const b = await act(U.sn, id, 'receive_handover', {packs_received: 3, handover_code: code, photos: [PHOTOS[0]]}, ctx);
+            assert.deepEqual([a.status, b.duplicate], [S.HANDED_OVER, true]);
+            assert.equal((await q("SELECT count(*)::int n FROM kv_checkpoint WHERE request = $1 AND action = 'receive_handover'", [id]))[0].n, 1);
+            assert.equal((await q("SELECT count(*)::int n FROM kv_document WHERE request = $1 AND kind = 'bbcl'", [id]))[0].n, 0);
+            assert.equal((await model(U.xeca_ops).detail(id)).packs.expected, 3, 'phải nhận ở b12 = số thực nhận ở b9');
+        } finally {
+            await q('DELETE FROM res_setting WHERE id = $1', [packs.SETTING]);
         }
     });
 

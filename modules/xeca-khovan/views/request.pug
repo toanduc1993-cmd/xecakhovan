@@ -31,6 +31,16 @@ block main
                 b.mr-1 Ngày yêu cầu:
                 | {{r.requested_date ? r.requested_date.slice(0, 10) : ''}} · {{r.total_weight}} kg
                 span.kt-badge.kt-badge--warning.kt-badge--inline.ml-2(v-if="r.leg === 1 && Number(r.total_weight) > 1500") vượt 1.500 kg khoang hàng
+              //- YCBS-03 Gói C: số kiện (lib/packs.js) — chỉ khi bật xeca-khovan.packs.enabled
+              p(v-if="packs && packs.enabled")
+                b.mr-1 Số kiện:
+                span(v-if="packs.missing.length === 0") {{packs.text}}
+                span.kt-font-danger(v-else) Chưa tính được — thiếu quy cách đóng gói: {{packs.missing.join(', ')}}
+                span.kt-font-muted.ml-1(v-if="packs.last_received") · thực nhận gần nhất {{packs.last_received.received}} kiện ({{actionText[packs.last_received.action] || packs.last_received.action}})
+                span.kt-badge.kt-badge--warning.kt-badge--inline.ml-2(v-if="packs.has_rest && packs.loose == null") còn hàng lẻ — chưa nhập kiện gom lẻ
+                div.kt-font-muted(v-if="packs.loose_by || packs.total_by", style="font-size:11px;")
+                  span(v-if="packs.loose_by") Kiện gom lẻ: {{packs.loose}} — {{packs.loose_source === 'lilog' ? 'thủ kho nhập trên Lilog' : packs.loose_by}}
+                  span(v-if="packs.total_by")  · Tổng sửa tay bởi {{packs.total_by}}{{packs.total_reason ? ' — ' + packs.total_reason : ''}}
               p(v-if="r.group_code")
                 b.mr-1 Mã nhóm đơn:
                 | {{r.group_code}}
@@ -73,6 +83,7 @@ block main
                   th Tên
                   th Lô / HSD
                   th(style="text-align:right;") Yêu cầu
+                  th(v-if="packs && packs.enabled") Số kiện
                   th(v-for="s in qtySteps", style="text-align:right;") B{{s}}
               tbody
                 tr(v-for="l in lines", :key="l.id")
@@ -85,6 +96,9 @@ block main
                     span.kt-badge.kt-badge--danger.kt-badge--inline(v-if="l.stock_in_status === 'damaged'") hỏng — không nhập
                     span.kt-badge.kt-badge--warning.kt-badge--inline(v-if="l.missing_expiry") thiếu HSD
                   td(style="text-align:right;") {{num(l.qty)}}
+                  td(v-if="packs && packs.enabled", style="white-space:nowrap;")
+                    span(v-if="packs.lines[l.id]") {{packs.lines[l.id]}}
+                    span.kt-font-danger(v-else) thiếu quy cách
                   td(v-for="s in qtySteps", style="text-align:right;", :title="stepLine(s, l.id).reason || ''")
                     span(:class="{'kt-font-danger kt-font-bold': stepLine(s, l.id).reason}") {{stepLine(s, l.id).qty === undefined ? '—' : num(stepLine(s, l.id).qty)}}
                     div.kt-font-muted(v-if="stepLine(s, l.id).lot || stepLine(s, l.id).expired_date", style="font-size:11px; white-space:nowrap;")
@@ -259,6 +273,21 @@ block main
               input.form-control(v-model="newTrip.note")
             button.btn.btn-sm.btn-brand.mr-2(:disabled="busy", @click="createTrip") Tạo chuyến
             button.btn.btn-sm.btn-light(@click="newTrip.open = false") Đóng
+          //- YCBS-03 Gói C: kiện gom lẻ (b7 chặng 1 / b17 chặng 2), tổng số kiện sửa tay (b17), số kiện thực nhận (b12)
+          div(v-if="needs('packs_loose')")
+            .form-group
+              label Số kiện gom hàng lẻ
+              input.form-control(type="number", min="0", step="1", v-model.number="form.input.loose_packs")
+              small.kt-font-muted Số thùng nguyên tính theo quy cách: {{packs ? packs.boxes : 0}}. Tổng = thùng nguyên + kiện gom lẻ.
+          div(v-if="needs('packs_total')")
+            .form-group
+              label Tổng số kiện (để trống = tính theo quy cách)
+              input.form-control(type="number", min="0", step="1", v-model.number="form.input.total_packs")
+              small.kt-font-muted Sửa tổng khác số tính theo quy cách thì phải ghi lý do; hệ thống ghi người sửa.
+          div(v-if="needs('packs_received') && packs && packs.enabled")
+            .form-group
+              label Số kiện thực nhận (phải nhận: {{packs.expected == null ? 'chưa tính được' : packs.expected}})
+              input.form-control(type="number", min="0", step="1", v-model.number="form.input.packs_received")
           div(v-if="needs('lines')")
             table.table.table-sm
               thead
@@ -295,7 +324,8 @@ block script
       assign_hn: 'Phân công tài xế XECA', stock_in: 'Nhập kho trung chuyển', report_weight_diff: 'Báo lệch khối lượng cân mẫu',
       propose_lot_change: 'Đề xuất đổi lô / báo thiếu', assign_trip: 'Gán vào chuyến giao', unassign_trip: 'Gỡ khỏi chuyến',
       print_px: 'In phiếu xuất kho 03 liên', return_to_warehouse: 'Trả về kho', archive: 'Đã nhận 02 liên',
-      receive_copy3: 'XECA đã nhận liên 3', add_note: 'Ghi chú trên đơn'
+      receive_copy3: 'XECA đã nhận liên 3', add_note: 'Ghi chú trên đơn',
+      set_loose_packs: 'Nhập kiện gom lẻ', set_packs: 'Số kiện (kiện gom lẻ, tổng)'
     };
     // Nhãn nhật ký cho thao tác không bấm trên web.
     var LOG_TEXT = {ingest: 'Nhận đơn từ Lilog', dispatch: 'Báo vận hành', source_update: 'BTCOM sửa đơn', source_cancel: 'BTCOM huỷ đơn',
@@ -307,8 +337,11 @@ block script
     var NEEDS = {
       confirm: ['sn_driver', 'receiver'], reassign_sn: ['sn_driver'], set_receiver: ['receiver'], assign_hn: ['hn_driver', 'hn_arrive_time'],
       stock_in: ['lines', 'photos'], propose_lot_change: ['lines', 'photos'], assign_trip: ['trip'],
-      return_to_warehouse: ['lines', 'photos'], report_weight_diff: ['weight', 'photos'], add_note: ['notes']
+      return_to_warehouse: ['lines', 'photos'], report_weight_diff: ['weight', 'photos'], add_note: ['notes'],
+      // YCBS-03 Gói C
+      set_loose_packs: ['packs_loose'], set_packs: ['packs_loose', 'packs_total']
     };
+    NEEDS.stock_in = NEEDS.stock_in.concat(['packs_received']);
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -319,7 +352,7 @@ block script
           received_by_driver: 'Tài xế đã nhận phiếu', two_returned: 'Đã nhận 02 liên', copy3_received: 'XECA đã nhận liên 3',
           pending: 'Chờ tài xế XECA xác nhận', confirmed: 'Đã xác nhận'},
         documents: [], counterpart: null, exchanges: null, docUrl: '#{url("kv-doc")}', bbclUrl: '#{url("kv-bbcl")}',
-        r: {}, lines: [], checkpoints: [], notices: [], hub: null, trip: null, actions: [], driverNames: {}, drivers3pl: [], driversXeca: [], trips: [],
+        r: {}, lines: [], checkpoints: [], notices: [], packs: null, hub: null, trip: null, actions: [], driverNames: {}, drivers3pl: [], driversXeca: [], trips: [],
         tripDrivers: [], newTrip: {open: false, delivery_date: '', driver: null, note: ''},
         form: {action: null, input: {}, hn_arrive_local: ''}, errors: [], busy: false
       },
@@ -353,7 +386,7 @@ block script
         load: function(){
           var vm = this;
           vm.api('detail', [vm.id]).then(function(d){
-            vm.r = d.request; vm.lines = d.lines; vm.checkpoints = d.checkpoints; vm.trip = d.trip; vm.actions = d.actions;
+            vm.r = d.request; vm.lines = d.lines; vm.checkpoints = d.checkpoints; vm.packs = d.packs || null; vm.trip = d.trip; vm.actions = d.actions;
             vm.notices = d.notices || [];
             vm.documents = d.documents || [];
             vm.counterpart = d.counterpart || null;
@@ -425,6 +458,10 @@ block script
           if ((NEEDS[a] || []).indexOf('receiver') >= 0) input.receiver = {name: c.name || '', phone: c.phone || '', note: c.note || ''};
           if (a === 'report_weight_diff') input.weight_report = {product_code: vm.lines.length ? vm.lines[0].product_code : '', sample_qty: null, sample_kg: null};
           if (a === 'assign_trip') vm.loadTrips();
+          // YCBS-03 Gói C: điền sẵn số đang có.
+          if (a === 'set_loose_packs' || a === 'set_packs') input.loose_packs = vm.packs && vm.packs.loose != null ? vm.packs.loose : null;
+          if (a === 'set_packs') input.total_packs = vm.packs && vm.packs.overridden ? vm.packs.total : null;
+          if (a === 'stock_in') input.packs_received = vm.packs && vm.packs.enabled ? vm.packs.expected : null;
           // b5: điền sẵn giờ có mặt = giờ đối tác chốt (b4) − 30 phút.
           vm.form = {action: a, input: input, hn_arrive_local: a === 'assign_hn' ? vm.arriveBefore(30) : '',
             receiver_time_local: c.time ? vm.localInput(c.time) : (vm.r.pickup_time ? vm.localInput(vm.r.pickup_time) : '')};
@@ -470,6 +507,11 @@ block script
           if (src.notes) input.notes = src.notes;
           if (src.photos && src.photos.length) input.photos = src.photos;
           if (src.weight_report) input.weight_report = src.weight_report;
+          // YCBS-03 Gói C: ô để trống = null (kiện gom lẻ: xoá; tổng: bỏ sửa tay); ô số kiện thực nhận để trống thì không gửi.
+          var intOrNull = function(v){ return v === '' || v === null || v === undefined || isNaN(v) ? null : Math.floor(Number(v)); };
+          if (a === 'set_loose_packs' || a === 'set_packs') input.loose_packs = intOrNull(src.loose_packs);
+          if (a === 'set_packs') input.total_packs = intOrNull(src.total_packs);
+          if (a === 'stock_in' && intOrNull(src.packs_received) !== null && this.packs && this.packs.enabled) input.packs_received = intOrNull(src.packs_received);
           if (src.receiver){
             input.receiver = {name: src.receiver.name, phone: src.receiver.phone, note: src.receiver.note,
               time: this.form.receiver_time_local ? new Date(this.form.receiver_time_local).toISOString() : null};

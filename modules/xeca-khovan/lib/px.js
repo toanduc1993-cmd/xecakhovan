@@ -6,6 +6,7 @@ const {vndWords} = require('./vnd-words');
 // vnQty / qtyCell (số lượng, khối lượng: dấu chấm phân cách nghìn, dấu phẩy thập phân) — dùng chung với tờ khai (lib/tokhai.js).
 const {vnTime, vnDate, vnNum, vnQty, qtyCell, sheetName} = require('./tokhai');
 const contact = require('./contact');
+const packs = require('./packs');
 
 const PRINT_CATEGORY = 'xk.printable.px';
 // Ô nhãn liên theo mẫu mặc định (print-templates/phieu-xuat-kho.js — lưới 40 cột, YCBS-03 gói A).
@@ -22,16 +23,8 @@ const vnd = n => String(money(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
  */
 const vndCell = n => (money(n) >= 1e9 ? vnd(n) : money(n));
 
-/** Số kiện: số lượng ÷ quy cách; lẻ ghi "x thùng + y <đơn vị>". Thiếu quy cách -> null. */
-function packText(qty, packSize, unit){
-    const q = Number(qty);
-    const p = Number(packSize);
-    if (!(p > 0)) return null;
-    const boxes = Math.floor(round3(q / p));
-    const rest = round3(q - boxes * p);
-    if (rest <= 0) return `${boxes} thùng`;
-    return boxes > 0 ? `${boxes} thùng + ${vnQty(rest)} ${unit || ''}`.trim() : `${vnQty(rest)} ${unit || ''}`.trim();
-}
+// Số kiện: dùng chung lib/packs.js (YCBS-03 Gói C) — phiếu xuất kho, tờ khai, màn hình, ứng dụng cùng một phép tính.
+const {packText} = packs;
 
 /**
  * Lỗi dữ liệu (chặn in — AC phiếu PX; YCBS-03 §2.2 mục 3): bốn ô bắt buộc của điểm giao không được trống, không được là giá trị
@@ -69,7 +62,9 @@ function buildPx(p){
         };
     });
     const total = items.reduce((s, i) => s + i.amount_value, 0);
-    const totalPacks = items.reduce((s, i, k) => s + (Number(p.lines[k].pack_size) > 0 ? Math.floor(round3(i.qty_value / Number(p.lines[k].pack_size))) : 0), 0);
+    // Tổng số kiện = thùng nguyên + kiện gom lẻ (hoặc tổng vận hành đối tác sửa tay ở b17) — lib/packs.js (YCBS-03 Gói C).
+    const ps = packs.stored(p.req);
+    const totalPacks = packs.summary(p.lines, {loose: ps.loose, total: ps.total}).total;
     const who = contact.splitContact(drop);
     const taxId = String(h.receiver_id_no || '').trim();
     return {

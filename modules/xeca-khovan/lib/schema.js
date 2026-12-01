@@ -44,9 +44,9 @@ const INDEXES = {
     kv_alert: [{columns: ['request', 'rule', 'milestone'], unique: true}, {columns: ['created_at']}],
 };
 
-// Bảng tổng hợp đang có là bản cũ (thiếu cột của YCBS-03 gói B, cách tính từ 01/12/2026) -> sẽ được tạo lại.
+// Bảng tổng hợp đang có là bản cũ (thiếu cột của YCBS-03 gói B, cách tính từ 01/12/2026; thiếu cột số kiện của Gói C) -> sẽ được tạo lại.
 const MV_OUTDATED = `to_regclass('kv_mv_charge_month') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_attribute
-    WHERE attrelid = 'kv_mv_charge_month'::regclass AND attname = 'tokhai_no' AND NOT attisdropped)`;
+    WHERE attrelid = 'kv_mv_charge_month'::regclass AND attname = 'packs' AND NOT attisdropped)`;
 
 /**
  * Một lượt phí -> một dòng cho mỗi quan hệ. Bên rỗng là '' (không NULL) để nhóm và so khớp bảng kê không lập trùng.
@@ -60,7 +60,18 @@ const MV_SELECT = (relation, partyExpr, price, amount) => `
                 h.name AS hub_name, c.kind, c.attempt_no,
                 c.occurred_at, to_char(c.occurred_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS occurred_date, c.period,
                 '${relation}'::varchar AS relation, COALESCE(${partyExpr}, '') AS party, c.weight_kg, ${price} AS price,
-                ${amount} AS amount, c.note
+                ${amount} AS amount, c.note,
+                -- YCBS-03 Gói C: số kiện = số thực nhận ghi ở b12 / số thực giao ở b18 (mới nhất), không có thì tính theo quy cách
+                -- (thùng nguyên + kiện gom lẻ, hoặc tổng sửa tay); thiếu quy cách -> NULL. Chỉ hiển thị, không dùng để tính tiền.
+                COALESCE(
+                  (SELECT (k.meta->'packs'->>'received')::int FROM kv_checkpoint k
+                    WHERE k.request = c.request AND k.action IN ('stock_in', 'deliver', 'return_to_warehouse') AND k.meta ? 'packs'
+                    ORDER BY k.server_time DESC LIMIT 1),
+                  (SELECT CASE WHEN r.meta->'packs' ? 'total' THEN (r.meta->'packs'->>'total')::int
+                               WHEN bool_or(COALESCE(l.pack_size, 0) <= 0 AND l.qty > 0) THEN NULL
+                               ELSE (COALESCE(SUM(FLOOR(ROUND(l.qty / NULLIF(l.pack_size, 0), 3))) FILTER (WHERE l.qty > 0), 0)
+                                     + COALESCE((r.meta->'packs'->>'loose')::int, 0))::int END
+                     FROM kv_request_line l WHERE l.request = c.request)) AS packs
            FROM kv_charge c LEFT JOIN kv_request r ON r.id = c.request LEFT JOIN kv_hub h ON h.id = r.hub
           WHERE c.kind <> 'void' AND NOT EXISTS (SELECT 1 FROM kv_charge v WHERE v.kind = 'void' AND v.voids = c.id)`;
 

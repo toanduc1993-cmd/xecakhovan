@@ -169,10 +169,12 @@ describe('Cấu trúc bảng (SPEC-ycbs03-goi-B §3)', () => {
         const sqls = st.map(s => (typeof s === 'string' ? s : s.sql));
         const drop = st.find(s => typeof s !== 'string' && /DROP MATERIALIZED VIEW/.test(s.sql));
         assert.ok(drop, 'có khối xoá bảng tổng hợp cũ');
-        assert.match(drop.pending, /attname = 'tokhai_no'/);
+        // YCBS-03 Gói C: bản có cột packs là bản mới nhất (thiếu packs thì tạo lại).
+        assert.match(drop.pending, /attname = 'packs'/);
         assert.ok(sqls.indexOf(drop.sql) < sqls.findIndex(s => /CREATE MATERIALIZED VIEW/.test(s)), 'xoá trước khi tạo lại');
         const mv = sqls.find(s => /CREATE MATERIALIZED VIEW IF NOT EXISTS kv_mv_charge_month AS/.test(s));
         assert.match(mv, /source_inv_code[\s\S]*tokhai_no[\s\S]*hub_name[\s\S]*occurred_date[\s\S]*COALESCE\(c\.partner, ''\)/);
+        assert.match(mv, /AS packs/);
         // Bỏ dòng 'void' và lượt bị vô hiệu ở cả hai nhánh (SPEC-ycbs03-goi-B §2.7).
         assert.equal((mv.match(/WHERE c\.kind <> 'void' AND NOT EXISTS \(SELECT 1 FROM kv_charge v WHERE v\.kind = 'void' AND v\.voids = c\.id\)/g) || []).length, 2);
         assert.ok(sqls.includes("CREATE UNIQUE INDEX IF NOT EXISTS kv_charge_stock_in_unique ON kv_charge (request) WHERE kind = 'stock_in'"));

@@ -36,6 +36,8 @@ const DEFINITION = [
     {cell: 'C23', value: 'carrier.phone', format: '{}'}, {cell: 'C24', value: 'route'},
     // Số lượng / khối lượng in dạng chữ dấu phẩy thập phân (lib/tokhai.js printData — YCBS-03 gói A); '{}' = ghi nguyên chuỗi.
     {cell: 'E29', value: 'total_qty_text', format: '{}'}, {cell: 'F29', value: 'total_weight_text', format: '{}'},
+    // YCBS-03 Gói C: tổng số kiện ở dòng tổng (cột lô trống ở dòng này); chưa bật số kiện thì ô trống.
+    {cell: 'G29', value: 'total_packs_text', format: '{}'},
     {cell: 'A31', value: 'commitment'},
     {cell: `A${ITEMS_ROW}`, value: 'lines', cols: [['A', '$index'], ['B', 'code'], ['C', 'name'], ['D', 'unit'],
         ['E', 'qty_cell'], ['F', 'weight_cell'], ['G', 'lot'], ['H', 'expired_date']]},
