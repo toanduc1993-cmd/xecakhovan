@@ -286,6 +286,9 @@ Envelope chuẩn với `source` = `xeca-khovan`. `payload` gồm:
   - `mode = http` thì `POST {url}`, header `Authorization: Bearer {token}`, `Idempotency-Key: {event_id}`;
   - chưa có bản ghi provider thì báo lỗi `PROVIDER_NOT_CONFIGURED`.
 - Retry 10 lần, backoff luỹ thừa bắt đầu 60 giây. Hết lượt thì chuyển `dead` và báo Telegram.
+- **YCBS-03 Gói H:** Lilog trả `400`, `404`, `410` (sự kiện sai dạng, loại lạ, không có vận đơn) là lỗi vĩnh viễn: dòng outbox chuyển
+  `dead` ngay, báo nhóm vận hành XECA, không gửi lại suốt 24 giờ. Lỗi ghi kèm mã và lời nhắn Lilog trả. Dòng `dead` không tự gửi
+  nữa; muốn gửi lại phải đưa về `pending` bằng tay (`lib/outbox.js` `resendDead` — chưa có nút trên giao diện).
 
 ## 6. Thông báo (XK-0005)
 - Sau commit, mỗi checkpoint enqueue `kv-notify`, gửi tin vào nhóm Telegram vận hành qua Service Provider class `telegram` (bản ghi chọn bằng `xeca-khovan.telegram.provider`, nhóm là `xeca-khovan.telegram.ops_group`). Nội dung được escape Markdown.

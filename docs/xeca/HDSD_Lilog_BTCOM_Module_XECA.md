@@ -2,7 +2,7 @@
 
 **Phiên bản:** 1.4 · **Ngày:** 01/12/2026 · gói `@liberico-ai/integ-xeca` 2.0.0
 
-**Mới trong bản 1.4:** thủ kho kho tổng chỉ "Xuất kho XECA" khi tài xế XECA đã nhận việc (bước 6) — khi bật thiết lập; cảnh báo và nút "Gửi lại báo xuất kho" khi Lilog đã xuất kho mà XECA chưa nhận báo (mục 2, 5, 11).
+**Mới trong bản 1.4:** thủ kho kho tổng chỉ "Xuất kho XECA" khi tài xế XECA đã nhận việc (bước 6) — khi bật thiết lập; cảnh báo và nút "Gửi lại báo xuất kho" khi Lilog đã xuất kho mà XECA chưa nhận báo; nút "Gửi lại" chỉ có khi lần gửi gần nhất bị lỗi (mục 2, 5, 11).
 
 **Mới trong bản 1.2:** chặng 2 kiểm người nhận tại bưu điện trước khi tạo lệnh giao, nhập đè họ tên và số điện thoại ngay trên màn hình (mục 4.1).
 
@@ -227,6 +227,10 @@ Danh sách chia theo trạng thái phía XECA, mỗi thẻ có số đếm. Mở
 | Xuất kho | Chặng 1: đã xuất kho XECA lần mấy; cảnh báo "Đã xuất kho trên Lilog, XECA chưa nhận báo xuất kho" (mục 2) |
 | Lỗi gần nhất | Lỗi gửi / nhận sự kiện |
 
+Nút **"Gửi lại"** (quyền "XECA - Gửi lại yêu cầu, xử lý lỗi tích hợp") chỉ có khi **lần gửi gần nhất bị lỗi**. Đơn đối tác đã xác nhận thì
+không có nút và máy chủ từ chối gửi lại — gửi lại sẽ làm XECA đưa đơn về "Chờ đối tác xác nhận" và gỡ tài xế. Lỗi khi nhận sự kiện của
+XECA (vd nhận hàng) do XECA tự gửi lại.
+
 **"Xuất kho XECA", "In tờ khai"** chỉ có ở đơn **đã xác nhận**. Đơn chưa xác nhận bấm (hoặc gọi thẳng) đều bị chặn với thông báo "Đối tác chưa
 xác nhận" (đơn bị từ chối: "Đối tác đã từ chối: <lý do>"); tồn kho không đổi.
 
@@ -426,12 +430,9 @@ Phiếu chặng 1 **không cần chọn vị trí xuất** trước. Khi tài x�
 
 Khi vận đơn chuyển READY nhưng gửi sang XECA lỗi (mạng, XECA không phản hồi…):
 
-1. Hệ thống **tự thử lại** 10 lần, cách nhau 60 giây (luỹ thừa).
-2. Nếu hết 10 lần:
-   - Ghi lỗi lên vận đơn.
-   - Gửi thông báo cho người tạo.
-   - Hiện nút **"Gửi lại XECA"** trên trang Liên kết của vận đơn.
-3. Nhấn **"Gửi lại XECA"** để thử lại.
+1. Hệ thống **tự thử lại** trong khoảng 24 giờ (cách nhau tăng dần), ghi lỗi lên dòng vận đơn ngay từ lần đầu.
+2. Hết lượt: gửi thông báo cho người tạo.
+3. Trong lúc có lỗi, dòng vận đơn có nút **"Gửi lại"** (chỉ khi lần gửi gần nhất bị lỗi, không có ở đơn đối tác đã xác nhận — mục 5).
 
 ### Lỗi nghiệp vụ
 
@@ -442,6 +443,7 @@ Khi vận đơn chuyển READY nhưng gửi sang XECA lỗi (mạng, XECA không
 | `STOCK_SHORT` | Bước 7: kho nguồn không đủ tồn cho ít nhất một dòng (chưa xuất dòng nào) | Xem tồn từng vị trí trong lỗi; bổ sung tồn / chỉnh vị trí xuất trên phiếu. XECA tự gửi lại |
 | `NOT_SHIPPED` | Sự kiện sau bước 7 đến khi phiếu chưa xuất kho xong | Xử lý lỗi bước 7 trước; các sự kiện sau tự chạy tiếp |
 | `DRIVER_NOT_ACCEPTED` | "Xuất kho XECA" khi tài xế XECA chưa nhận việc (thiết lập `integ.xeca.require_driver_accepted` bật) | Chờ tài xế XECA nhận việc; nút hiện lại tự động |
+| `UNKNOWN_ORDER` | XECA gửi sự kiện cho vận đơn Lilog không có | XECA dừng gửi sự kiện đó, báo nhóm vận hành XECA; không cần làm gì trên Lilog |
 
 ### Sự kiện nhận từ XECA lỗi
 

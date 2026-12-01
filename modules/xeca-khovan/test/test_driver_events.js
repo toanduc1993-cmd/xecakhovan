@@ -2,6 +2,9 @@ const {describe, it} = require('node:test');
 const assert = require('node:assert/strict');
 const de = require('../lib/driver-events');
 const {S, LEG} = require('../lib/state-machine');
+const LilogProvider = require('../providers/lilog-btcom');
+const outbox = require('../lib/outbox');
+const {onOutboxFailed, DEAD_AFTER_MS} = require('../worker');
 const script = require('../scripts/ycbs03-send-driver-accepted');
 
 describe('YCBS-03 Gói H — sự kiện tài xế XECA gửi Lilog (phương án A bước 4.3)', () => {
@@ -67,5 +70,67 @@ describe('YCBS-03 Gói H — sự kiện tài xế XECA gửi Lilog (phương á
         assert.deepEqual(script.parseArgs(['--apply', '--yes']), {apply: true, yes: true});
         assert.throws(() => script.parseArgs(['--all']), /Tham số lạ: --all/);
         assert.match(script.report({items: [], applied: false}, false), /CHẠY THỬ[\s\S]*đang TẮT[\s\S]*cần gửi bù: 0/);
+    });
+});
+
+describe('YCBS-03 Gói H — Lilog từ chối hẳn sự kiện thì không gửi lại mãi', () => {
+    const silent = {info(){}, warn(){}, error(){}, debug(){}};
+    const ENV = {event_id: 'e1', event_type: 'transport_request.accepted', payload: {}};
+    const reply = (status, data) => new LilogProvider({mode: 'http', url: 'u', token: 't', logger: silent, _http: {post: async () => ({status, data})}});
+
+    it('should mark 400 / 404 / 410 permanent with the Lilog code and message; 409, 422, 5xx keep retrying', async () => {
+        const e404 = await reply(404, {ok: false, error: {code: 'UNKNOWN_ORDER', message: 'UNKNOWN_ORDER', details: ['Không có vận đơn VD-2001']}})
+            .send_event(ENV).catch(e => e);
+        assert.equal(e404.permanent, true);
+        assert.equal(e404.httpStatus, 404);
+        assert.equal(e404.remoteCode, 'UNKNOWN_ORDER');
+        assert.equal(e404.message, 'Lilog BTCOM trả HTTP 404 — UNKNOWN_ORDER: Không có vận đơn VD-2001');
+        for (const st of [400, 410]) assert.equal((await reply(st, {}).send_event(ENV).catch(e => e)).permanent, true, String(st));
+        for (const st of [401, 409, 422, 429, 500, 503]) assert.equal((await reply(st, 'html').send_event(ENV).catch(e => e)).permanent, false, String(st));
+        assert.equal((await reply(500, '<html>').send_event(ENV).catch(e => e)).message, 'Lilog BTCOM trả HTTP 500');
+    });
+
+    const fakeDb = (row) => {
+        const updates = [];
+        return {updates, pool: {query: async (sql, p) => {
+            if (sql.startsWith('SELECT * FROM kv_outbox')) return {rowCount: 1, rows: [row]};
+            if (sql.startsWith('SELECT 1 FROM kv_outbox')) return {rowCount: 0, rows: []};
+            if (sql.startsWith('SELECT created_at')) return {rows: [{created_at: row.created_at, request: 'r1', event_type: row.event_type}]};
+            if (sql.startsWith('SELECT code FROM kv_request')) return {rows: [{code: 'KV1-1'}]};
+            updates.push({sql, p});
+            return {rowCount: 1, rows: []};
+        }}};
+    };
+
+    it('should mark the event dead at once on a permanent error, and skip dead rows until resent by hand', async () => {
+        const db = fakeDb({id: 'o1', request: 'r1', seq: 1, status: 'pending', payload: ENV});
+        const err = Object.assign(new Error('Lilog BTCOM trả HTTP 404 — UNKNOWN_ORDER'), {permanent: true});
+        await assert.rejects(outbox.send(db, 'o1', {provider: {send_event: async () => { throw err; }}}), /HTTP 404/);
+        assert.match(db.updates[0].sql, /status = CASE WHEN \$3 THEN 'dead' ELSE status END/);
+        assert.equal(db.updates[0].p[2], true);
+        const transient = fakeDb({id: 'o1', request: 'r1', seq: 1, status: 'pending', payload: ENV});
+        await assert.rejects(outbox.send(transient, 'o1', {provider: {send_event: async () => { throw new Error('HTTP 503'); }}}));
+        assert.equal(transient.updates[0].p[2], false, 'lỗi tạm thời: vẫn pending');
+        const dead = fakeDb({id: 'o1', request: 'r1', seq: 1, status: 'dead', payload: ENV});
+        let called = false;
+        assert.deepEqual(await outbox.send(dead, 'o1', {provider: {send_event: async () => { called = true; }}}), {skipped: 'dead'});
+        assert.equal(called, false);
+    });
+
+    it('should alert the XECA team at once on a permanent error, and only after 24 hours otherwise', async () => {
+        const fresh = {created_at: new Date().toISOString(), event_type: 'transport_request.accepted'};
+        const sent = [];
+        const job = {data: {outbox_id: 'o1'}};
+        const n = await onOutboxFailed(fakeDb(fresh), job, Object.assign(new Error('Lilog BTCOM trả HTTP 404 — UNKNOWN_ORDER'), {permanent: true}),
+            {notify: async (d, x) => { sent.push(x); }});
+        assert.match(n.sla, /Lilog BTCOM từ chối "transport_request.accepted", không gửi lại/);
+        assert.equal(sent.length, 1);
+        assert.equal(await onOutboxFailed(fakeDb(fresh), job, new Error('HTTP 503'), {notify: async () => sent.push(1)}), null);
+        assert.equal(await onOutboxFailed(fakeDb(fresh), job, Object.assign(new Error('x'), {code: 'WAIT_PREVIOUS'})), null);
+        const old = fakeDb({created_at: new Date(Date.now() - DEAD_AFTER_MS - 1000).toISOString(), event_type: 'transport_request.accepted'});
+        const n2 = await onOutboxFailed(old, job, new Error('HTTP 503'), {notify: async () => {}});
+        assert.match(n2.sla, /quá 24 giờ/);
+        assert.ok(old.updates.some(u => /SET status = 'dead'/.test(u.sql)));
+        assert.equal(sent.length, 1);
     });
 });

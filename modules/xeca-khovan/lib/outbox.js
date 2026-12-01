@@ -3,6 +3,7 @@
  * (sys.service.provider — cấu hình mã hoá trong DB, xem providers/lilog-btcom.js).
  *  - Gửi tuần tự theo (request, seq): còn sự kiện trước đó chưa gửi (pending/dead) -> hoãn (throw để Bull retry).
  *  - Chưa có bản ghi provider -> lỗi PROVIDER_NOT_CONFIGURED (retry rồi vào DLQ), KHÔNG âm thầm coi là đã gửi.
+ *  - Lilog trả lỗi vĩnh viễn (e.permanent: 400 / 404 / 410) -> dead ngay, worker báo nhóm XECA (YCBS-03 Gói H).
  */
 const {getProvider, SETTING} = require('./providers');
 
@@ -23,6 +24,9 @@ async function send(db, outboxId, opts = {}){
     if (rs.rowCount === 0) return {skipped: 'not_found'};
     const row = rs.rows[0];
     if (row.status === 'sent') return {skipped: 'already_sent'};
+    // YCBS-03 Gói H: dead (Lilog từ chối hẳn, hoặc quá 24 giờ) không tự gửi nữa — chỉ gửi lại khi đưa về pending bằng tay
+    // (resendDead; chưa có nút trên giao diện — đặc tả Gói H mục 9).
+    if (row.status === 'dead') return {skipped: 'dead'};
 
     const before = await db.pool.query(
         "SELECT 1 FROM kv_outbox WHERE request = $1 AND seq < $2 AND status NOT IN ('sent', 'logged') LIMIT 1", [row.request, row.seq]);
@@ -43,9 +47,11 @@ async function send(db, outboxId, opts = {}){
             [outboxId, status]);
         return {sent: status === 'sent', status};
     } catch (e){
+        // Lỗi vĩnh viễn (providers/lilog-btcom.js PERMANENT_HTTP — vd 404 không có vận đơn): dead ngay, không gửi lại suốt 24 giờ.
         await db.pool.query(
-            'UPDATE kv_outbox SET attempts = attempts + 1, last_error = $2, updated_at = NOW() WHERE id = $1',
-            [outboxId, String(e.message).slice(0, 1000)]);
+            `UPDATE kv_outbox SET attempts = attempts + 1, last_error = $2, status = CASE WHEN $3 THEN 'dead' ELSE status END,
+                updated_at = NOW() WHERE id = $1`,
+            [outboxId, String(e.message).slice(0, 1000), !!e.permanent]);
         throw e;
     }
 }

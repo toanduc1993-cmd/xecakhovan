@@ -74,6 +74,9 @@ Phản hồi của XECA:
 **Yêu cầu chung:**
 - Idempotent theo `event_id`.
 - Trả `2xx` khi đã xử lý hoặc đã xử lý trước đó. Trả `5xx` khi lỗi tạm thời để XECA retry (10 lần, backoff 60 giây luỹ thừa).
+- **YCBS-03 Gói H:** mã vận đơn (`source_id`) không phải số nguyên dương hoặc không có trong `xeca_link` → `404 UNKNOWN_ORDER`
+  "Không có vận đơn …" (trước đây mã không phải số gây lỗi 500). XECA coi `400`, `404`, `410` là lỗi vĩnh viễn: dừng gửi ngay, báo nhóm
+  vận hành XECA; `409`, `422`, `5xx` vẫn gửi lại tối đa 24 giờ.
 - Sự kiện đến theo thứ tự `seq` trong từng yêu cầu. XECA đảm bảo gửi tuần tự.
 - **Chặn sau b7 (15/10/2026):** chặng 1, các sự kiện sau b7 (`handed_over`, `handover_refused`, `stocked_in`) bị từ chối
   với `NOT_SHIPPED` (HTTP 409) khi vận đơn chưa tới trạng thái Đã lấy hàng (`PICKED`) — tức `picked_up` chưa xuất kho xong. Không phụ thuộc
