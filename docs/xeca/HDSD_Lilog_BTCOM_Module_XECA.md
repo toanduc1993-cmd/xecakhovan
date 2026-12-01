@@ -1,6 +1,8 @@
 # HƯỚNG DẪN SỬ DỤNG — MODULE XECA TRÊN LILOG BTCOM
 
-**Phiên bản:** 1.4 · **Ngày:** 01/12/2026 · gói `@liberico-ai/integ-xeca` 2.0.0
+**Phiên bản:** 1.5 · **Ngày:** 01/12/2026 · gói `@liberico-ai/integ-xeca` 2.0.0
+
+**Mới trong bản 1.5:** khối nhập đè người nhận chặng 2 tô nổi, tự cuộn tới, câu lỗi chỉ tới chỗ sửa (mục 4.1).
 
 **Mới trong bản 1.4:** thủ kho kho tổng chỉ "Xuất kho XECA" khi tài xế XECA đã nhận việc (bước 6) — khi bật thiết lập; cảnh báo và nút "Gửi lại báo xuất kho" khi Lilog đã xuất kho mà XECA chưa nhận báo; nút "Gửi lại" chỉ có khi lần gửi gần nhất bị lỗi (mục 2, 5, 11).
 
@@ -177,19 +179,24 @@ Phiếu xuất kho XECA in ở bước 17 bắt buộc có đủ **tên bưu đi
 lệnh giao chặng 2 để không phải sửa sau.
 
 1. Ở **Chặng 2**, chọn một phiếu xuất kho trong bảng **Phiếu xuất kho**.
-2. Khối **Người nhận tại bưu điện** hiện:
+2. Khối **Người nhận tại bưu điện** hiện ngay dưới bảng phiếu:
    - điểm giao và địa chỉ;
    - họ tên, số điện thoại **theo phiếu / danh mục khách hàng**;
+   - hai ô **"Nhập đè cho lệnh này (không sửa danh mục khách hàng)"**: *Họ tên người nhận*, *Số điện thoại người nhận* — luôn hiện;
    - **Sẽ gửi XECA**: họ tên, số điện thoại sẽ dùng.
 3. Nếu có lỗi (ô trống, giá trị giữ chỗ như "Không có", "N/A", "0", hoặc số điện thoại sai: phải 9–11 chữ số, không phải một chữ số
    lặp lại như `0000000000`):
-   - **khung đỏ** — đang bật chặn: không tạo được lệnh;
-   - **khung vàng** — chưa bật chặn: vẫn tạo được, nhưng XECA sẽ không in được phiếu xuất kho tới khi sửa.
-4. Sửa ngay bằng cách **nhập đè** vào ô *Họ tên người nhận* / *Số điện thoại*. Số điện thoại được phép có dấu cách, dấu chấm, dấu gạch,
-   `+84` — hệ thống tự chuẩn hoá.
+   - cả khối **viền đỏ** — đang bật chặn: không tạo được lệnh; **viền vàng** — chưa bật chặn: vẫn tạo được, nhưng XECA sẽ không in được
+     phiếu xuất kho tới khi sửa;
+   - màn hình **tự cuộn tới khối này**, ô sai được tô đỏ, **con trỏ nằm sẵn ở ô sai đầu tiên**;
+   - câu lỗi nói cách xử lý, ví dụ: *"Thiếu Số điện thoại người nhận. Nhập họ tên và số điện thoại ở khối «Người nhận tại bưu điện» ngay
+     dưới danh sách phiếu xuất kho (nhập đè cho lệnh này), hoặc sửa danh mục khách hàng."*;
+   - lỗi ở **tên bưu điện, địa chỉ** không nhập đè được: câu lỗi hướng dẫn sửa trên phiếu xuất kho hoặc danh mục khách hàng.
+4. Nhập đè vào hai ô rồi bấm ra ngoài hoặc nhấn Enter: hệ thống kiểm lại; hợp lệ thì khung lỗi mất, dưới *Sẽ gửi XECA* hiện *"Hợp lệ —
+   bấm Tạo và gửi XECA"*. Số điện thoại được phép có dấu cách, dấu chấm, dấu gạch, `+84` — hệ thống tự chuẩn hoá.
    - Giá trị nhập đè **chỉ ghi vào vận đơn**, không sửa danh mục khách hàng. Muốn sửa lâu dài thì sửa danh mục khách hàng.
    - Lịch sử vận đơn ghi dòng *"XECA: nhập đè người nhận khi tạo lệnh giao"* kèm người nhập, giá trị trước và sau.
-5. Nhấn **"Tạo và gửi XECA"**.
+5. Nhấn **"Tạo và gửi XECA"**. Nếu bị chặn vì người nhận, câu lỗi hiện cạnh nút và màn hình tự đưa về khối nhập đè.
 
 **Cấu hình** (Hệ thống → Cài đặt, nhóm `integ.xeca`):
 

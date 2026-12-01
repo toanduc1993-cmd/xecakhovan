@@ -218,3 +218,14 @@ Cách sửa trong mô-đun:
   (`getPrintingPageBreaks`). Chân trang hai mẫu: `&"Tinos,Regular"&9&A · Trang &P/&N`; `READ_OPTIONS` của cả hai mẫu bật tuỳ chọn.
   Mẫu không bật: `&N` vẫn là tổng cả tệp như trước (đối chiếu bộ in cũ / mới: giống hệt). Thay cho phần "chưa làm được" ở mục 12.
 - **Khối lượng:** như số lượng — `vnQty` / `qtyCell`, cột mang `INT_FORMAT` ("1.250,5", "1.250"); ô tổng ghi nguyên chuỗi.
+
+## Bổ sung sau bấm thử lần 2 (01/12/2026): khối nhập đè người nhận dễ thấy, câu lỗi chỉ tới chỗ sửa
+
+Người bấm thử không tìm thấy chỗ nhập đè (khối nằm dưới bảng phiếu xuất kho, 23 phiếu trên bộ giả lập; câu lỗi cạnh nút tạo không chỉ
+tới chỗ nhập). Sửa ở `integ-xeca` (`views/request-new.pug`, `lib/drop-check.js`, `lib/create-request.js`):
+- Câu lỗi theo ô (`drop-check.outMessage`): họ tên / số điện thoại — "… Nhập họ tên và số điện thoại ở khối «Người nhận tại bưu điện» ngay
+  dưới danh sách phiếu xuất kho (nhập đè cho lệnh này), hoặc sửa danh mục khách hàng."; tên / địa chỉ bưu điện — sửa trên phiếu hoặc
+  danh mục (không nhập đè được). Dùng cho xem trước (`preview_out.messages`) và lệnh từ phiếu xuất kho; đường API `create_request` giữ câu cũ.
+- Khối luôn hiện hai ô nhập đè dưới nhãn "Nhập đè cho lệnh này (không sửa danh mục khách hàng)"; có lỗi thì viền đỏ / vàng, ô sai tô đỏ
+  (`preview_out.fields`), tự cuộn tới khối và đưa con trỏ vào ô sai đầu tiên — khi chọn phiếu và khi bấm tạo bị chặn vì người nhận.
+
