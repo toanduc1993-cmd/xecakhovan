@@ -5,8 +5,9 @@ const {KvError, CODES} = require('../lib/errors');
 const required = true;
 
 /**
- * kv.charge — lượt tính phí (YCBS-01 §6.3, SPEC-ycbs01 §7.3). Ghi trong transaction của b18 (giao / giao lại / trả về kho)
- * qua lib/billing.js, hoặc dòng điều chỉnh do Đối soát ghi. Chỉ thêm, không sửa.
+ * kv.charge — lượt tính phí (YCBS-01 §6.3, SPEC-ycbs01 §7.3; cách tính từ 01/12/2026: SPEC-ycbs03-goi-B §2.7).
+ * Ghi trong transaction của b12 (nhập kho trung chuyển — lượt chính) và b18 (giao lại từ lần 2, trả về kho — lượt phụ) qua
+ * lib/billing.js, hoặc dòng điều chỉnh do Đối soát ghi. Chỉ thêm, không sửa: vô hiệu = thêm dòng kind 'void' (cột voids).
  */
 class KvCharge extends Model {
     constructor(db){
@@ -25,6 +26,8 @@ class KvCharge extends Model {
             partner_amount: {datatype: 'NUMERIC(15,2)', label: 'Tiền XECA → đối tác'},
             period: {datatype: 'VARCHAR(7)', required, label: 'Kỳ (YYYY-MM)'},
             note: {datatype: DATATYPES.STRING, label: 'Ghi chú'},
+            // YCBS-03 gói B: dòng kind = 'void' trỏ tới lượt bị vô hiệu (chỉ thêm, không sửa dòng cũ).
+            voids: {datatype: 'UUID', label: 'Vô hiệu lượt phí'},
             created_by: {datatype: DATATYPES.SHORT_STRING, label: 'Người ghi'},
         }, db);
     }

@@ -17,6 +17,9 @@ docs
 # Cấu hình môi trường: mount lúc chạy (/app/config/runtime.js), không đóng vào image
 config/dev.js
 config/runtime.js
+# Cấu hình thử ở máy (DB *_test, bộ giả lập Lilog) — có mật khẩu cục bộ, không đóng vào image
+config/xeca-test.js
+config/lilog-sim.js
 
 # Dữ liệu chạy — giữ bằng volume, không đóng vào image
 media

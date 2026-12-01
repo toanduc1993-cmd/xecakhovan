@@ -461,5 +461,53 @@ async function notify(db, n, providers = {}){
     return out;
 }
 
+/**
+ * Nhóm Telegram nhận tin chốt bảng kê (YCBS-03 §3.3 mục 9): nhóm XECA + nhóm của bên liên quan —
+ * đối tác: nhóm của mọi kho trung chuyển đang hoạt động thuộc đối tác; BTCOM: nhóm của chủ hàng (kv_owner).
+ */
+async function statementChats(db, st){
+    const party = st.party == null ? '' : String(st.party);
+    const own = !party ? [] : st.relation === 'xeca_partner'
+        ? (await db.pool.query("SELECT telegram_chat FROM kv_hub WHERE COALESCE(partner, '') = $1 AND active", [party])).rows
+        : (await db.pool.query('SELECT telegram_chat FROM kv_owner WHERE owner::text = $1', [party])).rows;
+    return telegramChats(await readSetting(db, 'xeca-khovan.telegram.ops_group'), ...own.map(r => r.telegram_chat));
+}
+
+/** Nội dung tin chốt bảng kê: kỳ, tổng tiền, hạn phản hồi 05 ngày làm việc. Không có thông tin cá nhân. */
+function statementClosedText(st, deadline){
+    const billing = require('./billing');
+    const rel = st.relation === 'xeca_partner' ? 'XECA – đối tác' : 'XECA – BTCOM';
+    const money = Math.round(Number(st.total || 0)).toLocaleString('vi-VN');
+    const d = billing.vnDate(deadline).split('-');
+    return `[XECA] Đã chốt bảng kê ${rel} · ${st.party_name || st.party || 'chưa xác định'} · kỳ ${billing.periodText(st.period)}. ` +
+        `Tổng tiền: ${money} đồng. Hạn phản hồi: ${d[2]}/${d[1]}/${d[0]} (05 ngày làm việc; quá hạn coi như chấp thuận). ` +
+        'Xem và xác nhận tại XECA Kho vận → Bảng kê tháng.';
+}
+
+/** Gửi tin chốt bảng kê (chỉ Telegram — đợt này không làm chuông web). */
+async function notifyStatementClosed(db, st, {provider} = {}){
+    const billing = require('./billing');
+    const calendar = require('./calendar');
+    const chats = await statementChats(db, st);
+    const tg = chats.length ? (provider || await getProvider(db, SETTING.TELEGRAM)) : null;
+    if (!tg){
+        db.app.logger.warn({statement: st.id}, 'kv notify: chưa cấu hình provider hoặc nhóm Telegram cho tin chốt bảng kê');
+        return {skipped: true};
+    }
+    const message = escapeMarkdown(statementClosedText(st, billing.responseDeadline(st.closed_at || new Date(), await calendar.holidays(db.pool))));
+    const out = {sent: 0, failed: 0};
+    for (const chat of chats){
+        try {
+            await tg.send({channel_id: chat, message});
+            out.sent += 1;
+        } catch (e){
+            out.failed += 1;
+            db.app.logger.error({err: e.message, statement: st.id, chat}, 'kv notify: gửi Telegram chốt bảng kê lỗi');
+        }
+    }
+    return out;
+}
+
 module.exports = {notify, notifyOne, ADAPTERS, formatMessage, escapeMarkdown, planPush, fmtTime, scheduleLines, pushToParty, pushOutcome, recordNotice, recordPush,
-    DRIVER_ACTION_TEXT, ACTION_TEXT, opsTasks, opsRecipients, telegramChats, sendTelegram, targetsFor};
+    DRIVER_ACTION_TEXT, ACTION_TEXT, opsTasks, opsRecipients, telegramChats, sendTelegram, targetsFor, statementChats, statementClosedText,
+    notifyStatementClosed};

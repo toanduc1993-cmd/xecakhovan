@@ -13,7 +13,7 @@
     "lint": "eslint modules/xeca-khovan/ modules/api/ modules/loyalty/lib/ modules/loyalty/test/ modules/warehouse/lib/ modules/warehouse/test/ modules/sale/lib/ modules/sale/test/ modules/system/test/ modules/route/ modules/kpi/ modules/btnet/lib/ modules/btnet/test/ modules/btnet/scripts/ modules/purchase/lib/ modules/purchase/test/ modules/sso/ core/lib/ services/",
     "migrate": "node-pg-migrate up",
     "test:xeca-khovan": "node --test modules/xeca-khovan/test/test_*.js",
-    "test:xeca-khovan:it": "XK_PG_DB=xeca_khovan_test node --test modules/xeca-khovan/test/it_*.js",
+    "test:xeca-khovan:it": "XK_PG_DB=xeca_khovan_test node --test --test-concurrency=1 modules/xeca-khovan/test/it_*.js",
     "migrate:create": "node-pg-migrate create"
   },
   "dependencies": {

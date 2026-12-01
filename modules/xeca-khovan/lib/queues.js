@@ -8,6 +8,8 @@ const Q = {
     SLA: 'kv-sla',
     OUTBOX_SWEEP: 'kv-outbox-sweep',
     DAILY: 'kv-daily',
+    // YCBS-03 gói B: làm mới bảng tổng hợp bảng kê + kỳ tạm tính mỗi 2 phút.
+    STATEMENT_REFRESH: 'kv-statement-refresh',
 };
 
 const OUTBOX_JOB_OPTS = {

@@ -44,27 +44,69 @@ const INDEXES = {
     kv_alert: [{columns: ['request', 'rule', 'milestone'], unique: true}, {columns: ['created_at']}],
 };
 
+// Bảng tổng hợp đang có là bản cũ (thiếu cột của YCBS-03 gói B, cách tính từ 01/12/2026) -> sẽ được tạo lại.
+const MV_OUTDATED = `to_regclass('kv_mv_charge_month') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_attribute
+    WHERE attrelid = 'kv_mv_charge_month'::regclass AND attname = 'tokhai_no' AND NOT attisdropped)`;
+
 /**
- * DDL khác (idempotent), chạy sau index của bảng:
+ * Một lượt phí -> một dòng cho mỗi quan hệ. Bên rỗng là '' (không NULL) để nhóm và so khớp bảng kê không lập trùng.
+ * Bỏ dòng 'void' và lượt đã bị vô hiệu (SPEC-ycbs03-goi-B §2.7). Chặng 1 (nhập kho): số tờ khai chưa huỷ mới nhất,
+ * source_inv_code = mã phiếu chuyển kho; chặng 2 (lượt phụ b18): source_inv_code = mã phiếu xuất kho, drop_name = bưu điện.
+ */
+const MV_SELECT = (relation, partyExpr, price, amount) => `
+         SELECT c.id AS charge, c.request, r.code, r.leg, r.source_inv_code, r.drop_point->>'name' AS drop_name,
+                (SELECT d.no FROM kv_document d WHERE d.request = c.request AND d.kind = 'tokhai' AND d.status <> 'cancelled'
+                  ORDER BY d.created_at DESC LIMIT 1) AS tokhai_no,
+                h.name AS hub_name, c.kind, c.attempt_no,
+                c.occurred_at, to_char(c.occurred_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS occurred_date, c.period,
+                '${relation}'::varchar AS relation, COALESCE(${partyExpr}, '') AS party, c.weight_kg, ${price} AS price,
+                ${amount} AS amount, c.note
+           FROM kv_charge c LEFT JOIN kv_request r ON r.id = c.request LEFT JOIN kv_hub h ON h.id = r.hub
+          WHERE c.kind <> 'void' AND NOT EXISTS (SELECT 1 FROM kv_charge v WHERE v.kind = 'void' AND v.voids = c.id)`;
+
+/**
+ * DDL khác (idempotent), chạy sau index của bảng. Phần tử là chuỗi SQL, hoặc {sql, pending}: pending là biểu thức SQL
+ * trả true khi lệnh còn phải chạy — dùng cho --dryrun với lệnh không kiểm được theo tên (khối DO, tạo lại).
  *  - KV2: một phiếu xuất kho OUT chỉ gắn một lệnh đang mở (YCBS-01 §5.6) — chặn cả ở ingest, index là lớp chặn cuối.
  *  - kv_mv_charge_month: bảng kê đọc qua materialized view, không tính trên bảng nghiệp vụ (YCBS-01 §6.4). Mỗi lượt phí
  *    tách thành 2 dòng theo quan hệ (BTCOM → XECA theo chủ hàng, XECA → đối tác theo tên đối tác).
+ *    YCBS-03 gói B: thêm cột bảng chi tiết; chỉ mục duy nhất (charge, relation) để REFRESH ... CONCURRENTLY (không chặn
+ *    người đang đọc).
+ *  - kv_statement: một bảng kê cho mỗi (quan hệ, bên, kỳ), coi bên NULL và '' là một — UNIQUE(relation, party, period)
+ *    của model không chặn được trùng khi party NULL. Chỉ tạo khi chưa có dòng trùng (không vá dữ liệu): có trùng thì cảnh báo.
  */
 const EXTRA = {
+    kv_statement: [
+        {sql: `DO $$ BEGIN
+            IF to_regclass('kv_statement_relation_party_period_unique') IS NULL THEN
+              IF EXISTS (SELECT 1 FROM kv_statement GROUP BY relation, COALESCE(party, ''), period HAVING count(*) > 1) THEN
+                RAISE WARNING 'kv_statement có bảng kê trùng (quan hệ, bên, kỳ) — chưa tạo chỉ mục duy nhất, xem SPEC-ycbs03-goi-B §2.1';
+              ELSE
+                CREATE UNIQUE INDEX kv_statement_relation_party_period_unique ON kv_statement (relation, (COALESCE(party, '')), period);
+              END IF;
+            END IF; END $$`,
+        pending: "to_regclass('kv_statement_relation_party_period_unique') IS NULL"},
+    ],
     kv_request: [
         `CREATE UNIQUE INDEX IF NOT EXISTS kv_request_open_out_unique ON kv_request (source_inv_code)
          WHERE leg = 2 AND source_inv_code IS NOT NULL AND status NOT IN ('cancelled', 'archived', 'returned')`,
     ],
     kv_charge: [
-        `CREATE MATERIALIZED VIEW IF NOT EXISTS kv_mv_charge_month AS
-         SELECT c.id AS charge, c.request, r.code, c.kind, c.attempt_no, c.occurred_at, c.period, 'btcom_xeca'::varchar AS relation,
-                c.owner::text AS party, c.weight_kg, c.btcom_price AS price, c.btcom_amount AS amount, c.note
-           FROM kv_charge c LEFT JOIN kv_request r ON r.id = c.request
-         UNION ALL
-         SELECT c.id, c.request, r.code, c.kind, c.attempt_no, c.occurred_at, c.period, 'xeca_partner'::varchar,
-                c.partner, c.weight_kg, c.partner_price, c.partner_amount, c.note
-           FROM kv_charge c LEFT JOIN kv_request r ON r.id = c.request`,
-        'CREATE INDEX IF NOT EXISTS kv_mv_charge_month_period_index ON kv_mv_charge_month (period, relation, party)',
+        // SPEC-ycbs03-goi-B §2.7: một lượt nhập kho cho mỗi yêu cầu chặng 1; mỗi lượt bị vô hiệu tối đa một lần.
+        "CREATE UNIQUE INDEX IF NOT EXISTS kv_charge_stock_in_unique ON kv_charge (request) WHERE kind = 'stock_in'",
+        "CREATE UNIQUE INDEX IF NOT EXISTS kv_charge_void_unique ON kv_charge (voids) WHERE kind = 'void'",
+        // Bản cũ thiếu cột -> xoá để tạo lại (bảng dẫn xuất từ kv_charge, không mất dữ liệu; chặn người đọc vài giây, một lần).
+        {sql: `DO $$ BEGIN
+            IF ${MV_OUTDATED} THEN
+              DROP MATERIALIZED VIEW kv_mv_charge_month;
+            END IF; END $$`, pending: MV_OUTDATED},
+        {sql: `CREATE MATERIALIZED VIEW IF NOT EXISTS kv_mv_charge_month AS${MV_SELECT('btcom_xeca', 'c.owner::text', 'c.btcom_price', 'c.btcom_amount')}
+         UNION ALL${MV_SELECT('xeca_partner', 'c.partner', 'c.partner_price', 'c.partner_amount')}`,
+        pending: `to_regclass('kv_mv_charge_month') IS NULL OR (${MV_OUTDATED})`},
+        {sql: 'CREATE UNIQUE INDEX IF NOT EXISTS kv_mv_charge_month_charge_relation_unique ON kv_mv_charge_month (charge, relation)',
+            pending: `to_regclass('kv_mv_charge_month_charge_relation_unique') IS NULL OR (${MV_OUTDATED})`},
+        {sql: 'CREATE INDEX IF NOT EXISTS kv_mv_charge_month_period_index ON kv_mv_charge_month (period, relation, party)',
+            pending: `to_regclass('kv_mv_charge_month_period_index') IS NULL OR (${MV_OUTDATED})`},
     ],
 };
 
@@ -88,7 +130,14 @@ function statements(table){
 }
 
 async function ensureSchema(model){
-    for (const sql of statements(model.tableName)){
+    for (const st of statements(model.tableName)){
+        const sql = typeof st === 'string' ? st : st.sql;
+        if (model.db.dryrun && typeof st !== 'string'){
+            // Lệnh có câu kiểm riêng: chỉ in khi còn phải chạy.
+            const r = await model.pool.query(`SELECT (${st.pending}) AS need`);
+            if (r.rows[0].need) console.log(`${model.name} ${sql}`);
+            continue;
+        }
         if (model.db.dryrun){
             // Chỉ báo khi thực sự thiếu (dry-run không ghi).
             const name = (sql.match(/(?:SEQUENCE|INDEX|VIEW) IF NOT EXISTS (\S+)|conname = '([^']+)'/) || []).slice(1).find(Boolean);
@@ -116,4 +165,4 @@ function withSchema(ModelClass){
     return ModelClass;
 }
 
-module.exports = {SEQUENCES, UNIQUE_CONSTRAINTS, INDEXES, EXTRA, indexName, statements, withSchema};
+module.exports = {SEQUENCES, UNIQUE_CONSTRAINTS, INDEXES, EXTRA, MV_OUTDATED, indexName, statements, withSchema};

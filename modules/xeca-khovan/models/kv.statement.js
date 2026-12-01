@@ -2,12 +2,15 @@ const {Model, DATATYPES} = require('template-core').models;
 const {withSchema} = require('../lib/schema');
 const auth = require('../auth');
 const billing = require('../lib/billing');
+const scopeLib = require('../lib/statement-scope');
+const exporter = require('../lib/statement-export');
 const {KvError, CODES} = require('../lib/errors');
 const required = true;
 
 /**
- * kv.statement — bảng kê tháng (YCBS-01 §6.4, SPEC-ycbs01 §7.4): XECA – BTCOM (relation btcom_xeca) và XECA – đối tác
- * (xeca_partner). Đọc số liệu qua materialized view kv_mv_charge_month. Đã chốt thì không sửa.
+ * kv.statement — bảng kê tháng (YCBS-01 §6.4, SPEC-ycbs01 §7.4; YCBS-03 gói B): XECA – BTCOM (relation btcom_xeca) và
+ * XECA – đối tác (xeca_partner). Đọc số liệu qua materialized view kv_mv_charge_month. Đã chốt thì không sửa.
+ * Phạm vi xem theo từng bên (lib/statement-scope.js): mọi phương thức đi qua search() / _visible().
  */
 class KvStatement extends Model {
     constructor(db){
@@ -27,23 +30,52 @@ class KvStatement extends Model {
     }
 
     permissions(){
-        return {read: true, list: true, lines: true, close: auth.BILLING.id, confirm: true, feedback: true, adjust: auth.BILLING.id};
+        return {read: true, list: true, summary: true, lines: true, export_xlsx: true, close: auth.BILLING.id, confirm: true,
+            feedback: true, adjust: auth.BILLING.id};
     }
 
-    _relations(){
-        const can = p => this.db.app.auth.user_can(this.user, p);
-        if (can(auth.BILLING.id)) return Object.values(billing.RELATIONS);
-        return [can(auth.STATEMENT_BTCOM.id) && billing.RELATIONS.BTCOM, can(auth.STATEMENT_PARTNER.id) && billing.RELATIONS.PARTNER].filter(Boolean);
+    _can(p){
+        return this.db.app.auth.user_can(this.user, p);
+    }
+
+    /** Phạm vi của người đang gọi; lưu tạm theo đúng đối tượng người dùng (model dùng chung không lẫn phạm vi). */
+    async _scope(){
+        if (!this.__scope || this.__scopeUser !== this.user){
+            this.__scope = await scopeLib.loadScope(this.pool, this.user, p => this._can(p));
+            this.__scopeUser = this.user;
+        }
+        return this.__scope;
     }
 
     async search(domains = [], options = {}){
-        const rel = this._relations();
-        if (!rel.length) return [];
-        return super.search(domains.concat([['kv_statement.relation', 'IN', rel]]), options);
+        const scope = await this._scope();
+        return super.search(domains.concat(scopeLib.scopeDomains(scope)), options);
     }
 
     async list(){
         return this.search([], {orderBy: ['period', 'DESC'], limit: 100});
+    }
+
+    /** Tên hiển thị của bên: chủ hàng -> tên wh_storer; đối tác -> tên đối tác; rỗng -> "Chưa xác định …". */
+    async _partyNames(rows){
+        const ids = [...new Set(rows.filter(s => s.relation === billing.RELATIONS.BTCOM && /^\d+$/.test(String(s.party || '')))
+            .map(s => Number(s.party)))];
+        const names = new Map();
+        if (ids.length){
+            for (const r of (await this.pool.query('SELECT id, name FROM wh_storer WHERE id = ANY($1::int[])', [ids])).rows){
+                names.set(String(r.id), r.name);
+            }
+        }
+        return rows.map(s => Object.assign({}, s, {party_name: s.party
+            ? (s.relation === billing.RELATIONS.BTCOM ? names.get(String(s.party)) || s.party : s.party)
+            : (s.relation === billing.RELATIONS.PARTNER ? 'Chưa xác định đối tác' : 'Chưa xác định chủ hàng')}));
+    }
+
+    /** Màn hình Bảng kê tháng: kỳ hiện tại (giờ Việt Nam) + danh sách bảng kê trong phạm vi. */
+    async summary(){
+        const current = billing.vnPeriod(new Date());
+        const statements = await this._partyNames(await this.list());
+        return {current_period: current, current_period_text: billing.periodText(current), statements};
     }
 
     async _visible(id){
@@ -52,16 +84,38 @@ class KvStatement extends Model {
         return rows[0];
     }
 
-    /** Dòng của bảng kê (lượt phí + phần thông tin) và phản hồi. */
-    async lines(id){
-        const st = await this._visible(id);
-        return billing.statementLines(this.pool, st);
+    /**
+     * Dòng của bảng kê (lượt phí đã lọc + dòng tổng + phần thông tin) và phản hồi. filters: {from, to, kind, q}.
+     * Kèm columns / rows dựng bằng đúng hàm của tệp Excel (lib/statement-export.js) -> màn hình và tệp cùng cột, cùng giá trị.
+     */
+    async lines(id, filters){
+        const st = (await this._partyNames([await this._visible(id)]))[0];
+        const detail = await billing.statementLines(this.pool, st, filters);
+        return Object.assign(detail, {
+            columns: exporter.COLUMNS.map(c => ({key: c.key, label: c.label, numeric: !!c.format})),
+            rows: detail.lines.map(l => Object.assign(exporter.rowOf(l), {charge: l.charge})),
+        });
     }
 
-    /** Đối soát chốt bảng kê (draft -> closed). */
+    /** Tệp Excel đúng các dòng đang lọc kèm dòng tổng: {file_name, buffer}. */
+    async export_xlsx(id, filters){
+        const detail = await this.lines(id, filters);
+        const sheet = exporter.buildSheet(detail, {partyName: detail.statement.party_name});
+        return {file_name: exporter.fileName(detail.statement), buffer: exporter.toXlsx(sheet)};
+    }
+
+    /** Đối soát chốt bảng kê (draft -> closed), rồi báo nhóm Telegram của bên liên quan (lỗi gửi không làm hỏng việc chốt). */
     async close(id){
         const st = await this._visible(id);
-        return billing.closeStatement(this.db, st, this.user);
+        const closed = await billing.closeStatement(this.db, st, this.user);
+        try {
+            const notifier = require('../lib/notifier');
+            const named = (await this._partyNames([closed]))[0];
+            await notifier.notifyStatementClosed(this.db, named);
+        } catch (e){
+            this.db.app.logger.error({err: e.message, statement: id}, 'kv statement: gửi tin chốt bảng kê lỗi');
+        }
+        return {id: closed.id, status: closed.status};
     }
 
     /** Bên kia xác nhận toàn bộ bảng kê. */
@@ -84,9 +138,8 @@ class KvStatement extends Model {
     }
 
     _assertCounterpart(st){
-        const can = p => this.db.app.auth.user_can(this.user, p);
         const perm = st.relation === billing.RELATIONS.BTCOM ? auth.STATEMENT_BTCOM.id : auth.STATEMENT_PARTNER.id;
-        if (!can(perm)) throw new KvError(CODES.FORBIDDEN_ROLE, 'Không có quyền xác nhận bảng kê này');
+        if (!this._can(perm)) throw new KvError(CODES.FORBIDDEN_ROLE, 'Không có quyền xác nhận bảng kê này');
     }
 
     async write(){

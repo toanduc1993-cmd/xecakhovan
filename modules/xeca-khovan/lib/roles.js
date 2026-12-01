@@ -8,7 +8,8 @@ const auth = require('../auth');
 const {ROLE, ACTIONS} = require('./state-machine');
 const {PERMS_BY_ROLE} = require('./access');
 
-const OPS_3PL = [auth.VIEW.id, ...PERMS_BY_ROLE[ROLE.OPS3], auth.MANAGE_TRIP.id, auth.PRICE_PARTNER.id];
+// YCBS-03 §3.3 mục 4: Vận hành đối tác xem, xác nhận, khiếu nại bảng kê của đối tác mình (phạm vi: lib/statement-scope.js).
+const OPS_3PL = [auth.VIEW.id, ...PERMS_BY_ROLE[ROLE.OPS3], auth.MANAGE_TRIP.id, auth.PRICE_PARTNER.id, auth.STATEMENT_PARTNER.id];
 const OPS_XECA = [auth.VIEW.id, auth.VIEW_ALL.id, ...PERMS_BY_ROLE[ROLE.OPSX]];
 const DRIVER_XECA = [auth.VIEW.id, auth.DRIVER.id, ...PERMS_BY_ROLE[ROLE.DRV_HN]];
 const DRIVER_3PL = [auth.VIEW.id, auth.DRIVER.id, ...PERMS_BY_ROLE[ROLE.DRV_SN]];

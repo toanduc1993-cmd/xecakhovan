@@ -6,7 +6,8 @@ block subheader
     .kt-subheader__main
       h3.kt-subheader__title #{title}
 block main
-  //- YCBS-01 §6.4: bảng kê XECA – BTCOM và XECA – đối tác; số liệu từ bảng tổng hợp kv_mv_charge_month
+  //- YCBS-01 §6.4, YCBS-03 gói B: bảng kê XECA – BTCOM và XECA – đối tác; số liệu từ bảng tổng hợp kv_mv_charge_month.
+  //- Kỳ tháng hiện tại: Tạm tính (cập nhật mỗi 2 phút, không chốt / xác nhận được). Phạm vi xem theo từng bên (máy chủ lọc).
   .row
     .col-lg-4
       .kt-portlet
@@ -14,67 +15,110 @@ block main
           .kt-portlet__head-label
             h3.kt-portlet__head-title Kỳ bảng kê
         .kt-portlet__body.kt-portlet__body--fit
+          .p-3.kt-font-muted(v-if="loaded && !hasCurrent")
+            | Tháng {{currentText}} chưa có lượt giao nào tính phí. Bảng kê tạm tính cập nhật ngay khi có đơn giao xong; bảng kê chính thức lập ngày 01 tháng sau.
           table.table.table-sm.table-hover.mb-0
             tbody
               tr(v-for="s in list", :key="s.id", @click="open(s)", style="cursor:pointer;", :class="{'kt-bg-light-brand': cur && cur.id === s.id}")
                 td {{s.period}}
                 td {{relText[s.relation]}}
-                td {{s.party || 'tất cả'}}
+                td {{s.party_name}}
                 td(style="text-align:right;") {{money(s.total)}}
-                td {{stText[s.status] || s.status}}
-              tr(v-if="!list.length")
-                td.kt-font-muted Chưa có bảng kê (lập tự động ngày 01 hằng tháng)
+                td
+                  span(:class="s.status === 'provisional' ? 'kt-font-warning' : ''") {{stText[s.status] || s.status}}
     .col-lg-8(v-if="cur")
       .kt-portlet
         .kt-portlet__head
           .kt-portlet__head-label
-            h3.kt-portlet__head-title {{relText[cur.relation]}} · kỳ {{cur.period}} · {{stText[cur.status]}}
+            h3.kt-portlet__head-title {{relText[cur.relation]}} · {{cur.party_name}} · kỳ {{cur.period}} · {{stText[cur.status] || cur.status}}
           .kt-portlet__head-toolbar
             button.btn.btn-sm.btn-brand.mr-2(v-if="cur.status === 'draft'", @click="close", :disabled="busy") Chốt bảng kê
             button.btn.btn-sm.btn-success.mr-2(v-if="cur.status === 'closed'", @click="confirm", :disabled="busy") Xác nhận
+            a.btn.btn-sm.btn-outline-brand.mr-2(:href="exportUrl") Xuất Excel
             button.btn.btn-sm.btn-light(onclick="window.print()") In / Lưu PDF
+        .kt-portlet__body
+          .kt-font-muted.mb-2(v-if="cur.status === 'provisional'") Bảng kê tạm tính: số liệu cập nhật mỗi 2 phút, chưa chốt được; bảng kê chính thức lập ngày 01 tháng sau.
+          .form-inline.mb-2
+            label.mr-1 Từ ngày
+            input.form-control.form-control-sm.mr-2(type="date", v-model="f.from")
+            label.mr-1 Đến ngày
+            input.form-control.form-control-sm.mr-2(type="date", v-model="f.to")
+            select.form-control.form-control-sm.mr-2(v-model="f.kind")
+              option(value="") Mọi loại lượt
+              option(v-for="(t, k) in kindText", :value="k") {{t}}
+            input.form-control.form-control-sm.mr-2(v-model="f.q", placeholder="Mã yêu cầu / mã phiếu", maxlength="50", @keyup.enter="load_lines")
+            button.btn.btn-sm.btn-primary.mr-1(@click="load_lines") Lọc
+            button.btn.btn-sm.btn-light(@click="reset") Bỏ lọc
         .kt-portlet__body.kt-portlet__body--fit(v-if="detail")
+          //- Cột và giá trị dựng bằng đúng hàm của tệp Excel (lib/statement-export.js) — màn hình khớp tệp.
           table.table.table-sm.mb-0
             thead
               tr
-                th Đơn
-                th Ngày
-                th Loại lượt
-                th(style="text-align:right;") Kg
-                th(style="text-align:right;") Đơn giá
-                th(style="text-align:right;") Thành tiền
+                th(v-for="c in detail.columns", :style="c.numeric ? 'text-align:right;' : ''") {{c.label}}
                 th(v-if="cur.status === 'closed'") Khiếu nại
             tbody
-              tr(v-for="l in detail.lines", :key="l.charge + l.relation")
-                td {{l.code || '—'}}
-                td {{fmt(l.occurred_at)}}
-                td {{kindText[l.kind] || l.kind}}{{l.note ? ' · ' + l.note : ''}}
-                td(style="text-align:right;") {{l.weight_kg}}
-                td(style="text-align:right;") {{l.price ? money(l.price) : ''}}
-                td(style="text-align:right;") {{money(l.amount)}}
+              tr(v-for="r in detail.rows", :key="r.charge")
+                td(v-for="c in detail.columns", :style="c.numeric ? 'text-align:right;' : ''") {{cell(c, r[c.key])}}
                 td(v-if="cur.status === 'closed'")
-                  input(type="checkbox", :value="l.charge", v-model="disputes")
+                  input(type="checkbox", :value="r.charge", v-model="disputes")
+              tr(v-if="!detail.rows.length")
+                td.kt-font-muted(:colspan="detail.columns.length") Không có dòng nào khớp bộ lọc.
               tr
-                td(colspan="5")
-                  b Tổng cộng
-                  div.kt-font-muted {{detail.total_words}}
+                td(:colspan="colIndex('weight_kg')")
+                  b Tổng cộng: {{detail.count}} lượt
+                  div.kt-font-muted Bằng chữ: {{detail.total_words}}
+                td(style="text-align:right;")
+                  b {{kg(detail.total_kg)}}
+                td
                 td(style="text-align:right;")
                   b {{money(detail.total)}}
+                td
           .p-3(v-if="cur.status === 'closed' && disputes.length")
             input.form-control.mb-2(v-model="note", placeholder="Nội dung khiếu nại")
             button.btn.btn-sm.btn-warning(@click="feedback", :disabled="busy || !note") Gửi khiếu nại {{disputes.length}} dòng
           .p-3(v-if="detail.info.length")
-            h6 Phần thông tin (không tính tiền)
-            div(v-for="i in detail.info") {{i.code}} · {{i.status === 'returned' ? 'Trả về kho' : ''}} {{i.bbcl_no ? 'biên bản ' + i.bbcl_no : ''}}
+            h6 Phần thông tin (không tính tiền): dòng thiếu, hỏng, hết hạn khi nhập kho trung chuyển
+            table.table.table-sm.mb-0
+              thead
+                tr
+                  th Ngày nhập kho
+                  th Mã yêu cầu
+                  th Mặt hàng
+                  th(style="text-align:right;") Số thực nhập
+                  th Tình trạng
+                  th Lý do
+                  th Biên bản chênh lệch
+              tbody
+                tr(v-for="i in detail.info")
+                  td {{dmy(i.stock_in_date)}}
+                  td {{i.code}}
+                  td {{i.product_code}} · {{i.product_name}}
+                  td(style="text-align:right;") {{kg(i.stocked_qty)}} {{i.unit || ''}}
+                  td {{infoText[i.stock_in_status] || i.stock_in_status}}
+                  td {{i.reason || ''}}
+                  td {{i.bbcl_no || '—'}}
 block script
   script.
+    var EXPORT_URL = '#{url("kv-statement-export")}';
     var app = new Vue({
       el: '#vueapp',
       data: {
-        list: [], cur: null, detail: null, busy: false, disputes: [], note: '',
+        list: [], cur: null, detail: null, busy: false, disputes: [], note: '', loaded: false, current: '', currentText: '',
+        f: {from: '', to: '', kind: '', q: ''},
         relText: {btcom_xeca: 'XECA – BTCOM', xeca_partner: 'XECA – đối tác'},
-        stText: {draft: 'Nháp', closed: 'Đã chốt, chờ xác nhận', confirmed: 'Đã xác nhận', disputed: 'Có khiếu nại', auto_accepted: 'Chấp thuận (quá 05 ngày)'},
-        kindText: {delivered: 'Giao thành công', redelivery: 'Giao lại (từ lần 2)', returned: 'Trả về kho', adjustment: 'Điều chỉnh'}
+        stText: {provisional: 'Tạm tính', draft: 'Nháp', closed: 'Đã chốt, chờ xác nhận', confirmed: 'Đã xác nhận', disputed: 'Có khiếu nại', auto_accepted: 'Chấp thuận (quá 05 ngày)'},
+        kindText: {stock_in: 'Nhập kho trung chuyển', delivered: 'Giao thành công', redelivery: 'Giao lại (từ lần 2)', returned: 'Trả về kho', adjustment: 'Điều chỉnh'},
+        infoText: {short: 'Thiếu', damaged: 'Hỏng', expired: 'Hết hạn'}
+      },
+      computed: {
+        hasCurrent: function(){ var c = this.current; return this.list.some(function(s){ return s.period === c; }); },
+        exportUrl: function(){
+          if (!this.cur) return '#';
+          var q = ['id=' + encodeURIComponent(this.cur.id)];
+          var f = this.f;
+          ['from', 'to', 'kind', 'q'].forEach(function(k){ if (f[k]) q.push(k + '=' + encodeURIComponent(f[k])); });
+          return EXPORT_URL + '?' + q.join('&');
+        }
       },
       created: function(){ this.load(); },
       methods: {
@@ -84,14 +128,26 @@ block script
             return res.body.result;
           });
         },
-        load: function(){ var vm = this; vm.call('list', []).then(function(l){ vm.list = l; }).catch(function(e){ toastr.error(e.message); }); },
-        open: function(s){
-          var vm = this; vm.cur = s; vm.detail = null; vm.disputes = [];
-          vm.call('lines', [s.id]).then(function(d){ vm.detail = d; }).catch(function(e){ toastr.error(e.message); });
+        load: function(){
+          var vm = this;
+          vm.call('summary', []).then(function(r){
+            vm.list = r.statements; vm.current = r.current_period; vm.currentText = r.current_period_text; vm.loaded = true;
+            if (vm.cur){ var c = r.statements.filter(function(s){ return s.id === vm.cur.id; })[0]; if (c) vm.cur = c; }
+          }).catch(function(e){ toastr.error(e.message); });
         },
+        open: function(s){
+          this.cur = s; this.detail = null; this.disputes = []; this.f = {from: '', to: '', kind: '', q: ''};
+          this.load_lines();
+        },
+        load_lines: function(){
+          var vm = this; if (!vm.cur) return;
+          vm.call('lines', [vm.cur.id, vm.f]).then(function(d){ vm.detail = d; })
+            .catch(function(e){ toastr.error((e.details && e.details.join('; ')) || e.message); });
+        },
+        reset: function(){ this.f = {from: '', to: '', kind: '', q: ''}; this.load_lines(); },
         act: function(method, args){
           var vm = this; vm.busy = true;
-          return vm.call(method, args).then(function(){ toastr.success('Đã ghi nhận'); vm.load(); vm.open(vm.cur); })
+          return vm.call(method, args).then(function(){ toastr.success('Đã ghi nhận'); vm.load(); vm.load_lines(); })
             .catch(function(e){ toastr.error((e.details && e.details.join('; ')) || e.message); })
             .then(function(){ vm.busy = false; });
         },
@@ -101,7 +157,15 @@ block script
           var vm = this;
           vm.act('feedback', [vm.cur.id, vm.disputes.map(function(c){ return {charge: c, status: 'dispute', note: vm.note}; })]);
         },
+        colIndex: function(key){ return this.detail.columns.map(function(c){ return c.key; }).indexOf(key); },
+        cell: function(c, v){
+          if (v === null || v === undefined || v === '') return '';
+          if (c.key === 'weight_kg') return this.kg(v);
+          if (c.numeric) return this.money(v);
+          return v;
+        },
         money: function(v){ return Math.round(Number(v || 0)).toLocaleString('vi-VN'); },
-        fmt: function(ts){ return ts ? new Date(ts).toLocaleDateString('vi-VN') : ''; }
+        kg: function(v){ return Number(v || 0).toLocaleString('vi-VN', {maximumFractionDigits: 1}); },
+        dmy: function(d){ if (!d) return ''; var p = String(d).split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
       }
     });

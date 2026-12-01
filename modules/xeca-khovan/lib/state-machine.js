@@ -274,7 +274,8 @@ function stockInGuard(req, input, deps){
     }
     if (notStocked && !photosOf(input).length) errors.push('Dòng hết hạn / hỏng không nhập kho: bắt buộc ảnh');
     const docs = (r.hasDiff || notStocked) ? [{kind: 'bbcl', op: 'create', step: 12}] : [];
-    return {errors: errors.concat(r.errors), lines: r.lines, line_flags: flags, docs};
+    // Lượt phí chính: nhập kho trung chuyển, theo số thực nhập (quyết định Ban sản phẩm 01/12/2026, SPEC-ycbs03-goi-B §2.7).
+    return {errors: errors.concat(r.errors), lines: r.lines, line_flags: flags, docs, charge: {kind: 'stock_in'}};
 }
 
 // ─── định nghĩa action ────────────────────────────────────────────────────────

@@ -188,7 +188,7 @@ const WEB_CALLS = {
     'kv.request': ['exchanges', 'stock'],
     'kv.document': ['list'],
     'kv.tariff': ['list', 'save'],
-    'kv.statement': ['list', 'lines', 'close', 'confirm', 'feedback', 'adjust'],
+    'kv.statement': ['list', 'summary', 'lines', 'close', 'confirm', 'feedback', 'adjust'],
     'kv.holiday': ['list', 'set_year'],
     'kv.owner': ['list', 'save'],
 };
@@ -234,6 +234,27 @@ async function printDocument(req, res, next){
     }
 }
 
+/**
+ * Xuất bảng kê ra Excel (YCBS-03 §3.3 mục 6): ?id=<kv_statement.id>&from=&to=&kind=&q= — đúng các dòng đang lọc kèm dòng tổng.
+ * Mở model dưới tài khoản người gọi nên cùng phạm vi xem với màn hình (chỉ đơn giá của quan hệ được xem).
+ */
+async function exportStatement(req, res, next){
+    try {
+        req.required(p.VIEW);
+        const {id, from, to, kind, q} = req.query || {};
+        const out = await req.db.getModel('kv.statement', {user: req.user}).export_xlsx(String(id || ''), {from, to, kind, q});
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="${out.file_name}"`);
+        res.end(out.buffer);
+    } catch (e){
+        if (e instanceof KvError){
+            return res.status(e.code === 'NOT_FOUND' ? 404 : 400).type('text/plain; charset=utf-8')
+                .send((e.details && e.details.length ? e.details.join('; ') : e.message));
+        }
+        next(e);
+    }
+}
+
 /** Biên bản chênh lệch (YCBS-01 §7.3): trang in (trình duyệt in / lưu PDF), có mã biên bản. */
 async function showBbcl(req, res, next){
     try {
@@ -256,6 +277,7 @@ rt.get('kv-hubs', '/hubs', render('hubs', p.MANAGE));
 rt.get('kv-doc', '/doc', printDocument);
 rt.get('kv-bbcl', '/bbcl', showBbcl);
 rt.get('kv-statements', '/statements', render('statements', p.VIEW));
+rt.get('kv-statement-export', '/statements/export', exportStatement);
 rt.get('kv-settings', '/settings', render('settings', p.VIEW));
 rt.post('kv-api-detail', '/api/detail', jsonCall('detail'));
 rt.post('kv-api-act', '/api/act', jsonCall('act'));

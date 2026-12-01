@@ -386,6 +386,17 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13,
         const steps = (await q('SELECT DISTINCT step FROM kv_checkpoint WHERE request = $1 ORDER BY step', [t.id])).map(c => c.step);
         assert.deepEqual(steps, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
         assert.equal((await q("SELECT count(*)::int n FROM kv_document WHERE request = $1 AND kind = 'bbcl' AND step = 12", [t.id]))[0].n, 1);
+        // Lượt phí chính ở b12 (SPEC-ycbs03-goi-B §2.7): 39 bao × 25 kg; dòng dầu ăn hết hạn nhập 0 -> không tính.
+        const charges = await q('SELECT kind, attempt_no, weight_kg, btcom_amount, partner_amount, partner, period FROM kv_charge WHERE request = $1', [t.id]);
+        assert.deepEqual(charges.map(c => [c.kind, c.attempt_no, Number(c.weight_kg), Number(c.btcom_amount), Number(c.partner_amount), c.partner]),
+            [['stock_in', 1, 975, 1470300, 1365000, 'Sao Nghệ']]);
+        assert.equal(charges[0].period, billing.vnPeriod(new Date()));
+        // Gửi lại cùng thao tác (op_id) hoặc thao tác lần nữa: không có lượt nhập kho thứ hai.
+        await rejects(act(U.sn_ops, t.id, 'stock_in', {lines: [{request_line: t.lines[0].id, qty: 39}, {request_line: t.lines[1].id, qty: 0}],
+            photos: [{url: '/attachments/it/expired.jpg', kind: 'damage'}]}), 'INVALID_TRANSITION');
+        await assert.rejects(q(`INSERT INTO kv_charge (id, request, kind, occurred_at, weight_kg, period, created_at, updated_at)
+            VALUES ($1, $2, 'stock_in', NOW(), 1, '2026-12', NOW(), NOW())`, [crypto.randomUUID(), t.id]), e => e.code === '23505');
+        assert.equal((await q("SELECT count(*)::int n FROM kv_charge WHERE request = $1 AND kind = 'stock_in'", [t.id]))[0].n, 1);
     });
 
     it('should only accept an expiry fix (not a lot change) from Lilog after b12', async () => {
@@ -495,7 +506,7 @@ describe('Chặng 2 — Kho Sao Nghệ → bưu điện huyện (b14–b20, YCBS
         assert.equal(det.lines[0].unit_price, undefined, 'tài xế không nhận đơn giá');
     });
 
-    it('should charge per delivery attempt (D12): 1st failed attempt free, 2nd charged, success charged on delivered kg', async () => {
+    it('should charge per delivery attempt (D12): 1st failed attempt free, 2nd charged; success at b18 NOT charged (SPEC-ycbs03-goi-B §2.7)', async () => {
         const at = {lat: 18.8, lng: 105.6};
         await act(U.sn, t.id, 'delivery_failed', {reason: 'Bưu điện đóng cửa', photos: [{url: '/c1.jpg'}]}, at);
         await act(U.sn, t.id, 'delivery_failed', {reason: 'Không có người nhận', photos: [{url: '/c2.jpg'}]}, at);
@@ -505,8 +516,8 @@ describe('Chặng 2 — Kho Sao Nghệ → bưu điện huyện (b14–b20, YCBS
         const charges = await q('SELECT kind, attempt_no, weight_kg, btcom_amount, partner_amount FROM kv_charge WHERE request = $1 ORDER BY attempt_no', [t.id]);
         assert.deepEqual(charges.map(c => [c.kind, c.attempt_no, Number(c.weight_kg), Number(c.btcom_amount), Number(c.partner_amount)]), [
             ['redelivery', 2, 500, 754000, 700000],
-            ['delivered', 3, 450, 678600, 630000],
         ]);
+        assert.equal((await q('SELECT delivery_attempts FROM kv_request WHERE id = $1', [t.id]))[0].delivery_attempts, 3, 'vẫn đếm lượt giao');
     });
 
     it('should complete with photos, receive the 02 copies, then XECA receives copy 3 (b19–b20)', async () => {
@@ -519,19 +530,31 @@ describe('Chặng 2 — Kho Sao Nghệ → bưu điện huyện (b14–b20, YCBS
         assert.equal((await q("SELECT status FROM kv_document WHERE request = $1 AND kind = 'px'", [t.id]))[0].status, 'copy3_received');
     });
 
-    it('should draft the monthly statements from the summary view and let billing close them (YC1-10)', async () => {
-        const period = billing.period(new Date());
-        await billing.draftStatements(db.pool, period);
-        const sts = await q('SELECT relation, party, status, total FROM kv_statement WHERE period = $1 ORDER BY relation', [period]);
-        assert.deepEqual(sts.map(s => [s.relation, s.status, Number(s.total)]), [['btcom_xeca', 'draft', 1432600], ['xeca_partner', 'draft', 1330000]]);
+    it('should keep the running month provisional, draft it the next month and let billing read it (YC1-10, YCBS-03 gói B)', async () => {
+        const now = new Date();
+        const period = billing.period(now);
+        // Tháng đang chạy: Tạm tính (YCBS-03 §3.3 mục 1).
+        await billing.refreshJob(db, now);
+        let sts = await q('SELECT relation, status FROM kv_statement WHERE period = $1 ORDER BY relation', [period]);
+        assert.deepEqual(sts.map(s => [s.relation, s.status]), [['btcom_xeca', 'provisional'], ['xeca_partner', 'provisional']]);
+        // Tháng sau: việc hằng ngày lập Nháp cho kỳ đã qua.
+        const nextMonth = new Date(Date.parse(`${period}-01T01:30:00+07:00`) + 35 * 86400000);
+        await billing.draftPending(db.pool, nextMonth);
+        sts = await q('SELECT relation, party, status, total FROM kv_statement WHERE period = $1 ORDER BY relation', [period]);
+        // Nhập kho chặng 1: 975 kg; giao lại lần 2 chặng 2: 500 kg. Giao thành công b18 không tính.
+        assert.deepEqual(sts.map(s => [s.relation, s.status, Number(s.total)]), [['btcom_xeca', 'draft', 2224300], ['xeca_partner', 'draft', 2065000]]);
         const billingUser = user('doisoat', null, grantsOf('XECA - Đối soát'));
         const St = db.getModel('kv.statement', {user: billingUser});
         const btcom = (await St.list()).find(s => s.relation === 'btcom_xeca');
         const lines = await St.lines(btcom.id);
-        assert.equal(lines.total_words, 'Một triệu bốn trăm ba mươi hai nghìn sáu trăm đồng');
-        // Bên đối tác không thấy bảng kê XECA – BTCOM.
-        const partnerView = user('doitac', null, grantsOf('XECA - Đối tác xem'));
+        assert.deepEqual(lines.lines.map(l => l.kind).sort(), ['redelivery', 'stock_in']);
+        assert.equal(lines.total_words, 'Hai triệu hai trăm hai mươi tư nghìn ba trăm đồng');
+        // Bên đối tác (được gán kho trung chuyển của Sao Nghệ) chỉ thấy bảng kê XECA – đối tác.
+        const partnerView = user('doitac', P.sn_ops, grantsOf('XECA - Đối tác xem'));
         assert.deepEqual((await db.getModel('kv.statement', {user: partnerView}).list()).map(s => s.relation), ['xeca_partner']);
+        assert.deepEqual((await db.getModel('kv.statement', {user: U.sn_ops}).list()).map(s => s.relation), ['xeca_partner']);
+        // Chưa gán kho trung chuyển: không thấy gì.
+        assert.deepEqual(await db.getModel('kv.statement', {user: user('doitac2', null, grantsOf('XECA - Đối tác xem'))}).list(), []);
     });
 
     it('should reopen rejected requests on update and cancel from source before lock', async () => {

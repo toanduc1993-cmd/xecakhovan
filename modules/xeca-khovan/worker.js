@@ -11,6 +11,7 @@ const billing = require('./lib/billing');
 const accounts = require('./lib/accounts');
 
 const DEAD_AFTER_MS = 24 * 3600 * 1000; // YCBS-01 §11.1: tự gửi lại tối đa 24 giờ rồi báo nhóm XECA
+const STATEMENT_REFRESH_MS = 2 * 60 * 1000; // YCBS-03 §3.3 mục 1: trong 5 phút
 
 /**
  * Quét nhắc / cảnh báo (YCBS-01 §9.3). Mỗi (yêu cầu, quy tắc, mốc) gửi một lần: ghi kv_alert trước, chỉ gửi khi ghi mới.
@@ -40,12 +41,20 @@ async function runSla(db, now = new Date(), send = notify){
     return count;
 }
 
-/** Việc hằng ngày: tự khoá tài khoản (YCBS-01 §8.2), bảng kê tháng + chấp thuận quá hạn (§6.4), làm mới bảng tổng hợp. */
+/**
+ * Việc hằng ngày: tự khoá tài khoản (YCBS-01 §8.2), bảng kê tháng + chấp thuận quá hạn (§6.4).
+ * Bảng kê: lập Nháp mọi kỳ trước còn thiếu theo giờ Việt Nam, không phụ thuộc hôm nay là ngày mấy (YCBS-03 §3.3 mục 2) —
+ * monthlyJob tự làm mới bảng tổng hợp trước khi lập.
+ */
 async function runDaily(db, now = new Date()){
     const locked = await accounts.lockInactive(db, now);
     const statements = await billing.monthlyJob(db, now);
-    await billing.refreshMv(db.pool).catch(err => db.app.logger.error({err: err.message}, 'kv refresh mv failed'));
     return {locked, statements};
+}
+
+/** Mỗi 2 phút: làm mới bảng tổng hợp không chặn người đọc, cập nhật bảng kê Tạm tính của tháng hiện tại (YCBS-03 §3.3 mục 1). */
+async function runStatementRefresh(db, now = new Date()){
+    return billing.refreshJob(db, now);
 }
 
 /**
@@ -106,6 +115,12 @@ function listen(db){
     // 01:30 giờ Việt Nam mỗi ngày.
     dailyQ.add({}, {repeat: {cron: '30 1 * * *', tz: 'Asia/Ho_Chi_Minh'}, jobId: 'kv-daily', removeOnComplete: 10, removeOnFail: 10})
         .catch(err => log.error({err: err.message}, 'kv daily schedule failed'));
+
+    // Kỳ tạm tính: lượt vừa ghi ở b18 có trong bảng kê trong vòng 5 phút (YCBS-03 §3.3 mục 1). jobId cố định -> một bản chạy.
+    const refreshQ = db.queue(Q.STATEMENT_REFRESH);
+    refreshQ.process(async () => runStatementRefresh(db));
+    refreshQ.add({}, {repeat: {every: STATEMENT_REFRESH_MS}, jobId: 'kv-statement-refresh', removeOnComplete: 10, removeOnFail: 10})
+        .catch(err => log.error({err: err.message}, 'kv statement refresh schedule failed'));
 }
 
-module.exports = {listen, runSla, runDaily, sweepOutbox, DEAD_AFTER_MS};
+module.exports = {listen, runSla, runDaily, runStatementRefresh, sweepOutbox, DEAD_AFTER_MS, STATEMENT_REFRESH_MS};
