@@ -553,9 +553,27 @@ Role nào còn id quyền cũ thì được bổ sung bộ quyền mới tương
 | `kv_driver_xeca` | quyền bước của `XECA - Tài xế XECA` |
 | `kv_driver_3pl` | quyền bước của `XECA - Tài xế đối tác` |
 | `kv_integration` | `kv_b01_ingest` |
-| `kv_manage` (cũ: gồm cả hai nhóm vận hành) | giữ `kv_manage` + quyền của hai role vận hành + `kv_view_all` |
+| `kv_manage` (cũ: gồm cả hai nhóm vận hành) | giữ `kv_manage` + quyền của hai role vận hành + `kv_view_all` — **chỉ một lần cho mỗi cơ sở dữ liệu**, xem dưới |
 
 Role cũ `XECA - Tài xế` (chỉ `kv_driver`) vẫn chỉ cảnh báo trong log như trước.
+
+**`kv_manage` chỉ chuyển một lần (sửa lỗi có sẵn, YCBS-03 đợt 1):** từ ADR XK-0009, `kv_manage` vừa là quyền cũ vừa là quyền hợp lệ
+(quản trị cấu hình). Trước đây nó bị coi là quyền cũ mỗi khi role không có quyền bước nào. Quản trị / Hỗ trợ đúng thiết kế (D06) là như vậy,
+nên lần khởi động nào cũng bị nở thành bộ quyền vận hành; bước sau chỉ gỡ quyền bước, các quyền khác ở lại:
+- Hỗ trợ thừa `kv_price_partner` (có từ trước đợt 1);
+- từ đợt 1 (YC3-09 thêm `kv_statement_partner` vào bộ Vận hành đối tác): cả Quản trị và Hỗ trợ thừa `kv_statement_partner`.
+
+Cách làm hiện nay (`lib/roles.js` `syncRoles`, gọi trong `install()`):
+1. Toàn bộ chạy trong **một giao dịch**, có khoá advisory: chuyển quyền cũ → tạo / bổ sung role mặc định → (lần đầu) dọn quyền thừa, ghi dấu.
+   Không còn lúc nào role mang quyền trung gian.
+2. Thiết lập đánh dấu `xeca-khovan.roles.manage_migrated` (hệ thống tự ghi, giá trị là giờ ghi):
+   - chưa có: chuyển `kv_manage` như bảng trên (cơ sở dữ liệu chưa từng chuyển, trước ADR XK-0009), trừ Quản trị / Hỗ trợ;
+   - đã có: `kv_manage` không còn là quyền cũ. Các id cũ khác vẫn chuyển.
+3. Quản trị / Hỗ trợ (cờ `noSteps`) **không bao giờ** nở `kv_manage`, kể cả khi gọi riêng `migrateLegacyGrants` (`scripts/xk/demo.js`).
+4. Lần đầu (cùng giao dịch ghi dấu): gỡ đúng các quyền thừa do lỗi — `kv_statement_partner` khỏi Quản trị; `kv_price_partner`, `kv_statement_partner`
+   khỏi Hỗ trợ — và ghi nhật ký mức cảnh báo. Sau đó quyền người vận hành tự thêm được giữ.
+5. Role tự tạo chỉ có `kv_manage` đã bị thêm quyền bước trước khi sửa: **mã không tự gỡ** (không phân biệt được với quyền người vận hành tự thêm);
+   đội triển khai rà và gỡ tay (ghi chú phát hành đợt 1, mục Q).
 
 ## 9. Test bắt buộc
 - **State machine:**

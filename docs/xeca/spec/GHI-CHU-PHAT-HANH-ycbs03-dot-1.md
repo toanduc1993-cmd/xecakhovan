@@ -4,9 +4,9 @@
 |---|---|
 | Gửi | Đội triển khai XECA Kho vận; Đối soát; Ban sản phẩm; Đội quản trị Lilog (câu hỏi ở mục A.7; việc kiểm trên Lilog thử ở mục H.9; lệnh xuất bản kê ở mục G) |
 | Căn cứ | XECA-KV-YCBS-03-XK01 phiên bản 1.2; quyết định Ban sản phẩm ngày 01/12/2026 về cách tính bảng kê |
-| Kho mã | Nhánh tích hợp `dot-1/ycbs03` ở cả hai kho. `xecakhovan`: nhánh `feature/ycbs03-goi-b-bang-ke-thang` (Gói B), `feature/ycbs03-goi-a-phieu-in` (Gói A), `feature/ycbs03-goi-h-cho-xac-nhan` (Gói H, phương án A, sửa lỗi có sẵn, tài liệu Gói A bổ sung và Gói I mục 4). `integ-XECA` (gói `@liberico-ai/integ-xeca` 2.0.0): nhánh `feature/ycbs03-goi-a-nguoi-nhan` (Gói A), `feature/ycbs03-goi-h-cho-xac-nhan` (Gói H, phương án A, sửa lỗi có sẵn, Gói A bổ sung, Gói I mục 4), `feature/ycbs03-goi-g-ban-ke` (Gói G việc 5) |
-| Nội dung | Gói B – Bảng kê tháng (YC3-09); Gói A – Phiếu xuất kho, tờ khai, người nhận tại bưu điện (YC3-07); Gói H – Vận đơn chờ đối tác xác nhận, xuất kho chặng 1 sau khi tài xế XECA nhận việc (YC3-01); Gói I mục 4 – xem chi tiết đơn hàng (YC3-05, kéo lên đợt 1); Gói G việc 5 – lệnh xuất hai bản kê. Gói J – tài xế báo thiếu ở bước 7 (YC3-10, **đang chờ nghiệm thu, chưa commit**) |
-| Đặc tả chi tiết | `docs/xeca/spec/SPEC-ycbs03-goi-B-bang-ke-thang.md`, `docs/xeca/spec/SPEC-ycbs03-goi-A-phieu-in-nguoi-nhan.md`, `docs/xeca/spec/SPEC-ycbs03-goi-H-van-don-cho-xac-nhan.md` |
+| Kho mã | Nhánh tích hợp `dot-1/ycbs03` ở cả hai kho. `xecakhovan`: nhánh `feature/ycbs03-goi-b-bang-ke-thang` (Gói B), `feature/ycbs03-goi-a-phieu-in` (Gói A), `feature/ycbs03-goi-h-cho-xac-nhan` (Gói H, phương án A, sửa lỗi có sẵn, tài liệu Gói A bổ sung và Gói I mục 4), `feature/ycbs03-goi-j-bao-thieu` (Gói J), `fix/ycbs03-quyen-quan-tri-ho-tro` (lỗi phân quyền có sẵn, mục Q). `integ-XECA` (gói `@liberico-ai/integ-xeca` 2.0.0): nhánh `feature/ycbs03-goi-a-nguoi-nhan` (Gói A), `feature/ycbs03-goi-h-cho-xac-nhan` (Gói H, phương án A, sửa lỗi có sẵn, Gói A bổ sung, Gói I mục 4), `feature/ycbs03-goi-g-ban-ke` (Gói G việc 5), `feature/ycbs03-goi-j-bao-thieu` (Gói J) |
+| Nội dung | Gói B – Bảng kê tháng (YC3-09); Gói A – Phiếu xuất kho, tờ khai, người nhận tại bưu điện (YC3-07); Gói H – Vận đơn chờ đối tác xác nhận, xuất kho chặng 1 sau khi tài xế XECA nhận việc (YC3-01); Gói I mục 4 – xem chi tiết đơn hàng (YC3-05, kéo lên đợt 1); Gói G việc 5 – lệnh xuất hai bản kê; Gói J – tài xế báo thiếu ở bước 7 (YC3-10, nghiệm thu 01/12/2026); sửa lỗi phân quyền có sẵn của vai trò Quản trị và Hỗ trợ (mục Q) |
+| Đặc tả chi tiết | `docs/xeca/spec/SPEC-ycbs03-goi-B-bang-ke-thang.md`, `docs/xeca/spec/SPEC-ycbs03-goi-A-phieu-in-nguoi-nhan.md`, `docs/xeca/spec/SPEC-ycbs03-goi-H-van-don-cho-xac-nhan.md`, `docs/xeca/spec/SPEC-ycbs03-goi-J-bao-thieu-buoc-7.md` |
 
 ---
 
@@ -95,7 +95,7 @@ kv.statement DO $$ BEGIN ... CREATE UNIQUE INDEX kv_statement_relation_party_per
      FROM kv_mv_charge_month WHERE period = '2026-11' GROUP BY relation, party ORDER BY relation, party;
    ```
    Kỳ 11 không còn dòng "Giao thành công" trên màn hình; có các dòng "Nhập kho trung chuyển".
-2. **Vai trò:** khởi động lại xong, vai trò "XECA - Vận hành đối tác" có quyền "Xác nhận bảng kê XECA – đối tác" (`kv_statement_partner`).
+2. **Vai trò:** khởi động lại xong, vai trò "XECA - Vận hành đối tác" có quyền "Xác nhận bảng kê XECA – đối tác" (`kv_statement_partner`). "XECA - Quản trị" và "XECA - Hỗ trợ" **không** có quyền này (kiểm theo mục Q.6).
 3. **Màn hình:** đăng nhập một tài khoản Vận hành đối tác, một tài khoản BTCOM xem, một tài khoản Đối soát. Mỗi tài khoản chỉ thấy đúng phạm vi; kỳ 12/2026 ở trạng thái Tạm tính; "Xuất Excel" tải được tệp.
 4. **Việc nền:** trong 5 phút sau khi ứng dụng chạy, bảng kê kỳ 12/2026 có trạng thái `provisional`; nhật ký ứng dụng không có lỗi `kv statement refresh`.
 5. **Nhập kho mới:** sau đơn chặng 1 đầu tiên được nhập kho trung chuyển, `kv_charge` có đúng một dòng `kind = 'stock_in'` cho đơn đó, và trong 5 phút dòng đó có trên kỳ tạm tính.
@@ -121,6 +121,10 @@ kv.statement DO $$ BEGIN ... CREATE UNIQUE INDEX kv_statement_relation_party_per
    - bảng tổng hợp mới chỉ có thêm cột, và đã bỏ sẵn các lượt bị vô hiệu;
    - các chỉ mục mới không ảnh hưởng mã cũ.
 3. **⚠ Gỡ quyền `kv_statement_partner` khỏi vai trò "XECA - Vận hành đối tác"** trên màn hình Vai trò, **ngay sau bước 1**. Mã cũ chỉ bổ sung quyền, không gỡ. Mã cũ cũng **không lọc bảng kê theo đối tác**. Nếu không gỡ, mọi Vận hành đối tác sẽ thấy bảng kê và **đơn giá của mọi đối tác**.
+   - **Chạy (Q1) ở mục Q.3** để chắc không vai trò nào khác còn `kv_statement_partner`. "XECA - Quản trị" và "XECA - Hỗ trợ" không có quyền này: bản đợt 1 đã gỡ (mục Q) và ảnh cũ không thêm lại.
+   - Vai trò tự tạo có `kv_statement_partner`: gỡ nếu không thuộc nhóm đối tác (cùng lý do: mã cũ không lọc theo đối tác).
+   - Ảnh cũ thêm lại `kv_price_partner` cho Hỗ trợ ở mỗi lần khởi động (lỗi có sẵn): xử lý theo mục Q.7.
+   - Gỡ xong, buộc các tài khoản liên quan đăng nhập lại (mục Q.5), vì quyền lưu trong phiên đăng nhập.
 4. **Xoá bảng kê Tạm tính.** Mã cũ không biết trạng thái này và ngày 01 sẽ không chuyển chúng thành Nháp. Đây là số liệu dẫn xuất, không có phản hồi gắn kèm (phản hồi chỉ gắn bảng kê đã chốt); mã cũ sẽ lập lại Nháp:
    ```sql
    DELETE FROM kv_statement WHERE status = 'provisional';
@@ -144,6 +148,173 @@ kv.statement DO $$ BEGIN ... CREATE UNIQUE INDEX kv_statement_relation_party_per
      Bỏ dòng `void` thì các lượt "giao thành công" cũ tự có hiệu lực lại sau lần làm mới bảng tổng hợp tiếp theo của mã cũ: việc hằng ngày, hoặc khi chốt.
    - Cột `voids` để nguyên ở cả hai hướng, vì xoá cột phải đi qua bản phát hành có duyệt. Khi bản mới được phát hành lại, cột này được dùng tiếp.
 6. **Báo Đối soát** không chốt kỳ đang mở tới khi số liệu đã được kiểm lại như mục B.5.
+
+---
+
+## Q. Lỗi phân quyền có sẵn – vai trò Quản trị và Hỗ trợ (sửa trong đợt 1)
+
+Nhánh `fix/ycbs03-quyen-quan-tri-ho-tro` (kho `xecakhovan`). Đặc tả: `SPEC-xeca-khovan-v1.md` §8b.5.
+
+### Q.1. Lỗi là gì
+
+- **Cơ chế:** mỗi lần khởi động, XECA "chuyển quyền cũ" rồi "bổ sung vai trò mặc định". Bước chuyển coi `kv_manage` là quyền cũ chưa chuyển
+  mỗi khi vai trò không có quyền thao tác bước nào. Quản trị và Hỗ trợ theo thiết kế (quyết định D06) đúng là có `kv_manage` mà không có quyền bước.
+  Vì vậy lần khởi động nào chúng cũng bị thêm cả bộ quyền Vận hành XECA và Vận hành đối tác. Bước sau chỉ gỡ quyền bước; các quyền khác ở lại.
+- **Có từ trước đợt 1** (từ quyền theo bước, ADR XK-0009, và vai trò Hỗ trợ, YCBS-01): Hỗ trợ thừa `kv_price_partner` (xem đơn giá XECA → đối tác).
+- **Đợt 1 làm rộng thêm:** Gói B (YC3-09) thêm `kv_statement_partner` vào bộ Vận hành đối tác, nên cả Quản trị và Hỗ trợ thừa thêm
+  `kv_statement_partner` (xác nhận bảng kê XECA – đối tác).
+- **Hậu quả:**
+  - tài khoản Quản trị / Hỗ trợ được gán kho trung chuyển sẽ xem, xác nhận và khiếu nại được bảng kê của đối tác sở hữu kho đó;
+  - Hỗ trợ xem được đơn giá XECA trả đối tác;
+  - trong khoảng vài phần nghìn giây mỗi lần khởi động, hai vai trò có đủ quyền bước trong cơ sở dữ liệu, lúc máy chủ đã nhận yêu cầu.
+    Phiên đăng nhập tạo đúng lúc đó giữ quyền bước tới khi đăng xuất. Khả năng rất thấp.
+- **Vai trò tự tạo chỉ có `kv_manage`** (ví dụ "quản trị cấu hình kho"): cũng bị thêm toàn bộ quyền bước, và không có bước nào gỡ.
+
+### Q.2. Bản sửa làm gì
+
+1. Chuyển quyền cũ và bổ sung vai trò mặc định chạy trong **một giao dịch**, có khoá chống hai bản sao máy chủ cùng chạy
+   (bản chính thức chạy 2 bản sao). Không còn lúc nào vai trò mang quyền trung gian.
+2. **`kv_manage` chỉ chuyển một lần cho mỗi cơ sở dữ liệu.** Lần đầu chạy bản mới, hệ thống ghi thiết lập đánh dấu
+   `xeca-khovan.roles.manage_migrated` (giá trị là giờ ghi). Từ đó `kv_manage` không còn bị coi là quyền cũ.
+   Quản trị và Hỗ trợ không bao giờ bị nở `kv_manage`. Các quyền cũ thật (`kv_ops_xeca`, `kv_ops_3pl`…) vẫn chuyển như trước.
+3. **Lần đầu đó, mã tự gỡ đúng ba quyền thừa**, ghi nhật ký mức cảnh báo
+   "gỡ quyền thừa do lỗi chuyển kv_manage lặp lại mỗi lần khởi động (chạy một lần)":
+   - `kv_statement_partner` khỏi "XECA - Quản trị";
+   - `kv_price_partner` và `kv_statement_partner` khỏi "XECA - Hỗ trợ".
+
+   Sau lần đó, quyền người vận hành tự thêm được giữ, kể cả khi trùng ba quyền trên.
+4. **Không tự gỡ quyền bước của vai trò tự tạo** (không phân biệt được với quyền người vận hành tự thêm): đội triển khai rà tay, mục Q.4.
+
+Không xoá thiết lập đánh dấu. Xoá thì lần khởi động sau sẽ chuyển `kv_manage` và dọn quyền thừa lại (chỉ dùng khi quay lui, mục Q.7).
+
+### Q.3. Trước phát hành: chạy truy vấn chỉ đọc, lưu kết quả
+
+Chạy trên cơ sở dữ liệu XECA của môi trường sắp phát hành. Cả khối nằm trong giao dịch chỉ đọc: PostgreSQL từ chối mọi lệnh ghi.
+
+```sql
+BEGIN READ ONLY;
+
+-- (Q1) Quyền của Quản trị, Hỗ trợ và mọi vai trò tự tạo có kv_manage; quyền thừa so với thiết kế
+WITH thiet_ke(name, cho_phep) AS (VALUES
+    ('XECA - Quản trị', ARRAY['kv_view','kv_view_all','kv_manage','kv_price_btcom','kv_price_partner','kv_tariff_manage','kv_calendar_manage','kv_support']),
+    ('XECA - Hỗ trợ',   ARRAY['kv_view','kv_view_all','kv_manage','kv_support'])),
+mac_dinh(name) AS (VALUES ('XECA - Vận hành XECA'), ('XECA - Vận hành đối tác'), ('XECA - Tài xế XECA'), ('XECA - Tài xế đối tác'),
+    ('XECA - Lilog BTCOM'), ('XECA - Vận hành BTCOM'), ('XECA - BTCOM xem'), ('XECA - Đối soát'), ('XECA - Hỗ trợ'),
+    ('XECA - Đối tác xem'), ('XECA - Quản trị')),
+r AS (
+    SELECT ro.id, ro.name, ro.updated_at, array_remove(string_to_array(replace(COALESCE(ro.granted, ''), ' ', ''), ','), '') AS g
+      FROM role ro
+     WHERE ro.name IN (SELECT name FROM thiet_ke)
+        OR (ro.name NOT IN (SELECT name FROM mac_dinh)
+            AND ',' || replace(COALESCE(ro.granted, ''), ' ', '') || ',' LIKE '%,kv_manage,%'))
+SELECT r.id, r.name AS vai_tro,
+       CASE WHEN t.name IS NULL THEN 'tự tạo' ELSE 'mặc định' END AS loai,
+       CASE WHEN t.name IS NULL THEN '(rà tay)'
+            ELSE COALESCE(array_to_string(ARRAY(SELECT x FROM unnest(r.g) x WHERE x LIKE 'kv\_%' AND x <> ALL (t.cho_phep) ORDER BY x), ','), '') END AS thua_so_voi_thiet_ke,
+       array_to_string(ARRAY(SELECT x FROM unnest(r.g) x WHERE x ~ '^kv_b[0-9]{2}_' ORDER BY x), ',') AS quyen_buoc,
+       array_to_string(ARRAY(SELECT x FROM unnest(r.g) x WHERE x IN ('kv_statement_partner', 'kv_statement_btcom', 'kv_billing', 'kv_price_partner', 'kv_price_btcom') ORDER BY x), ',') AS quyen_bang_ke_gia,
+       array_to_string(r.g, ',') AS quyen_hien_co,
+       r.updated_at
+  FROM r LEFT JOIN thiet_ke t ON t.name = r.name
+ ORDER BY loai, r.name;
+
+-- (Q2) Tài khoản đang giữ các vai trò trên và kho trung chuyển được gán
+SELECT ro.name AS vai_tro, a.id AS id_tai_khoan, a.username, a.active,
+       COALESCE((SELECT string_agg(h.code || ' (' || COALESCE(NULLIF(h.partner, ''), 'chưa có đối tác') || ')', ', ' ORDER BY h.code)
+                   FROM kv_hub_user hu JOIN kv_hub h ON h.id = hu.hub WHERE hu.party = a.party_id), '') AS kho_trung_chuyen_duoc_gan
+  FROM role ro
+  JOIN account_role ar ON ar.role_id = ro.id
+  JOIN account a ON a.id = ar.user_id
+ WHERE ro.name IN ('XECA - Quản trị', 'XECA - Hỗ trợ')
+    OR (ro.name NOT IN ('XECA - Vận hành XECA', 'XECA - Vận hành đối tác', 'XECA - Tài xế XECA', 'XECA - Tài xế đối tác',
+            'XECA - Lilog BTCOM', 'XECA - Vận hành BTCOM', 'XECA - BTCOM xem', 'XECA - Đối soát', 'XECA - Đối tác xem')
+        AND ',' || replace(COALESCE(ro.granted, ''), ' ', '') || ',' LIKE '%,kv_manage,%')
+ ORDER BY 1, 3;
+
+-- (Q3) Dấu "đã chuyển kv_manage": trước phát hành không có dòng; sau phát hành có một dòng
+SELECT id, _value AS ghi_luc FROM res_setting WHERE id = 'xeca-khovan.roles.manage_migrated';
+
+ROLLBACK;
+```
+
+**Kết quả mong đợi trước phát hành** (đã chạy thử trên cơ sở dữ liệu thử của nhóm phát triển, khớp):
+
+| Truy vấn | Mong đợi |
+|---|---|
+| (Q1) "XECA - Hỗ trợ" | cột `thua_so_voi_thiet_ke` = `kv_price_partner,kv_statement_partner` (môi trường chưa có đợt 1: chỉ `kv_price_partner`); cột `quyen_buoc` rỗng |
+| (Q1) "XECA - Quản trị" | `thua_so_voi_thiet_ke` = `kv_statement_partner` (môi trường chưa có đợt 1: rỗng); `quyen_buoc` rỗng |
+| (Q1) vai trò "tự tạo" | Nếu có: xem mục Q.4 |
+| (Q2) | Danh sách tài khoản cần buộc đăng nhập lại (mục Q.5). Tài khoản có cột `kho_trung_chuyen_duoc_gan` khác rỗng: **báo Đối soát**. Người đó có thể đã xác nhận / khiếu nại bảng kê đối tác bằng quyền thừa; Đối soát kiểm lịch sử phản hồi bảng kê của người đó |
+| (Q3) | Không có dòng |
+
+Có vai trò Quản trị / Hỗ trợ mà `quyen_buoc` khác rỗng: **dừng, báo nhóm phát triển** (khác cơ chế đã biết).
+
+### Q.4. Vai trò tự tạo có `kv_manage`: rà và gỡ tay
+
+Mã **không tự gỡ** quyền của vai trò tự tạo, vì không phân biệt được quyền do lỗi thêm với quyền người vận hành cố ý cấp.
+Với mỗi dòng `loai = 'tự tạo'` của (Q1):
+
+1. Hỏi người phụ trách vai trò đó (người tạo, hoặc trưởng nhóm của các tài khoản ở (Q2)) vai trò dùng để làm gì.
+2. Đối chiếu cột `quyen_buoc` và `quyen_bang_ke_gia` với việc đó:
+   - vai trò chỉ để quản trị cấu hình (kho trung chuyển, hộp thư đi, thiết bị): không cần quyền bước, quyền bảng kê, quyền giá;
+   - vai trò vận hành thật: giữ quyền bước của nhóm tương ứng (XECA hoặc đối tác) theo bảng §8b.4 của đặc tả.
+3. Gỡ quyền không cần trên màn hình **Hệ thống → Vai trò** của XECA. Ghi lại: tên vai trò, quyền đã gỡ, người duyệt.
+4. Buộc tài khoản của vai trò đó đăng nhập lại (mục Q.5).
+
+Sau phát hành, quyền đã gỡ **không bị thêm lại** ở lần khởi động sau. Đây là điều cũ không bảo đảm: trước bản sửa, vai trò chỉ có `kv_manage`
+bị bớt hết quyền bước thì lần khởi động sau được thêm lại toàn bộ.
+
+### Q.5. Sau phát hành: buộc tài khoản Quản trị và Hỗ trợ đăng nhập lại
+
+Quyền được lưu trong phiên đăng nhập web (Redis, khoá `sess:*`). Phiên chỉ tính lại quyền khi bộ quyền của hệ thống đổi.
+Bản sửa không thêm quyền mới nên **phiên cũ giữ nguyên quyền thừa** cho tới khi đăng xuất. Phải xoá phiên của các tài khoản ở (Q2).
+
+```bash
+export CTX=gke_xeca-prd-21092023_asia-southeast1-a_xeca-prd-gke NS=xeca-khovan
+IDS="..."   # cột id_tai_khoan của (Q2), cách nhau bằng dấu cách
+cat > /tmp/phien.sh <<'EOF'
+export REDISCLI_AUTH="$REDIS_PASSWORD"
+for k in $(redis-cli --scan --pattern 'sess:*'); do
+  v=$(redis-cli get "$k")
+  for id in "$@"; do
+    case "$v" in *"\"passport\":{\"user\":$id}"*)
+      if [ "${XOA:-0}" = 1 ]; then echo "xoá $k (tài khoản $id): $(redis-cli del "$k")"; else echo "$k tài khoản $id"; fi;;
+    esac
+  done
+done
+EOF
+# 1. Xem trước (chỉ đọc): danh sách phiên của các tài khoản đó
+kubectl --context $CTX -n $NS exec -i redis-0 -- sh -s -- $IDS < /tmp/phien.sh
+# 2. Xoá đúng các phiên đó
+kubectl --context $CTX -n $NS exec -i redis-0 -- env XOA=1 sh -s -- $IDS < /tmp/phien.sh
+```
+
+- Chạy **sau khi** cả hai bản sao máy chủ đã chạy bản mới (rollout xong), để phiên tạo lại mang quyền đã dọn.
+- Chỉ xoá phiên web của đúng các tài khoản đó; tài khoản khác và hàng đợi việc nền không bị ảnh hưởng. Người dùng chỉ phải đăng nhập lại.
+- Đã thử phần xem trước trên Redis của bản thử: đúng phiên của đúng tài khoản.
+
+### Q.6. Kiểm sau phát hành
+
+1. **Nhật ký lần khởi động đầu:** đúng một cảnh báo "gỡ quyền thừa…" cho mỗi vai trò có quyền thừa ở (Q1), liệt kê đúng quyền đã gỡ
+   (mỗi bản sao máy chủ chạy lần lượt; bản sao thứ hai không gỡ gì).
+2. **Chạy lại (Q1)–(Q3):**
+   - Quản trị và Hỗ trợ: `thua_so_voi_thiet_ke` rỗng, `quyen_buoc` rỗng;
+   - Hỗ trợ không còn `kv_price_partner`, `kv_statement_partner`; Quản trị không còn `kv_statement_partner` (vẫn có `kv_price_partner`, đúng thiết kế);
+   - (Q3) có một dòng.
+3. **Khởi động lại lần hai:** `kubectl --context $CTX -n $NS rollout restart deploy/xeca-khovan`, chờ xong. Chạy lại (Q1):
+   quyền không đổi, cột `updated_at` của hai vai trò **giữ nguyên** giá trị sau bước 2.
+   Nhật ký lần này không có dòng "chuyển quyền cũ sang quyền theo bước", "role mặc định" hay "gỡ quyền thừa" cho Quản trị / Hỗ trợ.
+4. Đăng nhập lại một tài khoản Hỗ trợ: danh sách bảng kê đối tác rỗng, không xem được đơn giá XECA → đối tác.
+
+### Q.7. Quay lui
+
+- Ảnh cũ mang lại lỗi có sẵn: mỗi lần khởi động nó thêm lại `kv_price_partner` cho Hỗ trợ (ảnh cũ không có `kv_statement_partner`
+  trong bộ Vận hành đối tác nên không thêm lại quyền này).
+- Vì vậy, sau khi quay lui, **xoá thiết lập đánh dấu** để lần phát hành lại dọn lần nữa (ảnh cũ không đọc dòng này; thao tác ghi, cần người duyệt):
+  ```sql
+  DELETE FROM res_setting WHERE id = 'xeca-khovan.roles.manage_migrated';
+  ```
+- Khi phát hành lại: làm lại mục Q.5 và Q.6.
 
 ---
 
@@ -533,7 +704,7 @@ Chạy được trên máy chủ Linux và máy Mac; không cần thư viện m�
 
 ---
 
-## J. Gói J – Tài xế XECA báo thiếu ở bước 7 thì Lilog cập nhật (YC3-10) — chờ nghiệm thu
+## J. Gói J – Tài xế XECA báo thiếu ở bước 7 thì Lilog cập nhật (YC3-10) — nghiệm thu 01/12/2026
 
 Nhánh `feature/ycbs03-goi-j-bao-thieu` ở cả hai kho, **chưa commit**. Đặc tả: `docs/xeca/spec/SPEC-ycbs03-goi-J-bao-thieu-buoc-7.md`.
 
