@@ -291,6 +291,16 @@ process.on('message', async (msg) => {
                     if (c.cell) ws.getCells().get(c.cell).putValue(c.text || '');
                 });
             }
+            // Tuỳ chọn read_options.copy_page_total (mặc định tắt — XECA Kho vận YCBS-03 gói A): &N trong chân trang là tổng số trang
+            // của từng sheet (từng liên) thay vì của cả tệp.
+            if (template.read_options && template.read_options.copy_page_total) {
+                const sheets = wb.getWorksheets();
+                for (let i = 0; i < sheets.getCount(); i++) {
+                    const ps = sheets.get(i).getPageSetup();
+                    const n = String(sheets.get(i).getPrintingPageBreaks(new Cell.ImageOrPrintOptions()).length);
+                    for (let s = 0; s < 3; s++) if ((ps.getFooter(s) || '').includes('&N')) ps.setFooter(s, ps.getFooter(s).replace(/&N/g, n));
+                }
+            }
         } else if (msg.print_table) {
             wb = print_table(model, data);
         } else {
