@@ -28,6 +28,11 @@ block main
         p
           b Lý do chung:
           |  #{doc.data.reason}
+      //- YCBS-03 Gói C: số kiện phải nhận / thực nhận khi xác nhận theo kiện
+      if doc.data && doc.data.packs
+        p
+          b Số kiện:
+          |  phải nhận #{doc.data.packs.expected == null ? '(chưa tính được)' : doc.data.packs.expected} · thực nhận #{doc.data.packs.received}
       table.table.table-sm.table-bordered
         thead
           tr
