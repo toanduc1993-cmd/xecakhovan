@@ -250,7 +250,7 @@ chặng 1 và chặng 2, chỉ để xem — ai mở được trang "Vận đơn
 
 | Phần | Nội dung |
 |---|---|
-| Hàng hoá | Mã hàng, tên hàng, đơn vị tính, số lượng (lúc tạo lệnh), khối lượng (kg), **số kiện** ("2 thùng + 1 CHAI"); dòng **Tổng** số lượng, khối lượng, tổng số kiện (thùng nguyên + kiện gom lẻ). Mặt hàng chưa khai quy cách đóng gói hiện chữ đỏ "thiếu quy cách" |
+| Hàng hoá | Mã hàng, tên hàng, đơn vị tính, số lượng (lúc tạo lệnh), khối lượng (kg), **số kiện** (đúng trường "Số kiện" của dòng phiếu, ví dụ 2,08; dòng đã tách khi xuất kho thì cộng các dòng tách); dòng **Tổng** số lượng, khối lượng, số kiện và "Thực giao: n kiện" nếu thủ kho đã nhập. Dòng phiếu chưa có số kiện hiện chữ đỏ "chưa có số kiện" |
 | Lô — chặng 2 | Lô, hạn dùng, số **đang giữ** của từng dòng |
 | Lô — chặng 1 đã "Xuất kho XECA" | Lô, hạn dùng, số **đã xuất** theo lần báo xuất kho mới nhất (đã trừ phần nhập lại). Chưa xuất kho thì không có cột này |
 | Điểm đến — chặng 1 | Kho trung chuyển (đối tác), địa chỉ, người nhận tại bến nếu có |
@@ -260,15 +260,17 @@ Lịch sử trạng thái và sự kiện xem trên form vận đơn (Vận chuy
 
 ### Số kiện (gói 2.1.0, YCBS-03 Gói C)
 
-- **Số kiện** = số thùng nguyên (số lượng ÷ quy cách đóng gói, phần nguyên) + **số kiện gom hàng lẻ** (các thùng tự đóng chứa hàng lẻ).
-  Ví dụ: 25 chai, quy cách 12 chai một thùng → "2 thùng + 1 chai"; đóng 1 chai lẻ vào 1 thùng gom → tổng **3 kiện**.
-- **Thủ kho nhập kiện gom lẻ khi xuất kho chặng 1** (khi quản trị bật `integ.xeca.loose_packs_input`): ô "Kiện gom lẻ" cạnh nút
-  "Xuất kho XECA". Không bắt buộc — để trống thì Vận hành XECA nhập trên XECA trước khi tài xế nhận hàng. Số này đi kèm báo xuất kho sang XECA,
-  in trên tờ khai, và tài xế đếm theo kiện khi nhận hàng.
-- **Quy cách đóng gói** (số đơn vị một thùng) lấy từ danh mục sản phẩm. Thiếu thì không tính được số kiện; khi quản trị bật
-  `integ.xeca.block_missing_pack`, Lilog **không tạo yêu cầu XECA** có mặt hàng thiếu quy cách (câu báo nêu mã hàng). Danh sách mặt hàng thiếu
-  quy cách: bản kê `ban-ke-thieu-quy-cach-<ngày>.csv` (lệnh `xuat-ban-ke.js`, ghi chú phát hành đợt 1 mục G).
-- Số kiện thực nhận ở các bước sau (tài xế, kho trung chuyển) lưu trên XECA, **không gửi về Lilog**; tồn kho Lilog không đổi vì số kiện.
+- **Số kiện lấy từ Lilog:** trường "Số kiện" của dòng phiếu kho (Lilog tự tính từ quy cách đóng gói khi lập phiếu, tự chia khi tách dòng lúc xuất,
+  nhập kho). XECA hiện đúng số này ở mọi nơi (web, ứng dụng tài xế, tờ khai, phiếu xuất kho, bảng kê), không tính lại.
+- **"Tổng số kiện thực giao"** (khi quản trị bật `integ.xeca.handover_packs_input`): ô cạnh nút "Xuất kho XECA". Thủ kho đếm số kiện thực tế giao
+  cho tài xế (số nguyên) và nhập vào đây — **không bắt buộc**. Tài xế đếm theo số này khi nhận hàng (bước 7) và khi bàn giao tại bến (bước 9).
+  Để trống: tài xế nhập số từng dòng như hiện nay.
+- **Dòng không có số kiện:** mặt hàng chưa khai quy cách đóng gói lúc lập phiếu (khai sau thì phiếu cũ vẫn trống). XECA cảnh báo "Lilog chưa có số kiện".
+  Khi quản trị bật `integ.xeca.block_missing_pack`, Lilog **không tạo yêu cầu XECA** có mặt hàng thiếu quy cách (câu báo nêu mã hàng). Danh sách
+  mặt hàng thiếu quy cách: bản kê `ban-ke-thieu-quy-cach-<ngày>.csv` (lệnh `xuat-ban-ke.js`, ghi chú phát hành đợt 1 mục G).
+- Khi xuất kho một dòng lấy từ nhiều lô, Lilog tách dòng và tính lại số kiện từng dòng tách — tổng có thể lệch dòng gốc 0,01 (đang hỏi đội quản trị
+  Lilog). XECA hiện đúng số các dòng tách.
+- Số kiện thực nhận ở các bước sau lưu trên XECA, **không gửi về Lilog**; tồn kho Lilog không đổi vì số kiện.
 
 ---
 
