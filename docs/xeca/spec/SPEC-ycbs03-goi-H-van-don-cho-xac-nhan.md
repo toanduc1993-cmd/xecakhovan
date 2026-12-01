@@ -183,6 +183,16 @@ Thêm: "Sửa và gửi lại" giữ lô và đưa đơn về thẻ "Chờ"; nh�
 
 - Danh sách "Vận đơn gửi XECA" lọc theo chủ hàng được gán cho người dùng (`wh.storer.user`): hiện ai có quyền xem đều thấy vận đơn của
   mọi chủ hàng (câu hỏi 8, quyết định giữ nguyên trong Gói H).
+- **Sự kiện "tài xế XECA bị gỡ hoặc đổi" (`transport_request.driver_released`) chưa có thao tác nào kích hoạt** (ghi theo yêu cầu
+  01/12/2026). Mã gửi và mã nhận đã có, có kiểm thử, nhưng máy trạng thái XECA hiện không có thao tác đưa đơn chặng 1 rời "Tài xế XECA
+  đã nhận việc" về trước: phân công lại (`assign_hn`) chỉ làm được ở "Đã có lịch nhận"; tài xế từ chối việc (`decline_hn`) chỉ ở "Đã phân
+  công tài xế XECA"; từ "Tài xế XECA đã nhận việc" chỉ có nhận hàng (`pick_up`) và báo chênh lệch khi nhận (`report_pickup_diff`). Khi nào
+  thêm thao tác gỡ / đổi tài xế sau bước 6 (vd tài xế ốm, xe hỏng), sự kiện tự gửi theo `lib/driver-events.js` — cần kiểm thử đầu cuối
+  lúc đó. Hiện nay muốn đổi tài xế sau bước 6 chỉ có cách Lilog sửa đơn (gửi `transport_request.updated`): XECA đưa đơn về "Chờ đối tác
+  xác nhận", Lilog tự xoá thời điểm tài xế nhận việc.
+- **Nút gửi lại sự kiện đã dừng (`dead`) trên XECA:** hàm `lib/outbox.js` `resendDead` có từ trước nhưng chưa nơi nào gọi; dòng `dead`
+  chỉ gửi lại được bằng câu lệnh trên cơ sở dữ liệu (ghi chú phát hành H.3). Từ Gói H, lỗi 400 / 404 / 410 của Lilog làm sự kiện `dead`
+  ngay, nên nhu cầu gửi lại tay có thể tăng.
 
 ## 10. Kiểm trên bộ giả lập trước khi viết mã (01/12/2026)
 
@@ -250,3 +260,92 @@ a và b không cần sửa `xecakhovan`. Phần `xecakhovan` của Gói H chỉ 
 - "Gửi lại không sửa" (`xeca.link.resend_rejected(tp_order, reason)`): bắt buộc lý do; ghi lịch sử vận đơn "XECA: gửi lại không sửa sau khi
   đối tác từ chối" (người, lý do); xếp gửi như "Gửi lại" có sẵn (`transport_request.updated`), **kèm `reason`** trong dữ liệu sự kiện —
   XECA đã đọc `payload.reason` cho điểm kiểm `source_update` (`ingest.js`), nên đối tác thấy lý do gửi lại. Không đổi lược đồ.
+
+## 11. Quyết định 01/12/2026 lần 2 — bước 4.3 (phương án A) và hai lỗi có sẵn
+
+### 11.1. Vấn đề
+
+Bước bấm thử 4.3: thủ kho kho tổng bấm "Xuất kho XECA" ngay khi đối tác xác nhận (bước 3). Lilog trừ tồn, nhưng XECA chỉ nhận báo xuất
+kho khi tài xế XECA đã nhận việc (bước 6, trạng thái `hn_accepted` — `lib/ingest.js` `handleStockShipped`) nên trả `LOCKED`. Bước 4–6
+không gửi sự kiện nào sang Lilog, nên Lilog không biết lúc nào được xuất kho.
+
+### 11.2. Phía `xecakhovan`
+
+- Sự kiện mới (`lib/driver-events.js`, gắn vào `lib/transition.js` — vẫn trong giao dịch chuyển trạng thái, ghi `kv_outbox`, lấy `seq`):
+
+  | Sự kiện | Khi | Dữ liệu |
+  |---|---|---|
+  | `transport_request.driver_accepted` | chặng 1 vào `hn_accepted` (accept_hn, b6) | envelope chuẩn: `status = hn_accepted`, `step = 6`, `actor` = tài xế XECA, `occurred_at` |
+  | `transport_request.driver_released` | chặng 1 rời `hn_accepted` về `waiting_confirm` / `confirmed` / `scheduled` / `hn_assigned` mà không qua b7 | envelope chuẩn, `reason` nếu có |
+
+  Hiện máy trạng thái không có thao tác nào đưa đơn rời `hn_accepted` về trước (phân công lại ở b5 chỉ làm được trước b6; từ chối nhận
+  việc chỉ ở `hn_assigned`). Quy tắc `driver_released` viết chung để thao tác thêm sau này tự gửi. Lilog sửa đơn / huỷ đơn thì Lilog tự
+  xoá thời điểm tài xế nhận việc (11.3).
+- Thiết lập `xeca-khovan.lilog.driver_events`, mặc định `false`. Tắt thì không gửi gì mới (như trước).
+- Lệnh gửi bù `modules/xeca-khovan/scripts/ycbs03-send-driver-accepted.js` (chạy thử mặc định, `--apply` để ghi, `--yes` trên môi trường
+  chính thức, từ chối ghi khi thiết lập đang tắt): đơn chặng 1 đang `hn_accepted`, chưa nhận báo xuất kho, chưa có sự kiện
+  `driver_accepted` → thêm một sự kiện vào `kv_outbox` dựng từ điểm kiểm accept_hn gần nhất. Không đổi trạng thái. Chạy lại không gửi trùng.
+- **Lỗi có sẵn 1 (XECA gửi lại mãi):** provider `xeca-lilog-btcom` đọc mã HTTP và lỗi Lilog trả. `400`, `404`, `410` là lỗi vĩnh viễn:
+  `lib/outbox.js` đánh dấu `dead` ngay, `worker.js` báo nhóm vận hành XECA ngay ("Lilog BTCOM từ chối …, không gửi lại"). `409` (chờ
+  bước trước), `422` (lỗi nghiệp vụ người dùng sửa được), `401`, `429`, `5xx`: gửi lại tối đa 24 giờ như cũ. Dòng `dead` không được
+  gửi nữa cho tới khi đưa về `pending` bằng tay (chưa có nút — mục 9).
+
+### 11.3. Phía `integ-XECA`
+
+- Migration Gói H (chưa phát hành, bổ sung): `xeca_link.driver_accepted_at` (tài xế XECA nhận việc lúc), `xeca_link.ship_report_error`
+  (XECA chưa nhận báo xuất kho — lý do).
+- `lib/handlers.js` nhận hai sự kiện mới: `driver_accepted` ghi thời điểm, lịch sử vận đơn; nếu Lilog đã xuất kho trước đó (XECA chưa
+  thể có báo xuất kho — XECA chỉ nhận ở b6) thì tự xếp gửi lại báo xuất kho; gửi trùng không hại. `driver_released` xoá thời điểm, lịch sử, thông báo thủ kho. Gửi sửa (`transport_request.updated`) hoặc huỷ
+  thành công cũng xoá thời điểm (XECA gỡ tài xế khi đơn bị sửa).
+- Thiết lập `integ.xeca.require_driver_accepted`, mặc định `false`.
+  - Bật: chặng 1 chưa có tài xế XECA nhận việc thì màn "Vận đơn gửi XECA" không có nút "Xuất kho XECA", hiện "Chờ tài xế XECA nhận việc";
+    máy chủ từ chối `ship_out` với `DRIVER_NOT_ACCEPTED` **trước mọi tác động lên tồn kho** (chưa đọc dòng phiếu, chưa gọi `ship`).
+  - Tắt: như hiện nay, giữ dòng nhắc "Bấm khi tài xế XECA đã nhận việc".
+- **Lệch kho** (Lilog đã trừ tồn, XECA từ chối hoặc chưa nhận báo xuất kho): `lib/push.js` ghi lý do vào `ship_report_error` (không dùng
+  `last_error` vì `last_error` bị xoá khi nhận sự kiện khác). Dòng vận đơn hiện cảnh báo đỏ "Đã xuất kho trên Lilog, XECA chưa nhận báo
+  xuất kho", lý do, nút "Gửi lại báo xuất kho" (quyền «XECA - Xuất kho, in tờ khai»; `xeca.link.resend_ship_report`). Gửi được thì cảnh
+  báo tự mất. XECA nhận lại được khi đơn đã ở b6.
+- **Lỗi có sẵn 1:** cổng nhận sự kiện kiểm `source_id` là số nguyên dương trước khi truy vấn; sai hoặc không có trong `xeca_link` thì
+  `404 UNKNOWN_ORDER` "Không có vận đơn …" (trước đây mã như `VD-2001` thành NaN, lỗi SQL, trả 500 nên XECA gửi lại mãi).
+- **Lỗi có sẵn 2 — nút "Gửi lại"** (`lib/link-status.js` `resendBlock`, dùng cho cả giao diện và máy chủ):
+  - chỉ hiện và chỉ chạy khi lần gửi gần nhất bị lỗi (`last_error`; chặng 1 đã xuất kho: báo xuất kho chưa tới XECA);
+  - chặng 1 đã xuất kho: chỉ gửi lại báo xuất kho (như trước);
+  - đơn đối tác đã xác nhận mà vận đơn còn Sẵn sàng: máy chủ từ chối, vì gửi lại thành `transport_request.updated` — XECA đưa đơn về
+    "Chờ đối tác xác nhận" và gỡ tài xế. Lỗi khi nhận sự kiện của XECA do XECA tự gửi lại;
+  - vận đơn Lilog đã huỷ mà lệnh huỷ chưa tới XECA: vẫn gửi lại được;
+  - đơn bị đối tác từ chối: dùng "Gửi lại không sửa" / "Sửa và gửi lại" (như trước).
+
+### 11.4. Thứ tự bật (ghi chú phát hành)
+
+1. Phát hành XECA Kho vận (thiết lập `xeca-khovan.lilog.driver_events` = `false`).
+2. Phát hành gói `integ-xeca` 2.0.0 (chạy migration; thiết lập `integ.xeca.require_driver_accepted` = `false`).
+3. Bật `xeca-khovan.lilog.driver_events` = `true` trên XECA; chạy lệnh gửi bù cho đơn chặng 1 đang ở b6.
+4. Kiểm Lilog nhận được: màn "Vận đơn gửi XECA" có dòng "Tài xế XECA nhận việc …" ở các đơn đã qua b6; lịch sử vận đơn có
+   "XECA: Tài xế XECA đã nhận việc"; XECA không có dòng outbox `dead` loại `driver_accepted`.
+5. Bật `integ.xeca.require_driver_accepted` = `true` trên Lilog.
+
+Không đảo bước 2 và 3: gói cũ trả `400` (loại sự kiện lạ) cho sự kiện mới — XECA đánh dấu `dead` và **các sự kiện sau của cùng yêu
+cầu bị giữ lại** cho tới khi gửi lại tay (câu lệnh ở ghi chú phát hành H.3; chưa có nút — mục 9).
+
+**Đơn chặng 1 đang chạy lúc bật:**
+- chưa tới b6: không cần làm gì — sự kiện tự gửi khi tài xế nhận việc;
+- đang ở b6, chưa xuất kho: lệnh gửi bù ở bước 3 gửi `driver_accepted`; nếu bỏ sót, sau bước 5 đơn hiện "Chờ tài xế XECA nhận việc" —
+  chạy lại lệnh gửi bù (không gửi trùng);
+- đã xuất kho mà XECA đã từ chối báo (lệch kho): migration chép lỗi "BÁO XUẤT KHO: …" sang `ship_report_error`, dòng hiện cảnh báo
+  ngay. Đơn đã ở b6: thủ kho bấm "Gửi lại báo xuất kho". Đơn chưa tới b6: khi tài xế nhận việc, Lilog tự gửi lại báo xuất kho.
+- trường hợp lỗi "BÁO XUẤT KHO" đã bị xoá khỏi `last_error` (Lilog nhận sự kiện khác của XECA sau đó): dòng không có cảnh báo, nhưng
+  khi `driver_accepted` tới (sự kiện thường hoặc lệnh gửi bù) Lilog vẫn tự gửi lại báo xuất kho vì đơn đã xuất kho.
+
+### 11.5. Dọn dữ liệu thử
+
+8 sự kiện cũ trên XECA thử (`VD-2001` seq 1–5, `VD-3001`, `VD-9002`, `VD-APP` — dữ liệu kiểm thử tích hợp cũ) bị gửi lại mãi vì Lilog
+trả 500. Sau khi sửa, Lilog trả 404, XECA đánh dấu `dead`. `VD-2001` seq 2–5 chờ seq 1 nên đánh dấu `dead` bằng tay (chỉ trên DB thử).
+
+### 11.6. Kiểm thử
+
+- `xecakhovan`: `test/test_driver_events.js` (chọn sự kiện, đọc thiết lập, gửi bù, lỗi vĩnh viễn, báo ngay); `test/it_flow.js` thêm một ca
+  bật / tắt thiết lập (chạy khi được phép chạy kiểm thử tích hợp).
+- `integ-XECA`: `test_handlers.js` (mã vận đơn sai → 404 không truy vấn; hai sự kiện mới; tự gửi lại báo xuất kho), `test_ship_out.js`
+  (bật chặn trước tồn kho; tắt như cũ), `test_link_status.js` (quy tắc "Gửi lại", cờ dòng), `test_provider.js` (`ship_report_error`,
+  xoá tài xế khi gửi sửa / huỷ), `test_worker.js`.
+- Đầu cuối trên bộ giả lập: chặng 1 với thiết lập bật và tắt.

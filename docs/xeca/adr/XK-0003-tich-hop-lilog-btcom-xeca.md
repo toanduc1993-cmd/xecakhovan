@@ -43,6 +43,7 @@ Chỉ dùng hai trong ba pattern cho phép: **REST API** (đồng bộ) + **Mess
   | `transport_request.completed` | b19, kèm URL ảnh |
   | `transport_request.returned` | b18 ngoại lệ |
   | `lot_change.proposed` | đề xuất đổi lô |
+  | `transport_request.driver_accepted` / `driver_released` | b6 chặng 1, khi bật thiết lập (YCBS-03 Gói H) |
 
 - **Retry:** backoff luỹ thừa bắt đầu 60 giây, tối đa 10 lần. Hết lượt thì dòng outbox chuyển sang trạng thái `dead` (DLQ), phát cảnh báo lên nhóm Telegram vận hành và hiện trên màn theo dõi. Có thao tác gửi lại thủ công.
 - **Thứ tự:** các sự kiện của cùng một yêu cầu gửi tuần tự theo `seq`. Phía Lilog phải idempotent theo `event_id`.

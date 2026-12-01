@@ -1,6 +1,8 @@
 # HƯỚNG DẪN SỬ DỤNG — MODULE XECA TRÊN LILOG BTCOM
 
-**Phiên bản:** 1.3 · **Ngày:** 01/12/2026 · gói `@liberico-ai/integ-xeca` 2.0.0
+**Phiên bản:** 1.4 · **Ngày:** 01/12/2026 · gói `@liberico-ai/integ-xeca` 2.0.0
+
+**Mới trong bản 1.4:** thủ kho kho tổng chỉ "Xuất kho XECA" khi tài xế XECA đã nhận việc (bước 6) — khi bật thiết lập; cảnh báo và nút "Gửi lại báo xuất kho" khi Lilog đã xuất kho mà XECA chưa nhận báo (mục 2, 5, 11).
 
 **Mới trong bản 1.2:** chặng 2 kiểm người nhận tại bưu điện trước khi tạo lệnh giao, nhập đè họ tên và số điện thoại ngay trên màn hình (mục 4.1).
 
@@ -79,7 +81,19 @@ Thủ kho cần **đủ cả bốn** (kiểm trên bộ giả lập 01/12/2026):
 | Được gán **chủ hàng** của vận đơn | Chủ hàng → người dùng (`wh.storer.user`) | Bấm nút: "Bạn không được gán chủ hàng của vận đơn này" |
 | Quyền **xuất kho** (`wh_inv_ship`) tại **kho tổng** (kho nguồn của phiếu chuyển kho) | Kho → người dùng kho, vai trò có `wh_inv_ship` | Bấm "Xuất kho XECA": *Bạn không có quyền Xác nhận ship tại kho HN (…) — nhờ quản trị gán tài khoản vào kho này với vai trò có quyền xuất kho*. Không có gì bị trừ tồn |
 
-**Khi nào bấm "Xuất kho XECA":** nút chỉ có ở vận đơn **chặng 1** trong thẻ "Đã xác nhận" (chặng 2 không có nút này — xuất kho chặng 2 do XECA làm ở bước 17). XECA chỉ nhận báo xuất kho khi **tài xế XECA đã nhận việc (bước 6)**, tức là sau khi tài xế đối tác chốt lịch (bước 4) và Vận hành XECA phân công tài xế XECA (bước 5). Bấm sớm hơn thì Lilog đã xuất kho nhưng XECA từ chối báo xuất kho; khi tài xế XECA đã nhận việc, bấm "Gửi lại" để gửi lại báo xuất kho rồi mới "In tờ khai". Tờ khai cấp được khi kho trung chuyển đã khai đủ thông tin bên nhận (tên, mã số thuế / số định danh, điện thoại) trên XECA.
+**Khi nào bấm "Xuất kho XECA":** nút chỉ có ở vận đơn **chặng 1** trong thẻ "Đã xác nhận" (chặng 2 không có nút này — xuất kho chặng 2 do XECA làm ở bước 17). XECA chỉ nhận báo xuất kho khi **tài xế XECA đã nhận việc (bước 6)**, tức là sau khi tài xế đối tác chốt lịch (bước 4) và Vận hành XECA phân công tài xế XECA (bước 5). Tờ khai cấp được khi kho trung chuyển đã khai đủ thông tin bên nhận (tên, mã số thuế / số định danh, điện thoại) trên XECA.
+
+Màn hình tuỳ theo thiết lập **`integ.xeca.require_driver_accepted`** (quản trị bật theo ghi chú phát hành):
+
+| Thiết lập | Chưa có tài xế XECA nhận việc | Tài xế XECA đã nhận việc |
+|---|---|---|
+| **Bật** (`true`) | Không có nút; cột thao tác hiện **"Chờ tài xế XECA nhận việc"**. Gọi thẳng cũng bị từ chối: *Chờ tài xế XECA nhận việc — …, chưa xuất kho được*. Không có gì bị trừ tồn | Nút **"Xuất kho XECA"**; cột trạng thái có dòng *Tài xế XECA nhận việc <giờ>* |
+| **Tắt** (`false`, mặc định) | Nút "Xuất kho XECA" kèm dòng nhắc *Bấm khi tài xế XECA đã nhận việc* — thủ kho tự kiểm trước khi bấm | Như cột bên trái |
+
+**Đã xuất kho trên Lilog, XECA chưa nhận báo xuất kho** (vd bấm "Xuất kho XECA" trước bước 6 khi thiết lập tắt): cột "Xuất kho" hiện cảnh báo đỏ cùng tên này, **lý do** XECA trả (thường là *LOCKED — yêu cầu đang ở trạng thái …*) và nút **"Gửi lại báo xuất kho"**.
+- Khi tài xế XECA nhận việc, Lilog **tự gửi lại** báo xuất kho; cảnh báo mất sau ít giây.
+- Nếu cảnh báo vẫn còn sau khi tài xế đã nhận việc: bấm "Gửi lại báo xuất kho" (không xuất thêm, tồn kho không đổi), chờ cảnh báo mất rồi "In tờ khai".
+- Lý do khác *LOCKED* (vd mạng, XECA lỗi): bấm lại sau ít phút; còn lỗi thì báo quản trị.
 
 ---
 
@@ -210,7 +224,7 @@ Danh sách chia theo trạng thái phía XECA, mỗi thẻ có số đếm. Mở
 | Phiếu kho | Mã phiếu kho |
 | Mã XECA | Mã yêu cầu bên XECA (VD: `KV1-261001-00001`) |
 | Trạng thái XECA | Tên trạng thái giống trên XECA (VD "Chờ Sao Nghệ xác nhận", "Sao Nghệ từ chối", "Đã nhập kho Sao Nghệ") |
-| Xuất kho | Chặng 1: đã xuất kho XECA lần mấy |
+| Xuất kho | Chặng 1: đã xuất kho XECA lần mấy; cảnh báo "Đã xuất kho trên Lilog, XECA chưa nhận báo xuất kho" (mục 2) |
 | Lỗi gần nhất | Lỗi gửi / nhận sự kiện |
 
 **"Xuất kho XECA", "In tờ khai"** chỉ có ở đơn **đã xác nhận**. Đơn chưa xác nhận bấm (hoặc gọi thẳng) đều bị chặn với thông báo "Đối tác chưa
@@ -427,6 +441,7 @@ Khi vận đơn chuyển READY nhưng gửi sang XECA lỗi (mạng, XECA không
 | `LOCKED` | XECA đã nhận hàng, không sửa/huỷ được | Liên hệ vận hành XECA xử lý |
 | `STOCK_SHORT` | Bước 7: kho nguồn không đủ tồn cho ít nhất một dòng (chưa xuất dòng nào) | Xem tồn từng vị trí trong lỗi; bổ sung tồn / chỉnh vị trí xuất trên phiếu. XECA tự gửi lại |
 | `NOT_SHIPPED` | Sự kiện sau bước 7 đến khi phiếu chưa xuất kho xong | Xử lý lỗi bước 7 trước; các sự kiện sau tự chạy tiếp |
+| `DRIVER_NOT_ACCEPTED` | "Xuất kho XECA" khi tài xế XECA chưa nhận việc (thiết lập `integ.xeca.require_driver_accepted` bật) | Chờ tài xế XECA nhận việc; nút hiện lại tự động |
 
 ### Sự kiện nhận từ XECA lỗi
 

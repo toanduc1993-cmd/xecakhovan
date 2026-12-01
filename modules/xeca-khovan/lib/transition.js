@@ -20,6 +20,7 @@ const {KvError, CODES} = require('./errors');
 const queues = require('./queues');
 const auth = require('../auth');
 const {driverHasType} = require('./drivers');
+const driverEvents = require('./driver-events');
 
 const LATE_SYNC_MS = 120 * 1000;
 const CLOCK_SKEW_MS = 5 * 60 * 1000; // YCBS-01 §12.1
@@ -370,7 +371,12 @@ async function act(db, user, id, action, input = {}, ctx = {}){
         if (g.errors && g.errors.length) throw new KvError(CODES.VALIDATION, g.errors);
 
         const toStatus = g.to || def.to || req.status;
-        const eventType = g.event !== undefined ? g.event : def.event;
+        let eventType = g.event !== undefined ? g.event : def.event;
+        // YCBS-03 Gói H (phương án A bước 4.3): tài xế XECA nhận việc / bị gỡ ở chặng 1 -> báo Lilog, khi bật thiết lập (lib/driver-events.js).
+        if (!eventType){
+            const driverEvent = driverEvents.eventFor(req.leg, req.status, toStatus);
+            if (driverEvent && await driverEvents.isOn(client)) eventType = driverEvent;
+        }
         const meta = Object.assign({}, req.meta || {}, g.meta || {});
         if (toStatus !== req.status) meta.status_at = now.toISOString();
 
