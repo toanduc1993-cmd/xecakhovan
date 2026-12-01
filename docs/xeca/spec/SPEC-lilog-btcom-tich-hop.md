@@ -69,6 +69,7 @@ Phản hồi của XECA:
 | transport_request.completed | b19 | Vận đơn → COMPLETED; lưu URL ảnh biên bản |
 | lot_change.proposed | b15 | Tạo việc cho màn duyệt L6 |
 | transport_request.driver_accepted | b6 (chặng 1) | YCBS-03 Gói H: ghi `xeca_link.driver_accepted_at`, lịch sử vận đơn. Nếu XECA trước đó từ chối báo xuất kho (`ship_report_error`) thì tự gửi lại báo xuất kho. Chỉ gửi khi XECA bật `xeca-khovan.lilog.driver_events` |
+| transport_request.pickup_shortage | b7 (chặng 1) | YCBS-03 Gói J: theo `integ.xeca.pickup_shortage_mode` — ghi lịch sử, báo thủ kho / chờ "Duyệt nhập lại" / tự nhập lại (`returnDiff`), chống trùng ba lớp. "Không đồng ý" gửi XECA `transport_request.shortage_declined` |
 | transport_request.driver_released | rời b6 không qua b7 (chặng 1) | YCBS-03 Gói H: xoá `driver_accepted_at`, lịch sử + thông báo; thủ kho chờ tài xế XECA nhận lại |
 
 **Yêu cầu chung:**

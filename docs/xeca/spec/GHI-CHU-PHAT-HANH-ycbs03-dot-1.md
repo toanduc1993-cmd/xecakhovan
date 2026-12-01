@@ -5,7 +5,7 @@
 | Gửi | Đội triển khai XECA Kho vận; Đối soát; Ban sản phẩm; Đội quản trị Lilog (câu hỏi ở mục A.7; việc kiểm trên Lilog thử ở mục H.9; lệnh xuất bản kê ở mục G) |
 | Căn cứ | XECA-KV-YCBS-03-XK01 phiên bản 1.2; quyết định Ban sản phẩm ngày 01/12/2026 về cách tính bảng kê |
 | Kho mã | Nhánh tích hợp `dot-1/ycbs03` ở cả hai kho. `xecakhovan`: nhánh `feature/ycbs03-goi-b-bang-ke-thang` (Gói B), `feature/ycbs03-goi-a-phieu-in` (Gói A), `feature/ycbs03-goi-h-cho-xac-nhan` (Gói H, phương án A, sửa lỗi có sẵn, tài liệu Gói A bổ sung và Gói I mục 4). `integ-XECA` (gói `@liberico-ai/integ-xeca` 2.0.0): nhánh `feature/ycbs03-goi-a-nguoi-nhan` (Gói A), `feature/ycbs03-goi-h-cho-xac-nhan` (Gói H, phương án A, sửa lỗi có sẵn, Gói A bổ sung, Gói I mục 4), `feature/ycbs03-goi-g-ban-ke` (Gói G việc 5) |
-| Nội dung | Gói B – Bảng kê tháng (YC3-09); Gói A – Phiếu xuất kho, tờ khai, người nhận tại bưu điện (YC3-07); Gói H – Vận đơn chờ đối tác xác nhận, xuất kho chặng 1 sau khi tài xế XECA nhận việc (YC3-01); Gói I mục 4 – xem chi tiết đơn hàng (YC3-05, kéo lên đợt 1); Gói G việc 5 – lệnh xuất hai bản kê. Gói J để sau (đang viết đặc tả) |
+| Nội dung | Gói B – Bảng kê tháng (YC3-09); Gói A – Phiếu xuất kho, tờ khai, người nhận tại bưu điện (YC3-07); Gói H – Vận đơn chờ đối tác xác nhận, xuất kho chặng 1 sau khi tài xế XECA nhận việc (YC3-01); Gói I mục 4 – xem chi tiết đơn hàng (YC3-05, kéo lên đợt 1); Gói G việc 5 – lệnh xuất hai bản kê. Gói J – tài xế báo thiếu ở bước 7 (YC3-10, **đang chờ nghiệm thu, chưa commit**) |
 | Đặc tả chi tiết | `docs/xeca/spec/SPEC-ycbs03-goi-B-bang-ke-thang.md`, `docs/xeca/spec/SPEC-ycbs03-goi-A-phieu-in-nguoi-nhan.md`, `docs/xeca/spec/SPEC-ycbs03-goi-H-van-don-cho-xac-nhan.md` |
 
 ---
@@ -530,4 +530,80 @@ Chạy được trên máy chủ Linux và máy Mac; không cần thư viện m�
 - Nếu Excel dồn mọi cột vào một cột (máy đặt dấu phân cách danh sách là `;`): mở Excel → **Dữ liệu → Từ văn bản/CSV** → chọn tệp →
   Mã hoá **65001: Unicode (UTF-8)**, Dấu phân cách **Dấu phẩy** → Tải.
 - Google Sheets, LibreOffice: mở trực tiếp, chọn UTF-8 và dấu phẩy nếu được hỏi.
+
+---
+
+## J. Gói J – Tài xế XECA báo thiếu ở bước 7 thì Lilog cập nhật (YC3-10) — chờ nghiệm thu
+
+Nhánh `feature/ycbs03-goi-j-bao-thieu` ở cả hai kho, **chưa commit**. Đặc tả: `docs/xeca/spec/SPEC-ycbs03-goi-J-bao-thieu-buoc-7.md`.
+
+### J.1. Thay đổi người dùng sẽ thấy
+- **Tài xế XECA** (ứng dụng hiện tại, không cần bản mới): báo chênh lệch như cũ; đơn hiện "Đang chờ Lilog cập nhật số xuất kho", chưa nhận
+  hàng được; Lilog cập nhật thì nhận thông báo "Số xuất kho đã cập nhật, chờ tờ khai mới"; thủ kho không đồng ý thì nhận "Thủ kho không đồng ý
+  số báo thiếu — đếm lại với thủ kho".
+- **Thủ kho kho tổng** (Lilog, đợt 1 chế độ `approve`): chuông báo; thẻ "Đã xác nhận" có số "N chờ duyệt nhập lại"; khung so sánh, ảnh, nút
+  "Duyệt nhập lại", "Không đồng ý" (hướng dẫn sử dụng mục 5a).
+- **Nhóm Telegram XECA, BTCOM:** tin "Tài xế XECA báo thiếu tại kho tổng — đã gửi Lilog"; "không có hàng nào — huỷ đơn"; "thủ kho không đồng
+  ý"; cảnh báo một lần nếu sau 15 phút (`approve`) / 5 phút (`auto`) Lilog chưa cập nhật.
+
+### J.2. Thiết lập mới
+| Thiết lập | Hệ thống | Mặc định | Giá trị |
+|---|---|---|---|
+| `xeca-khovan.lilog.pickup_shortage_events` | XECA Kho vận | `off` | `off` / `approve` / `auto` — đặt **giống** thiết lập Lilog |
+| `integ.xeca.pickup_shortage_mode` | Lilog | `off` | `off` / `approve` / `auto` |
+
+**Nguyên tắc: thiết lập báo thiếu ở XECA (`xeca-khovan.lilog.pickup_shortage_events`) và ở Lilog (`integ.xeca.pickup_shortage_mode`)
+luôn đặt CÙNG GIÁ TRỊ** (`off` / `approve` / `auto`). XECA dựa vào giá trị của mình để chọn mốc cảnh báo (15 phút khi `approve`, 5 phút khi
+`auto`) và lời thông báo; Lilog dựa vào giá trị của mình để quyết định nhập lại. Hai bên lệch nhau thì cảnh báo sai mốc hoặc sai lời. Ngoại lệ
+duy nhất: trong lúc bật theo J.3, XECA được bật trước Lilog một khoảng ngắn (bước 3 → 5).
+
+Migration gói: `1796300000000_integ-xeca-ycbs03-goi-j` (cột `xeca_link.shortage`).
+
+### J.3. Trình tự bật
+1. Phát hành XECA Kho vận (nhận được `transport_request.shortage_declined`), để thiết lập `off`.
+2. Phát hành gói, chạy migration; thiết lập Lilog để `off`.
+3. Đặt XECA `xeca-khovan.lilog.pickup_shortage_events = approve`. Từ lúc này báo thiếu đi sang Lilog; Lilog còn `off` nên chỉ ghi lịch sử và báo
+   chuông thủ kho (thủ kho nhập lại tay như trước).
+4. Kiểm Lilog nhận được: một lần báo thiếu thử có lịch sử "XECA: tài xế báo thiếu khi nhận hàng"; XECA không có dòng outbox `dead` loại
+   `transport_request.pickup_shortage`.
+5. Đặt Lilog `integ.xeca.pickup_shortage_mode = approve`.
+
+Không đảo bước 2 và 3: gói cũ trả 400 cho sự kiện lạ, XECA dừng gửi và **giữ các sự kiện sau của đơn đó** (như Gói H).
+Đơn đang chờ lúc chuyển thiết lập: báo thiếu gửi khi Lilog còn `off` thì thủ kho nhập lại tay như thường; không có gì phải gửi bù.
+
+### J.4. Kiểm sau phát hành
+- Một đơn chặng 1 thật: tài xế báo thiếu một mặt hàng → thủ kho thấy số chờ duyệt, duyệt → tồn kho tổng tăng đúng lô, hạn dùng → in tờ khai mới →
+  tài xế nhận hàng theo số mới.
+- Truy vấn chỉ đọc trên Lilog: `SELECT tp_order, shortage->>'state', shortage->>'report_no' FROM xeca_link WHERE shortage IS NOT NULL;`
+
+### J.5. Cách quay lui
+Đặt Lilog `integ.xeca.pickup_shortage_mode = off` trước (thủ kho làm tay như cũ), rồi XECA `xeca-khovan.lilog.pickup_shortage_events = off`.
+Quay lui gói về 1.0.0: làm hai bước trên trước. Cột `xeca_link.shortage` để lại, không ảnh hưởng.
+
+### J.6. Câu hỏi cho đội quản trị Lilog
+1. **Cho phép tự nhập lại phần thiếu** (tài liệu mục 13.3): đợt 1 nhập lại do thủ kho bấm duyệt, dưới tài khoản thủ kho. Khi chuyển `auto`:
+   tài khoản dịch vụ `svc-xeca` phải được gán **mọi kho tổng** với quyền tạo phiếu (`wh_inv_create`) và nhập kho (`wh_inv_receive`) — có đồng ý
+   gán không? (Trên bộ giả lập đã gán, nhập lại được.)
+2. **Phần "đang đi đường" còn treo sau khi nhập lại — lỗi có sẵn, ảnh hưởng cả cách nhập lại bằng tay hiện nay.** Phiếu nhập trả đưa hàng về kho tổng
+   nhưng phiếu chuyển kho vẫn ghi phần đó đã xuất, đang đi đường; tổng tồn bị tính dư tới khi "Chốt chênh lệch", và lịch sử ghi "hao hụt".
+   Lilog thật có hàm nào đóng phần này với ghi chú "đã nhập lại kho tổng", không ghi hao hụt không? Lilog thật có `wh.inventory.close_shortage`
+   ("Chốt chênh lệch") như bộ giả lập không? Tạm thời: hướng dẫn sử dụng mục 5a (chốt tay, ghi lý do).
+3. Thủ kho kho tổng có được gán vào kho tổng (`wh_warehouse_user`) chưa, hay dùng quyền "Gắn tất cả các kho"? Nút "Duyệt nhập lại" đòi một trong hai.
+
+### J.7. Hai điểm làm khác đặc tả đã duyệt (đã duyệt giữ ngày 01/12/2026)
+
+Điểm "gửi sự kiện cả khi tài xế báo nhiều hơn" đã **rút**: XECA không cho tài xế nhập vượt số đã xuất ở bước 7 (quy tắc có sẵn, giữ nguyên), câu
+báo trên ứng dụng: "Dòng …: … vượt số đã xuất …. Chỉ nhận đúng số đã xuất; hàng thừa để lại kho và báo thủ kho xuất bổ sung trên Lilog nếu cần
+gửi thêm." Hàng thực tế nhiều hơn: thủ kho xuất bổ sung trên Lilog và in tờ khai mới (hướng dẫn sử dụng mục 5a).
+
+1. **Huỷ đơn chặng 1 đã xuất kho:** XECA vẫn khoá sửa / huỷ đơn chặng 1 khi kho tổng đã xuất kho, **trừ đúng một trường hợp**: tài xế đã báo
+   **không có hàng nào** và đơn đang chờ huỷ. Khi đó BTCOM huỷ vận đơn trên Lilog thì XECA nhận lệnh huỷ. Lý do: không có ngoại lệ này thì luồng
+   "mọi dòng bằng 0 → BTCOM huỷ đơn" (quyết định 4) bị XECA từ chối.
+2. **Phần "đang đi đường" còn treo trên phiếu chuyển kho sau khi nhập lại:** làm **cách (b)** — không có hàm sẵn có phù hợp (hàm "Chốt chênh lệch"
+   luôn ghi lịch sử "hao hụt" và đóng nguyên dòng). Xử lý tay theo hướng dẫn sử dụng mục 5a: sau bước 12, người có quyền nhập kho tại kho trung
+   chuyển bấm "Chốt chênh lệch" trên phiếu chuyển kho, lý do "Đã nhập lại kho tổng — phiếu NK…". **Lỗi có sẵn của Lilog, ảnh hưởng cả cách
+   nhập lại bằng tay hiện nay**; câu hỏi cho đội quản trị Lilog ở J.6 số 2.
+
+Kèm theo (sửa lỗi có sẵn phát hiện khi làm Gói J): nút "Gửi lại" của đơn chặng 1 đã xuất kho mà vận đơn Lilog đã huỷ nay gửi lại **lệnh huỷ**
+(trước đây gửi lại báo xuất kho, XECA không nhận).
 

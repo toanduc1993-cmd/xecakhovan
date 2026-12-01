@@ -277,6 +277,7 @@ Envelope chuẩn với `source` = `xeca-khovan`. `payload` gồm:
 | transport_request.completed | b19 |
 | lot_change.proposed | đề xuất đổi lô |
 | transport_request.driver_accepted | YCBS-03 Gói H: chặng 1 vào `hn_accepted` (accept_hn, b6) — chỉ khi bật `xeca-khovan.lilog.driver_events` |
+| transport_request.pickup_shortage | YCBS-03 Gói J: tài xế XECA báo thiếu ở b7 (không cho nhập vượt số đã xuất) — khi bật `xeca-khovan.lilog.pickup_shortage_events` |
 | transport_request.driver_released | YCBS-03 Gói H: chặng 1 rời `hn_accepted` về `waiting_confirm` / `confirmed` / `scheduled` / `hn_assigned` (tài xế bị gỡ / đổi) — cùng thiết lập; hiện chưa có thao tác nào như vậy |
 
 **Gửi đi:**
