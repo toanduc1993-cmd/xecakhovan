@@ -13,6 +13,7 @@ const {ValidationError} = require('./lib/validators');
 const sm = require('./lib/state-machine');
 const {ensureRoles, migrateLegacyGrants, legacyRolesInUse} = require('./lib/roles');
 const contact = require('./lib/contact');
+const driverEvents = require('./lib/driver-events');
 // Phông chứng từ phục vụ cho trang in biên bản chênh lệch (views/bbcl.pug) — chỉ các tệp này (YCBS-03 gói A).
 const FONT_DIR = path.join(__dirname, 'print-templates', 'fonts');
 const FONT_FILES = ['Tinos-Regular.ttf', 'Tinos-Bold.ttf', 'Tinos-Italic.ttf', 'Tinos-BoldItalic.ttf'];
@@ -73,6 +74,10 @@ root.install = async function(db){
         {id: contact.SETTING_INVALID, name: 'Giá trị không hợp lệ trên chứng từ',
             description: 'Phân cách bằng dấu |, không phân biệt hoa thường. Giống thiết lập integ.xeca.invalid_values của Lilog',
             _value: contact.DEFAULT_INVALID.join('|')},
+        // YCBS-03 Gói H (bước 4.3, phương án A): báo Lilog khi tài xế XECA nhận việc / bị gỡ ở chặng 1. Bật SAU khi gói integ-xeca nhận được.
+        {id: driverEvents.SETTING, name: 'Báo Lilog khi tài xế XECA nhận việc (chặng 1)',
+            description: 'true = gửi sự kiện transport_request.driver_accepted / driver_released. Chỉ bật sau khi Lilog đã cài gói integ-xeca nhận được hai sự kiện này (ghi chú phát hành YCBS-03 Gói H)',
+            _value: 'false'},
     ];
     for (const s of settings.concat(tokhai.settingDefs())){
         await Setting.write(Object.assign({category: 'xeca-khovan', module: 'xeca-khovan', datatype: 'string'}, s), {write_only: true});

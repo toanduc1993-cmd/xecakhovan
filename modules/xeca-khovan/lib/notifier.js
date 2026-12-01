@@ -33,7 +33,8 @@ const ACTION_TEXT = {
  * Nhóm Telegram nhận tin (YCBS-01 §9.1): xeca = nhóm XECA (mọi đơn), hub = nhóm của kho trung chuyển, btcom = nhóm chủ hàng
  * (chênh lệch b7, nhập kho b13, hết hạn, thiếu hạn dùng, hàng trả về kho). Cảnh báo SLA truyền targets riêng.
  */
-const BTCOM_ACTIONS = ['report_pickup_diff', 'lilog_adjusted', 'stock_in', 'return_to_warehouse', 'report_weight_diff'];
+// reject: đối tác từ chối đơn — báo ngay nhóm BTCOM (YCBS-03 Gói H, quyết định 6).
+const BTCOM_ACTIONS = ['report_pickup_diff', 'lilog_adjusted', 'stock_in', 'return_to_warehouse', 'report_weight_diff', 'reject'];
 function targetsFor(n){
     if (Array.isArray(n.targets) && n.targets.length) return n.targets;
     const out = ['xeca', 'hub'];
@@ -73,6 +74,11 @@ function formatMessage(n, hub, sched){
         `${what} — ${statusText(n.to_status, hub && hub.partner)}`,
     ];
     if (hub) lines.push(`Kho: ${[hub.partner, hub.name].filter(Boolean).join(' · ')}`);
+    // Đối tác từ chối / nhắc đơn bị từ chối (YCBS-03 Gói H): mã vận đơn Lilog + lý do để BTCOM tìm và xử lý trên Lilog.
+    if (n.action === 'reject' || n.rule === 'rejected_daily'){
+        if (n.source_code) lines.push(`Vận đơn Lilog: ${n.source_code}`);
+        lines.push(`Lý do: ${n.reason || '(không ghi)'}`);
+    }
     if (SCHEDULE_STEPS.includes(n.step)) lines.push(...scheduleLines(sched));
     lines.push(`Người thực hiện: ${n.actor}`);
     if (n.diff > 0) lines.push(`CẢNH BÁO: ${n.diff} dòng chênh lệch số lượng`);

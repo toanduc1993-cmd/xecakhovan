@@ -93,3 +93,27 @@ describe('Quy tắc nhắc và cảnh báo (YCBS-01 §9.3)', () => {
         assert.deepEqual(rules(req, '2026-10-01T18:00:00+07:00'), []);
     });
 });
+
+describe('YCBS-03 Gói H — nhắc đơn bị đối tác từ chối quá 02 ngày làm việc (quyết định 5)', () => {
+    // Từ chối lúc 10:00 thứ Năm 01/10/2026 → đủ 02 ngày làm việc (24 giờ làm việc) lúc 10:00 thứ Bảy 03/10.
+    const req = {leg: 2, status: 'rejected', meta: {status_at: '2026-10-01T10:00:00+07:00'}};
+
+    it('should not remind before 2 working days, then once per working day to BTCOM and XECA', () => {
+        assert.deepEqual(rules(req, '2026-10-02T18:00:00+07:00'), []);
+        assert.deepEqual(rules(req, '2026-10-03T09:59:00+07:00'), [], 'chưa đủ 02 ngày làm việc');
+        const [d] = sla.evaluate(req, new Date('2026-10-03T10:00:00+07:00'));
+        assert.deepEqual([d.rule, d.milestone, d.targets], ['rejected_daily', 'day-2026-10-03', ['btcom', 'xeca']]);
+        assert.match(d.text, /quá 02 ngày làm việc chưa được huỷ hoặc gửi lại/);
+        // Chủ nhật 04/10 không nhắc; thứ Hai 05/10 nhắc lại (mốc ngày mới — kv_alert gửi một lần mỗi mốc).
+        assert.deepEqual(rules(req, '2026-10-04T10:00:00+07:00'), []);
+        assert.equal(sla.evaluate(req, new Date('2026-10-05T08:00:00+07:00'))[0].milestone, 'day-2026-10-05');
+        assert.deepEqual(rules(req, '2026-10-05T20:00:00+07:00'), [], 'ngoài giờ làm việc');
+    });
+
+    it('should count holidays out and stop once Lilog resends (waiting) or cancels', () => {
+        assert.deepEqual(rules(req, '2026-10-03T10:00:00+07:00', new Set(['2026-10-02'])), [], 'ngày lễ không tính');
+        assert.ok(!rules(Object.assign({}, req, {status: 'waiting_confirm'}), '2026-10-05T10:00:00+07:00').includes('rejected_daily'));
+        assert.ok(sla.SLA_STATUSES.includes('rejected'));
+        assert.ok(!sla.SLA_STATUSES.includes('cancelled'));
+    });
+});

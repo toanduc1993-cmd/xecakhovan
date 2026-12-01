@@ -2,6 +2,24 @@ const {BaseProvider} = require('template-core/services/providers');
 const axios = require('axios');
 
 /**
+ * Mã HTTP Lilog trả mà gửi lại cũng không khác (YCBS-03 Gói H): 400 sự kiện sai dạng / loại lạ, 404 không có vận đơn, 410.
+ * Các mã khác (409 chờ bước trước, 422 lỗi nghiệp vụ người dùng sửa được, 401, 429, 5xx) vẫn gửi lại tối đa 24 giờ như trước.
+ */
+const PERMANENT_HTTP = [400, 404, 410];
+
+/** Lỗi gửi sự kiện: kèm mã HTTP, mã lỗi và lời nhắn Lilog trả ({ok: false, error: {code, message, details}}). */
+function httpError(res){
+    const err = res.data && typeof res.data === 'object' && res.data.error ? res.data.error : {};
+    const details = Array.isArray(err.details) && err.details.length ? err.details.join('; ') : (err.message || '');
+    const what = [err.code, details && details !== err.code ? details : ''].filter(Boolean).join(': ');
+    const e = new Error(`Lilog BTCOM trả HTTP ${res.status}${what ? ` — ${what}` : ''}`);
+    e.httpStatus = res.status;
+    e.remoteCode = err.code || undefined;
+    e.permanent = PERMANENT_HTTP.includes(res.status);
+    return e;
+}
+
+/**
  * xeca-lilog-btcom — gửi sự kiện trạng thái từ XECA Kho vận về Lilog BTCOM (ADR XK-0003).
  * Cấu hình ở System → Settings → Service Providers (provider_class = 'xeca-lilog-btcom'), lưu MÃ HOÁ
  * trong sys_service_provider — KHÔNG đặt trong config/, không hardcode URL/token.
@@ -61,9 +79,7 @@ class XecaLilogBtcomProvider extends BaseProvider {
             },
             validateStatus: () => true,
         });
-        if (res.status < 200 || res.status >= 300){
-            throw new Error(`Lilog BTCOM trả HTTP ${res.status}`);
-        }
+        if (res.status < 200 || res.status >= 300) throw httpError(res);
         return {sent: true, mode: 'http', status: res.status};
     }
 
@@ -109,3 +125,5 @@ class XecaLilogBtcomProvider extends BaseProvider {
 }
 
 module.exports = XecaLilogBtcomProvider;
+module.exports.PERMANENT_HTTP = PERMANENT_HTTP;
+module.exports.httpError = httpError;

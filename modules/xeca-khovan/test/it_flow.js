@@ -420,6 +420,47 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13,
         assert.equal((await q("SELECT count(*)::int n FROM kv_outbox WHERE request = $1 AND status = 'logged'", [t.id]))[0].n, 4);
     });
 
+    // YCBS-03 Gói H (bước 4.3, phương án A): khi bật thiết lập, b6 gửi transport_request.driver_accepted; tắt thì không gửi gì.
+    it('should send driver_accepted at b6 only when xeca-khovan.lilog.driver_events is on; backfill skips requests already sent', async () => {
+        const driverEvents = require('../lib/driver-events');
+        const arrive = new Date(pickupAt.getTime() - 60 * 60 * 1000);
+        const toAccepted = async (sourceId) => {
+            const r = await model(U.src).ingest(created({source_id: sourceId, source_code: sourceId.replace('-', ''),
+                inventory_id: Number(sourceId.slice(-4)), inventory_code: `TRF${sourceId.slice(-4)}`}));
+            await act(U.sn_ops, r.request_id, 'confirm', {sn_driver: P.sn_drv});
+            await act(U.sn, r.request_id, 'schedule', {pickup_time: pickupAt.toISOString()});
+            await act(U.xeca_ops, r.request_id, 'assign_hn', {hn_driver: P.hn_drv, hn_arrive_time: arrive.toISOString()});
+            await act(U.sn_ops, r.request_id, 'set_receiver', {receiver: {name: 'Anh Tú', phone: '0912345678'}});
+            assert.equal((await act(U.hn, r.request_id, 'accept_hn')).status, S.HN_ACCEPTED);
+            return r.request_id;
+        };
+        const types = async id => (await q('SELECT event_type FROM kv_outbox WHERE request = $1 ORDER BY seq', [id])).map(r => r.event_type);
+        const off = await toAccepted('VD-1002');
+        assert.deepEqual(await types(off), ['transport_request.accepted'], 'thiết lập tắt: như trước');
+        await q(`INSERT INTO res_setting (id, name, description, module, category, datatype, _value, created_at, updated_at)
+                 VALUES ($1, 'v', '', 'xeca-khovan', 'xeca-khovan', 'string', 'true', NOW(), NOW())`, [driverEvents.SETTING]);
+        try {
+            const on = await toAccepted('VD-1003');
+            assert.deepEqual(await types(on), ['transport_request.accepted', driverEvents.ACCEPTED]);
+            const ev = (await q('SELECT payload FROM kv_outbox WHERE request = $1 AND event_type = $2', [on, driverEvents.ACCEPTED]))[0].payload.payload;
+            assert.deepEqual([ev.source_id, ev.leg, ev.status, ev.seq, ev.actor], ['VD-1003', 1, S.HN_ACCEPTED, 2, 'hn_drv']);
+            // Gửi bù lúc bật: chỉ VD-1002 (đã nhận việc khi thiết lập còn tắt); chạy lại không gửi trùng.
+            const client = await db.pool.connect();
+            try {
+                await client.query('BEGIN');
+                const res = await driverEvents.backfill(client, {apply: true});
+                await client.query('COMMIT');
+                assert.deepEqual(res.items.map(i => [i.source_id, i.seq]), [['VD-1002', 2]]);
+                assert.deepEqual((await driverEvents.backfill(client, {apply: false})).items, []);
+            } finally {
+                client.release();
+            }
+            assert.deepEqual(await types(off), ['transport_request.accepted', driverEvents.ACCEPTED]);
+        } finally {
+            await q('DELETE FROM res_setting WHERE id = $1', [driverEvents.SETTING]);
+        }
+    });
+
     it('should block an outdated driver app once a minimum version is set (YC1-16)', async () => {
         await q(`INSERT INTO res_setting (id, name, description, module, category, datatype, _value, created_at, updated_at)
                  VALUES ('xeca-khovan.app.min_version', 'v', '', 'xeca-khovan', 'xeca-khovan', 'string', '1.1.0', NOW(), NOW())`);

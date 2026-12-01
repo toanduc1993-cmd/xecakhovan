@@ -21,7 +21,9 @@ const STATEMENT_REFRESH_MS = 2 * 60 * 1000; // YCBS-03 §3.3 mục 1: trong 5 ph
 async function runSla(db, now = new Date(), send = notify){
     const holidays = await calendar.holidays(db.pool);
     const rs = await db.pool.query(
-        `SELECT r.id, r.code, r.leg, r.status, r.meta, r.updated_at, r.shipped_at, r.shipped_report_no, r.pickup_time, r.sn_driver,
+        `SELECT r.id, r.code, r.leg, r.status, r.meta, r.updated_at, r.shipped_at, r.shipped_report_no, r.pickup_time, r.sn_driver, r.source_code,
+                CASE WHEN r.status = 'rejected' THEN (SELECT c.reason FROM kv_checkpoint c WHERE c.request = r.id AND c.to_status = 'rejected'
+                    ORDER BY c.server_time DESC LIMIT 1) END AS reject_reason,
                 EXISTS (SELECT 1 FROM kv_document d WHERE d.request = r.id AND d.kind = 'tokhai' AND d.status <> 'cancelled') AS has_tokhai,
                 (SELECT COUNT(*) FROM kv_request_line l WHERE l.request = r.id AND l.missing_expiry) AS missing_expiry_lines
          FROM kv_request r WHERE r.status = ANY($1)`, [sla.SLA_STATUSES]);
@@ -34,7 +36,7 @@ async function runSla(db, now = new Date(), send = notify){
                 [require('crypto').randomUUID(), req.id, d.rule, d.milestone]);
             if (!ins.rowCount) continue;
             await send(db, {request_id: req.id, code: req.code, step: 0, action: 'sla', to_status: req.status, actor: 'system',
-                sla: d.text, diff: 0, targets: d.targets, rule: d.rule});
+                sla: d.text, diff: 0, targets: d.targets, rule: d.rule, source_code: req.source_code || undefined, reason: req.reject_reason || undefined});
             count++;
         }
     }
@@ -72,6 +74,27 @@ async function sweepOutbox(db, enqueue = enqueueOutbox, now = Date.now()){
     return rs.rows.length;
 }
 
+/**
+ * Một lần gửi outbox lỗi. WAIT_PREVIOUS bỏ qua. Lỗi vĩnh viễn (err.permanent — Lilog trả 400 / 404 / 410, outbox.send đã ghi dead):
+ * báo nhóm XECA ngay. Lỗi khác: quá 24 giờ kể từ khi phát sinh thì dead + báo (YCBS-01 §11.1).
+ */
+async function onOutboxFailed(db, job, err, {notify: send = notify, log} = {}){
+    if (err && err.code === 'WAIT_PREVIOUS') return null;
+    const row = (await db.pool.query('SELECT created_at, request, event_type FROM kv_outbox WHERE id = $1', [job.data.outbox_id])).rows[0];
+    const permanent = !!(err && err.permanent);
+    if (!row || (!permanent && Date.now() - new Date(row.created_at).getTime() < DEAD_AFTER_MS)) return null;
+    if (!permanent) await outbox.markDead(db, job.data.outbox_id, err.message);
+    if (log) log.error({outbox_id: job.data.outbox_id, err: err.message, permanent}, 'kv outbox dead');
+    const req = row.request ? (await db.pool.query('SELECT code FROM kv_request WHERE id = $1', [row.request])).rows[0] : null;
+    const sla = permanent
+        ? `Lilog BTCOM từ chối "${row.event_type}", không gửi lại — xử lý tay: ${err.message}`
+        : `Gửi "${row.event_type}" về Lilog BTCOM thất bại quá 24 giờ — xử lý tay: ${err.message}`;
+    const n = {code: (req && req.code) || job.data.outbox_id, step: 0, action: 'outbox_dead', to_status: 'dead',
+        actor: 'system', targets: ['xeca'], sla, diff: 0};
+    await send(db, n).catch(() => {});
+    return n;
+}
+
 function listen(db){
     if (!db.redis) return;
     const log = db.app.logger;
@@ -81,15 +104,7 @@ function listen(db){
     // Gửi lại (job retry + sweeper 2 phút) tối đa 24 giờ kể từ khi phát sinh; quá thì dead + báo nhóm XECA (YCBS-01 §11.1).
     // Trước đây sweeper xếp lại job mới cho dòng pending nên không bao giờ dead (số lần thử tăng mãi, không cảnh báo).
     outboxQ.on('failed', async (job, err) => {
-        if (err && err.code === 'WAIT_PREVIOUS') return;
-        const row = (await db.pool.query('SELECT created_at, request, event_type FROM kv_outbox WHERE id = $1', [job.data.outbox_id])).rows[0];
-        if (!row || Date.now() - new Date(row.created_at).getTime() < DEAD_AFTER_MS) return;
-        await outbox.markDead(db, job.data.outbox_id, err.message);
-        log.error({outbox_id: job.data.outbox_id, err: err.message}, 'kv outbox dead');
-        const req = row.request ? (await db.pool.query('SELECT code FROM kv_request WHERE id = $1', [row.request])).rows[0] : null;
-        await notify(db, {code: (req && req.code) || job.data.outbox_id, step: 0, action: 'outbox_dead', to_status: 'dead',
-            actor: 'system', targets: ['xeca'],
-            sla: `Gửi "${row.event_type}" về Lilog BTCOM thất bại quá 24 giờ — xử lý tay: ${err.message}`, diff: 0}).catch(() => {});
+        await onOutboxFailed(db, job, err, {notify, log});
     });
 
     const notifyQ = db.queue(Q.NOTIFY);
@@ -123,4 +138,4 @@ function listen(db){
         .catch(err => log.error({err: err.message}, 'kv statement refresh schedule failed'));
 }
 
-module.exports = {listen, runSla, runDaily, runStatementRefresh, sweepOutbox, DEAD_AFTER_MS, STATEMENT_REFRESH_MS};
+module.exports = {listen, runSla, runDaily, runStatementRefresh, sweepOutbox, onOutboxFailed, DEAD_AFTER_MS, STATEMENT_REFRESH_MS};
