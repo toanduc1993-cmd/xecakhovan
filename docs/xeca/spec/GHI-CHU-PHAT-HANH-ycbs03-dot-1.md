@@ -2,11 +2,11 @@
 
 | Mục | Nội dung |
 |---|---|
-| Gửi | Đội triển khai XECA Kho vận; Đối soát; Ban sản phẩm; Đội quản trị Lilog (câu hỏi ở mục A.7) |
+| Gửi | Đội triển khai XECA Kho vận; Đối soát; Ban sản phẩm; Đội quản trị Lilog (câu hỏi ở mục A.7; việc kiểm trên Lilog thử ở mục H.9; lệnh xuất bản kê ở mục G) |
 | Căn cứ | XECA-KV-YCBS-03-XK01 phiên bản 1.2; quyết định Ban sản phẩm ngày 01/12/2026 về cách tính bảng kê |
-| Kho mã | `xecakhovan`: nhánh `feature/ycbs03-goi-b-bang-ke-thang` (Gói B), `feature/ycbs03-goi-a-phieu-in` (Gói A). `integ-XECA` (gói `@liberico-ai/integ-xeca` 2.0.0): nhánh `feature/ycbs03-goi-a-nguoi-nhan` |
-| Nội dung | Gói B – Bảng kê tháng (YC3-09); Gói A – Phiếu xuất kho, tờ khai, người nhận tại bưu điện (YC3-07). Gói H, J bổ sung sau |
-| Đặc tả chi tiết | `docs/xeca/spec/SPEC-ycbs03-goi-B-bang-ke-thang.md`, `docs/xeca/spec/SPEC-ycbs03-goi-A-phieu-in-nguoi-nhan.md` |
+| Kho mã | Nhánh tích hợp `dot-1/ycbs03` ở cả hai kho. `xecakhovan`: nhánh `feature/ycbs03-goi-b-bang-ke-thang` (Gói B), `feature/ycbs03-goi-a-phieu-in` (Gói A), `feature/ycbs03-goi-h-cho-xac-nhan` (Gói H, phương án A, sửa lỗi có sẵn, tài liệu Gói A bổ sung và Gói I mục 4). `integ-XECA` (gói `@liberico-ai/integ-xeca` 2.0.0): nhánh `feature/ycbs03-goi-a-nguoi-nhan` (Gói A), `feature/ycbs03-goi-h-cho-xac-nhan` (Gói H, phương án A, sửa lỗi có sẵn, Gói A bổ sung, Gói I mục 4), `feature/ycbs03-goi-g-ban-ke` (Gói G việc 5) |
+| Nội dung | Gói B – Bảng kê tháng (YC3-09); Gói A – Phiếu xuất kho, tờ khai, người nhận tại bưu điện (YC3-07); Gói H – Vận đơn chờ đối tác xác nhận, xuất kho chặng 1 sau khi tài xế XECA nhận việc (YC3-01); Gói I mục 4 – xem chi tiết đơn hàng (YC3-05, kéo lên đợt 1); Gói G việc 5 – lệnh xuất hai bản kê. Gói J để sau (đang viết đặc tả) |
+| Đặc tả chi tiết | `docs/xeca/spec/SPEC-ycbs03-goi-B-bang-ke-thang.md`, `docs/xeca/spec/SPEC-ycbs03-goi-A-phieu-in-nguoi-nhan.md`, `docs/xeca/spec/SPEC-ycbs03-goi-H-van-don-cho-xac-nhan.md` |
 
 ---
 
@@ -313,3 +313,221 @@ Câu trả lời quyết định hai việc:
 - **Ai báo lỗi thiếu số điện thoại:** kiểm tra của gói 2.0.0, hay Lilog từ chối trước khi tới kiểm tra đó.
 - **Nguồn của "0000000000":** nếu Lilog chính thức bắt buộc ô này, nhiều khả năng người dùng gõ "0000000000" để vượt qua. Khi đó cần
   nhắc BTCOM không làm vậy nữa, và dữ liệu cũ dạng này sẽ bị chặn khi bật `integ.xeca.block_invalid_drop`.
+
+---
+
+## Gói H – Vận đơn chờ đối tác xác nhận; xuất kho chặng 1 sau khi tài xế XECA nhận việc (YC3-01)
+
+Nhánh `feature/ycbs03-goi-h-cho-xac-nhan` ở cả hai kho mã, đã gộp vào `dot-1/ycbs03`. Người dùng thử nghiệm thu trên bộ giả lập ngày
+01/12/2026. Chi tiết: đặc tả Gói H mục 8–12.
+
+### H.1. Thay đổi người dùng sẽ thấy
+
+**Trên Lilog (gói `integ-xeca` 2.0.0, màn Vận chuyển → XECA → Vận đơn gửi XECA):**
+- Bốn thẻ có số đếm: Chờ đối tác xác nhận / Đối tác từ chối / Đã xác nhận (mặc định) / Chưa gửi / đã huỷ. Tên trạng thái tiếng Việt như XECA.
+- Đơn bị đối tác từ chối có ba nút: Huỷ, Sửa và gửi lại, Gửi lại không sửa (bắt buộc lý do).
+- "Xuất kho XECA", "In tờ khai" chỉ có ở đơn đối tác đã xác nhận.
+- Khi bật `integ.xeca.require_driver_accepted`: chặng 1 chỉ có nút "Xuất kho XECA" sau khi tài xế XECA nhận việc (bước 6); trước đó hiện
+  "Chờ tài xế XECA nhận việc", máy chủ cũng từ chối, tồn kho không đổi.
+- Lilog đã xuất kho mà XECA chưa nhận báo: dòng vận đơn hiện "Đã xuất kho trên Lilog, XECA chưa nhận báo xuất kho", lý do, nút "Gửi lại
+  báo xuất kho" (quyền «XECA - Xuất kho, in tờ khai»). Khi tài xế XECA nhận việc, Lilog tự gửi lại (mục H.8).
+- Nút "Gửi lại" chỉ có khi lần gửi gần nhất bị lỗi; không có ở đơn đối tác đã xác nhận (trước đây bấm sẽ đưa đơn XECA về "Chờ đối tác xác
+  nhận" và gỡ tài xế).
+
+**Trên XECA Kho vận:**
+- Tin Telegram khi đối tác từ chối gửi thêm nhóm BTCOM, kèm mã vận đơn Lilog, mã yêu cầu, lý do; nhắc mỗi ngày đơn bị từ chối chưa xử lý.
+- Khi bật `xeca-khovan.lilog.driver_events`: tài xế XECA nhận việc (bước 6) thì báo sang Lilog.
+- Lilog trả "không có vận đơn" (404), sự kiện sai dạng (400) hoặc 410: XECA dừng gửi ngay (`dead`) và báo nhóm vận hành XECA, không gửi
+  lại suốt 24 giờ như trước. **Không có thiết lập — có hiệu lực ngay khi phát hành XECA Kho vận**, kể cả lúc Lilog còn gói 1.0.0 (gói
+  1.0.0 cũng trả 400 cho sự kiện sai dạng, 404 cho vận đơn chưa gửi sang XECA). Lỗi 409, 422, lỗi mạng, 5xx vẫn gửi lại 24 giờ.
+
+### H.2. Thiết lập mới
+
+| Thiết lập | Hệ thống | Mặc định | Ý nghĩa |
+|---|---|---|---|
+| `xeca-khovan.lilog.driver_events` | XECA Kho vận | `false` | `true` = gửi `transport_request.driver_accepted` / `driver_released` sang Lilog |
+| `integ.xeca.require_driver_accepted` | Lilog | `false` | `true` = chặng 1 chỉ xuất kho khi tài xế XECA đã nhận việc |
+
+### H.3. Trình tự bắt buộc
+
+Làm **đúng thứ tự**; Gói H đi cùng Gói A (XECA Kho vận trước, gói sau — mục A.3).
+
+| Bước | Ai | Việc | Đạt khi |
+|---|---|---|---|
+| 1 | Triển khai XECA | Phát hành XECA Kho vận đợt 1. Thiết lập `xeca-khovan.lilog.driver_events` tự tạo, để `false` | Trang Cài đặt có thiết lập, giá trị `false` |
+| 2 | Quản trị Lilog | Phát hành gói `integ-xeca` 2.0.0, chạy migration `1796113476493_integ-xeca-ycbs03-goi-h` (thêm cột, và chép lỗi báo xuất kho cũ sang cột lý do lệch kho — mục H.8). Thiết lập `integ.xeca.require_driver_accepted` tự tạo, để `false` | `xeca_link` có cột `driver_accepted_at`, `ship_report_error`; màn "Vận đơn gửi XECA" có bốn thẻ; đơn lệch kho có sẵn hiện cảnh báo (truy vấn H.5 (a)) |
+| 3 | Triển khai XECA | Đặt `xeca-khovan.lilog.driver_events = true`. Chạy lệnh gửi bù (dưới bảng) — chạy thử trước, rồi `--apply --yes` | Lệnh báo số đơn gửi bù; sau 2–3 phút không có dòng `kv_outbox` `dead` loại `transport_request.driver_accepted` |
+| 4 | Quản trị Lilog + Vận hành XECA | Kiểm Lilog nhận được: với từng đơn chặng 1 đang "Tài xế XECA đã nhận việc" trên XECA (truy vấn H.4, bỏ điều kiện `shipped_report_no`), dòng vận đơn trên Lilog có *Tài xế XECA nhận việc <giờ>*; lịch sử vận đơn có "XECA: Tài xế XECA đã nhận việc" | Đủ mọi đơn. Thiếu đơn nào thì chạy lại lệnh gửi bù rồi kiểm lại, **chưa làm bước 5** |
+| 5 | Quản trị Lilog | Đặt `integ.xeca.require_driver_accepted = true` | Đơn chặng 1 chưa tới bước 6 hiện "Chờ tài xế XECA nhận việc" thay cho nút |
+
+Lệnh gửi bù (trên XECA Kho vận, từ thư mục gốc ứng dụng; môi trường chính thức qua `deploy/gcp/setup-job.sh '<lệnh>'`):
+
+```bash
+node modules/xeca-khovan/scripts/ycbs03-send-driver-accepted.js                 # chạy thử: liệt kê, không ghi
+node modules/xeca-khovan/scripts/ycbs03-send-driver-accepted.js --apply --yes   # ghi (cơ sở dữ liệu không phải *_test)
+```
+
+**Không đảo bước 2 và 3.** Gói 1.0.0 trả 400 "loại sự kiện lạ" cho sự kiện mới; XECA đánh dấu `dead` ngay và **các sự kiện sau của
+cùng yêu cầu bị giữ lại** (gửi tuần tự — kể cả sự kiện nhận hàng ở bước 7). Nếu lỡ:
+1. đặt lại `xeca-khovan.lilog.driver_events = false`;
+2. phát hành gói 2.0.0 trên Lilog;
+3. trên cơ sở dữ liệu XECA, đưa các dòng `dead` của yêu cầu bị ảnh hưởng về `pending` (chưa có nút trên giao diện); bộ quét gửi lại
+   trong khoảng 2 phút, theo đúng thứ tự:
+   ```sql
+   -- xem trước
+   SELECT r.code, o.seq, o.event_type, o.last_error FROM kv_outbox o JOIN kv_request r ON r.id = o.request
+   WHERE o.status = 'dead' AND o.event_type IN ('transport_request.driver_accepted', 'transport_request.driver_released') ORDER BY r.code, o.seq;
+   -- gửi lại mọi dòng dead của các yêu cầu đó
+   UPDATE kv_outbox SET status = 'pending', attempts = 0, updated_at = NOW() WHERE status = 'dead' AND request IN (
+     SELECT request FROM kv_outbox WHERE status = 'dead' AND event_type IN ('transport_request.driver_accepted', 'transport_request.driver_released'));
+   ```
+4. làm tiếp từ bước 3 của bảng.
+
+### H.4. Vận đơn chặng 1 đang chạy tại thời điểm bật
+
+| Tình trạng đơn lúc bật | Việc phải làm |
+|---|---|
+| Chưa tới bước 6 (chờ xác nhận … đã phân công tài xế XECA) | Không làm gì. Tài xế nhận việc thì sự kiện tự gửi |
+| Đang ở bước 6, Lilog chưa xuất kho | Lệnh gửi bù (bước 3 của bảng H.3) gửi sự kiện. Đơn nào bị sót — sau khi bật thiết lập Lilog (bước 5 của bảng H.3) vẫn hiện "Chờ tài xế XECA nhận việc" dù XECA đã ở "Tài xế XECA đã nhận việc": chạy lại lệnh gửi bù, không gửi trùng |
+| Lilog đã xuất kho, XECA đã từ chối báo (xuất trước bước 6) | Migration chép lỗi "BÁO XUẤT KHO: …" sang cảnh báo lệch kho, dòng hiện cảnh báo ngay (mục H.8). Khi tài xế nhận việc — hoặc khi lệnh gửi bù gửi sự kiện cho đơn đã ở bước 6 — Lilog tự gửi lại báo xuất kho (mục H.8). Còn cảnh báo thì thủ kho bấm "Gửi lại báo xuất kho" |
+| Trong khoảng giữa bước 3 và bước 5 của bảng H.3, thủ kho xuất kho trước bước 6 (Lilog chưa chặn) | Như dòng trên: cảnh báo lệch kho, tự gửi lại khi tài xế nhận việc |
+| Đã nhận hàng (bước 7 trở đi) | Không ảnh hưởng |
+
+Kiểm trước bước 5 của bảng H.3 (truy vấn chỉ đọc trên XECA) — đơn chặng 1 ở bước 6 mà XECA chưa nhận báo xuất kho; chính là danh
+sách lệnh gửi bù chọn. `source_id` là số vận đơn Lilog (`tp_order`), dùng để đối chiếu ở bước 4:
+```sql
+SELECT code, source_id, status, shipped_report_no FROM kv_request
+WHERE leg = 1 AND status = 'hn_accepted' AND COALESCE(shipped_report_no, 0) = 0 ORDER BY created_at;
+```
+
+### H.5. Kiểm sau phát hành
+
+- (a) Lệch kho có sẵn (truy vấn chỉ đọc trên Lilog, sau migration):
+  `SELECT tp_order, xeca_code, ship_report_error FROM xeca_link WHERE ship_report_error IS NOT NULL;` — mỗi dòng là một đơn Lilog đã
+  xuất kho mà XECA chưa nhận báo; màn hình hiện cảnh báo ở đúng các đơn này.
+- Một đơn chặng 1 mới: trước bước 6 không có nút "Xuất kho XECA"; tài xế XECA nhận việc trên ứng dụng → sau ít giây có nút; xuất kho,
+  in tờ khai được.
+- Lịch sử vận đơn Lilog có "XECA: Tài xế XECA đã nhận việc — thủ kho xuất kho được".
+- XECA: `SELECT event_type, status, count(*) FROM kv_outbox WHERE status = 'dead' GROUP BY 1, 2;` — không có dòng mới loại
+  `transport_request.driver_accepted`.
+
+### H.6. Cách quay lui
+
+Luôn làm **bước 1 trước bước 2**: tắt gửi sự kiện trước mà Lilog còn chặn thì đơn chặng 1 mới sẽ chờ tài xế mãi.
+
+1. Đặt `integ.xeca.require_driver_accepted = false` (Lilog) — thủ kho làm như trước, có dòng nhắc.
+2. Đặt `xeca-khovan.lilog.driver_events = false` (XECA) — không gửi sự kiện mới.
+3. Nếu phải quay lui gói về 1.0.0: làm bước 1, 2 trước, rồi chờ hết dòng `kv_outbox` `pending` loại `transport_request.driver_accepted`
+   / `driver_released` trên XECA (gói 1.0.0 trả 400 cho hai loại này: dòng `dead` và chặn các sự kiện sau của cùng yêu cầu). Các cột mới
+   của `xeca_link` để lại, không ảnh hưởng gói cũ.
+4. Nếu phải quay lui XECA Kho vận về ảnh trước: làm bước 1 trước (ảnh cũ không gửi sự kiện tài xế nhận việc). Ảnh cũ gửi lại lỗi
+   400 / 404 trong 24 giờ như trước.
+
+### H.7. Dữ liệu thử cần dọn (chỉ môi trường thử)
+
+8 sự kiện cũ trên XECA thử (`VD-2001` seq 1–5, `VD-3001`, `VD-9002`, `VD-APP`) là dữ liệu kiểm thử tích hợp cũ, bị gửi lại mãi vì Lilog
+trả 500 cho mã vận đơn không phải số. Bản mới trả 404, XECA đánh dấu `dead`. Môi trường chính thức không có dữ liệu dạng này; nếu có
+dòng `kv_outbox` `pending` của mã vận đơn không phải số thì xử lý như trên.
+
+### H.8. Hai phần làm thêm ngoài quyết định 01/12/2026 lần 2 (đã duyệt cùng ngày)
+
+1. **Migration chép lỗi báo xuất kho cũ sang cột lý do lệch kho.** Câu `UPDATE` duy nhất trong migration Gói H: đơn chặng 1 đã xuất kho
+   (`shipped_report_no > 0`) có lỗi gần nhất bắt đầu bằng `BÁO XUẤT KHO:` thì chép lỗi đó sang `ship_report_error`. Nhờ vậy đơn đã lệch
+   kho từ trước khi phát hành hiện cảnh báo ngay. Chạy lại không đổi gì thêm (chỉ chép khi cột còn trống). Giới hạn: đơn mà lỗi
+   "BÁO XUẤT KHO" đã bị xoá khỏi `last_error` (Lilog nhận sự kiện khác của XECA sau đó) không có cảnh báo — vẫn được tự gửi lại theo
+   phần 2.
+2. **Lilog tự gửi lại báo xuất kho khi tài xế XECA nhận việc.** Nhận `transport_request.driver_accepted` cho đơn chặng 1 mà Lilog đã
+   xuất kho thì gói xếp gửi lại lần báo xuất kho mới nhất. XECA chỉ nhận báo xuất kho ở bước 6 và lệnh gửi bù chỉ chọn đơn XECA chưa
+   nhận báo, nên lúc này XECA chắc chắn chưa có báo; gửi trùng cũng không hại (XECA bỏ qua lần báo đã nhận). Không xuất thêm, tồn kho
+   không đổi. Xếp gửi lỗi (vd hàng đợi không chạy) thì sự kiện vẫn xử lý xong, thủ kho bấm "Gửi lại báo xuất kho".
+
+### H.9. Việc phải kiểm trên môi trường thử của Lilog thật (trước khi phát hành chính thức)
+
+Bộ giả lập là bản sao mã Lilog có sẵn các phần Lilog đã sửa cho XECA, nên các mục dưới đây phải kiểm lại trên Lilog thử của đội quản
+trị Lilog. Không làm trên Lilog chính thức.
+
+| # | Kiểm | Đạt khi |
+|---|---|---|
+| 1 | Cài gói 2.0.0, chạy migration của gói | `xeca_link` có các cột `accepted_at`, `rejected_at`, `reject_reason`, `driver_accepted_at`, `ship_report_error` và index `xeca_link_xeca_status_index`; chạy lại migration không lỗi |
+| 2 | Thiết lập tự tạo | Có `integ.xeca.require_driver_accepted` = `false`, `integ.xeca.invalid_values`, `integ.xeca.block_invalid_drop` = `false` |
+| 3 | Quyền theo vai trò | Người có `integ_xeca_view` mở được trang; thiếu `integ_xeca_ship` thì không có nút xuất kho / in tờ khai mà có ghi chú; thiếu `integ_xeca_manage` thì không có nút "Gửi lại"; thiếu `integ_xeca_create` thì không có ba nút của đơn bị từ chối |
+| 4 | Thủ kho kho tổng được gán kho tổng với vai trò có `wh_inv_ship` | Xuất kho XECA được; thiếu thì câu báo nêu đúng kho, tồn không đổi |
+| 5 | "Huỷ" đơn bị từ chối (hàm có sẵn của Lilog: `tp.order.reset_status`, `cancel`, `wh.inventory.release`, `cancel`) | Phiếu do màn Tạo yêu cầu XECA tạo: lô được nhả, phiếu huỷ. Phiếu xuất kho có sẵn: lô được nhả, phiếu giữ nguyên chờ tạo lệnh mới |
+| 6 | "Sửa và gửi lại", "Gửi lại không sửa" | Vận đơn về Nháp giữ lô / gửi lại kèm lý do; XECA đưa đơn về "Chờ đối tác xác nhận" |
+| 7 | Cổng nhận sự kiện với mã vận đơn không có (gửi một sự kiện thử `source_id` = `VD-THU` bằng token của provider) | Trả 404 `UNKNOWN_ORDER`; bảng `xeca_event_inbox` không thêm dòng |
+| 8 | Phương án A theo đúng H.3 trên một đơn chặng 1 thử | Chưa tới bước 6: "Chờ tài xế XECA nhận việc", máy chủ từ chối, tồn không đổi; sau bước 6: xuất kho, XECA nhận báo ngay, in tờ khai được |
+| 9 | Lệch kho: tắt `integ.xeca.require_driver_accepted`, xuất kho trước bước 6 | Cảnh báo "Đã xuất kho trên Lilog, XECA chưa nhận báo xuất kho"; tài xế nhận việc thì tự gửi lại, cảnh báo mất |
+| 10 | Chi tiết đơn hàng: bấm vào dòng vận đơn chặng 1 và chặng 2 | Đủ hàng hoá, khối lượng, tổng, lô / hạn dùng, điểm đến, người nhận |
+| 11 | Nhập đè người nhận chặng 2 với khách hàng thiếu số điện thoại, `integ.xeca.block_invalid_drop = true` | Khối người nhận tô đỏ, con trỏ ở ô số điện thoại; nhập đè xong tạo được lệnh; danh mục khách hàng không đổi |
+| 12 | Lệnh xuất hai bản kê (mục G) trên cơ sở dữ liệu Lilog thử | Hai tệp CSV mở được bằng Excel; số điện thoại giữ số 0 đầu |
+| 13 | Câu hỏi A.7 (số điện thoại người nhận có bắt buộc không) | Đội quản trị Lilog trả lời |
+
+### H.10. Kiểm tin Telegram sau khi ghép nhóm
+
+Ba loại nhóm nhận tin:
+- **nhóm vận hành XECA**: thiết lập `xeca-khovan.telegram.ops_group`;
+- **nhóm của kho trung chuyển**: ghép trên màn Kho trung chuyển bằng nút "Ghép nhóm" (lệnh `/pair`);
+- **nhóm BTCOM** (chủ hàng): ô "Nhóm Telegram chủ hàng" trên màn Cài đặt XECA (`kv_owner.telegram_chat`).
+
+Sau khi ghép đủ, kiểm trên một đơn thử:
+
+| Thao tác | Nhóm phải nhận | Nội dung phải có |
+|---|---|---|
+| Đối tác từ chối một đơn (chặng 1 hoặc 2) | XECA, kho trung chuyển của đơn, BTCOM | Mã yêu cầu XECA, **mã vận đơn Lilog**, **lý do từ chối** |
+| Để một đơn ở "Đối tác từ chối" quá 02 ngày làm việc (hoặc chờ quy tắc nhắc chạy trên môi trường thử) | XECA, BTCOM — mỗi ngày làm việc một lần | Mã yêu cầu, mã vận đơn Lilog, lý do; tự dừng khi BTCOM huỷ hoặc gửi lại |
+| Lilog trả 404 / 400 cho một sự kiện (vd gửi sự kiện của đơn đã xoá trên Lilog thử) | XECA | "Lilog BTCOM từ chối …, không gửi lại — xử lý tay" kèm mã lỗi Lilog trả |
+| Tài xế XECA nhận việc | Không có tin mới (sự kiện chỉ gửi sang Lilog) | — |
+
+Nhóm nào không nhận được: kiểm bot đã ở trong nhóm, chat_id đúng (nhóm nâng cấp lên supergroup thì chat_id đổi — màn Kho trung chuyển
+báo "đã chuyển"), nhật ký máy chủ có dòng `kv notify: gửi Telegram lỗi`.
+
+---
+
+## Bổ sung sau bấm thử lần 2 (01/12/2026) — chỉ phía Lilog, cùng gói `integ-xeca` 2.0.0
+
+Không có migration, không có thiết lập mới, không đổi dữ liệu trao đổi với XECA. Phát hành cùng gói 2.0.0 (mục A.3, H.3).
+
+1. **Gói A — nhập đè người nhận chặng 2** (màn Tạo yêu cầu XECA): người nhận thiếu / sai thì khối "Người nhận tại bưu điện" tô nổi, hai ô
+   nhập đè luôn hiện với nhãn "Nhập đè cho lệnh này (không sửa danh mục khách hàng)", tự cuộn tới khối và đưa con trỏ vào ô sai đầu
+   tiên; câu lỗi nói cách xử lý và chỉ tới chỗ nhập. Kiểm sau phát hành: chọn một phiếu xuất kho có khách hàng thiếu số điện thoại khi
+   `integ.xeca.block_invalid_drop = true`.
+2. **Gói I mục 4 (YC3-05), kéo lên đợt 1 — chi tiết đơn hàng** (màn Vận đơn gửi XECA): bấm vào dòng vận đơn mở chi tiết chỉ đọc (hàng
+   hoá, khối lượng, tổng, lô / hạn dùng đang giữ hoặc đã xuất, điểm đến, người nhận). Theo quyền xem hiện có. Số kiện chưa có (Gói C).
+
+---
+
+## G. Gói G việc 5 – lệnh xuất hai bản kê (chạy trên Lilog, chỉ đọc)
+
+Mục đích: BTCOM sửa dữ liệu trước khi bật `integ.xeca.block_invalid_drop` (mục A.3 bước 4). Lệnh nằm trong gói `integ-xeca` 2.0.0
+(nhánh `feature/ycbs03-goi-g-ban-ke`), đội quản trị Lilog chạy.
+
+**Chạy** (từ thư mục gốc Lilog, config chọn như ứng dụng; chạy trên Lilog thử trước — mục H.9 số 12):
+
+```bash
+node node_modules/@liberico-ai/integ-xeca/scripts/xuat-ban-ke.js --out /tmp/ban-ke
+node node_modules/@liberico-ai/integ-xeca/scripts/xuat-ban-ke.js --from 2026-09-01 --to 2026-12-31 --all --out /tmp/ban-ke
+```
+
+| Tham số | Ý nghĩa | Mặc định |
+|---|---|---|
+| `--out <thư mục>` | Nơi ghi hai tệp | Thư mục hiện tại |
+| `--from`, `--to` (YYYY-MM-DD) | Khoảng ngày dự kiến của phiếu | 90 ngày trước tới 30 ngày sau |
+| `--all` | Bản kê 1 lấy cả phiếu đã xuất / hoàn thành | Chỉ phiếu chưa xuất xong |
+| `--config <thư mục / tệp>` | Config của Lilog | `./config` |
+
+**Kết quả:**
+- `ban-ke-diem-giao-sai-<ngày>.csv`: phiếu xuất từ kho trung chuyển có điểm giao thiếu / sai một trong bốn ô bắt buộc, kèm lỗi và chỗ sửa;
+- `ban-ke-thieu-quy-cach-<ngày>.csv`: mặt hàng giao qua XECA thiếu quy cách đóng gói.
+
+**An toàn:** chỉ có câu `SELECT`, chạy trong giao dịch `BEGIN READ ONLY` (PostgreSQL từ chối mọi lệnh ghi), tham số lạ bị từ chối.
+Chạy được trên máy chủ Linux và máy Mac; không cần thư viện mới.
+
+**Mở tệp CSV:**
+- Tệp mã hoá UTF-8 có BOM, phân cách bằng dấu phẩy: nhấp đúp mở bằng Excel thì tiếng Việt hiển thị đúng.
+- Dòng 1 là tên bản kê, dòng 2 là điều kiện lọc và giờ lập, dòng 4 là tiêu đề cột.
+- Số điện thoại, mã toàn chữ số có số 0 đầu được ghi dạng `="0912345678"` để Excel không bỏ số 0. Ô bắt đầu bằng `=`, `+`, `-`, `@`
+  cũng được ghi dạng này để dữ liệu không thành công thức.
+- Nếu Excel dồn mọi cột vào một cột (máy đặt dấu phân cách danh sách là `;`): mở Excel → **Dữ liệu → Từ văn bản/CSV** → chọn tệp →
+  Mã hoá **65001: Unicode (UTF-8)**, Dấu phân cách **Dấu phẩy** → Tải.
+- Google Sheets, LibreOffice: mở trực tiếp, chọn UTF-8 và dấu phẩy nếu được hỏi.
+
