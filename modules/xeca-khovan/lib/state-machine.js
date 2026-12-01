@@ -16,7 +16,6 @@
 const crypto = require('crypto');
 const {distanceMeters} = require('./geo');
 const shortage = require('./shortage');
-const packs = require('./packs');
 // YCBS-03 Gói J (quyết định 01/12/2026): bước 7 không cho nhập vượt số đã xuất — câu báo nói cách xử lý (ứng dụng hiện tại hiện nguyên câu).
 const OVER_SHIPPED_HINT = 'Chỉ nhận đúng số đã xuất; hàng thừa để lại kho và báo thủ kho xuất bổ sung trên Lilog nếu cần gửi thêm.';
 
@@ -336,41 +335,6 @@ function receiverPatch(input, deps){
     return {errors, patch};
 }
 
-/**
- * YCBS-03 Gói C: số kiện do người vận hành nhập (lib/packs.js). Không đổi trạng thái, không gửi Lilog; ghi meta.packs kèm người nhập.
- * Chỉ khi bật thiết lập xeca-khovan.packs.enabled (deps.packs_enabled).
- */
-function packsPatch(req, input, deps, {allowTotal}){
-    if (!deps.packs_enabled) return {errors: ['Chưa bật số kiện (thiết lập xeca-khovan.packs.enabled)']};
-    const errors = [];
-    const has = k => Object.prototype.hasOwnProperty.call(input, k);
-    if (!has('loose_packs') && !(allowTotal && has('total_packs'))) errors.push('Nhập số kiện gom hàng lẻ');
-    if (!allowTotal && has('total_packs')) errors.push('Chặng 1 không sửa tổng số kiện — chỉ nhập kiện gom hàng lẻ');
-    const cur = Object.assign({}, (req.meta && req.meta.packs) || {});
-    const at = deps.now.toISOString();
-    if (has('loose_packs')){
-        cur.loose = input.loose_packs;
-        cur.loose_source = 'xeca';
-        cur.loose_by = deps.actor;
-        cur.loose_at = at;
-    }
-    if (allowTotal && has('total_packs')){
-        if (input.total_packs == null){
-            delete cur.total; delete cur.total_by; delete cur.total_at; delete cur.total_reason;
-        } else {
-            const computed = packs.summary(deps.lines, {loose: cur.loose}).computed;
-            if (input.total_packs !== computed && isBlank(input.reason)){
-                errors.push(`Tổng số kiện ${input.total_packs} khác số tính theo quy cách ${computed}: phải nhập lý do`);
-            }
-            cur.total = input.total_packs;
-            cur.total_by = deps.actor;
-            cur.total_at = at;
-            cur.total_reason = input.reason || null;
-        }
-    }
-    return {errors, meta: {packs: cur}};
-}
-
 def(LEG.HN_TO_SN, 'set_receiver', {
     step: 3, from: [S.WAITING_CONFIRM, S.CONFIRMED, S.SCHEDULED, S.HN_ASSIGNED], to: null, roles: [ROLE.OPS3], event: null,
     guard: (req, input, deps) => {
@@ -472,11 +436,6 @@ def(LEG.HN_TO_SN, 'report_pickup_diff', {
         if (!photosOf(input).length) r.errors.push('Báo chênh lệch phải có ảnh');
         return {errors: r.errors, lines: r.lines};
     },
-});
-def(LEG.HN_TO_SN, 'set_loose_packs', {
-    // YCBS-03 Gói C: thủ kho không nhập kiện gom lẻ khi "Xuất kho XECA" thì Vận hành XECA nhập trước b7.
-    step: 7, from: [S.WAITING_CONFIRM, S.CONFIRMED, S.SCHEDULED, S.HN_ASSIGNED, S.HN_ACCEPTED], to: null, roles: [ROLE.OPSX], event: null,
-    guard: (req, input, deps) => packsPatch(req, input, deps, {allowTotal: false}),
 });
 def(LEG.HN_TO_SN, 'request_handover', {
     step: 8, from: [S.PICKED_UP], to: S.AWAITING_HANDOVER, roles: [ROLE.DRV_HN], event: null,
@@ -620,12 +579,21 @@ def(LEG.SN_TO_POST, 'receive_px', {
     },
 });
 def(LEG.SN_TO_POST, 'set_packs', {
-    // YCBS-03 Gói C: Vận hành đối tác nhập kiện gom lẻ và sửa được tổng số kiện ở b17 (ghi người sửa; lệch số tính thì phải có lý do).
+    // YCBS-03 Gói C (quyết định 01/12/2026 lần 2): hàng xuất từ kho trung chuyển ở b17 — Vận hành đối tác nhập "Tổng số kiện thực giao"
+    // (số nguyên, số kiện phải nhận ở b18). Số kiện từng dòng vẫn là số Lilog gửi. Không đổi trạng thái, không gửi Lilog.
     step: 17, from: [S.CONFIRMED, S.ASSIGNED], to: null, roles: [ROLE.OPS3], event: null,
     guard: (req, input, deps) => {
+        if (!deps.packs_enabled) return {errors: ['Chưa bật số kiện (thiết lập xeca-khovan.packs.enabled)']};
         const px = deps.docs && deps.docs.px;
         if (px && !['printed', 'cancelled'].includes(px.status)) return {errors: ['Tài xế đã nhận phiếu xuất kho — không sửa số kiện được nữa']};
-        return packsPatch(req, input, deps, {allowTotal: true});
+        if (!Object.prototype.hasOwnProperty.call(input, 'handover_packs')) return {errors: ['Nhập tổng số kiện thực giao']};
+        const cur = Object.assign({}, (req.meta && req.meta.packs) || {});
+        if (input.handover_packs == null){
+            delete cur.handover; delete cur.handover_by; delete cur.handover_at; delete cur.handover_source;
+        } else {
+            Object.assign(cur, {handover: input.handover_packs, handover_source: 'xeca', handover_by: deps.actor, handover_at: deps.now.toISOString()});
+        }
+        return {errors: [], meta: {packs: cur}};
     },
 });
 def(LEG.SN_TO_POST, 'ship', {

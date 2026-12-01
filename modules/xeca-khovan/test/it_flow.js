@@ -514,12 +514,13 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13,
         }
     });
 
-    // YCBS-03 Gói C: số kiện — kiện gom lẻ (Lilog gửi kèm báo xuất kho), b7 / b9 xác nhận nhanh theo kiện, gửi lặp cùng op_id ghi một lần.
+    // YCBS-03 Gói C: số kiện lấy từ Lilog (qty_box) + "Tổng số kiện thực giao" (Lilog gửi kèm báo xuất kho); b7 / b9 xác nhận nhanh theo kiện;
+    // gửi lặp cùng op_id ghi một lần.
     it('should confirm b7 and b9 by pack count when packs are on, fill line quantities, and record a resent b9 only once', async () => {
         const packs = require('../lib/packs');
         const arrive = new Date(pickupAt.getTime() - 60 * 60 * 1000);
         const r = await model(U.src).ingest(created({source_id: 'VD-1005', source_code: 'VD1005', inventory_id: 1005, inventory_code: 'TRF1005',
-            lines: [{source_line_id: 1, product_code: 'NUOC500', product_name: 'Nước suối 500ml', unit: 'chai', qty: 25, unit_weight: 0.5, pack_size: 12}]}));
+            lines: [{source_line_id: 1, product_code: 'NUOC500', product_name: 'Nước suối 500ml', unit: 'CHAI', qty: 25, unit_weight: 0.5, qty_box: 2.08}]}));
         const id = r.request_id;
         await act(U.sn_ops, id, 'confirm', {sn_driver: P.sn_drv});
         await act(U.sn, id, 'schedule', {pickup_time: pickupAt.toISOString()});
@@ -529,14 +530,16 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13,
                  VALUES ($1, 'v', '', 'xeca-khovan', 'xeca-khovan', 'string', 'true', NOW(), NOW())`, [packs.SETTING]);
         try {
             await act(U.hn, id, 'accept_hn');
-            // Thủ kho nhập 1 kiện gom lẻ khi "Xuất kho XECA" (gói 2.1.0) -> XECA: 25 chai = 2 thùng + 1 chai, tổng 3 kiện.
+            // Thủ kho nhập "Tổng số kiện thực giao" 3 khi "Xuất kho XECA" (gói 2.1.0); số kiện Lilog của lô 2,08 -> XECA lưu nguyên.
             await model(U.src).ingest(env('transport_request.stock_shipped', {source_id: 'VD-1005', inventory_code: 'TRF1005', report_no: 1,
-                shipped_at: new Date().toISOString(), loose_packs: 1, lines: [{source_line_id: '1', lot: 'N1', expired_date: '2027-12-31', qty: 25}]}));
+                shipped_at: new Date().toISOString(), handover_packs: 3,
+                lines: [{source_line_id: '1', lot: 'N1', expired_date: '2027-12-31', qty: 25, qty_box: 2.08}]}));
             const d = await model(U.hn).detail(id);
-            assert.deepEqual([d.packs.enabled, d.packs.expected, Object.values(d.packs.lines)[0], d.packs.modes.pick_up], [true, 3, '2 thùng + 1 chai', 'quick']);
+            assert.deepEqual([d.packs.enabled, d.packs.expected, d.packs.total_text, Object.values(d.packs.lines)[0], d.packs.modes.pick_up],
+                [true, 3, '2,08', '2,08', 'quick']);
             await tokhaiApi.issue(db, U.src, {source_id: 'VD-1005', printed_by: 'thukho.ha'}, {render: fakeRender});
             const tk = (await q("SELECT data FROM kv_document WHERE request = $1 AND kind = 'tokhai'", [id]))[0].data;
-            assert.equal(tk.total_packs, 3, 'tờ khai có tổng số kiện');
+            assert.equal(tk.total_packs, 2.08, 'tờ khai có tổng số kiện Lilog');
             // b7: khớp 3 kiện, không gửi từng dòng -> hệ thống tự điền 25.
             await act(U.hn, id, 'pick_up', {packs_received: 3, photos: PHOTOS});
             const b7 = (await q("SELECT c.meta, cl.qty FROM kv_checkpoint c JOIN kv_checkpoint_line cl ON cl.checkpoint = c.id WHERE c.request = $1 AND c.action = 'pick_up'", [id]))[0];

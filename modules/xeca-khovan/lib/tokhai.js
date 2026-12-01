@@ -4,6 +4,7 @@
  * (dòng theo lô sau khi Lilog báo xuất kho — SPEC-ycbs01 T2). Bản chụp lưu ở kv_document.data, không đổi sau khi cấp số.
  * Người gửi lấy từ setting xeca-khovan.tokhai.sender.*; người nhận / đơn vị vận tải / tuyến từ kho trung chuyển (kv_hub).
  */
+const packs = require('./packs'); // YCBS-03 Gói C: định dạng số kiện Lilog
 const PARTY_FIELDS = {sender: ['name', 'address', 'id_no', 'phone']};
 const DEFAULTS = {'sender.name': 'Công ty BTCOM'};
 const LABEL = {
@@ -111,7 +112,7 @@ function buildToKhai(p){
         lines: items,
         total_qty: round3(items.reduce((s, i) => s + i.qty, 0)),
         total_weight: round3(items.reduce((s, i) => s + (Number(i.weight_kg) || 0), 0)),
-        // YCBS-03 Gói C: tổng số kiện (thùng nguyên + kiện gom lẻ) — chỉ khi bật số kiện; thiếu quy cách thì để trống.
+        // YCBS-03 Gói C: tổng số kiện Lilog (qty_box) — chỉ khi bật số kiện; dòng nào Lilog chưa có số thì để trống.
         ...(p.packs ? {total_packs: p.packs.missing.length ? null : p.packs.total} : {}),
         commitment: 'Người gửi cam kết hàng hóa không thuộc danh mục hàng cấm, hàng nguy hiểm, hàng hóa không có nguồn gốc hợp pháp.',
         qrcode: `xeca:tk=${p.no};kv=${p.req.code}`,
@@ -156,7 +157,7 @@ function printData(doc, printNo){
     const lines = (d.lines || []).map(l => Object.assign({}, l, {qty_text: vnQty(l.qty), qty_cell: qtyCell(l.qty),
         weight_text: noWeight(l) ? '' : vnQty(l.weight_kg), weight_cell: noWeight(l) ? '' : qtyCell(l.weight_kg)}));
     return Object.assign({id: doc.id, code: doc.no}, d, {lines, total_qty_text: vnQty(d.total_qty), total_weight_text: vnQty(d.total_weight),
-        total_packs_text: Number.isInteger(d.total_packs) ? `Số kiện: ${d.total_packs}` : '',
+        total_packs_text: d.total_packs != null && d.total_packs !== '' ? `Số kiện: ${packs.fmt(d.total_packs)}` : '',
         reprint_text: printNo > 1 ? `BẢN IN LẠI LẦN ${printNo - 1}` : ''});
 }
 

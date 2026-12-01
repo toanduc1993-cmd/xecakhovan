@@ -297,20 +297,17 @@ class KvRequest extends Model {
     }
 
     /**
-     * YCBS-03 Gói C: tổng số kiện theo yêu cầu cho danh sách (thùng nguyên + kiện gom lẻ, hoặc tổng sửa tay; số thực nhận gần nhất
-     * nếu đã ghi). Thiếu quy cách -> null. Chưa bật thiết lập -> null (không thêm cột).
+     * YCBS-03 Gói C: tổng số kiện Lilog theo yêu cầu cho danh sách (chữ, "2,08"); dòng nào Lilog chưa có số -> null ("—").
+     * Chưa bật thiết lập -> null (không thêm cột).
      */
     async _packsTotals(rows){
         if (!rows.length || rows[0].id === undefined || !(await packs.isOn(this.pool))) return null;
         const ids = rows.map(r => r.id);
         const lines = (await this.pool.query(
-            'SELECT id, request, qty, pack_size, unit, product_code FROM kv_request_line WHERE request = ANY($1)', [ids])).rows;
-        const cps = (await this.pool.query(
-            `SELECT request, action, meta FROM kv_checkpoint WHERE request = ANY($1) AND meta ? 'packs' ORDER BY server_time`, [ids])).rows;
-        const metaOf = new Map((await this.pool.query('SELECT id, meta FROM kv_request WHERE id = ANY($1)', [ids])).rows.map(r => [r.id, r.meta]));
+            'SELECT id, request, qty, qty_box, box_group, product_code FROM kv_request_line WHERE request = ANY($1) ORDER BY sort_order', [ids])).rows;
         return new Map(ids.map(id => {
-            const v = packs.view({meta: metaOf.get(id)}, lines.filter(l => l.request === id), cps.filter(c => c.request === id), true);
-            return [id, v.expected];
+            const s = packs.summary(lines.filter(l => l.request === id));
+            return [id, s.missing.length || s.total == null ? null : packs.fmt(s.total)];
         }));
     }
 

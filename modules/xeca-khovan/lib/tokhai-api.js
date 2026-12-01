@@ -54,9 +54,8 @@ async function issue(db, user, args, opts = {}){
             const revision = await documents.nextTokhaiRevision(client, req.id);
             const no = tokhai.tokhaiNo(req.code, revision);
             const at = new Date();
-            // YCBS-03 Gói C: tổng số kiện trên tờ khai khi bật số kiện (thùng nguyên theo số đã xuất + kiện gom lẻ).
-            const ps = packs.stored(req);
-            const packInfo = await packs.isOn(client) ? packs.summary(lines, {loose: ps.loose, total: ps.total}) : null;
+            // YCBS-03 Gói C: tổng số kiện Lilog của các dòng đã xuất (qty_box gói gửi trong báo xuất kho) khi bật số kiện.
+            const packInfo = await packs.isOn(client) ? packs.summary(lines) : null;
             const data = Object.assign(tokhai.buildToKhai({req, lines, parties, no, at, packs: packInfo}), warnings.length ? {warnings} : {});
             doc = await documents.insert(client, {request: req.id, kind: 'tokhai', no, revision, status: 'issued', step: 7, data,
                 issued_at: at.toISOString()});

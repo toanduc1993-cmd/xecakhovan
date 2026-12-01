@@ -85,10 +85,11 @@ root.install = async function(db){
             description: 'off (mặc định) = không gửi; approve = gửi, Lilog chờ thủ kho duyệt (cảnh báo sau 15 phút); auto = gửi, Lilog tự nhập lại ' +
                 '(cảnh báo sau 5 phút). Chỉ bật sau khi Lilog đã cài gói integ-xeca nhận được sự kiện transport_request.pickup_shortage',
             _value: 'off'},
-        // YCBS-03 Gói C: số kiện (lib/packs.js) — hiện số kiện, nhập kiện gom lẻ, xác nhận nhanh theo kiện ở b7 / b9, ô số kiện ở b12 / b18.
-        {id: packs.SETTING, name: 'Số kiện và xác nhận nhanh theo kiện',
-            description: 'true = hiện số kiện trên web, ứng dụng, tờ khai; vận hành nhập kiện gom lẻ; tài xế xác nhận nhanh theo kiện ở bước 7, 9; ' +
-                'ô số kiện ở bước 12, 18. false (mặc định) = như trước. Ứng dụng bản cũ vẫn dùng được khi bật',
+        // YCBS-03 Gói C: số kiện lấy từ Lilog (lib/packs.js) — hiện số kiện, xác nhận nhanh theo kiện ở b7 / b9, ô số kiện ở b12 / b18.
+        {id: packs.SETTING, name: 'Số kiện (lấy từ Lilog) và xác nhận nhanh theo kiện',
+            // res_setting.description tối đa 250 ký tự (kiểm thử test_packs.js).
+            description: 'true = hiện số kiện Lilog (web, ứng dụng, chứng từ, bảng kê); xác nhận nhanh theo tổng số kiện thực giao ở b7, b9; ' +
+                'nhập tổng ở b17; ô số kiện ở b12, b18. false (mặc định) = như trước',
             _value: 'false'},
     ];
     for (const s of settings.concat(tokhai.settingDefs())){

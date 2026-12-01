@@ -52,11 +52,11 @@ async function insertLines(client, requestId, lines){
     for (const l of lines){
         await client.query(
             `INSERT INTO kv_request_line (id, request, source_line_id, product_code, product_name, unit, qty, weight,
-                lot, expired_date, sort_order, unit_weight, unit_price, pack_size, created_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,NOW(),NOW())`,
+                lot, expired_date, sort_order, unit_weight, unit_price, pack_size, qty_box, box_group, created_at, updated_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,NOW(),NOW())`,
             [crypto.randomUUID(), requestId, String(l.source_line_id), l.product_code, l.product_name, l.unit || null,
                 l.qty, l.weight, l.lot || null, l.expired_date || null, l.sort_order ?? i, l.unit_weight ?? null,
-                l.unit_price ?? null, l.pack_size ?? null]);
+                l.unit_price ?? null, l.pack_size ?? null, l.qty_box ?? null, l.box_group ?? null]);
         i++;
     }
 }
@@ -74,9 +74,10 @@ async function upsertLines(client, requestId, lines){
             keep.add(existing);
             await client.query(
                 `UPDATE kv_request_line SET product_code=$2, product_name=$3, unit=$4, qty=$5, weight=$6, lot=$7,
-                    expired_date=$8, sort_order=$9, unit_weight=$10, unit_price=$11, pack_size=$12, updated_at=NOW() WHERE id=$1`,
+                    expired_date=$8, sort_order=$9, unit_weight=$10, unit_price=$11, pack_size=$12, qty_box=$13, box_group=$14,
+                    updated_at=NOW() WHERE id=$1`,
                 [existing, l.product_code, l.product_name, l.unit || null, l.qty, l.weight, l.lot || null, l.expired_date || null, i++,
-                    l.unit_weight ?? null, l.unit_price ?? null, l.pack_size ?? null]);
+                    l.unit_weight ?? null, l.unit_price ?? null, l.pack_size ?? null, l.qty_box ?? null, l.box_group ?? null]);
         } else {
             await insertLines(client, requestId, [l]);
             i++;
@@ -262,9 +263,7 @@ async function handleStockShipped(client, env, user){
     // Dòng đơn gốc (trước lần báo đầu) giữ trong meta để đối chiếu.
     if (!meta.order_lines){
         meta.order_lines = cur.map(l => ({source_line_id: l.source_line_id, product_code: l.product_code, product_name: l.product_name,
-            unit: l.unit, qty: Number(l.qty), unit_weight: l.unit_weight == null ? null : Number(l.unit_weight),
-            // YCBS-03 Gói C (sửa lỗi có sẵn): giữ quy cách và đơn giá để chép sang dòng tách theo lô — trước đây bị ghi rỗng.
-            pack_size: l.pack_size == null ? null : Number(l.pack_size), unit_price: l.unit_price == null ? null : Number(l.unit_price)}));
+            unit: l.unit, qty: Number(l.qty), unit_weight: l.unit_weight == null ? null : Number(l.unit_weight)}));
     }
     const orders = new Map(meta.order_lines.map(o => [String(o.source_line_id), o]));
     const groups = new Map();
@@ -280,9 +279,10 @@ async function handleStockShipped(client, env, user){
         const exp = l.expired_date || null;
         const key = `${orderId}:${lot}:${exp || ''}`;
         const g = groups.get(key) || {source_line_id: `${orderId}:${lot || '-'}${exp ? ':' + exp : ''}`, product_code: o.product_code,
-            product_name: o.product_name, unit: o.unit, qty: 0, unit_weight: o.unit_weight, lot: lot || null, expired_date: exp,
-            pack_size: o.pack_size ?? null, unit_price: o.unit_price ?? null};
+            product_name: o.product_name, unit: o.unit, qty: 0, unit_weight: o.unit_weight, lot: lot || null, expired_date: exp, qty_box: 0};
         g.qty = round3(g.qty + Number(l.qty || 0));
+        // YCBS-03 Gói C: số kiện Lilog của lô (gói đã cộng qty_box các dòng đã xuất cùng lô); một phần không có số -> cả lô không có số.
+        g.qty_box = g.qty_box == null || l.qty_box == null ? null : Math.round((g.qty_box + Number(l.qty_box)) * 10000) / 10000;
         groups.set(key, g);
     }
     if (errors.length) throw new KvError(CODES.VALIDATION, errors);
@@ -292,11 +292,11 @@ async function handleStockShipped(client, env, user){
     await upsertLines(client, req.id, lines);
     meta.shipped = {report_no: reportNo, inventory_code: p.inventory_code || req.source_inv_code, at: p.shipped_at || new Date().toISOString()};
     // YCBS-03 Gói J: Lilog đã cập nhật số xuất kho sau khi tài xế báo thiếu — hết chờ, mở khoá nhận hàng.
-    // YCBS-03 Gói C: thủ kho nhập số kiện gom hàng lẻ khi "Xuất kho XECA" (không bắt buộc). Có số thì ghi đè số Vận hành XECA đã nhập;
-    // không gửi (gói cũ, hoặc thủ kho để trống) thì giữ số đang có.
-    if (Number.isInteger(p.loose_packs)){
-        meta.packs = Object.assign({}, meta.packs || {}, {loose: p.loose_packs, loose_source: 'lilog', loose_by: p.by || 'Lilog',
-            loose_at: new Date().toISOString()});
+    // YCBS-03 Gói C: "Tổng số kiện thực giao" thủ kho nhập khi "Xuất kho XECA" (không bắt buộc) — số kiện phải nhận ở b7, b9.
+    // Không gửi (gói cũ, hoặc thủ kho để trống) thì giữ số đang có.
+    if (Number.isInteger(p.handover_packs)){
+        meta.packs = Object.assign({}, meta.packs || {}, {handover: p.handover_packs, handover_source: 'lilog', handover_by: p.by || 'thủ kho (Lilog)',
+            handover_at: new Date().toISOString()});
     }
     const afterShortage = !!(meta.shortage && Number(meta.shortage.report_no) < reportNo);
     if (afterShortage) delete meta.shortage;

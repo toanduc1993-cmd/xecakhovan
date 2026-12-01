@@ -61,15 +61,17 @@ describe('Tờ khai gửi hàng hóa 02 liên (YCBS-01 §7.1, Luật Đường b
 
 const req = {code: 'KV2-1', source_inv_code: 'OUT.2610.0077', v4_order_code: 'V4-1',
     drop_point: {name: 'Bưu điện Nghi Lộc', address: 'Quán Hành', contact: 'Chị Lan 0911222333'}};
-const lines = [{product_code: 'SP01', product_name: 'Dầu ăn', unit: 'chai', qty: 25, weight: 26.25, unit_price: 45000, pack_size: 12,
-    expired_date: '2027-05-01'}];
+// YCBS-03 Gói C: số kiện = qty_box Lilog gửi (25 chai, 12 chai một thùng -> Lilog 2,08), không tự tính.
+const lines = [{id: 'p1', product_code: 'SP01', product_name: 'Dầu ăn', unit: 'chai', qty: 25, weight: 26.25, unit_price: 45000, pack_size: 12,
+    qty_box: 2.08, expired_date: '2027-05-01'}];
 
 describe('Phiếu xuất kho 03 liên mẫu PX (YCBS-01 §7.2)', () => {
 
-    it('should compute packs "x thùng + y <đơn vị>", amounts, totals and amount in words', () => {
+    it('should print the Lilog pack count (qty_box), amounts, totals and amount in words', () => {
         const d = px.buildPx({req, lines, hub: {receiver_name: 'SAO NGHỆ'}, printedBy: 'Vận hành', at: AT, set: {i: 1, n: 2}});
         assert.equal(d.no, 'OUT.2610.0077');
-        assert.equal(d.lines[0].packs, '2 thùng + 1 chai');
+        assert.equal(d.lines[0].packs, '2,08');
+        assert.equal(d.total_packs, '2,08');
         assert.equal(d.lines[0].amount, '1.125.000');
         // Giá / Tiền của dòng truyền số nguyên cho mẫu (bộ in của lõi đổi "45.000" thành 45 — SPEC-ycbs03-goi-A §10).
         assert.deepEqual([d.lines[0].price_cell, d.lines[0].amount_cell], [45000, 1125000]);
@@ -345,7 +347,7 @@ describe('Số lượng có dấu chấm phân cách nghìn, chân trang mã phi
         assert.equal(tplPx.DEFINITION.find(x => x.value === 'lines').cols.find(([, k]) => k === 'qty_cell')[0], tplPx.col(tplPx.TABLE.find(t => t[0] === 'qty_cell')[2]));
         const d = px.buildPx({req, lines: [Object.assign({}, lines[0], {qty: 1396}), Object.assign({}, lines[0], {qty: 0.5})], hub: {}, at: AT, set: {i: 1, n: 1}});
         assert.deepEqual([d.lines[0].qty, d.lines[0].qty_cell, d.total_qty], ['1.396', 1396, '1.396,5']);
-        assert.equal(d.lines[0].packs, '116 thùng + 4 chai');
+        assert.equal(d.lines[0].packs, '2,08', 'YCBS-03 Gói C: số kiện là số Lilog gửi, không tính lại theo số lượng');
     });
 
     it('should name each copy "<code> · Liên n" (≤ 31 chars, no forbidden chars) so the footer shows code · copy · page', () => {

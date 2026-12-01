@@ -55,7 +55,7 @@ block main
                   td {{r.requested_date ? r.requested_date.slice(0, 10) : ''}}
                   td {{r.drop_point && r.drop_point.name}}
                   td(style="text-align:right;") {{r.total_weight}}
-                  //- YCBS-03 Gói C: chỉ có khi bật số kiện; "—" = thiếu quy cách
+                  //- YCBS-03 Gói C: số kiện Lilog, chỉ có khi bật số kiện; "—" = Lilog chưa có số kiện ở một dòng
                   td(v-if="hasPacks", style="text-align:right;") {{r.packs_total == null ? '—' : r.packs_total}}
                   td
                     span.kt-badge.kt-badge--inline(:class="badge(r.status)") {{r.status_text}}

@@ -18,96 +18,97 @@
 ## Gói C – Số kiện và đối chiếu kiện (YC3-04)
 
 Nhánh `feature/ycbs03-goi-c-so-kien` ở cả ba kho. Đặc tả: `docs/xeca/spec/SPEC-ycbs03-goi-C-so-kien.md`.
+**Theo quyết định của Ban sản phẩm 01/12/2026 lần 2: số kiện lấy từ Lilog (`wh_inventory_line.qty_box`), XECA không tự tính.**
 
 ### C.1. Thay đổi người dùng sẽ thấy (khi đã bật)
 
-- **Số kiện** = số thùng nguyên + số kiện gom hàng lẻ. Ví dụ 25 chai, 12 chai một thùng: "2 thùng + 1 chai"; thêm 1 kiện gom lẻ: 3 kiện.
-- **Thủ kho kho tổng (Lilog):** ô "Kiện gom lẻ" (không bắt buộc) cạnh nút "Xuất kho XECA"; chi tiết đơn hàng có cột số kiện, tổng số kiện,
-  chữ đỏ "thiếu quy cách".
-- **Vận hành XECA:** cột "Số kiện" ở danh sách yêu cầu; chi tiết yêu cầu có số kiện, cảnh báo thiếu quy cách / chưa nhập kiện gom lẻ; thao tác
-  "Nhập kiện gom lẻ" (chặng 1, trước bước 7).
-- **Vận hành đối tác:** thao tác "Số kiện" ở bước 17 (kiện gom lẻ, sửa tổng — lệch số tính phải ghi lý do); ô "Số kiện thực nhận" ở bước 12.
-- **Tài xế (ứng dụng 1.2.0):** màn chi tiết việc hiện "Số kiện phải nhận" và số kiện từng dòng; bước 7, 9 nhập số kiện — khớp thì xác nhận
-  một thao tác, lệch thì nhập lý do, ảnh, từng dòng (bước 7 lệch: dùng "Báo chênh lệch"); bước 18 thêm ô số kiện thực giao.
-- **Chứng từ:** tờ khai có "Số kiện: n" ở dòng tổng; phiếu xuất kho tổng số kiện gồm cả kiện gom lẻ (hoặc tổng sửa tay).
-- **Bảng kê tháng:** cột "Số kiện" có số (chỉ hiển thị, không đổi tiền).
+- **Số kiện Lilog** (có phần lẻ, ví dụ 2,08) hiện ở: chi tiết đơn hàng trên Lilog, danh sách và chi tiết yêu cầu trên web XECA, ứng dụng tài xế,
+  tờ khai ("Số kiện: n" ở dòng tổng), phiếu xuất kho (cột "Số kiện hàng" in số Lilog — **bỏ** "x thùng + y lẻ" tự tính), bảng kê tháng (cột Số
+  kiện, không ảnh hưởng tiền). Dòng Lilog chưa có số: cảnh báo **"Lilog chưa có số kiện"**.
+- **Thủ kho kho tổng (Lilog):** ô **"Tổng số kiện thực giao"** (số nguyên, không bắt buộc) cạnh nút "Xuất kho XECA".
+- **Vận hành đối tác (XECA):** thao tác **"Tổng số kiện thực giao"** ở bước 17; ô "Số kiện thực nhận" ở bước 12.
+- **Tài xế (ứng dụng 1.2.0):** có tổng số kiện thực giao thì bước 7, 9 nhập số kiện đếm được — khớp thì xác nhận một thao tác, lệch thì lý do,
+  ảnh, từng dòng (bước 7 lệch: "Báo chênh lệch"). Không có tổng thì nhập từng dòng như hiện nay. Bước 18 có ô số kiện thực giao.
 
 ### C.2. Thiết lập mới
 
 | Thiết lập | Hệ thống | Mặc định | Giá trị đích | Điều kiện bật |
 |---|---|---|---|---|
-| `xeca-khovan.packs.enabled` | XECA Kho vận | `false` | `true` | Sau khi gói 2.1.0 đã lên (để dòng chặng 1 mới có quy cách) |
-| `integ.xeca.loose_packs_input` | Lilog | `false` | `true` | Sau khi XECA Kho vận đợt 2 đã lên (XECA cũ không nhận `loose_packs`) |
-| `integ.xeca.block_missing_pack` | Lilog | `false` | `true` | Khi BTCOM đã bổ sung quy cách theo bản kê thiếu quy cách (lệnh `xuat-ban-ke.js`, đợt 1 mục G): chạy lại bản kê không còn dòng |
+| `xeca-khovan.packs.enabled` | XECA Kho vận | `false` | `true` | Sau khi gói 2.1.0 đã lên (dòng mới mới có số kiện Lilog) |
+| `integ.xeca.handover_packs_input` | Lilog | `false` | `true` | Sau khi XECA Kho vận đợt 2 đã lên (XECA cũ không nhận `handover_packs`) |
+| `integ.xeca.block_missing_pack` | Lilog | `false` | `true` | Khi BTCOM đã bổ sung quy cách theo bản kê thiếu quy cách (`xuat-ban-ke.js`, đợt 1 mục G) |
 
-Quyền mới (tự thêm vào vai trò mặc định khi khởi động): `kv_b07_set_loose_packs` → "XECA - Vận hành XECA"; `kv_b17_set_packs` →
-"XECA - Vận hành đối tác". Vai trò tự tạo cần quyền này thì gán tay trên màn Vai trò.
+Quyền mới: `kv_b17_set_packs` → "XECA - Vận hành đối tác" (tự thêm vào vai trò mặc định).
 
 ### C.3. Trình tự bắt buộc
 
 | Bước | Ai | Việc | Đạt khi |
 |---|---|---|---|
-| 1 | Đội triển khai | Phát hành XECA Kho vận từ `dot-2/ycbs03` (`deploy/gcp/deploy.sh`). Chạy thử đồng bộ bảng: **chỉ** tạo lại bảng tổng hợp `kv_mv_charge_month` và hai chỉ mục của nó (mục C.4) | Kết quả chạy thử đúng C.4, "Không có lệnh nào làm mất dữ liệu" |
-| 2 | Đội quản trị Lilog | Cài gói 2.1.0, chạy migration `1796400000000_integ-xeca-ycbs03-goi-c` | `xeca_link` có cột `loose_packs`; chạy lại migration không lỗi; ba thiết lập Lilog có, đều `false` |
-| 3 | Đội triển khai | Đặt `xeca-khovan.packs.enabled = true` | Chi tiết yêu cầu trên web có dòng "Số kiện" |
-| 4 | Đội quản trị Lilog | Đặt `integ.xeca.loose_packs_input = true` | Ô "Kiện gom lẻ" hiện cạnh nút "Xuất kho XECA" |
-| 5 | Người phát hành ứng dụng | Phát hành ứng dụng 1.2.0 (không nâng phiên bản tối thiểu) | Tài xế cập nhật dần; bản 1.1.0 vẫn làm việc được (nhập từng dòng như cũ) |
+| 1 | Đội triển khai | Phát hành XECA Kho vận từ `dot-2/ycbs03`. Chạy thử đồng bộ bảng: đúng mục C.4 | "Không có lệnh nào làm mất dữ liệu" |
+| 2 | Đội quản trị Lilog | Cài gói 2.1.0, chạy migration `1796400000000_integ-xeca-ycbs03-goi-c` | `xeca_link` có cột `handover_packs`; chạy lại không lỗi; ba thiết lập Lilog có, đều `false` |
+| 3 | Đội triển khai | Đặt `xeca-khovan.packs.enabled = true` | Chi tiết yêu cầu mới có dòng "Số kiện (Lilog)" |
+| 4 | Đội quản trị Lilog | Đặt `integ.xeca.handover_packs_input = true` | Ô "Tổng số kiện thực giao" cạnh "Xuất kho XECA" |
+| 5 | Người phát hành ứng dụng | Phát hành ứng dụng 1.2.0 (không nâng phiên bản tối thiểu) | Bản 1.1.0 vẫn làm việc được |
 | 6 | Đội quản trị Lilog (khi BTCOM xong) | Đặt `integ.xeca.block_missing_pack = true` | Bản kê thiếu quy cách không còn dòng |
 
-Đảo bước 1 và 4: XECA cũ từ chối báo xuất kho có `loose_packs` (trường lạ) — **đơn kẹt ở bước 7**. Nếu lỡ: tắt bước 4, "Gửi lại báo xuất kho"
-sau khi XECA đợt 2 đã lên.
+Đảo bước 1 và 2: XECA cũ từ chối dữ liệu có `qty_box` / `handover_packs` (trường lạ) — đơn mới kẹt. Nếu lỡ: quay lui gói, phát hành XECA trước.
 
 ### C.4. Đồng bộ bảng XECA: kết quả chạy thử mong đợi
 
 ```
+kv.request.line ADD COLUMN qty_box NUMERIC(15,4)
+kv.request.line ADD COLUMN box_group VARCHAR(50)
 kv.charge DO $$ BEGIN ... DROP MATERIALIZED VIEW kv_mv_charge_month; ... END $$
 kv.charge CREATE MATERIALIZED VIEW IF NOT EXISTS kv_mv_charge_month AS ... AS packs ...
 kv.charge CREATE UNIQUE INDEX IF NOT EXISTS kv_mv_charge_month_charge_relation_unique ON kv_mv_charge_month (charge, relation)
 kv.charge CREATE INDEX IF NOT EXISTS kv_mv_charge_month_period_index ON kv_mv_charge_month (period, relation, party)
 ```
-- Chỉ tạo lại **bảng tổng hợp dẫn xuất** (thêm cột `packs`), không thêm / xoá cột bảng nghiệp vụ nào. Chặn màn Bảng kê tháng vài giây, một lần:
-  phát hành ngoài giờ như đợt 1.
-- Nếu đợt 1 và đợt 2 phát hành cùng lúc: chỉ có một lần tạo lại bảng tổng hợp (bản mới nhất), các dòng khác của đợt 1 (mục B.4) vẫn có.
-- Đã chạy thử và đồng bộ trên cơ sở dữ liệu thử ở máy: đúng bốn dòng trên.
+- Chỉ **thêm** hai cột; bảng tổng hợp là dẫn xuất, tạo lại không mất dữ liệu (chặn màn Bảng kê vài giây — phát hành ngoài giờ như đợt 1).
+- Đã chạy thử và đồng bộ trên cơ sở dữ liệu thử ở máy: đúng các dòng trên.
 
 ### C.5. Kiểm sau phát hành
 
-1. Một đơn chặng 1 có mặt hàng có quy cách: thủ kho nhập 1 kiện gom lẻ khi "Xuất kho XECA" → XECA chi tiết yêu cầu "Kiện gom lẻ: 1 — thủ kho
-   nhập trên Lilog"; tờ khai có "Số kiện: n".
-2. Tài xế XECA (ứng dụng 1.2.0) nhận hàng bước 7 bằng số kiện; tài xế đối tác bước 9 bằng số kiện; bước 12 vận hành đối tác nhập số kiện
-   và từng dòng; bảng kê tháng (kỳ tạm tính) có cột số kiện của đơn.
-3. Một tài xế còn ứng dụng 1.1.0 làm bước 9 bằng từng dòng như cũ: được.
-4. Sự kiện gửi Lilog không có số kiện: `SELECT count(*) FROM kv_outbox WHERE payload::text LIKE '%packs_received%';` = 0.
-5. Lilog: `SELECT tp_order, loose_packs FROM xeca_link WHERE loose_packs IS NOT NULL ORDER BY tp_order DESC LIMIT 20;` (chỉ đọc).
+1. Một đơn chặng 1 mới: chi tiết đơn hàng Lilog cột Số kiện = `qty_box`; thủ kho nhập "Tổng số kiện thực giao" khi xuất kho → XECA chi tiết yêu cầu
+   có "Tổng số kiện thực giao: n — thủ kho nhập trên Lilog", số kiện Lilog từng lô đúng như phiếu chuyển kho; tờ khai có "Số kiện".
+2. Tài xế XECA (1.2.0) nhận hàng bước 7 bằng số kiện; tài xế đối tác bước 9 bằng số kiện; bước 12 nhập số kiện và từng dòng.
+3. Một đơn chặng 2: Vận hành đối tác nhập tổng số kiện thực giao ở bước 17; phiếu xuất kho cột Số kiện hàng = số Lilog.
+4. Ứng dụng 1.1.0 làm bước 9 bằng từng dòng: được.
+5. Sự kiện gửi Lilog không có số kiện thực nhận: `SELECT count(*) FROM kv_outbox WHERE payload::text LIKE '%packs_received%';` = 0.
 
 ### C.6. Cách quay lui
 
-1. Tắt theo thứ tự ngược: `integ.xeca.block_missing_pack`, `integ.xeca.loose_packs_input` (Lilog) → `xeca-khovan.packs.enabled` (XECA).
-   Tắt xong mọi thứ như đợt 1; số kiện đã ghi nằm lại trong dữ liệu, không ảnh hưởng.
-2. Quay lui gói về 2.0.0: làm bước 1 trước. Cột `xeca_link.loose_packs` để lại.
-3. Quay lui XECA Kho vận về bản đợt 1: làm bước 1, 2 trước. **Không chạy đồng bộ bảng bằng ảnh cũ** (sẽ tạo lại bảng tổng hợp không có cột số
-   kiện — không mất dữ liệu nhưng chặn màn Bảng kê vài giây; để nguyên thì mã cũ vẫn đọc được vì chỉ chọn cột cần).
-4. Ứng dụng 1.2.0 với máy chủ đã tắt / quay lui: tự về biểu mẫu cũ (máy chủ không trả phần số kiện).
+1. Tắt theo thứ tự ngược: `integ.xeca.block_missing_pack`, `integ.xeca.handover_packs_input` (Lilog) → `xeca-khovan.packs.enabled` (XECA).
+2. Quay lui gói về 2.0.0: làm bước 1 trước. Cột `xeca_link.handover_packs` để lại.
+3. Quay lui XECA Kho vận về bản đợt 1: làm bước 1, 2 trước. Hai cột mới của `kv_request_line` để lại (mã cũ không đọc); **không chạy đồng bộ bảng
+   bằng ảnh cũ** (sẽ xoá hai cột).
 
-### C.7. Lỗi có sẵn đã sửa
+### C.7. Lỗi có sẵn
 
-- **Dòng chặng 1 mất quy cách và đơn giá khi XECA tách dòng theo lô** sau báo xuất kho của Lilog (`lib/ingest.js`). Đơn đã được báo xuất kho
-  **trước** khi phát hành vẫn thiếu quy cách: hiện "thiếu quy cách", tài xế nhập từng dòng như cũ.
-- **Gói không gửi quy cách cho dòng chặng 1** (chỉ chặng 2 có): nay gửi `pack_size` cho cả hai chặng (trường có sẵn, XECA cũ và mới đều nhận).
+- **Lilog tách theo lô khi xuất kho làm lệch tổng số kiện** (dòng con tự tính lại `round(số lượng ÷ quy cách, 2)`): thử thật 2,08 thành 1,67 + 0,42
+  = 2,09. XECA hiện đúng số Lilog. Không sửa (ngoài gói) — câu hỏi C.9 số 1.
+- Bản trước của Gói C có hai bản sửa (XECA giữ quy cách, đơn giá khi tách dòng theo lô; gói gửi quy cách chặng 1). **Đã gỡ** — cách mới không dùng
+  quy cách ở chặng 1, phiếu xuất kho (chặng 2) và đơn giá không đi qua chỗ đó.
 
 ### C.8. Việc phải kiểm trên Lilog thử
 
 | # | Kiểm | Đạt khi |
 |---|---|---|
-| C1 | Cài gói 2.1.0, migration Gói C | Cột `xeca_link.loose_packs`; chạy lại không lỗi |
-| C2 | "Xuất kho XECA" có / không nhập kiện gom lẻ, khi bật `integ.xeca.loose_packs_input` | Có số: XECA nhận đúng số; để trống: XECA giữ số Vận hành XECA nhập |
-| C3 | "Gửi lại báo xuất kho" của đơn có kiện gom lẻ | Sự kiện gửi lại vẫn có `loose_packs` |
-| C4 | Chi tiết đơn hàng của đơn có mặt hàng thiếu quy cách | Chữ đỏ "thiếu quy cách"; tổng số kiện để trống |
-| C5 | Bật `integ.xeca.block_missing_pack`, tạo yêu cầu có mặt hàng thiếu quy cách (cả "Tạo yêu cầu XECA" và tạo từ phiếu xuất kho) | Không tạo được, câu báo nêu mã hàng |
-| C6 | Quy cách theo đơn vị dòng: mặt hàng nhập theo thùng (1 thùng = 12 đơn vị cơ bản) | Chi tiết đơn hàng "n thùng" (quy cách 1) |
+| C1 | Cài gói 2.1.0, migration Gói C | Cột `xeca_link.handover_packs`; chạy lại không lỗi |
+| C2 | `qty_box` có trên phiếu chuyển kho chặng 1 và phiếu xuất kho chặng 2 do "Tạo yêu cầu XECA" tạo, và phiếu xuất kho có sẵn | XECA nhận đúng số |
+| C3 | "Xuất kho XECA" một dòng lấy từ hai lô | XECA nhận số kiện từng lô đúng như dòng con trên Lilog |
+| C4 | "Xuất kho XECA" có / không nhập tổng số kiện thực giao | Có: XECA nhận đúng số; để trống: tài xế nhập từng dòng |
+| C5 | "Gửi lại báo xuất kho" | Sự kiện gửi lại vẫn có `handover_packs`, `qty_box` |
+| C6 | Chi tiết đơn hàng của đơn có dòng thiếu số kiện | "chưa có số kiện"; tổng để trống |
+| C7 | Bật `integ.xeca.block_missing_pack`, tạo yêu cầu có mặt hàng thiếu quy cách (hai cách tạo) | Không tạo được, câu báo nêu mã hàng |
 
-### C.9. Môi trường thử ở máy (nhóm phát triển)
+### C.9. Câu hỏi cho đội quản trị Lilog
 
-Đã chạy đồng bộ bảng XECA (`xeca_khovan_test`) và migration Gói C (`lilog_sim_test`, hai lần không lỗi). Đơn chạy thử hai chiều của nhóm phát
-triển (không thuộc dữ liệu bấm thử): VD71 (trước khi sửa gói gửi quy cách chặng 1 — thiếu quy cách), VD72 (chặng 1 trọn bước 12), VD73 (chặng 2
-trọn bước 18), VD74 (có mặt hàng MUOI1 thiếu quy cách).
+1. Hàm `wh.inventory.ship` khi tách một dòng theo lô tính lại `qty_box` của mỗi dòng con bằng `round(qty_base / items_per_box, 2)`, nên tổng các dòng
+   con có thể khác dòng gốc 0,01 (thử: 2,08 thành 1,67 + 0,42). Có sửa để chia theo tỉ lệ và dòng cuối nhận phần còn lại (như khi tách theo vị trí)
+   không? Cùng chỗ: mặt hàng không có quy cách thì phép chia cho rỗng — hiện mô hình dòng bỏ giá trị lỗi nên dòng trống, cần xác nhận.
+2. Phiếu lập trước khi khai quy cách không có `qty_box` (Lilog không tính lại khi khai quy cách sau). Có cần lệnh tính lại cho phiếu đang mở không?
+
+### C.10. Môi trường thử ở máy (nhóm phát triển)
+
+Đã đồng bộ bảng XECA (`xeca_khovan_test`), chạy migration Gói C trên `lilog_sim_test` (hai lần không lỗi), bỏ cột `loose_packs` và thiết lập
+`integ.xeca.loose_packs_input` của bản trước. Đơn VD84 (kiểm tách lô), VD85 (chuẩn bị tồn kho trung chuyển) là đơn của nhóm phát triển.
