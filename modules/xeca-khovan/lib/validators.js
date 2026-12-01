@@ -76,8 +76,8 @@ const ingestSchema = {
                 edit_no: {type: 'integer', minimum: 0},
                 // stock_shipped: số lần báo (0 = lần đầu, tăng khi thủ kho nhập lại phần chênh)
                 report_no: {type: 'integer', minimum: 1},
-                // YCBS-03 Gói C: số kiện gom hàng lẻ thủ kho nhập khi "Xuất kho XECA" (không bắt buộc; gói 2.1.0 trở lên)
-                loose_packs: {anyOf: [{type: 'integer', minimum: 0, maximum: 100000}, {type: 'null'}]},
+                // YCBS-03 Gói C: "Tổng số kiện thực giao" thủ kho nhập khi "Xuất kho XECA" (không bắt buộc; gói 2.1.0 trở lên)
+                handover_packs: {anyOf: [{type: 'integer', minimum: 0, maximum: 100000}, {type: 'null'}]},
                 shipped_at: {type: 'string', minLength: 10},
                 lines: {
                     type: 'array', minItems: 1, maxItems: 500,
@@ -94,6 +94,9 @@ const ingestSchema = {
                             unit_weight: {type: 'number', minimum: 0},
                             unit_price: {type: 'number', minimum: 0},
                             pack_size: {anyOf: [{type: 'number', minimum: 0}, {type: 'null'}]},
+                            // YCBS-03 Gói C: số kiện của Lilog theo dòng (qty_box), nhóm dòng phiếu (chặng 2) — gói 2.1.0 trở lên
+                            qty_box: {anyOf: [{type: 'number', minimum: 0}, {type: 'null'}]},
+                            box_group: {anyOf: [{type: 'string', maxLength: 50}, {type: 'null'}]},
                             lot: {anyOf: [{type: 'string', maxLength: 50}, {type: 'null'}]},
                             // lot_updated: lô đang ghi trên XECA (để nhận diện dòng)
                             old_lot: {anyOf: [{type: 'string', maxLength: 50}, {type: 'null'}]},
@@ -144,10 +147,9 @@ const actInputSchema = {
         bus_trip: {anyOf: [{type: 'string', maxLength: 50}, {type: 'null'}]},
         px_no: {type: 'string', maxLength: 50},
         no_signature: {type: 'boolean'},
-        // YCBS-03 Gói C (lib/packs.js): số kiện thực nhận / thực giao; kiện gom lẻ, tổng số kiện sửa tay (thao tác set_packs).
+        // YCBS-03 Gói C (lib/packs.js): số kiện thực nhận / thực giao; "Tổng số kiện thực giao" chặng 2 (thao tác set_packs, b17).
         packs_received: {type: 'integer', minimum: 0, maximum: 100000},
-        loose_packs: {anyOf: [{type: 'integer', minimum: 0, maximum: 100000}, {type: 'null'}]},
-        total_packs: {anyOf: [{type: 'integer', minimum: 0, maximum: 100000}, {type: 'null'}]},
+        handover_packs: {anyOf: [{type: 'integer', minimum: 0, maximum: 100000}, {type: 'null'}]},
         weight_report: {
             type: 'object', additionalProperties: false,
             properties: {product_code: {type: 'string', maxLength: 50}, sample_qty: {type: 'number', minimum: 0},

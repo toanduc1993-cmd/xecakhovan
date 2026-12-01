@@ -26,6 +26,10 @@ class KvRequestLine extends Model {
             unit_weight: {datatype: DATATYPES.DECIMAL_3, label: 'kg/đơn vị lúc phát hành'},
             unit_price: {datatype: 'NUMERIC(15,2)', label: 'Đơn giá bán (phiếu OUT)'},
             pack_size: {datatype: DATATYPES.DECIMAL_3, label: 'Quy cách (đơn vị/thùng)'},
+            // YCBS-03 Gói C: số kiện của Lilog (wh_inventory_line.qty_box), lưu nguyên — XECA không tự tính. box_group: mã dòng phiếu Lilog
+            // (chặng 2 một dòng phiếu giữ nhiều lô: các dòng lô cùng box_group, số kiện tính một lần).
+            qty_box: {datatype: 'NUMERIC(15,4)', label: 'Số kiện (Lilog)'},
+            box_group: {datatype: DATATYPES.SHORT_STRING, label: 'Dòng phiếu Lilog (nhóm số kiện)'},
             missing_expiry: {datatype: DATATYPES.BOOLEAN, default: 'false', label: 'Thiếu hạn dùng'},
             stock_in_status: {datatype: 'VARCHAR(20)', label: 'Kết quả nhập kho b12'},
         }, db);

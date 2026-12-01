@@ -30,8 +30,8 @@ const CLOCK_SKEW_MS = 5 * 60 * 1000; // YCBS-01 §12.1
 // Mốc tham chiếu số lượng cho từng action: số thực tế của ACTION trước đó (không theo số bước — một bước có thể có nhiều mốc,
 // vd b9 nhận hàng + xác nhận biên bản, b7 báo chênh lệch + nhận hàng, b18 giao không được + giao).
 const REF_ACTION = {receive_handover: 'pick_up', stock_in: 'receive_handover', deliver: 'ship', return_to_warehouse: 'ship'};
-// YCBS-03 Gói C: thao tác nhập số kiện của người vận hành (state-machine packsPatch).
-const PACK_EDIT_ACTIONS = ['set_loose_packs', 'set_packs'];
+// YCBS-03 Gói C: thao tác nhập "Tổng số kiện thực giao" chặng 2 của Vận hành đối tác (b17).
+const PACK_EDIT_ACTIONS = ['set_packs'];
 const REF_STEP = {receive_handover: 7, stock_in: 9, deliver: 17, return_to_warehouse: 17};
 /** Thao tác b9 có thể lên server trước b8 khi cả hai tài xế ngoại tuyến tại bến (URD 8.1). */
 const WAITING_B8 = ['receive_handover', 'refuse_handover'];
@@ -124,9 +124,8 @@ async function packsStep(client, {id, action, req, lines, deps, input}){
     deps.packs_enabled = (mode || PACK_EDIT_ACTIONS.includes(action)) ? await packs.isOn(client) : false;
     if (!deps.packs_enabled || !mode) return {input, info: null};
     const prev = await loadRefPacks(client, id, packs.REF_ACTION[action]);
-    const exp = packs.expectedFor(req, lines, deps.ref_qty, prev);
     const refLines = lines.map(l => ({id: l.id, qty: deps.ref_qty.has(l.id) ? deps.ref_qty.get(l.id) : Number(l.qty)}));
-    const pr = packs.prepare({action, input, enabled: true, expected: exp.total, refLines});
+    const pr = packs.prepare({action, input, enabled: true, expected: packs.expectedFor(req, prev), refLines});
     if (!pr) return {input, info: null};
     if (pr.errors.length) throw new KvError(CODES.VALIDATION, pr.errors);
     deps.packs_info = pr.info;

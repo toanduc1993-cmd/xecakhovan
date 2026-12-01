@@ -78,7 +78,7 @@ const DEFINITION = [
     {cell: `${col(FIELD_LABEL_SPAN)}8`, value: 'receiver_name', format: '{}'},
     {cell: `${col(FIELD_LABEL_SPAN)}9`, value: 'receiver_phone', format: '{}'},
     {cell: `${col(FIELD_LABEL_SPAN)}10`, value: 'description'},
-    {cell: at('packs', TOTAL_ROW), value: 'total_packs'}, {cell: at('weight_cell', TOTAL_ROW), value: 'total_weight', format: '{}'},
+    {cell: at('packs', TOTAL_ROW), value: 'total_packs', format: '{}'}, {cell: at('weight_cell', TOTAL_ROW), value: 'total_weight', format: '{}'},
     {cell: at('qty_cell', TOTAL_ROW), value: 'total_qty', format: '{}'}, {cell: at('amount_cell', TOTAL_ROW), value: 'total_amount', format: '{}'},
     {cell: `${col(6)}16`, value: 'total_words'},
     {cell: `${col(2 * SIGN_SPAN)}${FOOTER_LAST_ROW}`, value: 'prepared_by'},
