@@ -13,6 +13,7 @@ const {hubsOfParty} = require('../lib/hubs');
 const documents = require('../lib/documents');
 const tokhaiApi = require('../lib/tokhai-api');
 const stock = require('../lib/stock');
+const {withContact} = require('../lib/contact');
 const required = true;
 
 /**
@@ -194,6 +195,8 @@ class KvRequest extends Model {
             'SELECT id, name FROM res_party WHERE id = ANY($1::int[])', [assigned])).rows.map(r => [r.id, r.name])) : {};
         const hub = (await this._hubsOf([req])).get(req.hub) || null;
         req.status_text = sm.statusText(req.status, hub && hub.partner);
+        // Người nhận tại bưu điện: đủ contact_name / contact_phone / contact (YCBS-03 gói A).
+        req.drop_point = withContact(req.drop_point);
         return {
             request: req, lines, checkpoints, trip, roles, notices, driver_names, hub, counterpart, handover,
             documents: docs.map(d => ({id: d.id, kind: d.kind, no: d.no, revision: d.revision, status: d.status, step: d.step,
@@ -277,7 +280,7 @@ class KvRequest extends Model {
             const hub = hubOf.get(r.hub) || null;
             return {
                 id: r.id, code: r.code, leg: r.leg, status: r.status, status_text: sm.statusText(r.status, hub && hub.partner),
-                pickup: r.pickup, drop_point: r.drop_point, requested_date: r.requested_date,
+                pickup: r.pickup, drop_point: withContact(r.drop_point), requested_date: r.requested_date,
                 pickup_time: r.pickup_time, hn_arrive_time: r.hn_arrive_time, trip: r.trip, total_weight: r.total_weight,
                 my_roles: roles, actions: sm.availableActions(r, access.DRIVER_ROLES, def => access.canAct(def, granted, roles)), updated_at: r.updated_at,
                 hub, bus_trip: r.bus_trip, receiver_time: r.receiver_time,

@@ -27,6 +27,8 @@ const CODES = {
     UPGRADE_REQUIRED: 'UPGRADE_REQUIRED',
     // Trùng nghiệp vụ, vd phiếu xuất kho đã gắn một lệnh giao đang mở (YCBS-01 §5.6).
     CONFLICT: 'CONFLICT',
+    // Máy chủ thiếu phông Tinos: không in chứng từ (YCBS-03 gói A, lib/print.js).
+    PRINT_FONT_MISSING: 'PRINT_FONT_MISSING',
 };
 
 module.exports = {KvError, CODES};

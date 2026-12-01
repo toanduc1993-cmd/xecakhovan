@@ -14,8 +14,8 @@ const PRINT_CATEGORY = 'xk.printable.tokhai';
 // Ô ghi nhãn liên và tên sheet (mẫu mặc định — print-templates/to-khai.js).
 const COPY_CELL = 'A3';
 const COPIES = [
-    {text: 'Liên 1 – BTCOM giữ', name: 'Lien 1'},
-    {text: 'Liên 2 – theo hàng, Sao Nghệ lưu', name: 'Lien 2'},
+    {text: 'Liên 1 – BTCOM giữ'},
+    {text: 'Liên 2 – theo hàng, Sao Nghệ lưu'},
 ];
 
 /** Danh sách setting cho install(): {id, name, description, _value}. */
@@ -71,6 +71,24 @@ function missingFields(parties){
 }
 
 /**
+ * Cảnh báo giá trị giữ chỗ / số điện thoại sai định dạng trên tờ khai (YCBS-03 gói A, quyết định 6): CHỈ cảnh báo, không chặn cấp số.
+ * Ô trống do missingFields chặn riêng. @returns {string[]}
+ */
+function placeholderWarnings(parties, invalid){
+    const contact = require('./contact');
+    const out = [];
+    const check = (party, f) => {
+        const v = String((parties[party] || {})[f] || '').trim();
+        if (!v) return;
+        if (contact.isPlaceholder(v, invalid)) out.push(`${LABEL[party]}: ${LABEL[f]} "${v}" là giá trị giữ chỗ`);
+        else if (f === 'phone' && contact.phoneProblem(v)) out.push(`${LABEL[party]}: ${LABEL[f]} "${v}" sai định dạng (${contact.phoneProblem(v)})`);
+    };
+    for (const party of ['sender', 'receiver']) for (const f of ['name', 'address', 'id_no', 'phone']) check(party, f);
+    for (const f of ['name', 'address', 'phone']) check('carrier', f);
+    return out;
+}
+
+/**
  * Dựng tờ khai (thuần — không truy cập DB). lines: dòng theo lô của KV1, qty = số đã xuất.
  * @param {{req, lines, parties, no, at: Date}} p
  */
@@ -98,13 +116,60 @@ function buildToKhai(p){
     };
 }
 
-/** Dữ liệu in: bản chụp + dòng "BẢN IN LẠI LẦN n" khi in lại. */
+/**
+ * Số lượng / khối lượng in trên chứng từ (YCBS-03 §2.2 mục 5, dùng chung phiếu xuất kho và tờ khai): tối đa 3 chữ số thập phân,
+ * bỏ số 0 thừa, dấu phẩy thập phân. 26.25 -> "26,25"; 25 -> "25"; 1200 -> "1200"; 0.1235 -> "0,124". KHÔNG dùng dấu chấm phân cách
+ * nghìn: bộ in của lõi đổi chuỗi "1.200" thành số 1,2 (core/db/models/excel-worker.js, ngoài phạm vi sửa).
+ */
+function vnNum(n){
+    const v = round3(n);
+    const [int, dec] = Math.abs(v).toFixed(3).replace(/0+$/, '').replace(/\.$/, '').split('.');
+    return `${v < 0 ? '-' : ''}${int}${dec ? ',' + dec : ''}`;
+}
+
+/**
+ * Số lượng in trên chứng từ (góp ý 01/12/2026 mục 2): như vnNum, thêm dấu chấm phân cách hàng nghìn. 1396 -> "1.396";
+ * 1396.5 -> "1.396,5"; 26.25 -> "26,25".
+ */
+function vnQty(n){
+    const [int, dec] = vnNum(Math.abs(round3(n))).split(',');
+    return `${round3(n) < 0 ? '-' : ''}${int.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${dec ? ',' + dec : ''}`;
+}
+// Định dạng số nguyên có dấu chấm phân cách nghìn cho ô số lượng / tiền của dòng hàng (mẫu in gắn vào cột).
+const INT_FORMAT = '[>=1000000]#\\.000\\.000;[>=1000]#\\.000;0';
+/**
+ * Giá trị ô số lượng của dòng hàng: bộ in của lõi đổi mọi chuỗi trông giống số thành số, nên "1.396" (một dấu chấm) sẽ thành 1,396.
+ * Số nguyên dưới 1 tỷ truyền dạng số (cột mang INT_FORMAT in "1.396"); số lẻ ("1.396,5" có dấu phẩy) và từ 1 tỷ (≥ 2 dấu chấm)
+ * truyền chuỗi — bộ in giữ nguyên.
+ */
+const qtyCell = n => (Number.isInteger(round3(n)) && Math.abs(round3(n)) < 1e9 ? round3(n) : vnQty(n));
+
+/**
+ * Dữ liệu in: bản chụp + dòng "BẢN IN LẠI LẦN n" khi in lại + số lượng / khối lượng (tính lúc in, nên tờ khai đã cấp trước
+ * đây in lại cũng đúng định dạng; bản chụp giữ nguyên số). Số lượng có dấu chấm phân cách nghìn; khối lượng không.
+ */
 function printData(doc, printNo){
-    return Object.assign({id: doc.id, code: doc.no}, doc.data, {reprint_text: printNo > 1 ? `BẢN IN LẠI LẦN ${printNo - 1}` : ''});
+    const d = doc.data || {};
+    const lines = (d.lines || []).map(l => Object.assign({}, l, {qty_text: vnQty(l.qty), qty_cell: qtyCell(l.qty),
+        weight_text: l.weight_kg === '' || l.weight_kg == null ? '' : vnNum(l.weight_kg)}));
+    return Object.assign({id: doc.id, code: doc.no}, d, {lines, total_qty_text: vnQty(d.total_qty), total_weight_text: vnNum(d.total_weight),
+        reprint_text: printNo > 1 ? `BẢN IN LẠI LẦN ${printNo - 1}` : ''});
 }
 
-function copies(){
-    return COPIES.map(c => Object.assign({cell: COPY_CELL}, c));
+/**
+ * Tên sheet của một liên — chân trang mẫu in ghi "&A · Trang &P", nên tên sheet là "<mã phiếu> · Liên n" (góp ý 01/12/2026 mục 1).
+ * Excel: tối đa 31 ký tự, không có : \ / ? * [ ]. Mã quá dài thì cắt phần mã, giữ "Liên n" (tên sheet phải khác nhau).
+ */
+function sheetName(code, i){
+    const tail = ` · Liên ${i}`;
+    const head = String(code || '').replace(/[:\\/?*[\]]/g, '-').replace(/^'+|'+$/g, '').trim();
+    return head ? `${head.slice(0, 31 - tail.length)}${tail}` : `Liên ${i}`;
 }
 
-module.exports = {settingDefs, loadSender, buildToKhai, tokhaiNo, missingFields, printData, copies, vnTime, vnDate, PRINT_CATEGORY, COPY_CELL};
+/** @param {string} [no] số tờ khai — đưa vào tên sheet để chân trang in "TK-… · Liên n · Trang x". */
+function copies(no){
+    return COPIES.map((c, i) => Object.assign({cell: COPY_CELL}, c, {name: sheetName(no, i + 1)}));
+}
+
+module.exports = {settingDefs, loadSender, buildToKhai, tokhaiNo, missingFields, placeholderWarnings, printData, vnNum, vnQty, qtyCell,
+    INT_FORMAT, sheetName, copies, vnTime, vnDate, PRINT_CATEGORY, COPY_CELL};

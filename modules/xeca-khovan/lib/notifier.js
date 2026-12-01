@@ -508,6 +508,53 @@ async function notifyStatementClosed(db, st, {provider} = {}){
     return out;
 }
 
-module.exports = {notify, notifyOne, ADAPTERS, formatMessage, escapeMarkdown, planPush, fmtTime, scheduleLines, pushToParty, pushOutcome, recordNotice, recordPush,
+const ALERT_EVERY_MS = 3600 * 1000;
+const alertSentAt = new Map(); // dự phòng khi không có Redis
+
+/** Giữ chỗ gửi cảnh báo [key] tối đa một lần mỗi giờ (Redis SET NX EX — mọi bản máy chủ dùng chung; không có Redis thì theo tiến trình). */
+async function claimAlert(db, key, now = Date.now()){
+    if (db.redis){
+        const ok = await db.redis.set(`kv:alert:${key}`, String(now), 'PX', ALERT_EVERY_MS, 'NX').catch(() => null);
+        return ok === 'OK';
+    }
+    const last = alertSentAt.get(key);
+    if (last && now - last < ALERT_EVERY_MS) return false;
+    alertSentAt.set(key, now);
+    return true;
+}
+
+/**
+ * Cảnh báo hệ thống cho Quản trị (YCBS-03 gói A, quyết định 01/12/2026): chuông trên trang web cho mọi tài khoản đang hoạt động có
+ * quyền kv_manage + tin vào nhóm Telegram XECA; mỗi [key] tối đa một lần mỗi giờ. Không đưa thông tin cá nhân vào nội dung.
+ * @returns {{skipped?: string, web?: number, telegram?: number}}
+ */
+async function alertAdmins(db, {key, text, url = '/admin/xeca-khovan/settings'}, {provider} = {}){
+    if (!(await claimAlert(db, key))) return {skipped: 'rate_limited'};
+    const admins = (await db.pool.query(
+        `SELECT DISTINCT a.id FROM account a JOIN account_role ar ON ar.user_id = a.id JOIN role r ON r.id = ar.role_id
+         WHERE a.active AND (',' || replace(COALESCE(r.granted, ''), ' ', '') || ',') LIKE $1`, [`%,${auth.MANAGE.id},%`])).rows;
+    const message = `[XECA] ${text}`;
+    for (const a of admins){
+        await db.pool.query(
+            `INSERT INTO sys_notification (message, receiver, is_read, target_url, meta, created_at, updated_at)
+             VALUES ($1, $2, false, $3, $4, NOW(), NOW())`, [message, a.id, url, JSON.stringify({kv_alert: key})]);
+    }
+    let telegram = 0;
+    const chats = telegramChats(await readSetting(db, 'xeca-khovan.telegram.ops_group'));
+    const tg = chats.length ? (provider || await getProvider(db, SETTING.TELEGRAM)) : null;
+    for (const chat of tg ? chats : []){
+        try {
+            await tg.send({channel_id: chat, message: escapeMarkdown(message)});
+            telegram++;
+        } catch (e){
+            db.app.logger.error({err: e.message, key, chat}, 'kv alert: gửi Telegram lỗi');
+        }
+    }
+    db.app.logger.warn({key, web: admins.length, telegram}, 'kv alert: đã cảnh báo Quản trị');
+    return {web: admins.length, telegram};
+}
+
+module.exports = {alertAdmins, claimAlert, ALERT_EVERY_MS,
+    notify, notifyOne, ADAPTERS, formatMessage, escapeMarkdown, planPush, fmtTime, scheduleLines, pushToParty, pushOutcome, recordNotice, recordPush,
     DRIVER_ACTION_TEXT, ACTION_TEXT, opsTasks, opsRecipients, telegramChats, sendTelegram, targetsFor, statementChats, statementClosedText,
     notifyStatementClosed};

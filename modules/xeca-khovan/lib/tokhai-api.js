@@ -6,6 +6,7 @@
 const sm = require('./state-machine');
 const documents = require('./documents');
 const tokhai = require('./tokhai');
+const contact = require('./contact');
 const hubs = require('./hubs');
 const print = require('./print');
 const {assertValid} = require('./validators');
@@ -23,6 +24,7 @@ async function issue(db, user, args, opts = {}){
     const client = await db.pool.connect();
     let doc;
     let printNo;
+    let warnings = [];
     try {
         await client.query('BEGIN');
         const rs = await client.query('SELECT * FROM kv_request WHERE source_system = $1 AND source_id = $2 FOR UPDATE',
@@ -45,15 +47,19 @@ async function issue(db, user, args, opts = {}){
             const parties = hubs.partiesFor(await hubs.loadHub(client, req.hub), await tokhai.loadSender(client));
             const missing = tokhai.missingFields(parties);
             if (missing.length) throw new KvError(CODES.VALIDATION, missing.map(m => `${m} — Vận hành XECA bổ sung cấu hình`));
+            // Giá trị giữ chỗ / số điện thoại sai: chỉ cảnh báo, không chặn (YCBS-03 gói A, quyết định 6).
+            warnings = tokhai.placeholderWarnings(parties, await contact.loadInvalid(client));
+            if (warnings.length) db.app && db.app.logger && db.app.logger.warn({code: req.code, count: warnings.length}, 'kv tokhai: dữ liệu giữ chỗ');
             const revision = await documents.nextTokhaiRevision(client, req.id);
             const no = tokhai.tokhaiNo(req.code, revision);
             const at = new Date();
-            const data = tokhai.buildToKhai({req, lines, parties, no, at});
+            const data = Object.assign(tokhai.buildToKhai({req, lines, parties, no, at}), warnings.length ? {warnings} : {});
             doc = await documents.insert(client, {request: req.id, kind: 'tokhai', no, revision, status: 'issued', step: 7, data,
                 issued_at: at.toISOString()});
         } else if (doc.status !== 'issued' && doc.status !== 'handed_over'){
             throw new KvError(CODES.INVALID_TRANSITION, `Tờ khai ${doc.no} đã ${doc.status}`);
         }
+        if (doc.data && Array.isArray(doc.data.warnings) && !warnings.length) warnings = doc.data.warnings;
         printNo = await documents.logPrint(client, doc.id, {by: args.printed_by, channel: 'lilog', reason: args.reason});
         await client.query('COMMIT');
     } catch (e){
@@ -63,10 +69,10 @@ async function issue(db, user, args, opts = {}){
         client.release();
     }
     const render = opts.render || print.render;
-    const file = await render(db, tokhai.PRINT_CATEGORY, tokhai.printData(doc, printNo), {copies: tokhai.copies()});
+    const file = await render(db, tokhai.PRINT_CATEGORY, tokhai.printData(doc, printNo), {copies: tokhai.copies(doc.no)});
     await db.pool.query('UPDATE kv_document_print SET file_sha256 = $3 WHERE document = $1 AND print_no = $2', [doc.id, printNo, file.sha256]);
     return {
-        no: doc.no, status: doc.status, issued_at: doc.issued_at, print_no: printNo,
+        no: doc.no, status: doc.status, issued_at: doc.issued_at, print_no: printNo, warnings,
         file: {name: `${doc.no}.pdf`, content_type: 'application/pdf', sha256: file.sha256, base64: file.buffer.toString('base64')},
     };
 }

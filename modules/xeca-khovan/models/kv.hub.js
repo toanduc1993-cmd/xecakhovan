@@ -4,6 +4,7 @@ const {withSchema} = require('../lib/schema');
 const auth = require('../auth');
 const {KvError, CODES} = require('../lib/errors');
 const {hubsOfParty} = require('../lib/hubs');
+const contact = require('../lib/contact');
 const {findChats, pairStart, pairCheck} = require('../lib/telegram-chats');
 const required = true;
 
@@ -139,6 +140,8 @@ class KvHub extends Model {
             throw new KvError(CODES.VALIDATION, 'Nhóm Telegram phải là chat_id dạng số (nhóm thường bắt đầu bằng -100…)');
         }
         if (d.telegram_chat != null) d.telegram_chat = String(d.telegram_chat).trim();
+        const problems = await hubFieldProblems(this.pool, d);
+        if (problems.length) throw new KvError(CODES.VALIDATION, problems);
         if (data.id){
             d.id = data.id;
         } else {
@@ -149,5 +152,22 @@ class KvHub extends Model {
     }
 }
 
+/**
+ * Thông tin tờ khai của kho trung chuyển (YCBS-03 gói A, quyết định 6): ô có nhập thì không được là giá trị giữ chỗ
+ * (xeca-khovan.print.invalid_values); số điện thoại đúng định dạng. Ô để trống vẫn lưu được (tờ khai tự báo thiếu khi cấp số).
+ */
+const HUB_TEXT_FIELDS = {receiver_name: 'Tờ khai — người nhận', receiver_address: 'Tờ khai — địa chỉ người nhận',
+    receiver_id_no: 'Tờ khai — số định danh / MST người nhận', receiver_phone: 'Tờ khai — số điện thoại người nhận',
+    carrier_name: 'Tờ khai — đơn vị vận tải', carrier_address: 'Tờ khai — địa chỉ đơn vị vận tải',
+    carrier_phone: 'Tờ khai — số điện thoại đơn vị vận tải'};
+async function hubFieldProblems(pool, d){
+    const keys = Object.keys(HUB_TEXT_FIELDS).filter(k => d[k] != null && String(d[k]).trim() !== '');
+    if (!keys.length) return [];
+    const invalid = await contact.loadInvalid(pool);
+    const fix = 'sửa rồi lưu lại';
+    return keys.map(k => contact.fieldProblem(HUB_TEXT_FIELDS[k], d[k], invalid, {phone: /_phone$/.test(k), fix})).filter(Boolean);
+}
+
 KvHub.EDITABLE = EDITABLE;
+KvHub.hubFieldProblems = hubFieldProblems;
 module.exports = withSchema(KvHub);

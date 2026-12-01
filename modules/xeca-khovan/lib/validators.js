@@ -14,6 +14,9 @@ const point = {
         lat: {type: 'number', minimum: -90, maximum: 90},
         lng: {type: 'number', minimum: -180, maximum: 180},
         contact: {type: 'string', maxLength: 250},
+        // YCBS-03 gói A: gói integ-xeca từ 2.0.0 gửi thêm hai trường riêng; vẫn nhận `contact` (gói cũ).
+        contact_name: {type: 'string', maxLength: 200},
+        contact_phone: {type: 'string', maxLength: 30},
     },
     required: ['name'],
     additionalProperties: false,

@@ -28,14 +28,22 @@ RUN npm install --omit=dev --unsafe-perm
 FROM ${NODE_IMAGE} AS runtime
 
 # Aspose.Cells.Node (mẫu in: tờ khai gửi hàng, phiếu…) cần fontconfig + freetype + font.
-# fonts-liberation thay Times New Roman/Arial (cùng kích thước chữ, có dấu tiếng Việt).
+# fonts-liberation / fonts-dejavu-core: cho mẫu in khác của Lilog. fonts-liberation bản Debian THIẾU nhiều chữ tiếng Việt có dấu
+# (bị thay bằng DejaVu — phiếu OUT.2611.3944) nên chứng từ XECA dùng Tinos đóng gói trong kho mã (YCBS-03 gói A).
+# fontconfig: lệnh fc-cache / fc-list (lib/print.js kiểm phông trước khi in).
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libfontconfig1 \
         libfreetype6 \
+        fontconfig \
         fonts-dejavu-core \
         fonts-liberation \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+
+# Phông Tinos 1.340 (SIL Open Font License 1.1) — nguồn, mã băm: modules/xeca-khovan/print-templates/fonts/README.md.
+COPY modules/xeca-khovan/print-templates/fonts/*.ttf /usr/share/fonts/truetype/tinos/
+COPY modules/xeca-khovan/print-templates/fonts/LICENSE.txt /usr/share/fonts/truetype/tinos/
+RUN fc-cache -f /usr/share/fonts/truetype/tinos && fc-list Tinos | grep -q Tinos
 
 WORKDIR /app
 

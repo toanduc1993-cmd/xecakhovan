@@ -196,7 +196,22 @@ async function print(model, data, prepare) {
         options.setOnlyAuto(true);
         ws.autoFitRows(options);
     }
+    if (model.read_options && model.read_options.keep_footer) keepFooter(ws, model.read_options.keep_footer, offset);
     return wb;
+}
+/**
+ * Tuỳ chọn mẫu in (read_options.keep_footer, mặc định tắt — XECA Kho vận YCBS-03 gói A, phiếu xuất kho): không để trang chỉ có khối
+ * chữ ký. Khi khối "min_lines dòng hàng cuối + dòng tổng + khối cuối phiếu" bị ngắt trang tự động cắt ngang thì ngắt trang tay ngay
+ * trước khối đó. kf = {lines: ô dòng hàng đầu tiên của mẫu (vd 'A13'), last_row: hàng cuối của khối cuối phiếu trên mẫu (1..),
+ * min_lines: mặc định 3}. offset: số hàng đã chèn khi điền mảng dòng hàng.
+ */
+function keepFooter(ws, kf, offset) {
+    const first = ws.getCells().get(kf.lines).getRow();
+    const start = first + offset + 1 - (kf.min_lines || 3);
+    const last = kf.last_row - 1 + offset;
+    if (start <= first) return;
+    const pages = ws.getPrintingPageBreaks(new Cell.ImageOrPrintOptions());
+    if (pages.some(a => a.startRow > start && a.startRow <= last)) ws.getHorizontalPageBreaks().add(`A${start + 1}`);
 }
 //data is sent through serialization so we lost date type.
 function print_table(model, data) {
