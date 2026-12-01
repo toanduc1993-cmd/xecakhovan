@@ -210,7 +210,7 @@ describe('Giữ khối chữ ký cùng trang — tuỳ chọn keep_footer của 
         const copies = [];
         for (let i = 0; i < sheets.getCount(); i++){
             const ws = sheets.get(i);
-            copies.push({manual: ws.getHorizontalPageBreaks().getCount(),
+            copies.push({manual: ws.getHorizontalPageBreaks().getCount(), footer: ws.getPageSetup().getFooter(1),
                 pages: ws.getPrintingPageBreaks(new Cell.ImageOrPrintOptions()).map(a => [a.startRow, a.endRow])});
         }
         return {pdfPages: pagesOf(pdf.buffer), copies};
@@ -233,6 +233,8 @@ describe('Giữ khối chữ ký cùng trang — tuỳ chọn keep_footer của 
                 assert.equal(pageOf(c.pages, R.total), p, `${n} dòng: dòng Tổng cùng trang với khối cuối phiếu`);
                 const linesOnPage = Math.min(R.total - 1, c.pages[p][1]) - Math.max(R.first, c.pages[p][0]) + 1;
                 assert.ok(linesOnPage >= 3, `${n} dòng: trang cuối có ${linesOnPage} dòng hàng (cần ≥ 3)`);
+                // copy_page_total: &N trong chân trang = số trang của liên.
+                assert.equal(c.footer, tplPx.FOOTER.replace('&N', String(c.pages.length)), `${n} dòng: chân trang`);
             }
             assert.equal(r.pdfPages, r.copies.reduce((s, c) => s + c.pages.length, 0), `${n} dòng: số trang PDF khớp vùng trang`);
             seen[n] = [r.pdfPages, r.copies[0].manual];
@@ -247,6 +249,7 @@ describe('Giữ khối chữ ký cùng trang — tuỳ chọn keep_footer của 
         const R = rowsFor(17);
         for (const c of r.copies){
             assert.equal(c.manual, 0);
+            assert.equal(c.footer, tplPx.FOOTER, 'không bật copy_page_total: chân trang giữ nguyên &N');
             const lastPage = c.pages[c.pages.length - 1];
             assert.ok(lastPage[0] > R.words && lastPage[1] === R.last, `hành vi cũ: trang cuối chỉ còn phần dưới khối chữ ký ${lastPage}`);
         }
@@ -321,13 +324,14 @@ describe('Bố cục mẫu phiếu xuất kho (góp ý 01/12/2026) — không c�
         ]});
         const d = tokhai.printData({id: 'x', no: 'TK-1', data: tk}, 1);
         // Số lượng có dấu chấm phân cách nghìn (góp ý mục 2); khối lượng không.
-        assert.deepEqual(d.lines.map(l => [l.qty_text, l.qty_cell, l.weight_text]), [['12,5', '12,5', '26,25'], ['3', 3, '0,124'], ['1.200', 1200, '']]);
+        assert.deepEqual(d.lines.map(l => [l.qty_text, l.qty_cell, l.weight_text, l.weight_cell]),
+            [['12,5', '12,5', '26,25', '26,25'], ['3', 3, '0,124', '0,124'], ['1.200', 1200, '', '']]);
         assert.deepEqual([d.total_qty_text, d.total_weight_text], ['1.215,5', '26,374']);
         // Bản chụp giữ nguyên số (tờ khai đã cấp trước đây in lại cũng ra đúng định dạng).
         assert.equal(d.lines[0].qty, 12.5);
         for (const v of ['total_qty_text', 'total_weight_text']) assert.equal(tplTk.DEFINITION.find(x => x.value === v).format, '{}', v);
         const cols = Object.fromEntries(tplTk.DEFINITION.find(x => x.value === 'lines').cols.map(([c, k]) => [k, c]));
-        assert.ok(cols.qty_cell && cols.weight_text && !cols.qty && !cols.weight_kg, 'dòng hàng in qty_cell / weight_text');
+        assert.ok(cols.qty_cell && cols.weight_cell && !cols.qty && !cols.weight_kg, 'dòng hàng in qty_cell / weight_cell');
     });
 });
 
@@ -350,7 +354,13 @@ describe('Số lượng có dấu chấm phân cách nghìn, chân trang mã phi
         const long = tokhai.sheetName('OUT/2612:0017?[x]*-rất-dài-quá-mức-cho-phép', 2);
         assert.ok(long.length <= 31 && long.endsWith(' · Liên 2') && !/[:\\/?*[\]]/.test(long), long);
         assert.equal(tokhai.sheetName('', 1), 'Liên 1');
-        for (const tpl of [tplPx, tplTk]) assert.equal(tpl.FOOTER, '&"Tinos,Regular"&9&A · Trang &P');
+        for (const tpl of [tplPx, tplTk]){
+            assert.equal(tpl.FOOTER, '&"Tinos,Regular"&9&A · Trang &P/&N');
+            assert.equal(tpl.READ_OPTIONS.copy_page_total, true, 'bộ in thay &N bằng số trang của liên');
+        }
+        // Khối lượng cũng có dấu chấm phân cách nghìn (góp ý lần 4).
+        const w = px.buildPx({req, lines: [Object.assign({}, lines[0], {weight: 1250.5}), Object.assign({}, lines[0], {weight: 1250})], hub: {}, at: AT, set: {i: 1, n: 1}});
+        assert.deepEqual([w.lines[0].weight_kg, w.lines[0].weight_cell, w.lines[1].weight_cell, w.total_weight], ['1.250,5', '1.250,5', 1250, '2.500,5']);
     });
 
     it('should reprint a PX snapshot taken before YCBS-03 gói A with the new template cells', () => {
@@ -377,41 +387,46 @@ describe('Số lượng có dấu chấm phân cách nghìn, chân trang mã phi
         const fs = require('fs');
         const path = require('path');
         const row = (tpl, ro) => ({template: tpl.FILE, sheet: 0, definition: JSON.stringify(tpl.DEFINITION), read_options: JSON.stringify(ro || {})});
-        const db = {pool: {query: async (sql, p) => ({rows: [{[px.PRINT_CATEGORY]: row(tplPx, tplPx.READ_OPTIONS), [tokhai.PRINT_CATEGORY]: row(tplTk)}[p[0]]]})}, app: {}};
+        const db = {pool: {query: async (sql, p) => ({rows: [{[px.PRINT_CATEGORY]: row(tplPx, tplPx.READ_OPTIONS), [tokhai.PRINT_CATEGORY]: row(tplTk, tplTk.READ_OPTIONS)}[p[0]]]})}, app: {}};
         const open = buf => {
             const f = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'kv-ft-')), 'x.xlsx');
             fs.writeFileSync(f, buf);
             return new Cell.Workbook(f).getWorksheets();
         };
-        const pxLines = Array.from({length: 17}, (_, i) => Object.assign({}, lines[0], {product_code: `SP${i + 1}`, qty: i === 0 ? 1396 : i === 1 ? 1250.5 : 25}));
+        const pxLines = Array.from({length: 17}, (_, i) => Object.assign({}, lines[0], {product_code: `SP${i + 1}`, qty: i === 0 ? 1396 : i === 1 ? 1250.5 : 25,
+            weight: i === 0 ? 1250.5 : i === 1 ? 1250 : 1}));
         const d = px.buildPx({req, lines: pxLines, hub: {}, at: AT, set: {i: 1, n: 1}});
         const sheets = open((await print.render(db, px.PRINT_CATEGORY, px.printData(d, 1), {copies: px.copies('', d.no), format: 'excel'})).buffer);
         assert.equal(sheets.getCount(), 3);
         const qtyCol = tplPx.col(tplPx.TABLE.find(t => t[0] === 'qty_cell')[2]);
+        const wCol = tplPx.col(tplPx.TABLE.find(t => t[0] === 'weight_cell')[2]);
         for (let i = 0; i < 3; i++){
             const ws = sheets.get(i);
             const ps = ws.getPageSetup();
             assert.equal(ws.getName(), `OUT.2610.0077 · Liên ${i + 1}`);
-            assert.equal(ps.getFooter(1), tplPx.FOOTER);
+            assert.equal(ps.getFooter(1), tplPx.FOOTER.replace('&N', '2'), 'Trang x/2 trong từng liên');
             assert.equal(ps.getFirstPageNumber(), 1, 'số trang đánh lại từ 1 mỗi liên');
             assert.equal(ps.isAutoFirstPageNumber(), false);
             assert.equal(ws.getCells().get(`${qtyCol}${tplPx.ITEMS_ROW}`).getStringValue(), '1.396');
             assert.equal(ws.getCells().get(`${qtyCol}${tplPx.ITEMS_ROW + 1}`).getStringValue(), '1.250,5');
             assert.equal(ws.getCells().get(`${qtyCol}${tplPx.ITEMS_ROW + 2}`).getStringValue(), '25');
             assert.equal(ws.getCells().get(`${qtyCol}${tplPx.TOTAL_ROW + 16}`).getStringValue(), '3.021,5');
+            assert.deepEqual([0, 1, 2].map(k => ws.getCells().get(`${wCol}${tplPx.ITEMS_ROW + k}`).getStringValue()), ['1.250,5', '1.250', '1']);
+            assert.equal(ws.getCells().get(`${wCol}${tplPx.TOTAL_ROW + 16}`).getStringValue(), '2.515,5');
             assert.equal(ws.getPrintingPageBreaks(new Cell.ImageOrPrintOptions()).length, 2, '17 dòng: 2 trang mỗi liên');
         }
         const tk = tokhai.buildToKhai({req: {code: 'KV1-1'}, at: AT, no: 'TK-KV1-1', parties: PARTIES,
-            lines: [Object.assign({}, LINES[0], {qty: 1396})]});
+            lines: [Object.assign({}, LINES[0], {qty: 1396, weight: 1465.8})]});
         const tks = open((await print.render(db, tokhai.PRINT_CATEGORY, tokhai.printData({id: 'x', no: tk.no, data: tk}, 1),
             {copies: tokhai.copies(tk.no), format: 'excel'})).buffer);
         for (let i = 0; i < 2; i++){
             const ws = tks.get(i);
             assert.equal(ws.getName(), `TK-KV1-1 · Liên ${i + 1}`);
-            assert.equal(ws.getPageSetup().getFooter(1), tplTk.FOOTER);
+            assert.equal(ws.getPageSetup().getFooter(1), tplTk.FOOTER.replace('&N', '1'));
             assert.equal(ws.getPageSetup().getFirstPageNumber(), 1);
             assert.equal(ws.getCells().get(`E${tplTk.ITEMS_ROW}`).getStringValue(), '1.396');
             assert.equal(ws.getCells().get(`E${tplTk.ITEMS_ROW + 1}`).getStringValue(), '1.396');
+            assert.equal(ws.getCells().get(`F${tplTk.ITEMS_ROW}`).getStringValue(), '1.465,8');
         }
     });
 });

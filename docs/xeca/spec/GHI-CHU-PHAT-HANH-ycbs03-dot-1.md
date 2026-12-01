@@ -156,7 +156,11 @@ liệu ở cả hai phía, không có migration. Có một thay đổi nhỏ **n
 |---|---|---|---|
 | `xecakhovan` | `feature/ycbs03-goi-a-phieu-in` | `8e7d788a` | Bộ in của lõi: tuỳ chọn `keep_footer` (ngoài mô-đun, commit riêng) |
 | | | `265fe779` | Mô-đun `xeca-khovan`, `Dockerfile`, `.dockerignore`, đặc tả, hướng dẫn sử dụng |
-| | | (commit kèm tệp này) | Ghi chú phát hành phần Gói A |
+| | | `ad80a30c` | Ghi chú phát hành phần Gói A |
+| | | `2d633ff8` | Bộ in của lõi: tuỳ chọn `copy_page_total` (ngoài mô-đun, commit riêng) |
+| | | `c6d95392` | Chân trang "Trang x/y" theo liên, khối lượng có dấu chấm phân cách nghìn |
+| | | (commit kèm bảng này) | Cập nhật ghi chú phát hành |
+| | `dot-1/ycbs03` | `ada28fa5`, lần gộp thứ hai sau bảng này | Gộp Gói A vào nhánh tích hợp |
 | `integ-XECA` | `feature/ycbs03-goi-a-nguoi-nhan` | `30eb18b` | Bài kiểm thử `test_payload.js` không phụ thuộc múi giờ (chỉ sửa bài kiểm thử) |
 | | | `94807a7` | Gói 2.0.0: kiểm người nhận, nhập đè, dữ liệu gửi XECA có `contact_name` / `contact_phone` |
 | | `dot-1/ycbs03` | `5dbaf1e` | Gộp Gói A vào nhánh tích hợp |
@@ -185,7 +189,7 @@ và 512,5. Chuỗi có từ hai dấu chấm ("1.125.000") không đọc đượ
   "512.500", "1.125.000". Từ 1 tỷ đồng trở lên, mô-đun truyền chuỗi có dấu chấm, vì chuỗi này không bị bộ in đổi.
 - Ô Tổng tiền ghi nguyên chuỗi.
 - Số lượng của dòng hàng: số nguyên truyền dạng số, cột mang cùng định dạng có điều kiện ("1.396"); số lẻ truyền chuỗi có dấu phẩy
-  ("1.396,5"), bộ in giữ nguyên. Ô tổng số lượng ghi nguyên chuỗi. Trọng lượng in dấu phẩy thập phân, không có dấu chấm phân cách nghìn
+  ("1.396,5"), bộ in giữ nguyên. Ô tổng ghi nguyên chuỗi. Trọng lượng làm giống số lượng ("1.250,5", "1.250") — góp ý lần 4
   ("1250,5", "26,25").
 
 **Phiếu đã in trước đây** vẫn giữ số sai. Mở lại phiếu trên XECA và in lại sẽ ra số đúng; dữ liệu đã lưu không sai.
@@ -199,10 +203,9 @@ thiếu dấu chấm, cho tới khi tải mẫu mới lên.
 - **Phiếu xuất kho:**
   - khổ A4 ngang, bảng dùng hết chiều ngang trang;
   - 15 dòng hàng vừa một trang mỗi liên;
-  - chân trang mọi trang: mã phiếu, tên liên và số trang đánh lại từ 1 trong từng liên, ví dụ "OUT.2612.0017 · Liên 1 · Trang 2".
-    **Chưa có tổng số trang của liên ("/2")**: mã tổng số trang của Excel chỉ cho tổng cả tệp, muốn có phải sửa thêm bộ in của lõi —
-    đang chờ quyết định (đặc tả Gói A mục 12);
-  - số lượng và tổng số lượng từ 1.000 có dấu chấm phân cách nghìn ("1.396", "3.037,5");
+  - chân trang mọi trang: mã phiếu, tên liên, số trang và tổng số trang tính riêng trong từng liên, ví dụ
+    "OUT.2612.0017 · Liên 1 · Trang 2/2";
+  - số lượng, trọng lượng và các ô tổng từ 1.000 có dấu chấm phân cách nghìn ("1.396", "1.250,5", "3.037,5");
   - phiếu lập trước bản này in lại cũng ra đúng mẫu mới (các ô in tính lại từ bản chụp lúc in);
   - phiếu dài hơn sang trang thì lặp hàng tiêu đề bảng, và khối cuối phiếu (từ "Số tiền bằng chữ" tới tên người lập) luôn đi cùng
     dòng Tổng và ít nhất 3 dòng hàng cuối, không còn trang chỉ có chữ ký (mục A.6);
@@ -217,9 +220,9 @@ thiếu dấu chấm, cho tới khi tải mẫu mới lên.
   - Số điện thoại phải có 9 tới 11 chữ số sau khi chuẩn hoá và không được là một chữ số lặp lại.
   - Thông báo nêu tên ô và giá trị đang có.
 - **Tờ khai gửi hàng:**
-  - số lượng và khối lượng in dấu phẩy thập phân, tối đa 3 chữ số thập phân, bỏ số 0 thừa; số lượng từ 1.000 có dấu chấm phân cách
-    nghìn ("1.396");
-  - chân trang mọi trang: số tờ khai, tên liên, số trang trong liên ("TK-KV1-261201-00001 · Liên 1 · Trang 1");
+  - số lượng và khối lượng in dấu phẩy thập phân, tối đa 3 chữ số thập phân, bỏ số 0 thừa; từ 1.000 có dấu chấm phân cách nghìn
+    ("1.396", "1.465,8");
+  - chân trang mọi trang: số tờ khai, tên liên, số trang / tổng số trang trong liên ("TK-KV1-261201-00001 · Liên 1 · Trang 1/1");
   - giá trị giữ chỗ chỉ hiện cảnh báo, không chặn cấp số.
 - **Màn hình Kho trung chuyển:** không lưu được giá trị giữ chỗ hoặc số điện thoại sai định dạng ở phần thông tin tờ khai.
 - **Máy chủ thiếu phông chữ in:** XECA từ chối in và báo "Máy chủ thiếu phông chữ in chứng từ". Đồng thời gửi chuông trên trang web cho
@@ -281,7 +284,7 @@ của tài liệu yêu cầu (1.1.0, 1.2.0, 1.3.0): thêm trường vào dữ li
 2. **Sau đó quay lui XECA Kho vận** về ảnh trước. Thứ tự này bắt buộc, vì XECA cũ từ chối dữ liệu của gói 2.0.0.
 3. **Mẫu in:** nếu đã tải tay mẫu mới ở A.3 bước 2, tải lại mẫu cũ. Mẫu mặc định đi theo ảnh nên tự về bản cũ.
 4. **Phiếu in bằng bản cũ** lại in sai ô tiền như mục A.1.
-5. **Bộ in của lõi** về bản cũ cùng ảnh. Khoá `keep_footer` còn lại trong `read_options` của mẫu phiếu xuất kho không gây lỗi: bộ in
+5. **Bộ in của lõi** về bản cũ cùng ảnh. Khoá `keep_footer`, `copy_page_total` còn lại trong `read_options` không gây lỗi: bộ in
    cũ bỏ qua khoá lạ, phiếu dài in như trước (có thể có trang chỉ còn tên người lập).
 
 ### A.6. Thay đổi ngoài `modules/xeca-khovan`: bộ in của lõi
@@ -289,13 +292,14 @@ của tài liệu yêu cầu (1.1.0, 1.2.0, 1.3.0): thêm trường vào dữ li
 | Mục | Nội dung |
 |---|---|
 | Tệp | `core/db/models/excel-worker.js` (bộ in dùng chung của mọi mẫu in Aspose) |
-| Số dòng đổi | **thêm 15 dòng, không sửa hay xoá dòng nào** (một dòng gọi sau bước tự co giãn chiều cao hàng, một hàm `keepFooter` kèm chú thích) |
+| Số dòng đổi | **thêm 25 dòng, không sửa hay xoá dòng nào**, hai commit riêng: (1) `keep_footer` — 15 dòng (một dòng gọi sau bước tự co giãn chiều cao hàng, hàm `keepFooter` kèm chú thích); (2) `copy_page_total` — 10 dòng (sau bước nhân liên) |
 | Lý do | Phiếu xuất kho từ 16 dòng hàng: ngắt trang tự động có thể để trang cuối chỉ còn chữ ký hoặc tên người lập. Mẫu in tự nó không làm được việc "giữ một nhóm hàng cùng trang"; bộ in là nơi duy nhất biết số dòng sau khi điền dữ liệu (quyết định 01/12/2026) |
-| Cách bật | Tuỳ chọn khai trong mẫu in: `read_options.keep_footer = {lines: ô dòng hàng đầu tiên, last_row: hàng cuối của khối cuối phiếu, min_lines: 3}`. **Mặc định tắt**: mẫu không có khoá này chạy y như cũ |
-| Mẫu đang bật | Chỉ mẫu phiếu xuất kho mặc định của XECA (`print-templates/phieu-xuat-kho.js` `READ_OPTIONS`, `install()` ghi vào `res_printable.read_options`) |
-| Hành vi khi bật | Sau khi điền dữ liệu, lấy vị trí ngắt trang Aspose tính; nếu một điểm ngắt rơi vào khối "3 dòng hàng cuối → dòng Tổng → khối cuối phiếu" thì đặt ngắt trang tay ngay trước 3 dòng hàng cuối. Không đổi chiều cao, nội dung hay tỉ lệ in |
-| Chứng minh không đổi khi tắt | Cùng dữ liệu, bộ in cũ (bản đã commit) và bộ in mới với `read_options` rỗng: phiếu xuất kho 17 và 40 dòng, tờ khai gửi hàng — số trang và chữ từng trang (`pdftotext`) giống hệt. Kiểm thử tự động: mẫu không bật tuỳ chọn không có ngắt tay, 17 dòng vẫn để khối chữ ký bị cắt sang trang sau như trước |
-| Kiểm thử khi bật | In thật trong vùng chứa 16, 17, 20, 33, 40 dòng: mỗi liên, trang chứa khối cuối phiếu có dòng Tổng và ≥ 3 dòng hàng; số trang PDF khớp vùng trang |
+| Lý do (2) | Chân trang "Trang x/y" tính riêng từng liên: mã `&N` của Excel / Aspose là tổng số trang cả tệp (phiếu 17 dòng in "/6"); không có mã nào cho số trang của một sheet, và các liên do bộ in nhân bản sau khi điền dữ liệu nên mẫu in không tự làm được |
+| Cách bật | Tuỳ chọn khai trong mẫu in, **mặc định tắt** — mẫu không có khoá chạy y như cũ: `read_options.keep_footer = {lines: ô dòng hàng đầu tiên, last_row: hàng cuối của khối cuối phiếu, min_lines: 3}`; `read_options.copy_page_total = true` |
+| Mẫu đang bật | Phiếu xuất kho mặc định: cả hai; tờ khai gửi hàng mặc định: `copy_page_total` (`print-templates/*.js` `READ_OPTIONS`, `install()` ghi vào `res_printable.read_options`) |
+| Hành vi khi bật | (1) Sau khi điền dữ liệu, lấy vị trí ngắt trang Aspose tính; nếu một điểm ngắt rơi vào khối "3 dòng hàng cuối → dòng Tổng → khối cuối phiếu" thì đặt ngắt trang tay ngay trước 3 dòng hàng cuối. (2) Sau khi nhân liên, thay `&N` trong chân trang mỗi sheet bằng số trang của chính sheet đó. Không đổi chiều cao, nội dung hay tỉ lệ in |
+| Chứng minh không đổi khi tắt | Mỗi lần sửa, cùng dữ liệu, bộ in trước lần sửa và bộ in mới với `read_options` rỗng: phiếu xuất kho 17 và 40 dòng, tờ khai gửi hàng — số trang và chữ từng trang (`pdftotext`, kể cả chân trang "Trang 1/6") giống hệt. Kiểm thử tự động: mẫu không bật tuỳ chọn không có ngắt tay, 17 dòng vẫn để khối chữ ký bị cắt sang trang sau, chân trang giữ nguyên `&N` |
+| Kiểm thử khi bật | In thật trong vùng chứa 16, 17, 20, 33, 40 dòng: mỗi liên, trang chứa khối cuối phiếu có dòng Tổng và ≥ 3 dòng hàng; số trang PDF khớp vùng trang; chân trang mỗi liên ghi đúng số trang của liên ("Trang x/2" với 17 dòng, "Trang 1/1" với tờ khai) |
 | Đưa ngược về Lilog gốc | Thay đổi độc lập, chỉ thêm; có thể gửi PR cho `upstream` nếu Lilog muốn dùng |
 
 ### A.7. Câu hỏi cho đội quản trị Lilog

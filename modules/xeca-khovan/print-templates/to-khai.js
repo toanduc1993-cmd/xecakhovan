@@ -13,7 +13,9 @@ const ITEMS_ROW = 28; // dòng dữ liệu hàng — bị chèn thêm dòng khi 
 // Số lượng nguyên in dấu chấm phân cách nghìn (lib/tokhai.js qtyCell / INT_FORMAT — góp ý 01/12/2026 mục 2).
 const {INT_FORMAT} = require('../lib/tokhai');
 // Chân trang mọi trang: tên sheet = "<số tờ khai> · Liên n" (lib/tokhai.js copies), số trang đánh lại từ 1 mỗi liên.
-const FOOTER = '&"Tinos,Regular"&9&A · Trang &P';
+const FOOTER = '&"Tinos,Regular"&9&A · Trang &P/&N';
+// Bộ in thay &N bằng tổng số trang của từng liên (core/db/models/excel-worker.js, read_options.copy_page_total).
+const READ_OPTIONS = {copy_page_total: true};
 
 /**
  * Ánh xạ ô -> dữ liệu (cú pháp res_printable.definition). YCBS-01 §7.1: không có ô biển số (D09); dòng hàng theo số đã xuất,
@@ -36,7 +38,7 @@ const DEFINITION = [
     {cell: 'E29', value: 'total_qty_text', format: '{}'}, {cell: 'F29', value: 'total_weight_text', format: '{}'},
     {cell: 'A31', value: 'commitment'},
     {cell: `A${ITEMS_ROW}`, value: 'lines', cols: [['A', '$index'], ['B', 'code'], ['C', 'name'], ['D', 'unit'],
-        ['E', 'qty_cell'], ['F', 'weight_text'], ['G', 'lot'], ['H', 'expired_date']]},
+        ['E', 'qty_cell'], ['F', 'weight_cell'], ['G', 'lot'], ['H', 'expired_date']]},
 ];
 
 /** Dựng file mẫu .xlsx bằng Aspose (Cell = require('aspose.cells.node')). */
@@ -102,7 +104,7 @@ function build(Cell, out = FILE){
         put(`${'ABCDEFGH'[i]}27`, h, style({bold: true, center: true, wrap: true, border: true})));
     ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].forEach(c =>
         put(`${c}${ITEMS_ROW}`, '', style({border: true, wrap: true, center: c === 'A' || c === 'D', right: c === 'E' || c === 'F',
-            number: c === 'E' ? INT_FORMAT : undefined})));
+            number: c === 'E' || c === 'F' ? INT_FORMAT : undefined})));
     put('A29', 'Tổng cộng', style({bold: true, center: true, border: true}), [28, 0, 1, 4]);
     ['B29', 'C29', 'D29', 'G29', 'H29'].forEach(r => put(r, undefined, style({border: true})));
     put('E29', '', style({bold: true, border: true, right: true}));
@@ -132,7 +134,7 @@ function build(Cell, out = FILE){
     return out;
 }
 
-module.exports = {FILE, NAME, DEFINITION, ITEMS_ROW, FOOTER, build};
+module.exports = {FILE, NAME, DEFINITION, READ_OPTIONS, ITEMS_ROW, FOOTER, build};
 
 if (require.main === module){
     console.log('Đã tạo', build(require('aspose.cells.node')));
