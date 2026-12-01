@@ -39,6 +39,7 @@ block main
                   th Ngày yêu cầu
                   th Điểm giao
                   th(style="text-align:right;") Kg
+                  th(v-if="hasPacks", style="text-align:right;") Số kiện
                   th Trạng thái
                   th Cập nhật
               tbody
@@ -54,6 +55,8 @@ block main
                   td {{r.requested_date ? r.requested_date.slice(0, 10) : ''}}
                   td {{r.drop_point && r.drop_point.name}}
                   td(style="text-align:right;") {{r.total_weight}}
+                  //- YCBS-03 Gói C: chỉ có khi bật số kiện; "—" = thiếu quy cách
+                  td(v-if="hasPacks", style="text-align:right;") {{r.packs_total == null ? '—' : r.packs_total}}
                   td
                     span.kt-badge.kt-badge--inline(:class="badge(r.status)") {{r.status_text}}
                   td {{fmt(r.updated_at)}}
@@ -72,6 +75,10 @@ block script
         leg: '', status: '', q: '', group: '', rows: [], total: 0, page: 0, size: 50, busy: false, picked: []
       },
       created: function(){ this.load(0); },
+      computed: {
+        // YCBS-03 Gói C: máy chủ chỉ trả packs_total khi bật số kiện.
+        hasPacks: function(){ return this.rows.some(function(r){ return r.packs_total !== undefined; }); }
+      },
       methods: {
         domains: function(){
           var d = [];

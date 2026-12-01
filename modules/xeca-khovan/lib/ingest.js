@@ -262,7 +262,9 @@ async function handleStockShipped(client, env, user){
     // Dòng đơn gốc (trước lần báo đầu) giữ trong meta để đối chiếu.
     if (!meta.order_lines){
         meta.order_lines = cur.map(l => ({source_line_id: l.source_line_id, product_code: l.product_code, product_name: l.product_name,
-            unit: l.unit, qty: Number(l.qty), unit_weight: l.unit_weight == null ? null : Number(l.unit_weight)}));
+            unit: l.unit, qty: Number(l.qty), unit_weight: l.unit_weight == null ? null : Number(l.unit_weight),
+            // YCBS-03 Gói C (sửa lỗi có sẵn): giữ quy cách và đơn giá để chép sang dòng tách theo lô — trước đây bị ghi rỗng.
+            pack_size: l.pack_size == null ? null : Number(l.pack_size), unit_price: l.unit_price == null ? null : Number(l.unit_price)}));
     }
     const orders = new Map(meta.order_lines.map(o => [String(o.source_line_id), o]));
     const groups = new Map();
@@ -278,7 +280,8 @@ async function handleStockShipped(client, env, user){
         const exp = l.expired_date || null;
         const key = `${orderId}:${lot}:${exp || ''}`;
         const g = groups.get(key) || {source_line_id: `${orderId}:${lot || '-'}${exp ? ':' + exp : ''}`, product_code: o.product_code,
-            product_name: o.product_name, unit: o.unit, qty: 0, unit_weight: o.unit_weight, lot: lot || null, expired_date: exp};
+            product_name: o.product_name, unit: o.unit, qty: 0, unit_weight: o.unit_weight, lot: lot || null, expired_date: exp,
+            pack_size: o.pack_size ?? null, unit_price: o.unit_price ?? null};
         g.qty = round3(g.qty + Number(l.qty || 0));
         groups.set(key, g);
     }
@@ -289,6 +292,12 @@ async function handleStockShipped(client, env, user){
     await upsertLines(client, req.id, lines);
     meta.shipped = {report_no: reportNo, inventory_code: p.inventory_code || req.source_inv_code, at: p.shipped_at || new Date().toISOString()};
     // YCBS-03 Gói J: Lilog đã cập nhật số xuất kho sau khi tài xế báo thiếu — hết chờ, mở khoá nhận hàng.
+    // YCBS-03 Gói C: thủ kho nhập số kiện gom hàng lẻ khi "Xuất kho XECA" (không bắt buộc). Có số thì ghi đè số Vận hành XECA đã nhập;
+    // không gửi (gói cũ, hoặc thủ kho để trống) thì giữ số đang có.
+    if (Number.isInteger(p.loose_packs)){
+        meta.packs = Object.assign({}, meta.packs || {}, {loose: p.loose_packs, loose_source: 'lilog', loose_by: p.by || 'Lilog',
+            loose_at: new Date().toISOString()});
+    }
     const afterShortage = !!(meta.shortage && Number(meta.shortage.report_no) < reportNo);
     if (afterShortage) delete meta.shortage;
     await client.query(

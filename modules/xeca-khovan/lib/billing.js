@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const calendar = require('./calendar');
 const {vndWords} = require('./vnd-words');
 const {KvError, CODES} = require('./errors');
+const packs = require('./packs');
 
 const RELATIONS = {BTCOM: 'btcom_xeca', PARTNER: 'xeca_partner'};
 const DEFAULT_PRICE = {[RELATIONS.BTCOM]: 1508, [RELATIONS.PARTNER]: 1400}; // D15, đồng/kg gồm VAT
@@ -309,8 +310,10 @@ async function statementLines(pool, st, filters){
     if (f.q){ params.push(`%${f.q}%`); where.push(`(code ILIKE $${params.length} OR source_inv_code ILIKE $${params.length})`); }
     const lines = (await pool.query(
         `SELECT charge, request, code, leg, source_inv_code, drop_name, tokhai_no, hub_name, kind, attempt_no, occurred_at,
-                occurred_date, weight_kg, price, amount, note
+                occurred_date, weight_kg, price, amount, note, packs
          FROM kv_mv_charge_month WHERE ${where.join(' AND ')} ORDER BY occurred_at, charge`, params)).rows;
+    // YCBS-03 Gói C: cột số kiện chỉ hiện khi bật xeca-khovan.packs.enabled (không ảnh hưởng tiền).
+    if (!(await packs.isOn(pool))) lines.forEach(l => { l.packs = null; });
     const byParty = st.relation === RELATIONS.PARTNER
         ? "COALESCE((SELECT h.partner FROM kv_hub h WHERE h.id = r.hub), '') = $2"
         : "COALESCE(r.owner::text, '') = $2";

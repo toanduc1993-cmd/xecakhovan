@@ -2,7 +2,8 @@ const {Model, DATATYPES} = require('template-core').models;
 const {withSchema} = require('../lib/schema');
 const auth = require('../auth');
 const sm = require('../lib/state-machine');
-const shortage = require('../lib/shortage'); // YCBS-03 Gói J: "Đang chờ Lilog cập nhật số xuất kho"
+const shortage = require('../lib/shortage');
+const packs = require('../lib/packs'); // YCBS-03 Gói C: số kiện // YCBS-03 Gói J: "Đang chờ Lilog cập nhật số xuất kho"
 const access = require('../lib/access');
 const {markSeen, markOpsRead} = require('../lib/reminders');
 const transition = require('../lib/transition');
@@ -91,9 +92,11 @@ class KvRequest extends Model {
         const scoped = domains.concat(access.scopeDomains(scope));
         const rows = await super.search(scoped, options);
         const hubOf = rows.length && rows[0].hub !== undefined ? await this._hubsOf(rows) : new Map();
+        const packsOf = await this._packsTotals(rows);
         for (const r of rows){
             if (r.hub !== undefined) r.hub_info = hubOf.get(r.hub) || null;
             r.status_text = shortage.statusTextOf(r, sm.statusText(r.status, r.hub_info && r.hub_info.partner));
+            if (packsOf) r.packs_total = packsOf.get(r.id) ?? null;
             normalizeDates(r, ['requested_date']);
             // SĐT người nhận tại bến chỉ ở chi tiết, cho đúng người được xem (SPEC-ycbs01 §9.3).
             delete r.receiver_phone;
@@ -208,6 +211,8 @@ class KvRequest extends Model {
             actions: sm.availableActions(req, null, permOk),
             // App tài xế chỉ hiện nút của các bước tài xế (server là nguồn duy nhất quyết định).
             driver_actions: sm.availableActions(req, access.DRIVER_ROLES, permOk),
+            // YCBS-03 Gói C: số kiện phải nhận, theo dòng, cách nhập theo thao tác (ứng dụng hiện theo) — chỉ khi bật thiết lập.
+            packs: packs.view(req, lines, checkpoints, await packs.isOn(this.pool)),
         };
     }
 
@@ -275,6 +280,7 @@ class KvRequest extends Model {
             {limit: 100, orderBy: ['updated_at', 'DESC']});
         const granted = transition.grantedFn(this.db, u);
         const hubOf = await this._hubsOf(rows);
+        const packsOf = await this._packsTotals(rows);
         return rows.map(r => {
             normalizeDates(r, ['requested_date']);
             const roles = access.assignedRoles(u, r, r.trip ? tripDriver.get(r.trip) : null);
@@ -285,8 +291,27 @@ class KvRequest extends Model {
                 pickup_time: r.pickup_time, hn_arrive_time: r.hn_arrive_time, trip: r.trip, total_weight: r.total_weight,
                 my_roles: roles, actions: sm.availableActions(r, access.DRIVER_ROLES, def => access.canAct(def, granted, roles)), updated_at: r.updated_at,
                 hub, bus_trip: r.bus_trip, receiver_time: r.receiver_time,
+                ...(packsOf ? {packs_total: packsOf.get(r.id) ?? null} : {}),
             };
         });
+    }
+
+    /**
+     * YCBS-03 Gói C: tổng số kiện theo yêu cầu cho danh sách (thùng nguyên + kiện gom lẻ, hoặc tổng sửa tay; số thực nhận gần nhất
+     * nếu đã ghi). Thiếu quy cách -> null. Chưa bật thiết lập -> null (không thêm cột).
+     */
+    async _packsTotals(rows){
+        if (!rows.length || rows[0].id === undefined || !(await packs.isOn(this.pool))) return null;
+        const ids = rows.map(r => r.id);
+        const lines = (await this.pool.query(
+            'SELECT id, request, qty, pack_size, unit, product_code FROM kv_request_line WHERE request = ANY($1)', [ids])).rows;
+        const cps = (await this.pool.query(
+            `SELECT request, action, meta FROM kv_checkpoint WHERE request = ANY($1) AND meta ? 'packs' ORDER BY server_time`, [ids])).rows;
+        const metaOf = new Map((await this.pool.query('SELECT id, meta FROM kv_request WHERE id = ANY($1)', [ids])).rows.map(r => [r.id, r.meta]));
+        return new Map(ids.map(id => {
+            const v = packs.view({meta: metaOf.get(id)}, lines.filter(l => l.request === id), cps.filter(c => c.request === id), true);
+            return [id, v.expected];
+        }));
     }
 
     /** Kho trung chuyển (mã, tên, đối tác) của các yêu cầu — hiển thị tên đối tác cụ thể (ADR XK-0006). */

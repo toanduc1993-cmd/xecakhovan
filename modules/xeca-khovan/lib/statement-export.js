@@ -14,7 +14,7 @@ const KIND_TEXT = {stock_in: 'Nhập kho trung chuyển', delivered: 'Giao thàn
 
 /**
  * Cột bảng chi tiết — cùng thứ tự trên màn hình và trong tệp. Dòng nhập kho (chặng 1): số tờ khai, mã phiếu chuyển kho,
- * kho trung chuyển. Mã phiếu xuất kho và bưu điện nhận chỉ cho lượt phụ ở b18 (chặng 2). Số kiện để trống tới Gói C.
+ * kho trung chuyển. Mã phiếu xuất kho và bưu điện nhận chỉ cho lượt phụ ở b18 (chặng 2). Số kiện: YCBS-03 Gói C (khi bật số kiện).
  */
 const COLUMNS = [
     {key: 'date', label: 'Ngày', width: 11},
@@ -54,7 +54,7 @@ function rowOf(l){
         hub_name: l.hub_name || '',
         out_code: leg2 ? l.source_inv_code || '' : '',
         drop_name: leg2 ? l.drop_name || '' : '',
-        packs: null,
+        packs: l.packs == null ? null : Number(l.packs), // YCBS-03 Gói C (bảng tổng hợp kv_mv_charge_month.packs)
         weight_kg: num(l.weight_kg),
         price: num(l.price),
         amount: num(l.amount),

@@ -6,6 +6,7 @@
 const sm = require('./state-machine');
 const documents = require('./documents');
 const tokhai = require('./tokhai');
+const packs = require('./packs');
 const contact = require('./contact');
 const hubs = require('./hubs');
 const print = require('./print');
@@ -53,7 +54,10 @@ async function issue(db, user, args, opts = {}){
             const revision = await documents.nextTokhaiRevision(client, req.id);
             const no = tokhai.tokhaiNo(req.code, revision);
             const at = new Date();
-            const data = Object.assign(tokhai.buildToKhai({req, lines, parties, no, at}), warnings.length ? {warnings} : {});
+            // YCBS-03 Gói C: tổng số kiện trên tờ khai khi bật số kiện (thùng nguyên theo số đã xuất + kiện gom lẻ).
+            const ps = packs.stored(req);
+            const packInfo = await packs.isOn(client) ? packs.summary(lines, {loose: ps.loose, total: ps.total}) : null;
+            const data = Object.assign(tokhai.buildToKhai({req, lines, parties, no, at, packs: packInfo}), warnings.length ? {warnings} : {});
             doc = await documents.insert(client, {request: req.id, kind: 'tokhai', no, revision, status: 'issued', step: 7, data,
                 issued_at: at.toISOString()});
         } else if (doc.status !== 'issued' && doc.status !== 'handed_over'){
