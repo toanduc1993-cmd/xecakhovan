@@ -2,11 +2,11 @@
 
 | Mục | Nội dung |
 |---|---|
-| Gửi | Đội triển khai XECA Kho vận; Đối soát; Ban sản phẩm |
+| Gửi | Đội triển khai XECA Kho vận; Đối soát; Ban sản phẩm; Đội quản trị Lilog (câu hỏi ở mục A.7) |
 | Căn cứ | XECA-KV-YCBS-03-XK01 phiên bản 1.2; quyết định Ban sản phẩm ngày 01/12/2026 về cách tính bảng kê |
-| Kho mã | `xecakhovan`, nhánh `feature/ycbs03-goi-b-bang-ke-thang` |
-| Nội dung | Gói B – Bảng kê tháng (YC3-09). Gói A sẽ bổ sung vào tệp này |
-| Đặc tả chi tiết | `docs/xeca/spec/SPEC-ycbs03-goi-B-bang-ke-thang.md` |
+| Kho mã | `xecakhovan`: nhánh `feature/ycbs03-goi-b-bang-ke-thang` (Gói B), `feature/ycbs03-goi-a-phieu-in` (Gói A). `integ-XECA` (gói `@liberico-ai/integ-xeca` 2.0.0): nhánh `feature/ycbs03-goi-a-nguoi-nhan` |
+| Nội dung | Gói B – Bảng kê tháng (YC3-09); Gói A – Phiếu xuất kho, tờ khai, người nhận tại bưu điện (YC3-07). Gói H, J bổ sung sau |
+| Đặc tả chi tiết | `docs/xeca/spec/SPEC-ycbs03-goi-B-bang-ke-thang.md`, `docs/xeca/spec/SPEC-ycbs03-goi-A-phieu-in-nguoi-nhan.md` |
 
 ---
 
@@ -149,4 +149,163 @@ kv.statement DO $$ BEGIN ... CREATE UNIQUE INDEX kv_statement_relation_party_per
 
 ## Gói A – Phiếu xuất kho và tờ khai gửi hàng (YC3-07)
 
-*(Bổ sung sau.)*
+Gồm hai phần phát hành riêng: máy chủ XECA Kho vận và gói `@liberico-ai/integ-xeca` **2.0.0** trên Lilog BTCOM. Không đổi bảng dữ
+liệu ở cả hai phía, không có migration. Có một thay đổi nhỏ **ngoài `modules/xeca-khovan`**, ở bộ in của lõi: xem mục A.6.
+
+| Kho mã | Nhánh gói | Commit | Nội dung |
+|---|---|---|---|
+| `xecakhovan` | `feature/ycbs03-goi-a-phieu-in` | `8e7d788a` | Bộ in của lõi: tuỳ chọn `keep_footer` (ngoài mô-đun, commit riêng) |
+| | | `265fe779` | Mô-đun `xeca-khovan`, `Dockerfile`, `.dockerignore`, đặc tả, hướng dẫn sử dụng |
+| | | (commit kèm tệp này) | Ghi chú phát hành phần Gói A |
+| `integ-XECA` | `feature/ycbs03-goi-a-nguoi-nhan` | `30eb18b` | Bài kiểm thử `test_payload.js` không phụ thuộc múi giờ (chỉ sửa bài kiểm thử) |
+| | | `94807a7` | Gói 2.0.0: kiểm người nhận, nhập đè, dữ liệu gửi XECA có `contact_name` / `contact_phone` |
+| | `dot-1/ycbs03` | `5dbaf1e` | Gộp Gói A vào nhánh tích hợp |
+
+Kiểm thử trước khi gộp (Node 22): vùng chứa Linux dựng từ `Dockerfile` — `xecakhovan` đơn vị 290/290, tích hợp trên `xeca_khovan_test`
+65/65; `integ-XECA` 150/150 ở cả giờ quốc tế và giờ Việt Nam. Trên máy Mac, các bài in thật không chạy được (không có Aspose).
+
+### A.1. Lỗi đang xảy ra trên môi trường chính thức: phiếu xuất kho in sai số tiền
+
+**Hiện tượng.** Phiếu xuất kho đang in sai các ô tiền có giá trị từ 1.000 tới dưới 1.000.000 đồng:
+
+| Ô | Giá trị đúng | Đang in |
+|---|---|---|
+| Giá (đơn giá) | 45.000 | 45 |
+| Tiền của dòng hàng | 512.500 | 512,5 |
+| Tổng tiền | 512.500 | 512,5 |
+
+Giá trị từ 1.000.000 đồng trở lên in đúng. Dòng "Số tiền bằng chữ" luôn đúng, nên trên cùng một phiếu số và chữ không khớp nhau.
+
+**Nguyên nhân.** Bộ in của lõi (`core/db/models/excel-worker.js`) đổi mọi chuỗi trông giống số thành số trước khi ghi vào ô. Mô-đun
+truyền tiền dạng chuỗi có dấu chấm phân cách nghìn. Chuỗi chỉ có một dấu chấm ("45.000", "512.500") được đọc như số thập phân, thành 45
+và 512,5. Chuỗi có từ hai dấu chấm ("1.125.000") không đọc được thành số nên được ghi nguyên văn và in đúng.
+
+**Cách sửa trong bản này** (chỉ trong mô-đun, không sửa bộ in của lõi):
+- Ô Giá và Tiền của dòng hàng nhận số nguyên đồng. Mẫu in gắn định dạng số `[>=1000000]#\.000\.000;[>=1000]#\.000;0`, in ra "45.000",
+  "512.500", "1.125.000". Từ 1 tỷ đồng trở lên, mô-đun truyền chuỗi có dấu chấm, vì chuỗi này không bị bộ in đổi.
+- Ô Tổng tiền ghi nguyên chuỗi.
+- Số lượng của dòng hàng: số nguyên truyền dạng số, cột mang cùng định dạng có điều kiện ("1.396"); số lẻ truyền chuỗi có dấu phẩy
+  ("1.396,5"), bộ in giữ nguyên. Ô tổng số lượng ghi nguyên chuỗi. Trọng lượng in dấu phẩy thập phân, không có dấu chấm phân cách nghìn
+  ("1250,5", "26,25").
+
+**Phiếu đã in trước đây** vẫn giữ số sai. Mở lại phiếu trên XECA và in lại sẽ ra số đúng; dữ liệu đã lưu không sai.
+
+**Mẫu do người dùng tự tải lên** (nếu có, xem A.3 bước 2) không có định dạng số mới. Với mẫu đó, ô Giá in "45000": đúng giá trị nhưng
+thiếu dấu chấm, cho tới khi tải mẫu mới lên.
+
+### A.2. Thay đổi người dùng sẽ thấy
+
+**XECA Kho vận**
+- **Phiếu xuất kho:**
+  - khổ A4 ngang, bảng dùng hết chiều ngang trang;
+  - 15 dòng hàng vừa một trang mỗi liên;
+  - chân trang mọi trang: mã phiếu, tên liên và số trang đánh lại từ 1 trong từng liên, ví dụ "OUT.2612.0017 · Liên 1 · Trang 2".
+    **Chưa có tổng số trang của liên ("/2")**: mã tổng số trang của Excel chỉ cho tổng cả tệp, muốn có phải sửa thêm bộ in của lõi —
+    đang chờ quyết định (đặc tả Gói A mục 12);
+  - số lượng và tổng số lượng từ 1.000 có dấu chấm phân cách nghìn ("1.396", "3.037,5");
+  - phiếu lập trước bản này in lại cũng ra đúng mẫu mới (các ô in tính lại từ bản chụp lúc in);
+  - phiếu dài hơn sang trang thì lặp hàng tiêu đề bảng, và khối cuối phiếu (từ "Số tiền bằng chữ" tới tên người lập) luôn đi cùng
+    dòng Tổng và ít nhất 3 dòng hàng cuối, không còn trang chỉ có chữ ký (mục A.6);
+  - phông Tinos;
+  - bỏ cột "Mã vụ việc";
+  - họ tên và số điện thoại người nhận in thành hai dòng, số điện thoại ở dạng đã chuẩn hoá;
+  - kho chưa khai mã số thuế thì để trống dòng mã số thuế, không in chữ "MST:";
+  - năm ô ký chia đều chiều ngang trang.
+- **Chặn in phiếu xuất kho khi điểm giao sai:**
+  - Điều kiện chặn: thiếu hoặc là giá trị giữ chỗ ở một trong các ô tên bưu điện, địa chỉ, họ tên người nhận, số điện thoại.
+  - Địa chỉ còn kiểm thêm đoạn đầu trước dấu phẩy đầu tiên, vì vậy "Không có, Hưng Bình, Vinh, Nghệ An" cũng bị chặn.
+  - Số điện thoại phải có 9 tới 11 chữ số sau khi chuẩn hoá và không được là một chữ số lặp lại.
+  - Thông báo nêu tên ô và giá trị đang có.
+- **Tờ khai gửi hàng:**
+  - số lượng và khối lượng in dấu phẩy thập phân, tối đa 3 chữ số thập phân, bỏ số 0 thừa; số lượng từ 1.000 có dấu chấm phân cách
+    nghìn ("1.396");
+  - chân trang mọi trang: số tờ khai, tên liên, số trang trong liên ("TK-KV1-261201-00001 · Liên 1 · Trang 1");
+  - giá trị giữ chỗ chỉ hiện cảnh báo, không chặn cấp số.
+- **Màn hình Kho trung chuyển:** không lưu được giá trị giữ chỗ hoặc số điện thoại sai định dạng ở phần thông tin tờ khai.
+- **Máy chủ thiếu phông chữ in:** XECA từ chối in và báo "Máy chủ thiếu phông chữ in chứng từ". Đồng thời gửi chuông trên trang web cho
+  các tài khoản có quyền `kv_manage` và tin Telegram tới nhóm XECA, tối đa một lần mỗi giờ.
+- **Thiết lập mới** `xeca-khovan.print.invalid_values`: danh sách giá trị giữ chỗ, phân cách bằng dấu `|`. Mặc định là
+  `Không có|Không|0|N/A|-|.`.
+
+**Lilog BTCOM, gói 2.0.0**
+- **Màn hình Tạo yêu cầu XECA, chặng 2:**
+  - chọn phiếu xuất kho thì hiện người nhận sẽ gửi XECA cùng lỗi hoặc cảnh báo;
+  - Vận hành BTCOM nhập đè được họ tên và số điện thoại ngay trên màn hình;
+  - giá trị nhập đè chỉ ghi vào vận đơn, không sửa danh mục khách hàng, và được ghi vào lịch sử vận đơn.
+- **Thiết lập mới:**
+  - `integ.xeca.invalid_values`, cùng mặc định với phía XECA;
+  - `integ.xeca.block_invalid_drop`, mặc định tắt: dữ liệu sai vẫn tạo lệnh, chỉ hiện cảnh báo.
+- **Dữ liệu gửi XECA** có thêm `drop_point.contact_name` và `drop_point.contact_phone`; vẫn gửi `drop_point.contact` như cũ.
+
+### A.3. Trình tự bắt buộc
+
+1. **Phát hành XECA Kho vận trước.**
+   - Bản này nhận cả dữ liệu cũ (`contact`) lẫn dữ liệu mới.
+   - XECA bản cũ **từ chối cả yêu cầu** có `contact_name` / `contact_phone`, vì vậy gói 2.0.0 không được lên trước.
+   - Ảnh phải dựng từ `Dockerfile` của bản này: ảnh mới cài `fontconfig` và phông Tinos.
+   - Kiểm trong vùng chứa đang chạy: `fc-list Tinos` phải trả đủ 4 kiểu Regular, Bold, Italic, Bold Italic.
+2. **Kiểm mẫu in trước khi phát hành** (truy vấn chỉ đọc trên cơ sở dữ liệu XECA):
+   ```sql
+   SELECT category, template, updated_at FROM res_printable WHERE category IN ('xk.printable.px', 'xk.printable.tokhai');
+   ```
+   - Nếu `template` là `modules/xeca-khovan/print-templates/...xlsx`: không phải làm gì, mẫu mới tự có hiệu lực.
+   - Nếu `template` là đường dẫn khác (người dùng đã tải mẫu khác lên): sau phát hành, vào *Cài đặt hệ thống → Mẫu In*, tải lên
+     `phieu-xuat-kho.xlsx` và `to-khai-gui-hang.xlsx` của bản này.
+3. **Phát hành gói `@liberico-ai/integ-xeca` 2.0.0** trên Lilog BTCOM theo quy trình phát hành của gói (README của gói).
+   - `install()` tự tạo hai thiết lập.
+   - Để `integ.xeca.block_invalid_drop` tắt.
+4. **Bật chặn sau:** khi BTCOM sửa xong danh mục khách hàng theo bản kê ở gói G việc 5, mới đặt `integ.xeca.block_invalid_drop = true`.
+
+Các đợt sau đánh số 2.1.0 (đợt 2) và 2.2.0 (đợt 3), giữ cùng thứ tự: XECA Kho vận trước, gói sau. Cách đánh số này khác bảng mục 14
+của tài liệu yêu cầu (1.1.0, 1.2.0, 1.3.0): thêm trường vào dữ liệu gửi là thay đổi major theo quy tắc phiên bản trong README của gói.
+
+### A.4. Kiểm sau phát hành
+
+- **Phiếu OUT.2611.3944:** in lại trên XECA. Khi điểm giao chưa sửa, đúng 2 lỗi phải hiện: địa chỉ "Không có" và số điện thoại
+  "0000000000". Sửa điểm giao trên Lilog rồi in lại thì in được.
+- **Ô tiền:** chọn một phiếu có đơn giá dưới 1.000.000 đồng; ô Giá, Tiền và Tổng tiền phải có dấu chấm phân cách nghìn và khớp số
+  tiền bằng chữ.
+- **Phông:** chạy `pdffonts` trên tệp PDF tải về; chỉ được có các phông Tinos, nhúng (cột `emb` là `yes`).
+- **Khối chữ ký:** in một phiếu từ 16 dòng hàng trở lên; trang cuối mỗi liên phải có ít nhất 3 dòng hàng, dòng Tổng và đủ khối chữ ký.
+  Mẫu phiếu xuất kho mặc định phải có tuỳ chọn (truy vấn chỉ đọc):
+  ```sql
+  SELECT category, read_options FROM res_printable WHERE category = 'xk.printable.px';
+  ```
+  Kết quả mong đợi với mẫu mặc định: `{"keep_footer":{"lines":"A13","last_row":23,"min_lines":3}}`. Mẫu người dùng tự tải lên giữ
+  nguyên `read_options` cũ (không bật).
+- **Phía Lilog:** tạo thử một lệnh chặng 2 từ phiếu xuất kho có người nhận đầy đủ. XECA phải nhận đủ `contact_name` và `contact_phone`.
+
+### A.5. Cách quay lui
+
+1. **Quay lui gói trước:** từ 2.0.0 về 1.0.0. XECA bản mới vẫn nhận dữ liệu của gói 1.0.0. Hai thiết lập mới để lại, không ảnh hưởng.
+2. **Sau đó quay lui XECA Kho vận** về ảnh trước. Thứ tự này bắt buộc, vì XECA cũ từ chối dữ liệu của gói 2.0.0.
+3. **Mẫu in:** nếu đã tải tay mẫu mới ở A.3 bước 2, tải lại mẫu cũ. Mẫu mặc định đi theo ảnh nên tự về bản cũ.
+4. **Phiếu in bằng bản cũ** lại in sai ô tiền như mục A.1.
+5. **Bộ in của lõi** về bản cũ cùng ảnh. Khoá `keep_footer` còn lại trong `read_options` của mẫu phiếu xuất kho không gây lỗi: bộ in
+   cũ bỏ qua khoá lạ, phiếu dài in như trước (có thể có trang chỉ còn tên người lập).
+
+### A.6. Thay đổi ngoài `modules/xeca-khovan`: bộ in của lõi
+
+| Mục | Nội dung |
+|---|---|
+| Tệp | `core/db/models/excel-worker.js` (bộ in dùng chung của mọi mẫu in Aspose) |
+| Số dòng đổi | **thêm 15 dòng, không sửa hay xoá dòng nào** (một dòng gọi sau bước tự co giãn chiều cao hàng, một hàm `keepFooter` kèm chú thích) |
+| Lý do | Phiếu xuất kho từ 16 dòng hàng: ngắt trang tự động có thể để trang cuối chỉ còn chữ ký hoặc tên người lập. Mẫu in tự nó không làm được việc "giữ một nhóm hàng cùng trang"; bộ in là nơi duy nhất biết số dòng sau khi điền dữ liệu (quyết định 01/12/2026) |
+| Cách bật | Tuỳ chọn khai trong mẫu in: `read_options.keep_footer = {lines: ô dòng hàng đầu tiên, last_row: hàng cuối của khối cuối phiếu, min_lines: 3}`. **Mặc định tắt**: mẫu không có khoá này chạy y như cũ |
+| Mẫu đang bật | Chỉ mẫu phiếu xuất kho mặc định của XECA (`print-templates/phieu-xuat-kho.js` `READ_OPTIONS`, `install()` ghi vào `res_printable.read_options`) |
+| Hành vi khi bật | Sau khi điền dữ liệu, lấy vị trí ngắt trang Aspose tính; nếu một điểm ngắt rơi vào khối "3 dòng hàng cuối → dòng Tổng → khối cuối phiếu" thì đặt ngắt trang tay ngay trước 3 dòng hàng cuối. Không đổi chiều cao, nội dung hay tỉ lệ in |
+| Chứng minh không đổi khi tắt | Cùng dữ liệu, bộ in cũ (bản đã commit) và bộ in mới với `read_options` rỗng: phiếu xuất kho 17 và 40 dòng, tờ khai gửi hàng — số trang và chữ từng trang (`pdftotext`) giống hệt. Kiểm thử tự động: mẫu không bật tuỳ chọn không có ngắt tay, 17 dòng vẫn để khối chữ ký bị cắt sang trang sau như trước |
+| Kiểm thử khi bật | In thật trong vùng chứa 16, 17, 20, 33, 40 dòng: mỗi liên, trang chứa khối cuối phiếu có dòng Tổng và ≥ 3 dòng hàng; số trang PDF khớp vùng trang |
+| Đưa ngược về Lilog gốc | Thay đổi độc lập, chỉ thêm; có thể gửi PR cho `upstream` nếu Lilog muốn dùng |
+
+### A.7. Câu hỏi cho đội quản trị Lilog
+
+**Trên Lilog BTCOM chính thức, vận đơn (`tp.order`) có bắt buộc số điện thoại người nhận (`receiver_phone`) không?**
+
+- **Bộ giả lập:** bản Lilog dùng để thử ở máy đánh dấu `receiver_phone` là bắt buộc, nên không lưu được vận đơn thiếu số điện thoại.
+- **Tài liệu yêu cầu** (mục 2.5) lại ghi "Số điện thoại để trống vẫn tạo được lệnh".
+
+Câu trả lời quyết định hai việc:
+- **Ai báo lỗi thiếu số điện thoại:** kiểm tra của gói 2.0.0, hay Lilog từ chối trước khi tới kiểm tra đó.
+- **Nguồn của "0000000000":** nếu Lilog chính thức bắt buộc ô này, nhiều khả năng người dùng gõ "0000000000" để vượt qua. Khi đó cần
+  nhắc BTCOM không làm vậy nữa, và dữ liệu cũ dạng này sẽ bị chặn khi bật `integ.xeca.block_invalid_drop`.
