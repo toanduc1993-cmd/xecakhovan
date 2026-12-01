@@ -267,6 +267,8 @@ Múi giờ: trong pod `xeca-khovan`, `node -e "console.log(new Date().toString()
 1. Đưa máy chủ về ảnh trước: `deploy/gcp/deploy.sh --rollback`.
 2. **Không cần hoàn tác cấu trúc bảng.** Bảng tổng hợp mới chỉ thêm cột và đổi bên rỗng thành chuỗi rỗng; mã cũ đọc được (`SELECT *`, so `COALESCE(party, '')`). Hai chỉ mục mới không ảnh hưởng mã cũ. Mã cũ vẫn làm mới bảng tổng hợp bằng lệnh thường (chặn người đọc vài giây mỗi đêm như trước).
 3. **Gỡ quyền `kv_statement_partner` khỏi vai trò "XECA - Vận hành đối tác"** trên màn hình Vai trò. Mã cũ chỉ bổ sung quyền, không gỡ; nếu để nguyên thì với mã cũ (không lọc theo bên) Vận hành đối tác thấy bảng kê và đơn giá của **mọi** đối tác.
+   Kiểm cả các vai trò khác bằng truy vấn (Q1) của ghi chú phát hành đợt 1, mục Q.3. "XECA - Quản trị" / "XECA - Hỗ trợ" từng bị thêm quyền này do lỗi chuyển
+   `kv_manage` (sửa trong đợt 1, `SPEC-xeca-khovan-v1.md` §8b.5): bản đợt 1 đã gỡ, ảnh cũ không thêm lại. Gỡ xong, buộc tài khoản liên quan đăng nhập lại (mục Q.5).
 4. Dòng bảng kê trạng thái "Tạm tính" (`provisional`): mã cũ không biết trạng thái này (hiện chữ `provisional`, không chốt được) và ngày 01 không chuyển chúng thành Nháp. Xoá chúng: `DELETE FROM kv_statement WHERE status = 'provisional'`. Đây là số liệu dẫn xuất, không có phản hồi gắn kèm (phản hồi chỉ gắn bảng kê đã chốt), mã cũ sẽ lập lại Nháp ngày 01. Là thao tác ghi trên môi trường chính thức nên cần người có thẩm quyền duyệt khi làm.
 5. Nếu việc lập Nháp của kỳ trước bị lỡ trong lúc chạy mã cũ: Đối soát gọi lại sau khi phát hành lại bản mới (bản mới tự bù).
 

@@ -11,7 +11,7 @@ const worker = require('./worker');
 const {KvError} = require('./lib/errors');
 const {ValidationError} = require('./lib/validators');
 const sm = require('./lib/state-machine');
-const {ensureRoles, migrateLegacyGrants, legacyRolesInUse} = require('./lib/roles');
+const {syncRoles, legacyRolesInUse} = require('./lib/roles');
 const contact = require('./lib/contact');
 const driverEvents = require('./lib/driver-events');
 // Phông chứng từ phục vụ cho trang in biên bản chênh lệch (views/bbcl.pug) — chỉ các tệp này (YCBS-03 gói A).
@@ -87,13 +87,18 @@ root.install = async function(db){
     await ensureTemplate(db, {category: px.PRINT_CATEGORY, name: 'XECA - Phiếu xuất kho (03 liên)',
         description: 'In ở b17 theo mẫu PX của đối tác', tpl: require('./print-templates/phieu-xuat-kho')});
     await billing.ensureDefaultTariffs(db.pool);
-    // Quyền theo bước (ADR XK-0009): chuyển quyền cũ trên mọi role TRƯỚC, rồi tạo/bổ sung role mặc định (SPEC §8b).
-    for (const r of await migrateLegacyGrants(db.pool)){
+    // Quyền theo bước (ADR XK-0009): chuyển quyền cũ trên mọi role TRƯỚC, rồi tạo/bổ sung role mặc định (SPEC §8b.5) —
+    // một giao dịch; kv_manage chỉ chuyển ở lần đầu của mỗi cơ sở dữ liệu; lần đó gỡ quyền thừa của Quản trị / Hỗ trợ.
+    const roles = await syncRoles(db.pool);
+    for (const r of roles.migrated){
         db.app.logger.info({role: r.name, from: r.from, to: r.to}, 'xeca-khovan: chuyển quyền cũ sang quyền theo bước');
     }
-    const created = await ensureRoles(db.pool);
-    for (const r of created.filter(x => x.status !== 'exists')){
+    for (const r of roles.roles.filter(x => x.status !== 'exists')){
         db.app.logger.info({role: r.name, status: r.status}, 'xeca-khovan: role mặc định');
+    }
+    for (const r of roles.cleaned){
+        db.app.logger.warn({role: r.name, removed: r.dropped},
+            'xeca-khovan: gỡ quyền thừa do lỗi chuyển kv_manage lặp lại mỗi lần khởi động (chạy một lần)');
     }
     for (const r of await legacyRolesInUse(db.pool)){
         db.app.logger.warn({role: r.name, users: r.users},
