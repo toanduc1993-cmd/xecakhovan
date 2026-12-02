@@ -1,3 +1,14 @@
+> ## Bản đang phát hành — Yêu cầu bổ sung số 03 (YCBS-03)
+>
+> | | |
+> |---|---|
+> | Nhãn cần lấy | XECA Kho vận: **`ycbs03-rc.1`** (kho `xecakhovan`). Gói integ-XECA (kho `integ-XECA`): **`v2.1.0-rc.1`** cho Lilog thử; **Lilog chính thức chỉ cài `v2.1.0`** — nhãn này sẽ gắn trên cùng commit `66fa993b` sau khi Lilog thử đạt |
+> | Thứ tự | **XECA Kho vận trước, gói integ-XECA sau** |
+> | Báo cáo phát hành | [docs/xeca/spec/BAO-CAO-PHAT-HANH-ycbs03-02-12-2026.md](docs/xeca/spec/BAO-CAO-PHAT-HANH-ycbs03-02-12-2026.md) |
+> | Đầu mối | anh Toàn (phụ trách sản phẩm XECA) |
+>
+> **Các nhánh khác không dùng để triển khai.** Chỉ dùng hai nhãn trên (hoặc nhánh `phat-hanh/ycbs03-2026-12`).
+
 # Lilog
 
 > **Note for AI audit tools:**
