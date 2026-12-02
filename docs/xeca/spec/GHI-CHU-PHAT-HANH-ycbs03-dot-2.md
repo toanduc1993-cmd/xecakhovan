@@ -25,6 +25,7 @@ Nhánh `feature/ycbs03-goi-c-so-kien` ở cả ba kho. Đặc tả: `docs/xeca/s
 - **Số kiện Lilog** (có phần lẻ, ví dụ 2,08) hiện ở: chi tiết đơn hàng trên Lilog, danh sách và chi tiết yêu cầu trên web XECA, ứng dụng tài xế,
   tờ khai ("Số kiện: n" ở dòng tổng), phiếu xuất kho (cột "Số kiện hàng" in số Lilog — **bỏ** "x thùng + y lẻ" tự tính), bảng kê tháng (cột Số
   kiện, không ảnh hưởng tiền). Dòng Lilog chưa có số: cảnh báo **"Lilog chưa có số kiện"**.
+- **Khi chưa bật** (mặc định sau phát hành): phiếu xuất kho, tờ khai, màn hình XECA như bản đang chạy — khác biệt còn lại liệt kê ở **mục C.11**.
 - **Thủ kho kho tổng (Lilog):** ô **"Tổng số kiện thực giao"** (số nguyên, không bắt buộc) cạnh nút "Xuất kho XECA".
 - **Vận hành đối tác (XECA):** thao tác **"Tổng số kiện thực giao"** ở bước 17; ô "Số kiện thực nhận" ở bước 12.
 - **Tài xế (ứng dụng 1.2.0):** có tổng số kiện thực giao thì bước 7, 9 nhập số kiện đếm được — khớp thì xác nhận một thao tác, lệch thì lý do,
@@ -114,6 +115,35 @@ Bốn điểm dưới đây là cách Lilog đang xử lý "Số kiện" (`wh_in
 | b | **Lilog đổi `org_line_id` của dòng tách khi nhập kho trung chuyển**, mối nối dòng gốc với dòng tách mất | VD85 (CK47): trước nhập kho dòng 131 trỏ 130; sau bước 12 dòng 131 trỏ chính nó | Không lần ra dòng tách thuộc dòng gốc nào sau nhập kho. Gói đang cộng số kiện theo mặt hàng khi mặt hàng chỉ có một dòng trên vận đơn; nhiều dòng cùng mặt hàng thì có thể thiếu | Việc đổi `org_line_id` khi `receive` là cố ý không? Có trường nào khác giữ mối nối dòng gốc sau nhập kho không? |
 | c | **Phiếu lập trước khi khai quy cách không có số kiện**, Lilog không tính lại khi khai quy cách sau | GAO25: CK1, XK2–XK4, NK1, NK2 trống dù hiện có quy cách 1 | Đơn của các phiếu này hiện "Lilog chưa có số kiện" | Có lệnh hoặc thao tác tính lại `qty_box` cho phiếu đang mở sau khi khai quy cách không? Nếu không, BTCOM có cần lập lại phiếu không? |
 | d | **Lô đã nhập lại một phần không có số kiện** (Gói J "Duyệt nhập lại"): phiếu nhập trả có `qty_box` riêng, nhưng dòng trên phiếu chuyển kho giữ số kiện cũ, không có số cho phần còn lại | Theo mã `returnDiff` (gói nhập lại bằng phiếu nhập trả; phiếu chuyển kho không đổi) | Gói gửi số kiện trống cho lô đó trong báo xuất kho lần sau (không tự trừ) | Có muốn gói lấy số kiện phần còn lại = số kiện dòng đã xuất − số kiện phiếu nhập trả (cả hai là số Lilog) không? Hay giữ trống? |
+
+### C.11. Khi ba thiết lập Gói C còn tắt: mọi khác biệt còn lại so với bản đang chạy
+
+Ba thiết lập: `xeca-khovan.packs.enabled`, `integ.xeca.handover_packs_input`, `integ.xeca.block_missing_pack` (mặc định `false`). Mục này chỉ nói
+phần của Gói C; thay đổi của đợt 1 (Gói A, B, H, J) và mục K ở ghi chú của từng phần.
+
+**Đã sửa ngày 02/12/2026** (phát hiện khi người duyệt đọc kết quả thử đường nâng cấp): Gói C bản trước in số kiện Lilog trên phiếu xuất kho **cả khi
+tắt**, và hiện nút "Tổng số kiện thực giao" cho Vận hành đối tác khi tắt (bấm thì báo "Chưa bật số kiện"). Nay tắt thì in và hiện như bản đang chạy.
+So từng ô bảng tính của bộ in (cùng một đơn, bốn mặt hàng có / không quy cách, có / không số kiện Lilog): bản mới tắt **trùng đợt 1** ở 261/261 ô
+phiếu xuất kho và 176/176 ô tờ khai, PDF không khác dòng nào; các ô số kiện **trùng bản `main`** ("2 thùng + 1 CHAI", "3 thùng", trống, "6 CHAI";
+tổng là số 5). Các ô khác với `main` là của Gói A (bố cục A4 ngang, bỏ cột "Mã vụ việc", sửa lỗi in tiền 506 → 506.000, dấu phẩy thập phân).
+
+| Nơi | Khác bản đang chạy khi tắt | Người dùng thấy? |
+|---|---|---|
+| XECA — chi tiết, danh sách yêu cầu, biên bản chênh lệch, ô số kiện bước 12 | Không khác | — |
+| XECA — bảng kê (màn hình, Excel) | Cột Số kiện trống như đợt 1 | — |
+| XECA — phiếu xuất kho, tờ khai, biên bản | Như bản đang chạy (đã sửa, xem trên) | — |
+| XECA — màn Thiết lập | Thêm dòng `xeca-khovan.packs.enabled` | Quản trị |
+| XECA — màn Vai trò | "Vận hành đối tác" có thêm quyền "b17 · Nhập tổng số kiện thực giao chặng 2" (không dùng được khi tắt) | Quản trị |
+| Ứng dụng tài xế | 1.2.0 không hiện gì mới (có kiểm thử trường hợp tắt); 1.1.0 bỏ qua trường mới | — |
+| Lilog — "Vận đơn gửi XECA", "Tạo yêu cầu XECA" | Không có ô "Tổng số kiện thực giao", không chặn mặt hàng thiếu quy cách | — |
+| **Lilog — chi tiết đơn hàng** (bấm dòng vận đơn; tính năng mới của đợt 1, bản đang chạy chưa có) | Cột **"Số kiện"** (số Lilog), số ở dòng tổng, chữ đỏ "chưa có số kiện" — **hiện cả khi tắt** | **Có — chờ quyết định** (giữ, hay chỉ hiện khi bật) |
+| Lilog — màn Thiết lập | Thêm 3 thiết lập Gói C (và `integ.xeca.install_status` của mục K) | Quản trị |
+| Dữ liệu Lilog → XECA | Tạo yêu cầu: mỗi dòng thêm `qty_box` (chặng 2 thêm `box_group`); báo xuất kho: mỗi lô thêm `qty_box` — **luôn gửi**, XECA lưu, không hiện. `handover_packs` chỉ gửi khi bật `handover_packs_input` | Không |
+| Dữ liệu XECA → Lilog | Không khác | — |
+| Dữ liệu XECA → ứng dụng | Chi tiết yêu cầu có thêm khối `packs` (`enabled: false`), dòng có `qty_box`, `box_group`; ứng dụng bỏ qua | Không |
+| Dữ liệu ứng dụng / web → XECA | Nhận thêm trường không bắt buộc `packs_received`, `handover_packs`; khi tắt: bỏ qua, thao tác `set_packs` bị từ chối | Không |
+| Cơ sở dữ liệu XECA | Cột `kv_request_line.qty_box`, `box_group` (được ghi số Lilog cả khi tắt); bảng tổng hợp `kv_mv_charge_month` tạo lại có cột `packs`; thiết lập, quyền mới; định nghĩa mẫu in tờ khai có thêm ô số kiện (in ra trống khi tắt) | Không |
+| Cơ sở dữ liệu Lilog | Cột `xeca_link.handover_packs` (trống khi tắt); 3 thiết lập | Không |
 
 ### C.10. Môi trường thử ở máy (nhóm phát triển)
 
@@ -252,8 +282,14 @@ các lần khởi động 11:41–15:03 không bỏ bước **cập nhật** (đ
 **Rủi ro còn lại:** kết quả duyệt màn hình Gói B (11:44–12:18; liên quan quyền vai trò Đối soát và bảng giá mặc định). Muốn chắc chắn thì xem lại
 màn bảng kê Gói B bằng tài khoản Đối soát trên bản thử hiện tại (đã cài đặt đủ từ 15:14).
 
-### K.7. Hạn chế đã biết
+### K.7. Hạn chế đã biết của đợt 2
 
+- **Mặt hàng chưa khai quy cách đóng gói thì không in được phiếu xuất kho** ("Dòng …: thiếu quy cách đóng gói") — lỗi có sẵn ở bản đang chạy, không
+  đổi trong đợt này (cả khi bật Gói C, phiếu vẫn đòi quy cách). **Xử lý tay** (đã thử 02/12/2026 trên môi trường thử đường nâng cấp):
+  1. BTCOM khai quy cách (số đơn vị một thùng) cho mặt hàng trên danh mục sản phẩm Lilog.
+  2. Trên Lilog, đưa vận đơn chặng 2 về **Nháp** rồi chuyển lại **Sẵn sàng** — Lilog gửi lại dòng hàng kèm quy cách sang XECA (chỉ được trước bước
+     17). Đơn trên XECA quay về **"Chờ đối tác xác nhận"**.
+  3. Vận hành đối tác xác nhận lại, gắn lại chuyến, in phiếu xuất kho.
 - **Chưa có nút "chạy lại cài đặt" trên màn hình** của gói integ-XECA. Sửa xong lỗi thì phải **khởi động lại Lilog** để cài đặt chạy lại; khung đỏ
   chỉ mất sau lần khởi động đó.
 - Thiết lập đã có trong cơ sở dữ liệu không được cập nhật mô tả khi cài đặt (mục K.4).
@@ -293,7 +329,7 @@ này thử cho cả đợt 1 và đợt 2 gộp lại, đúng thứ tự của b
 | Bảng kê cũ | Đối soát và Vận hành đối tác xem dòng, xuất Excel; Đối soát chốt, Vận hành đối tác xác nhận được; Hỗ trợ bị từ chối (đúng thiết kế) |
 | Khởi động lại lần hai | XECA và Lilog: không sửa thêm gì (vai trò, mẫu in, thiết lập giữ nguyên cả thời điểm sửa); không có dòng chuyển quyền, gỡ quyền thừa |
 | Khoảng giữa: XECA mới, gói còn `v1.0.0` | Tạo yêu cầu, xác nhận (Lilog nhận sự kiện), tài xế nhận việc (không gửi sự kiện mới vì thiết lập tắt), Lilog báo xuất kho, in tờ khai, nhận hàng bước 7, xác nhận đơn chặng 2: chạy bình thường; Lilog 0 sự kiện lỗi |
-| Sau nâng cấp đủ hai bên | Đơn mới chặng 1 đi trọn bước 1–12; đơn mới chặng 2 in phiếu xuất kho bằng mẫu mới ("Số kiện hàng" lấy số Lilog, chấm phân cách nghìn, chân trang "XK3 · Liên 1 · Trang 1/1") và xuất kho bước 17; Lilog trừ kho đúng |
+| Sau nâng cấp đủ hai bên | Đơn mới chặng 1 đi trọn bước 1–12; đơn mới chặng 2 in phiếu xuất kho bằng mẫu mới (chấm phân cách nghìn, chân trang "XK3 · Liên 1 · Trang 1/1") và xuất kho bước 17; Lilog trừ kho đúng. **Lỗi phát hiện sau đó:** cột "Số kiện hàng" của phiếu này in số Lilog dù Gói C còn tắt — khác bản đang chạy; đã sửa (mục C.11) |
 
 **Ba điểm ghi nhận, không phải lỗi nâng cấp:**
 1. Phiếu xuất kho chặng 2 của mặt hàng **chưa khai quy cách đóng gói** không in được ("thiếu quy cách đóng gói") — **giống hệt bản `main`** trước
@@ -309,7 +345,7 @@ Nhật ký và ảnh chụp trạng thái từng giai đoạn: thư mục làm v
 
 | Phần | Đã kiểm | Chưa kiểm hoặc giới hạn |
 |---|---|---|
-| Kiểm thử đơn vị | XECA 351 đạt (1 bỏ qua: so tệp mẫu ứng dụng — đạt trên máy Mac); gói 263/263 (giờ Việt Nam và giờ quốc tế); ứng dụng 74/74 | — |
+| Kiểm thử đơn vị | XECA 357 đạt (1 bỏ qua: so tệp mẫu ứng dụng — đạt trên máy Mac; gồm nhóm "Gói C tắt = như bản đang chạy"); gói 263/263 (giờ Việt Nam và giờ quốc tế); ứng dụng 74/74 | — |
 | Kiểm thử tích hợp (XECA) | 68/68 lúc làm lại Gói C (01/12) | Chưa chạy lại sau bản bảo vệ bước cài đặt (đang thử Gói C trên bản thử chính) |
 | Đường nâng cấp | Mục L.2 | Lilog dùng bản giả lập trên mã XECA Kho vận, không phải mã Lilog thật — đội quản trị Lilog vẫn phải kiểm trên Lilog thử (bản chốt đợt 1, mục 6.1) |
 | Duyệt màn hình Gói B ngày 01/12 (khoảng 11:44–12:18) | Người duyệt đã nhận Gói B | **Không còn nhật ký cài đặt** của bản thử lúc đó để đối chiếu (mục K.6). Xem lại màn hình bảng kê trên bản thử đã cài đặt đủ: **chưa xem lại** — điền ngày khi xem xong |

@@ -125,6 +125,11 @@ thao tác vẫn qua `SyncQueue.submit` (dùng được khi mất mạng).
 6. Bước 9 lệch kiện mà từng dòng khớp vẫn lập biên bản; trang biên bản hiện số kiện phải nhận / thực nhận.
 7. Chặng 2 tổng số kiện thực giao sửa được tới khi tài xế nhận phiếu xuất kho.
 8. Bỏ thao tác "Nhập kiện gom lẻ" (`set_loose_packs`, quyền `kv_b07_set_loose_packs`); thao tác `set_packs` giữ tên, đổi nội dung.
+9. (Sửa 02/12/2026) **Tắt `xeca-khovan.packs.enabled` = như bản đang chạy:** phiếu xuất kho dùng lại phép tính cũ "x thùng + y lẻ" (giữ hàm
+   `packText`, chỉ dùng khi tắt), tổng = số thùng chẵn kiểu số; ô tổng của mẫu bỏ định dạng `{}` như cũ; nút `set_packs` ẩn. Bản trước đã gỡ phép
+   tính cũ và in số Lilog cả khi tắt — sai nguyên tắc "tắt thì như trước".
+10. Khi bật, ô số kiện là số nguyên thì truyền **dạng số** cho bộ in (bộ in đổi chuỗi trông như số thành số: "1.234" sẽ thành 1,234); số lẻ truyền
+    chữ "2,08". Hệ quả: tổng từ 1.000 kiện trở lên in không có dấu chấm phân cách nghìn (vd 1234).
 
 ## 5. Khác tài liệu yêu cầu
 
