@@ -51,7 +51,7 @@ các sự kiện mới của XECA và làm kẹt các sự kiện sau của cùn
 1. Đội xác nhận trên Lilog thật mọi hàm Lilog mà gói gọi (mục 4C, việc C7, C8) và kiểm trên Lilog thử 27 việc ở bảng 4B.1; phía XECA gắn nhãn `v2.1.0`.
 2. Ba truy vấn chỉ đọc của Gói B, gán tài khoản đối tác / BTCOM, truy vấn quyền Q1–Q3, kiểm mẫu in đang dùng, ghép nhóm Telegram (4A, việc A1–A6).
 3. Báo Đối soát không chốt kỳ 11/2026; Ban sản phẩm báo trước đối tác và BTCOM rằng tiền kỳ 11 sẽ đổi (A7, A8).
-4. Lệnh chuyển đổi lượt phí: **chạy thử, gửi anh Toàn (Giám đốc XECA) tổng tiền kỳ 11 trước và sau theo từng bên, chỉ ghi thật khi được đồng ý** (A12–A13).
+4. Lệnh chuyển đổi lượt phí: **chạy thử, gửi anh Toàn (phụ trách sản phẩm XECA) tổng tiền kỳ 11 trước và sau theo từng bên, chỉ ghi thật khi được đồng ý** (A12–A13).
 
 **Không nằm trong bản này:**
 - **Ứng dụng tài xế 1.2.0** (nhánh `dot-2/ycbs03` của `App-drive`, chỉ để sao lưu). Máy chủ mới dùng với **ứng dụng 1.1.0 đang chạy**; phiên bản
@@ -264,8 +264,8 @@ Mỗi việc có số; cột "Tra" chỉ tệp và mục có câu lệnh, truy v
 | A9 | Phát hành **ngoài giờ (trước 07:00 hoặc sau 19:00)** từ nhãn `ycbs03-rc.1` bằng `deploy/gcp/deploy.sh`: dựng ảnh → chạy thử đồng bộ bảng → so kết quả → trả lời `y` → cập nhật ứng dụng | Sau A1–A8 | Kết quả chạy thử **đúng các dòng** ở Ghi chú đợt 1 mục B.4 cộng Ghi chú đợt 2 mục C.4 (thêm `kv_charge.voids`, `kv_request_line.qty_box`, `box_group`; tạo lại `kv_mv_charge_month`; chỉ mục) và "Không có lệnh nào làm mất dữ liệu". Có `DROP COLUMN` hay lệnh lạ: **dừng** | [deploy/gcp/README.md](../../../deploy/gcp/README.md) |
 | A10 | Đọc nhật ký vùng chứa mới: sáu dòng "xeca-khovan cài đặt: xong bước", "hoàn tất", rồi mới "server listening"; mỗi vai trò có quyền thừa ở Q1 có đúng một dòng cảnh báo "gỡ quyền thừa…" | Ngay sau A9 | Đủ | Ghi chú đợt 2 mục K.5; Ghi chú đợt 1 mục Q.6 |
 | A11 | Trong vùng chứa: `fc-list Tinos` | Sau A9 | Đủ Regular, Bold, Italic, Bold Italic | Ghi chú đợt 1 mục A.3 bước 1 |
-| A12 | **Chạy thử** lệnh chuyển đổi: `deploy/gcp/setup-job.sh 'node modules/xeca-khovan/scripts/ycbs03-convert-charges.js'`. **Gửi anh Toàn (Giám đốc XECA) tổng tiền kỳ 11 trước và sau theo từng bên** (toàn văn kết quả) | Ngay sau A9 | In "CHẠY THỬ — KHÔNG GHI", có bảng trước / sau | Ghi chú đợt 1 mục B.2 bước 5 |
-| A13 | **Chỉ khi anh Toàn (Giám đốc XECA) đồng ý bằng văn bản:** `deploy/gcp/setup-job.sh 'node modules/xeca-khovan/scripts/ycbs03-convert-charges.js --apply --yes'` | Sau khi có đồng ý | In "ĐÃ GHI", số lượt bằng bản chạy thử | Ghi chú đợt 1 mục B.2 bước 6 |
+| A12 | **Chạy thử** lệnh chuyển đổi: `deploy/gcp/setup-job.sh 'node modules/xeca-khovan/scripts/ycbs03-convert-charges.js'`. **Gửi anh Toàn (phụ trách sản phẩm XECA) tổng tiền kỳ 11 trước và sau theo từng bên** (toàn văn kết quả) | Ngay sau A9 | In "CHẠY THỬ — KHÔNG GHI", có bảng trước / sau | Ghi chú đợt 1 mục B.2 bước 5 |
+| A13 | **Chỉ khi anh Toàn (phụ trách sản phẩm XECA) đồng ý bằng văn bản:** `deploy/gcp/setup-job.sh 'node modules/xeca-khovan/scripts/ycbs03-convert-charges.js --apply --yes'` | Sau khi có đồng ý | In "ĐÃ GHI", số lượt bằng bản chạy thử | Ghi chú đợt 1 mục B.2 bước 6 |
 | A14 | Kiểm tổng tiền kỳ 11 của từng bên trên màn hình và cơ sở dữ liệu; báo Đối soát được chốt kỳ 11 | Sau A13 | Bằng cột "Sau" của A13 | Ghi chú đợt 1 mục B.5 |
 | A15 | Chạy lại Q1–Q3 | Sau A9 | Quản trị, Hỗ trợ không còn quyền thừa; Q3 có một dòng | Ghi chú đợt 1 mục Q.6 |
 | A16 | **Buộc đăng nhập lại:** xoá phiên web của các tài khoản ở Q2 (xem trước rồi xoá; lệnh chạy trên `redis-0`) | Sau khi **cả hai** bản sao máy chủ chạy bản mới | Người dùng phải đăng nhập lại | Ghi chú đợt 1 mục Q.5 |
