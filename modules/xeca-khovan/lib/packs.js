@@ -124,4 +124,8 @@ function view(req, lines, checkpoints, enabled){
     };
 }
 
-module.exports = {SETTING, MODES, REF_ACTION, MISSING_TEXT, fmt, summary, isOn, handoverOf, expectedFor, prepare, view};
+/** Thao tác chỉ có khi bật số kiện — tắt thì không hiện nút (màn hình như bản đang chạy). */
+const PACK_ONLY_ACTIONS = ['set_packs'];
+const visibleActions = (actions, enabled) => (enabled ? actions : actions.filter(a => !PACK_ONLY_ACTIONS.includes(a)));
+
+module.exports = {SETTING, MODES, REF_ACTION, MISSING_TEXT, PACK_ONLY_ACTIONS, fmt, summary, isOn, handoverOf, expectedFor, prepare, view, visibleActions};

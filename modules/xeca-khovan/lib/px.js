@@ -23,6 +23,24 @@ const vnd = n => String(money(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
  */
 const vndCell = n => (money(n) >= 1e9 ? vnd(n) : money(n));
 
+/**
+ * Số kiện khi TẮT xeca-khovan.packs.enabled — đúng như bản đang chạy (đợt 1): số lượng ÷ quy cách; lẻ ghi "x thùng + y <đơn vị>".
+ * Thiếu quy cách -> null. (Gói C bản đầu đã gỡ hàm này và in số Lilog cả khi tắt — sửa 02/12/2026.)
+ */
+function packText(qty, packSize, unit){
+    const q = Number(qty);
+    const p = Number(packSize);
+    if (!(p > 0)) return null;
+    const boxes = Math.floor(round3(q / p));
+    const rest = round3(q - boxes * p);
+    if (rest <= 0) return `${boxes} thùng`;
+    return boxes > 0 ? `${boxes} thùng + ${vnQty(rest)} ${unit || ''}`.trim() : `${vnQty(rest)} ${unit || ''}`.trim();
+}
+
+/**
+ * Ô số kiện Lilog khi BẬT: số nguyên ghi bằng số (bộ in đổi chuỗi trông như số thành số — "1.234" sẽ thành 1,234), số lẻ ghi chữ "2,08".
+ */
+const packsCell = n => (n == null || n === '' ? '' : (Number.isInteger(Math.round(Number(n) * 100) / 100) ? Math.round(Number(n)) : packs.fmt(n)));
 
 /**
  * Lỗi dữ liệu (chặn in — AC phiếu PX; YCBS-03 §2.2 mục 3): bốn ô bắt buộc của điểm giao không được trống, không được là giá trị
@@ -45,26 +63,38 @@ function missingFields(req, lines, opts = {}){
 /**
  * @param {{req, lines, hub, printedBy, at: Date, set: {i, n}}} p
  */
+/**
+ * @param {object} p {req, lines, hub, printedBy, at, set, packs_enabled}
+ *   packs_enabled (xeca-khovan.packs.enabled): bật -> cột "Số kiện hàng" và dòng tổng in số kiện Lilog (YCBS-03 Gói C);
+ *   tắt -> in đúng như bản đang chạy ("x thùng + y lẻ" theo quy cách; tổng = số thùng chẵn).
+ */
 function buildPx(p){
     const h = p.hub || {};
     const drop = p.req.drop_point || {};
     // YCBS-03 Gói C (quyết định 01/12/2026 lần 2): cột "Số kiện hàng" in số kiện Lilog gửi (qty_box), không tự tính "x thùng + y lẻ".
     // Chặng 2 nhiều lô một dòng phiếu: số in ở dòng lô đầu của dòng phiếu.
-    const pk = packs.view(p.req, p.lines, [], true);
+    const on = !!p.packs_enabled;
+    const pk = on ? packs.view(p.req, p.lines, [], true) : null;
+    const lilogLine = l => {
+        return pk.lines[l.id] === '' ? '' : packsCell(l.qty_box);
+    };
     const items = p.lines.map((l, i) => {
         const qty = round3(l.qty);
         const amount = money(qty * Number(l.unit_price));
         // Cột "Mã vụ việc" đã bỏ (quyết định 01/12/2026). qty / weight_kg in dạng chữ theo kiểu Việt Nam; ô in tính lại ở printData.
         return {
             index: i + 1, code: l.product_code, name: l.product_name, unit: l.unit || '', qty_value: qty, qty: vnQty(qty), qty_cell: qtyCell(qty),
-            packs: pk.lines[l.id] || '', weight_value: round3(l.weight), weight_kg: vnQty(l.weight), weight_cell: qtyCell(l.weight),
+            packs: on ? lilogLine(l) : (packText(qty, l.pack_size, l.unit) || ''), weight_value: round3(l.weight), weight_kg: vnQty(l.weight), weight_cell: qtyCell(l.weight),
             price: vnd(l.unit_price), amount: vnd(amount), price_cell: vndCell(l.unit_price), amount_cell: vndCell(amount),
             amount_value: amount, expired_date: vnDate(l.expired_date),
         };
     });
     const total = items.reduce((s, i) => s + i.amount_value, 0);
-    // Tổng số kiện = tổng số kiện Lilog các dòng; dòng nào Lilog chưa có số thì tổng để trống (không in số thiếu).
-    const totalPacks = pk.missing.length ? '' : pk.total_text;
+    // Bật: tổng số kiện = tổng số kiện Lilog các dòng; dòng nào Lilog chưa có số thì tổng để trống (không in số thiếu).
+    // Tắt: như bản đang chạy — cộng số thùng chẵn các dòng có quy cách.
+    const totalPacks = on
+        ? (pk.missing.length ? '' : packsCell(pk.total))
+        : items.reduce((s, i, k) => s + (Number(p.lines[k].pack_size) > 0 ? Math.floor(round3(i.qty_value / Number(p.lines[k].pack_size))) : 0), 0);
     const who = contact.splitContact(drop);
     const taxId = String(h.receiver_id_no || '').trim();
     return {
@@ -129,4 +159,4 @@ function copies(setText, no){
     return COPY_TEXT.map((t, i) => ({cell: COPY_CELL, text: setText ? `${t} · ${setText}` : t, name: sheetName(no, i + 1)}));
 }
 
-module.exports = {buildPx, printData, missingFields, vnNum, vnQty, vnd, vndCell, copies, PRINT_CATEGORY, COPY_CELL};
+module.exports = {buildPx, printData, missingFields, packText, packsCell, vnNum, vnQty, vnd, vndCell, copies, PRINT_CATEGORY, COPY_CELL};
