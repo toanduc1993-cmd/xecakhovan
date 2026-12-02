@@ -12,6 +12,7 @@ const {KvError} = require('./lib/errors');
 const {ValidationError} = require('./lib/validators');
 const sm = require('./lib/state-machine');
 const {syncRoles, legacyRolesInUse} = require('./lib/roles');
+const {runSteps, holdPortUntil} = require('./lib/install-steps');
 const contact = require('./lib/contact');
 const driverEvents = require('./lib/driver-events');
 const shortage = require('./lib/shortage');
@@ -82,8 +83,9 @@ root.install = async function(db){
             _value: 'false'},
         // YCBS-03 Gói J: báo Lilog khi tài xế XECA báo thiếu ở bước 7. Đặt GIỐNG integ.xeca.pickup_shortage_mode của Lilog.
         {id: shortage.SETTING, name: 'Báo Lilog khi tài xế XECA báo thiếu ở bước 7',
-            description: 'off (mặc định) = không gửi; approve = gửi, Lilog chờ thủ kho duyệt (cảnh báo sau 15 phút); auto = gửi, Lilog tự nhập lại ' +
-                '(cảnh báo sau 5 phút). Chỉ bật sau khi Lilog đã cài gói integ-xeca nhận được sự kiện transport_request.pickup_shortage',
+            // Dưới 200 ký tự; giải thích đầy đủ ở HDSD_Admin_XECA_KhoVan.md mục 15.
+            description: 'off (mặc định) = không gửi; approve = gửi, thủ kho Lilog duyệt; auto = gửi, Lilog tự nhập lại. ' +
+                'Đặt giống integ.xeca.pickup_shortage_mode của Lilog. Chi tiết: Hướng dẫn quản trị, mục 15',
             _value: 'off'},
         // YCBS-03 Gói C: số kiện lấy từ Lilog (lib/packs.js) — hiện số kiện, xác nhận nhanh theo kiện ở b7 / b9, ô số kiện ở b12 / b18.
         {id: packs.SETTING, name: 'Số kiện (lấy từ Lilog) và xác nhận nhanh theo kiện',
@@ -92,14 +94,25 @@ root.install = async function(db){
                 'nhập tổng ở b17; ô số kiện ở b12, b18. false (mặc định) = như trước',
             _value: 'false'},
     ];
-    for (const s of settings.concat(tokhai.settingDefs())){
-        await Setting.write(Object.assign({category: 'xeca-khovan', module: 'xeca-khovan', datatype: 'string'}, s), {write_only: true});
-    }
-    await ensureTemplate(db, {category: tokhai.PRINT_CATEGORY, name: 'XECA - Tờ khai gửi hàng hóa (02 liên)',
-        description: 'Cấp số và in tại kho tổng ở b7 (Luật Đường bộ 2024 Điều 68)', tpl: require('./print-templates/to-khai')});
-    await ensureTemplate(db, {category: px.PRINT_CATEGORY, name: 'XECA - Phiếu xuất kho (03 liên)',
-        description: 'In ở b17 theo mẫu PX của đối tác', tpl: require('./print-templates/phieu-xuat-kho')});
-    await billing.ensureDefaultTariffs(db.pool);
+    // Bước có tên (lib/install-steps.js): lỗi ở bước nào thì dừng, nêu tên bước và lỗi gốc; init() giữ cổng tới khi xong.
+    const logger = db.app && db.app.logger;
+    return runSteps([
+        ['thiết lập', async () => {
+            for (const s of settings.concat(tokhai.settingDefs())){
+                await Setting.write(Object.assign({category: 'xeca-khovan', module: 'xeca-khovan', datatype: 'string'}, s), {write_only: true});
+            }
+        }],
+        ['mẫu in tờ khai', () => ensureTemplate(db, {category: tokhai.PRINT_CATEGORY, name: 'XECA - Tờ khai gửi hàng hóa (02 liên)',
+            description: 'Cấp số và in tại kho tổng ở b7 (Luật Đường bộ 2024 Điều 68)', tpl: require('./print-templates/to-khai')})],
+        ['mẫu in phiếu xuất kho', () => ensureTemplate(db, {category: px.PRINT_CATEGORY, name: 'XECA - Phiếu xuất kho (03 liên)',
+            description: 'In ở b17 theo mẫu PX của đối tác', tpl: require('./print-templates/phieu-xuat-kho')})],
+        ['bảng giá mặc định', () => billing.ensureDefaultTariffs(db.pool)],
+        ['quyền vai trò', () => installRoles(db)],
+        ['bộ kết nối mặc định', () => installProviders(db)],
+    ], logger);
+};
+
+async function installRoles(db){
     // Quyền theo bước (ADR XK-0009): chuyển quyền cũ trên mọi role TRƯỚC, rồi tạo/bổ sung role mặc định (SPEC §8b.5) —
     // một giao dịch; kv_manage chỉ chuyển ở lần đầu của mỗi cơ sở dữ liệu; lần đó gỡ quyền thừa của Quản trị / Hỗ trợ.
     const roles = await syncRoles(db.pool);
@@ -117,6 +130,9 @@ root.install = async function(db){
         db.app.logger.warn({role: r.name, users: r.users},
             'xeca-khovan: role cũ chỉ có kv_driver không còn thao tác được — chuyển người dùng sang "XECA - Tài xế XECA" hoặc "XECA - Tài xế đối tác"');
     }
+}
+
+async function installProviders(db){
     // Bản ghi provider mặc định ở mode 'log' (chưa gửi thật) — đổi sang 'http' + url/token trên UI khi
     // phía Lilog sẵn sàng. Không ghi đè nếu đã có (cấu hình đã mã hoá do người vận hành nhập).
     if (db.hasModel('sys.service.provider')){
@@ -343,7 +359,8 @@ nav.register([
 
 root.init = function(app){
     worker.listen(app.db);
-    root.install(app.db).catch(err => app.logger.error({err: err.message}, 'xeca-khovan install failed'));
+    // Cài đặt lỗi (không phải lỗi kết nối tạm thời): không mở cổng, thoát mã 1 — lib/install-steps.js.
+    holdPortUntil(app, root.install(app.db));
 };
 
 module.exports = root;

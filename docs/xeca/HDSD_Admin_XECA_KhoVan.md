@@ -1,6 +1,8 @@
 # HƯỚNG DẪN SỬ DỤNG DÀNH CHO QUẢN TRỊ — XECA KHO VẬN
 
-**Phiên bản:** 1.1 · **Ngày:** 16/10/2026
+**Phiên bản:** 1.2 · **Ngày:** 02/12/2026
+
+**Mới trong bản 1.2:** thiết lập báo Lilog khi tài xế XECA báo thiếu ở bước 7, và cách xử lý khi bản mới không khởi động được (mục 15).
 
 **Mới trong bản 1.1:** quyền theo từng bước và 6 vai trò mặc định (mục 4); người thuộc kho trung chuyển — tách dữ liệu giữa các đối tác (mục 6); nhóm Telegram theo kho (mục 6, 12); thông báo trên chuông web (mục 11); lưu ảnh lên kho lưu trữ ngoài (mục 13); tài khoản demo (mục 14).
 
@@ -22,7 +24,8 @@
 12. [Cấu hình Telegram](#12-cấu-hình-telegram)
 13. [Lưu ảnh và file đính kèm](#13-lưu-ảnh-và-file-đính-kèm)
 14. [Tài khoản demo](#14-tài-khoản-demo)
-15. [Phụ lục: Bảng quyền XECA](#phụ-lục-bảng-quyền-xeca)
+15. [Thiết lập báo Lilog và khi bản mới không khởi động được](#15-thiết-lập-báo-lilog-và-khi-bản-mới-không-khởi-động-được)
+16. [Phụ lục: Bảng quyền XECA](#phụ-lục-bảng-quyền-xeca)
 
 ---
 
@@ -473,6 +476,45 @@ node scripts/xk/demo.js --yes --reset --password '<mk>' # đặt lại mật kh�
 
 - `--hub`: gán vận hành đối tác + tài xế đối tác demo vào kho đó.
 - Chạy lại nhiều lần an toàn (đã có thì giữ nguyên). Trên DB không phải `*_test` phải có `--yes`.
+
+---
+
+## 15. Thiết lập báo Lilog và khi bản mới không khởi động được
+
+### 15.1. Báo Lilog khi tài xế XECA báo thiếu ở bước 7 (`xeca-khovan.lilog.pickup_shortage_events`)
+
+Sửa ở Hệ thống → Thiết lập. Khi tài xế XECA nhận hàng ở kho tổng (bước 7) mà nhập số thực nhận **ít hơn** số đã xuất (ít nhất một dòng, không phải
+mọi dòng đều bằng 0 thì vẫn gửi như thường), XECA có báo sang Lilog hay không tuỳ giá trị:
+
+| Giá trị | XECA làm gì | Lilog làm gì (theo thiết lập của Lilog) | Cảnh báo khi Lilog chưa trả lời |
+|---|---|---|---|
+| `off` (mặc định) | Không gửi gì — như trước | — | — |
+| `approve` | Gửi sự kiện báo thiếu, khoá nhận hàng chờ Lilog | Thủ kho bấm "Duyệt nhập lại" hoặc "Không đồng ý" | Sau 15 phút |
+| `auto` | Gửi sự kiện báo thiếu, khoá nhận hàng chờ Lilog | Lilog tự nhập lại ngay dưới tài khoản dịch vụ | Sau 5 phút |
+
+- **Luôn đặt giống** thiết lập `integ.xeca.pickup_shortage_mode` của Lilog. XECA dựa vào giá trị của mình để chọn mốc cảnh báo và lời thông báo;
+  hai bên lệch nhau thì cảnh báo sai mốc hoặc sai lời.
+- **Chỉ bật** sau khi Lilog đã cài gói integ-XECA nhận được sự kiện `transport_request.pickup_shortage` (gói 2.0.0 trở lên). Thứ tự bật và cách
+  quay lui: ghi chú phát hành YCBS-03 đợt 1, mục J.3 và J.5.
+- Lilog "Không đồng ý" (bắt buộc lý do): XECA mở khoá nhận hàng, báo tài xế XECA và nhóm Telegram XECA, BTCOM. Mọi dòng bằng 0: Lilog nhập lại toàn
+  bộ, XECA khoá nhận hàng và báo BTCOM huỷ đơn.
+
+### 15.2. Bản mới không khởi động được
+
+Từ YCBS-03 đợt 2, máy chủ XECA chỉ mở cổng web **sau khi** sáu bước cài đặt xong: `thiết lập` → `mẫu in tờ khai` → `mẫu in phiếu xuất kho` →
+`bảng giá mặc định` → `quyền vai trò` → `bộ kết nối mặc định`. Một bước lỗi thì máy chủ **thoát với mã lỗi 1, không mở cổng**. Trên production,
+bản đang chạy vẫn phục vụ (bản mới không bao giờ "sẵn sàng"); `deploy/gcp/deploy.sh` báo "Rollout chưa xong" sau 10 phút.
+
+Tìm bước lỗi:
+```bash
+kubectl -n xeca-khovan get pods -l app=xeca-khovan
+kubectl -n xeca-khovan logs <tên vùng chứa mới> --previous | grep 'xeca-khovan'
+```
+Đọc dòng `xeca-khovan install failed ở bước "…"`: trường `step` là bước lỗi, `err` là lỗi gốc, `code` là mã lỗi cơ sở dữ liệu. Các dòng "xong
+bước" phía trên cho biết bước nào đã xong. Quay lại bản cũ bằng `deploy/gcp/deploy.sh --rollback`, gửi dòng nhật ký cho nhóm phát triển.
+
+Lỗi kết nối tạm thời tới cơ sở dữ liệu hoặc Redis trong lúc cài đặt không làm dừng máy chủ (dòng nhật ký có `"transient":true`); khởi động lại khi
+kết nối ổn định để các bước bị bỏ chạy lại. Chi tiết: ghi chú phát hành YCBS-03 đợt 2, mục K.
 
 ---
 
