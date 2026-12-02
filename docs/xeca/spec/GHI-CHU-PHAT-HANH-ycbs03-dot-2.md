@@ -6,7 +6,7 @@
 | Căn cứ | XECA-KV-YCBS-03-XK01 phiên bản 1.2, mục 5–10; quyết định mặc định của người quản lý dự án ngày 01/12/2026 (đợt 2) |
 | Kho mã | Nhánh tích hợp `dot-2/ycbs03` ở cả ba kho (`xecakhovan`, `integ-XECA` tách từ `dot-1/ycbs03`; `App-drive` tách từ `main`). Mỗi gói một nhánh `feature/ycbs03-goi-<x>-…` |
 | Phiên bản | Gói `@liberico-ai/integ-xeca` **2.1.0**; ứng dụng XECA Tài xế **1.2.0** (bản dựng 8). Phiên bản tối thiểu của ứng dụng **chưa nâng** — bản 1.1.0 vẫn dùng được |
-| Nội dung | Gói C – Số kiện (YC3-04). Các gói D, I (phần còn lại), J (phần ứng dụng), E, F bổ sung vào tệp này khi xong |
+| Nội dung | Gói C – Số kiện (YC3-04); bảo vệ bước cài đặt của XECA Kho vận và gói integ-XECA (mục K — đi cùng đợt phát hành vì bảo vệ chính bước cài đặt của đợt 1). Các gói D, I (phần còn lại), J (phần ứng dụng), E, F bổ sung vào tệp này khi xong |
 | Quan hệ với đợt 1 | Phát hành **cùng** đợt 1: làm toàn bộ ghi chú phát hành đợt 1 (`GHI-CHU-PHAT-HANH-ycbs03-dot-1.md`, bản chốt `CHOT-DOT-1-ycbs03.md`) trước, rồi các mục dưới đây. Nhánh `dot-2/ycbs03` đã chứa toàn bộ đợt 1 |
 
 **Nguyên tắc chung của đợt 2**
@@ -119,3 +119,103 @@ Bốn điểm dưới đây là cách Lilog đang xử lý "Số kiện" (`wh_in
 
 Đã đồng bộ bảng XECA (`xeca_khovan_test`), chạy migration Gói C trên `lilog_sim_test` (hai lần không lỗi), bỏ cột `loose_packs` và thiết lập
 `integ.xeca.loose_packs_input` của bản trước. Đơn VD84 (kiểm tách lô), VD85 (chuẩn bị tồn kho trung chuyển) là đơn của nhóm phát triển.
+
+---
+
+## K. Bảo vệ bước cài đặt (XECA Kho vận và gói integ-XECA)
+
+**Vì sao:** khi thử ngày 01/12/2026, một mô tả thiết lập dài quá 250 ký tự làm bước cài đặt của XECA Kho vận dừng giữa chừng. Máy chủ vẫn chạy
+bình thường nên không ai biết: vai trò, mẫu in sau bước lỗi không được cài, chỉ có một dòng "xeca-khovan install failed" trong nhật ký. Trên
+production, lỗi kiểu này sẽ lặng lẽ để lại hệ thống cài dở. Từ bản này hai bên xử lý khác nhau theo đúng vai trò:
+
+| | XECA Kho vận | Gói integ-XECA (chạy bên trong Lilog) |
+|---|---|---|
+| Khi một bước cài đặt lỗi | **Không mở cổng, thoát với mã lỗi 1.** Bản đang chạy giữ nguyên (mục K.2) | **Lilog vẫn chạy.** Bước lỗi được ghi lại, các bước sau vẫn chạy; khung cảnh báo trên mọi màn Vận chuyển → XECA, báo chuông người quản lý tích hợp (mục K.3) |
+| Lỗi kết nối tạm thời tới cơ sở dữ liệu hoặc Redis | Như cũ: ghi lỗi, máy chủ vẫn chạy, lần khởi động sau cài lại | Như mọi lỗi khác của gói: ghi lại, Lilog vẫn chạy |
+| Nhật ký | Mỗi bước một dòng "xeca-khovan cài đặt: xong bước" kèm tên bước; cuối cùng "hoàn tất" | Mỗi bước một dòng "integ-xeca cài đặt: xong bước"; cuối cùng "kết thúc" kèm danh sách bước lỗi |
+
+### K.1. Các bước cài đặt
+
+- **XECA Kho vận** (sáu bước, theo thứ tự): `thiết lập` → `mẫu in tờ khai` → `mẫu in phiếu xuất kho` → `bảng giá mặc định` → `quyền vai trò` →
+  `bộ kết nối mặc định`. Cổng web chỉ mở **sau khi** cả sáu bước xong (trước đây cổng mở trước, cài đặt chạy sau).
+- **Gói integ-XECA:** `menu Vận chuyển → XECA` → `hàng đợi gửi vận đơn và nhận sự kiện` → mỗi thiết lập một bước (`thiết lập integ.xeca.…`,
+  một thiết lập lỗi không chặn thiết lập khác) → `kiểm tra cột do migration của gói thêm` (bước mới: thiếu cột nghĩa là chưa chạy migration của gói
+  khi lên bản, chức năng mới sẽ lỗi lúc dùng).
+
+### K.2. Bản mới của XECA Kho vận không khởi động được
+
+**Điều gì xảy ra trên production:** vùng chứa mới thoát ngay với mã 1 và khởi động lại liên tục (trạng thái `CrashLoopBackOff`), không bao giờ
+"sẵn sàng". Cấu hình triển khai đã có sẵn kiểm tra sẵn sàng (`deploy/gcp/app.yaml`: `readinessProbe` gọi `/health`; `maxUnavailable: 0`), nên
+**các vùng chứa của bản cũ vẫn phục vụ bình thường**, người dùng không bị gián đoạn. `deploy/gcp/deploy.sh` chờ tối đa 10 phút rồi báo "Rollout
+chưa xong. Quay lại: deploy/gcp/deploy.sh --rollback".
+
+**Tìm bước lỗi:**
+```bash
+kubectl -n xeca-khovan get pods -l app=xeca-khovan                 # vùng chứa mới: CrashLoopBackOff / Error
+kubectl -n xeca-khovan logs <tên vùng chứa mới> --previous | grep 'xeca-khovan'
+```
+Dòng cần đọc (mức lỗi 50, có `"fatal":true`):
+```
+{"level":50,"step":"thiết lập","err":"value too long for type character varying(250)","code":"22001","fatal":true,
+ "msg":"xeca-khovan install failed ở bước \"thiết lập\" — KHÔNG mở cổng, thoát mã 1 (bản đang chạy giữ nguyên)"}
+```
+- `step` = bước lỗi; `err` = lỗi gốc; `code` = mã lỗi của cơ sở dữ liệu nếu có. Các dòng "xong bước" phía trên cho biết bước nào đã chạy xong.
+- **Xử lý:** quay lại bản cũ ngay bằng `deploy/gcp/deploy.sh --rollback` (hoặc để nguyên — bản cũ vẫn chạy), gửi dòng nhật ký trên cho nhóm phát
+  triển. Các bước chạy xong trước bước lỗi vẫn giữ kết quả — giống hệt cách cài đặt trước đây; bản này không đổi nội dung từng bước.
+- **Không thấy dòng này** mà có "startup failed": lỗi xảy ra trước bước cài đặt (thường là không kết nối được cơ sở dữ liệu hoặc Redis) — như
+  trước đây.
+- Lỗi kết nối tạm thời **trong lúc** cài đặt (mã `ECONNREFUSED`, `ETIMEDOUT`, mã cơ sở dữ liệu `08…`, `57P0…`): máy chủ vẫn mở cổng, dòng
+  nhật ký có `"transient":true`. Khởi động lại sau khi kết nối ổn định để các bước bị bỏ chạy lại.
+
+Đã thử trên vùng chứa Linux (bản chép cơ sở dữ liệu thử, mạng khép kín): cố ý thêm một thiết lập mô tả 280 ký tự → vùng chứa thoát mã 1 sau
+dưới 5 giây, không có dòng "server listening", nhật ký nêu đúng bước `thiết lập` và lỗi gốc; bỏ lỗi → sáu bước xong rồi mới mở cổng, `/health`
+trả 200. Lần thử đầu còn phát hiện bộ ghi nhật ký của lõi không có mức "fatal" — đã sửa và có kiểm thử dùng bộ ghi thật.
+
+### K.3. Gói integ-XECA cài đặt chưa hoàn tất
+
+**Người dùng thấy:** trên **mọi** màn Vận chuyển → XECA (Tạo yêu cầu XECA, Vận đơn gửi XECA, Đề xuất đổi lô, Kho trung chuyển) có khung đỏ:
+> Gói tích hợp XECA cài đặt chưa hoàn tất: bước "…" lỗi. Báo quản trị Lilog.
+
+Người có quyền «XECA - Gửi lại yêu cầu, xử lý lỗi tích hợp» (`integ_xeca_manage`) thấy thêm phiên bản gói, thời điểm, lỗi gốc từng bước. Người
+có quyền này và tài khoản quản trị nhận một chuông (một lần cho mỗi lỗi mới; khởi động lại mà vẫn lỗi y hệt thì không báo lặp).
+
+**Trạng thái** lưu ở thiết lập `integ.xeca.install_status` (gói tự ghi mỗi lần Lilog khởi động, không sửa tay), ví dụ:
+```json
+{"ok":false,"version":"2.1.0","at":"2026-12-02T04:22:38Z","done":10,
+ "failed":[{"step":"kiểm tra cột do migration của gói thêm","error":"thiếu cột xeca_link.handover_packs — chưa chạy migration của gói (npm run migrate up)","code":"MIGRATION_MISSING"}]}
+```
+**Xử lý:** sửa theo lỗi gốc (thường gặp nhất: chưa chạy migration — chạy `npm run migrate up` của Lilog), rồi **khởi động lại Lilog**. Cài đặt
+thành công thì trạng thái thành `{"ok":true,…}` và khung đỏ tự mất. Nhật ký Lilog: tìm `integ-xeca install failed ở bước`.
+
+Thay đổi hành vi so với trước: thiếu module `transport` trong cấu hình Lilog trước đây làm Lilog **không khởi động được**; nay Lilog vẫn chạy, bước
+`menu Vận chuyển → XECA` báo lỗi theo cách trên.
+
+Đã thử trên bản chép cơ sở dữ liệu Lilog giả lập (mạng khép kín): xoá cột `xeca_link.handover_packs` → Lilog vẫn mở cổng, mười bước xong, bước
+kiểm cột lỗi đúng câu trên; bốn màn đều có khung đỏ kèm chi tiết; tài khoản `admin` nhận chuông. Thêm lại cột, khởi động lại → mười một bước xong,
+trạng thái `ok`, khung đỏ mất trên cả bốn màn.
+
+### K.4. Mô tả thiết lập rút ngắn (không đổi giá trị, không đổi hành vi)
+
+Mọi mô tả thiết lập của hai bên nay **dưới 200 ký tự** (cột cho 250 — còn khoảng dư khi sửa); kiểm thử chặn mô tả từ 200 ký tự trở lên. Phần giải
+thích dài chuyển vào hướng dẫn sử dụng:
+
+| Thiết lập | Trước | Sau | Giải thích đầy đủ |
+|---|---|---|---|
+| `xeca-khovan.lilog.pickup_shortage_events` (XECA) | 239 | 184 | `HDSD_Admin_XECA_KhoVan.md` mục 15 |
+| `integ.xeca.pickup_shortage_mode` (Lilog) | 234 | 170 | `HDSD_Lilog_BTCOM_Module_XECA.md` mục 5a |
+| `integ.xeca.block_missing_pack` (Lilog — kiểm thử mới phát hiện) | 202 | 174 | `HDSD_Lilog_BTCOM_Module_XECA.md` mục "Số kiện" |
+
+Lưu ý: thiết lập **đã có** trong cơ sở dữ liệu không được ghi đè mô tả khi cài đặt (cài đặt chỉ thêm thiết lập mới). Mô tả cũ trên màn thiết lập
+giữ nguyên cho tới khi sửa tay; không ảnh hưởng hoạt động.
+
+### K.5. Kiểm sau phát hành
+
+1. XECA Kho vận: nhật ký vùng chứa mới có đủ sáu dòng "xong bước" và "xeca-khovan cài đặt: hoàn tất" **trước** dòng "server listening".
+2. Lilog: nhật ký có "integ-xeca cài đặt: kết thúc" với `"failed":[]`; thiết lập `integ.xeca.install_status` có `"ok":true`; màn Vận đơn gửi XECA
+   không có khung đỏ.
+
+### K.6. Rà soát nhật ký các bản thử đợt 1
+
+Nhật ký từ lúc dựng hai bản thử (01/12/2026 08:14) gồm 19 lần khởi động XECA Kho vận và 21 lần khởi động Lilog giả lập: **một** lần cài đặt lỗi
+lặng lẽ — XECA Kho vận 01/12 20:40:28, "value too long for type character varying(250)" (mô tả thiết lập số kiện). Đã sửa và khởi động lại sau vài
+phút, các bước bị bỏ chạy đủ ở lần sau; trong khoảng đó không có buổi bấm thử nghiệm thu. Lilog giả lập: không có lần nào.

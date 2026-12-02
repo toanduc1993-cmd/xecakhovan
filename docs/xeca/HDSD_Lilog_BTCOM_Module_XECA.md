@@ -1,6 +1,8 @@
 # HƯỚNG DẪN SỬ DỤNG — MODULE XECA TRÊN LILOG BTCOM
 
-**Phiên bản:** 1.7 · **Ngày:** 01/12/2026 · gói `@liberico-ai/integ-xeca` 2.1.0
+**Phiên bản:** 1.8 · **Ngày:** 02/12/2026 · gói `@liberico-ai/integ-xeca` 2.1.0
+
+**Mới trong bản 1.8:** khung đỏ "Gói tích hợp XECA cài đặt chưa hoàn tất" trên các màn Vận chuyển → XECA và cách xử lý (mục 11); giải thích đầy đủ thiết lập báo thiếu (mục 5a).
 
 **Mới trong bản 1.6:** tài xế XECA báo thiếu ở bước 7 — thủ kho "Duyệt nhập lại" hoặc "Không đồng ý" trên màn Vận đơn gửi XECA (mục 5a).
 
@@ -285,6 +287,12 @@ Khi tài xế XECA nhập số thực nhận ít hơn số đã xuất (kể c�
 | `approve` (đợt 1) | Chờ thủ kho duyệt | Bấm **"Duyệt nhập lại"** hoặc **"Không đồng ý"** |
 | `auto` | Tự nhập lại ngay | Chỉ in tờ khai mới |
 
+- **Đặt giống** thiết lập `xeca-khovan.lilog.pickup_shortage_events` của XECA Kho vận (cùng `off` / `approve` / `auto`). XECA dựa vào giá trị của
+  mình để chọn mốc cảnh báo khi Lilog chưa trả lời (15 phút với `approve`, 5 phút với `auto`); hai bên lệch nhau thì cảnh báo sai mốc hoặc sai lời.
+- **`auto`** nhập lại dưới tài khoản dịch vụ (`integ.xeca.service_user`, mặc định `svc-xeca`): phải **gán tài khoản dịch vụ vào kho tổng** của
+  phiếu; nếu không, Lilog không nhập lại được và sự kiện báo thiếu hiện lỗi trên màn Vận đơn gửi XECA (mục 11).
+- Thứ tự bật và cách quay lui: ghi chú phát hành YCBS-03 đợt 1, mục J.3 và J.5.
+
 **Ở chế độ `approve`:**
 1. Chuông Lilog báo "Tài xế báo thiếu khi nhận hàng — vào Vận đơn gửi XECA để Duyệt nhập lại hoặc Không đồng ý". Thẻ **Đã xác nhận** có số
    đỏ **"N chờ duyệt nhập lại"**.
@@ -516,6 +524,21 @@ Khi vận đơn chuyển READY nhưng gửi sang XECA lỗi (mạng, XECA không
 - Lỗi hiện ở trang **Vận đơn gửi XECA** trong cột sự kiện.
 - Khi XECA gửi lại sự kiện (retry), hệ thống xử lý tiếp.
 - Nếu lỗi kéo dài, liên hệ quản trị viên kiểm tra log và bảng `xeca_event_inbox`.
+
+### Gói tích hợp XECA cài đặt chưa hoàn tất (gói 2.1.0)
+
+Mỗi lần Lilog khởi động, gói chạy các bước cài đặt (menu, hàng đợi, từng thiết lập, kiểm tra cột do migration của gói thêm). Một bước lỗi thì
+gói **ghi lại và làm tiếp** — Lilog vẫn chạy bình thường — và:
+
+- **Mọi màn Vận chuyển → XECA** có khung đỏ: "Gói tích hợp XECA cài đặt chưa hoàn tất: bước "…" lỗi. Báo quản trị Lilog." Người có quyền «XECA -
+  Gửi lại yêu cầu, xử lý lỗi tích hợp» thấy thêm phiên bản gói, thời điểm và lỗi gốc từng bước.
+- Người có quyền đó và tài khoản quản trị nhận **một chuông** (khởi động lại vẫn lỗi y hệt thì không báo lặp).
+- Thiết lập `integ.xeca.install_status` ghi trạng thái (gói tự ghi, không sửa tay).
+
+**Người dùng:** báo quản trị Lilog, chụp khung đỏ. Các chức năng XECA khác có thể vẫn dùng được, nhưng chức năng liên quan bước lỗi sẽ lỗi lúc dùng.
+
+**Quản trị Lilog:** đọc lỗi gốc trên khung đỏ (hoặc nhật ký Lilog, tìm `integ-xeca install failed ở bước`). Thường gặp nhất: "thiếu cột … — chưa chạy
+migration của gói" → chạy `npm run migrate up` của Lilog. Sửa xong **khởi động lại Lilog**; cài đặt thành công thì khung đỏ tự mất.
 
 ### Huỷ yêu cầu
 
