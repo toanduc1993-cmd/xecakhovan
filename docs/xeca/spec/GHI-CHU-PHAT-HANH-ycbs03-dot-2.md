@@ -214,8 +214,46 @@ giữ nguyên cho tới khi sửa tay; không ảnh hưởng hoạt động.
 2. Lilog: nhật ký có "integ-xeca cài đặt: kết thúc" với `"failed":[]`; thiết lập `integ.xeca.install_status` có `"ok":true`; màn Vận đơn gửi XECA
    không có khung đỏ.
 
-### K.6. Rà soát nhật ký các bản thử đợt 1
+### K.6. Rà soát nhật ký các bản thử (01/12/2026 sáng tới 02/12/2026)
 
-Nhật ký từ lúc dựng hai bản thử (01/12/2026 08:14) gồm 19 lần khởi động XECA Kho vận và 21 lần khởi động Lilog giả lập: **một** lần cài đặt lỗi
-lặng lẽ — XECA Kho vận 01/12 20:40:28, "value too long for type character varying(250)" (mô tả thiết lập số kiện). Đã sửa và khởi động lại sau vài
-phút, các bước bị bỏ chạy đủ ở lần sau; trong khoảng đó không có buổi bấm thử nghiệm thu. Lilog giả lập: không có lần nào.
+Mọi giờ dưới đây là giờ Việt Nam. Bản trước của mục này ghi "08:14" là giờ quốc tế và "sửa sau vài phút" — đã sửa lại theo số liệu dưới đây.
+
+**Nhật ký còn giữ được:** hai bản thử hiện tại dựng lúc **15:14 ngày 01/12**; nhật ký chỉ in ra vùng chứa (không ghi tệp), nên còn từ 15:14 01/12
+tới nay. Từ 11:14 (dựng cơ sở dữ liệu thử) tới 15:14, hai bản thử bị xoá và dựng lại 7 lần (11:38, 11:46, 12:09, 12:23, 12:29, 12:59, 15:03) —
+**nhật ký khoảng này đã mất, không kiểm trực tiếp được**.
+
+**Từ 15:14 01/12 tới nay:** XECA Kho vận khởi động 19 lần, Lilog giả lập 21 lần. Chỉ **một** lần cài đặt lỗi:
+
+| | |
+|---|---|
+| Thời điểm | 20:40:28 ngày 01/12, lần khởi động thứ 18 của XECA Kho vận (nạp mã Gói C bản làm lại) |
+| Bước lỗi | Ghi thiết lập `xeca-khovan.packs.enabled` — "value too long for type character varying(250)" (mô tả bản đang sửa dài quá 250 ký tự; bản này chưa từng commit) |
+| Được sửa | 20:40:54 — lần khởi động thứ 19 chạy đủ các bước (mô tả đã rút ngắn). Lỗi kéo dài **26 giây**. Đây là lần khởi động cuối, bản thử chạy liên tục từ đó |
+| Bị bỏ qua và ảnh hưởng thực tế | Thiết lập số kiện: chưa có trong 26 giây (tạo lúc 20:40:54). Mẫu in phiếu xuất kho: giữ ánh xạ ô cũ trong 26 giây (cập nhật lúc 20:40:54). Thiết lập tờ khai, mẫu in tờ khai, bảng giá mặc định, quyền vai trò, bộ kết nối: **không ảnh hưởng** — đã có sẵn và lần khởi động thứ 19 không phải đổi gì (không có dòng nào sửa lúc 20:40:54) |
+| Thử nghiệm trong khoảng đó | **Không có.** Không có thao tác nghiệp vụ nào từ 20:39:31 tới 20:41:53. Thử Gói C bản đầu đã dừng lúc 20:25; thử Gói C bản làm lại bắt đầu sau 20:52; dữ liệu thử Gói C (C1–C9) dựng từ 20:41:53, sau khi đã sửa |
+
+Lilog giả lập: không có lần nào. Từ 20:57 01/12 không có yêu cầu nào tới Lilog giả lập.
+
+**Đối chiếu các lượt thử:**
+
+| Lượt thử | Giờ (01/12) | Nhật ký cài đặt | Kết luận |
+|---|---|---|---|
+| Gói B — duyệt màn hình bảng kê | khoảng 11:44–12:18 | Mất | Không kiểm trực tiếp được (xem dưới) |
+| Gói A — duyệt tệp PDF phiếu xuất kho, tờ khai | 12:30–15:09 | Không liên quan | Tệp PDF tạo bằng lệnh riêng đọc thẳng mã mẫu in, **không** qua mẫu in đã cài trên bản thử |
+| Gói H (hai lượt, 27 và 30 bước) | 15:14–17:40 | Còn: 4 lần khởi động XECA, 9 lần Lilog | Cài đặt đủ |
+| Gói J | khoảng 18:50–19:50 | Còn: từ lúc duyệt đặc tả 18:09 tới 19:52 có 9 lần khởi động XECA, 8 lần Lilog | Cài đặt đủ |
+| Gói C bản đầu | khoảng 20:10–20:25 | Còn: 2 lần khởi động XECA, 2 lần Lilog | Cài đặt đủ |
+| Gói C bản làm lại | từ 20:52 | Còn: XECA lần thứ 19 (20:40:54), Lilog lần thứ 20, 21 (20:40, 20:47) | Cài đặt đủ |
+
+**Khoảng 11:14–15:14 (nhật ký mất) — dấu vết gián tiếp trong cơ sở dữ liệu thử:** mọi thứ do bước cài đặt tạo mới đều được tạo ngay lần khởi
+động đầu tiên có mã tương ứng: thiết lập XECA 11:36–11:38, mẫu in 11:38, bộ kết nối 11:38 (bước cuối cùng), thiết lập Gói A 12:57; Lilog: thiết
+lập 12:27 và 12:57 (gói lúc đó chỉ có bước thiết lập). Lần khởi động 15:14 chạy cùng mã cài đặt của Gói A, B và không lỗi. Không chứng minh được
+các lần khởi động 11:41–15:03 không bỏ bước **cập nhật** (đổi quyền vai trò, đổi ánh xạ mẫu in), vì thời điểm sửa đã bị các lần sau ghi đè.
+**Rủi ro còn lại:** kết quả duyệt màn hình Gói B (11:44–12:18; liên quan quyền vai trò Đối soát và bảng giá mặc định). Muốn chắc chắn thì xem lại
+màn bảng kê Gói B bằng tài khoản Đối soát trên bản thử hiện tại (đã cài đặt đủ từ 15:14).
+
+### K.7. Hạn chế đã biết
+
+- **Chưa có nút "chạy lại cài đặt" trên màn hình** của gói integ-XECA. Sửa xong lỗi thì phải **khởi động lại Lilog** để cài đặt chạy lại; khung đỏ
+  chỉ mất sau lần khởi động đó.
+- Thiết lập đã có trong cơ sở dữ liệu không được cập nhật mô tả khi cài đặt (mục K.4).
