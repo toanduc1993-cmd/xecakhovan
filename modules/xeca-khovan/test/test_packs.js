@@ -63,8 +63,8 @@ describe('YCBS-03 Gói C — số kiện Lilog: lưu và hiển thị nguyên gi
         const v = packs.view({meta: {}}, lines, [], true);
         assert.deepEqual([v.total_text, v.lines.y0, v.lines.y1], ['2,08', '2,08', '']);
         const d = px.buildPx({req: {code: 'KV2-THU', source_inv_code: 'OUT.1', meta: {}, drop_point: {}}, lines: lines.map(l => Object.assign({weight: 1, unit_price: 5000}, l)),
-            hub: {}, printedBy: 'x', at: NOW, set: {i: 1, n: 1}});
-        assert.deepEqual([d.lines[0].packs, d.lines[1].packs, d.total_packs], ['2,08', '', '2,08'], 'phiếu xuất kho in số Lilog, không "x thùng + y lẻ"');
+            hub: {}, printedBy: 'x', at: NOW, set: {i: 1, n: 1}, packs_enabled: true});
+        assert.deepEqual([d.lines[0].packs, d.lines[1].packs, d.total_packs], ['2,08', '', '2,08'], 'bật: phiếu xuất kho in số Lilog, không "x thùng + y lẻ"');
     });
 
     it('báo xuất kho có tổng số kiện thực giao (tệp mẫu gói sinh) -> XECA ghi số kiện từng lô đúng như Lilog (1,67 + 0,42 = 2,09), phải nhận 3', async () => {
@@ -181,5 +181,58 @@ describe('YCBS-03 Gói C — thiết lập cài được', () => {
             assert.ok(String(s.description || '').length < 200, `${s.id}: mô tả ${String(s.description).length} ký tự (phải dưới 200)`);
             assert.ok(String(s.name || '').length <= 250, `${s.id}: tên quá dài`);
         }
+    });
+});
+
+describe('YCBS-03 Gói C TẮT (xeca-khovan.packs.enabled = false) — in và màn hình như bản đang chạy (sửa 02/12/2026)', () => {
+    const pxLines = [
+        {id: 'a', product_code: 'NUOC500', product_name: 'Nước suối', unit: 'CHAI', qty: 25, pack_size: 12, qty_box: 2.08, weight: 12.5, unit_price: 5000},
+        {id: 'b', product_code: 'GAO25', product_name: 'Gạo', unit: 'BAO', qty: 3, pack_size: 1, qty_box: 3, weight: 75, unit_price: 45000},
+        {id: 'c', product_code: 'MUOI1', product_name: 'Muối', unit: 'GOI', qty: 2, pack_size: null, qty_box: null, weight: 2, unit_price: 3000},
+        {id: 'd', product_code: 'DAU1L', product_name: 'Dầu', unit: 'CHAI', qty: 6, pack_size: 12, qty_box: 0.5, weight: 6, unit_price: 40000},
+    ];
+    const build = on => px.buildPx({req: {code: 'KV2-THU', source_inv_code: 'OUT.1', meta: {}, drop_point: {}}, lines: pxLines,
+        hub: {}, printedBy: 'x', at: NOW, set: {i: 1, n: 1}, packs_enabled: on});
+
+    it('phiếu xuất kho tắt: cột "Số kiện hàng" = "x thùng + y lẻ" theo quy cách, tổng = số thùng chẵn (số) — đúng như bản đang chạy', () => {
+        const d = build(false);
+        assert.deepEqual(d.lines.map(l => l.packs), ['2 thùng + 1 CHAI', '3 thùng', '', '6 CHAI']);
+        assert.equal(d.total_packs, 5, 'tổng 2 + 3 + 0 thùng chẵn, kiểu số như bản đang chạy');
+        assert.equal(typeof d.total_packs, 'number');
+        assert.equal(px.packText(25, 12, 'CHAI'), '2 thùng + 1 CHAI');
+        assert.equal(px.packText(1.5, 1, 'BAO'), '1 thùng + 0,5 BAO');
+    });
+
+    it('phiếu xuất kho bật: số kiện Lilog; số nguyên ghi bằng số (bộ in không đọc "1.234" thành 1,234), số lẻ ghi chữ "2,08"', () => {
+        const d = build(true);
+        assert.deepEqual(d.lines.map(l => l.packs), ['2,08', 3, '', '0,5']);
+        assert.equal(d.total_packs, '', 'một dòng Lilog chưa có số kiện -> tổng trống');
+        const big = px.buildPx({req: {code: 'K', meta: {}, drop_point: {}}, lines: [Object.assign({}, pxLines[1], {qty: 1234, qty_box: 1234})],
+            hub: {}, printedBy: 'x', at: NOW, set: {i: 1, n: 1}, packs_enabled: true});
+        assert.deepEqual([big.lines[0].packs, big.total_packs], [1234, 1234]);
+        assert.equal(px.packsCell(2.083), '2,08');
+    });
+
+    it('mẫu phiếu xuất kho: ô tổng số kiện không định dạng "{}" (như bản đang chạy — tắt in số, không in chữ)', () => {
+        const tpl = require('../print-templates/phieu-xuat-kho');
+        const def = tpl.DEFINITION.find(x => x.value === 'total_packs');
+        assert.equal(def.format, undefined);
+    });
+
+    it('tờ khai tắt: không có tổng số kiện, ô "Số kiện" trống', () => {
+        const tk = tokhai.buildToKhai({req: {code: 'KV1-THU', meta: {}}, lines: pxLines, parties: {sender: {}, receiver: {}, carrier: {}}, no: 'TK1', at: NOW, packs: null});
+        assert.equal('total_packs' in tk, false);
+        assert.equal(tokhai.printData({id: 'd', no: 'TK1', data: tk}, 1).total_packs_text, '');
+    });
+
+    it('tắt: không có nút "Tổng số kiện thực giao" (set_packs); bật: có', () => {
+        const acts = ['assign_trip', 'set_packs', 'print_px'];
+        assert.deepEqual(packs.visibleActions(acts, false), ['assign_trip', 'print_px']);
+        assert.deepEqual(packs.visibleActions(acts, true), acts);
+    });
+
+    it('chi tiết yêu cầu (đường thật trong model) dùng bộ lọc nút theo thiết lập', () => {
+        const src = require('fs').readFileSync(require('path').join(__dirname, '../models/kv.request.js'), 'utf8');
+        assert.match(src, /actions = packs\.visibleActions\(sm\.availableActions\(req, null, permOk\), packsOn\)/);
     });
 });

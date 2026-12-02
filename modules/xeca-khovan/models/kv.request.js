@@ -201,6 +201,9 @@ class KvRequest extends Model {
         req.status_text = shortage.statusTextOf(req, sm.statusText(req.status, hub && hub.partner));
         // Người nhận tại bưu điện: đủ contact_name / contact_phone / contact (YCBS-03 gói A).
         req.drop_point = withContact(req.drop_point);
+        // YCBS-03 Gói C: tắt số kiện thì không có nút "Tổng số kiện thực giao" (set_packs) — màn hình như bản đang chạy.
+        const packsOn = await packs.isOn(this.pool);
+        const actions = packs.visibleActions(sm.availableActions(req, null, permOk), packsOn);
         return {
             request: req, lines, checkpoints, trip, roles, notices, driver_names, hub, counterpart, handover,
             documents: docs.map(d => ({id: d.id, kind: d.kind, no: d.no, revision: d.revision, status: d.status, step: d.step,
@@ -208,11 +211,11 @@ class KvRequest extends Model {
                 // Bản chụp phiếu PX có đơn giá: không gửi cho tài xế.
                 data: d.kind === 'px' && !seePrice ? undefined : d.data})),
             tokhai: tk ? {no: tk.no, status: tk.status, issued_at: tk.issued_at} : null,
-            actions: sm.availableActions(req, null, permOk),
+            actions,
             // App tài xế chỉ hiện nút của các bước tài xế (server là nguồn duy nhất quyết định).
             driver_actions: sm.availableActions(req, access.DRIVER_ROLES, permOk),
             // YCBS-03 Gói C: số kiện phải nhận, theo dòng, cách nhập theo thao tác (ứng dụng hiện theo) — chỉ khi bật thiết lập.
-            packs: packs.view(req, lines, checkpoints, await packs.isOn(this.pool)),
+            packs: packs.view(req, lines, checkpoints, packsOn),
         };
     }
 

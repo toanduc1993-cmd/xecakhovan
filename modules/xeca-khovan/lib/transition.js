@@ -279,7 +279,8 @@ async function applyDocs(client, ops, ctx){
             await documents.setStatus(client, docs.bbcl9, 'confirmed');
         } else if (op.kind === 'px' && op.op === 'print'){
             const set = await pxSetOf(client, req);
-            const data = px.buildPx({req, lines, hub, printedBy: user.name || user.username, at, set});
+            // YCBS-03 Gói C: số kiện Lilog chỉ khi bật xeca-khovan.packs.enabled; tắt thì in như bản đang chạy.
+            const data = px.buildPx({req, lines, hub, printedBy: user.name || user.username, at, set, packs_enabled: await packs.isOn(client)});
             let doc = docs.px && docs.px.status === 'printed' ? docs.px : null;
             if (!doc){
                 // Số in trên phiếu = mã phiếu OUT của Lilog (data.no). Phiếu bị vô hiệu (KV2 sửa) rồi in lại: bản ghi mới, hậu tố /n.
