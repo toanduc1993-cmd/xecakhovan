@@ -136,7 +136,7 @@ tổng là số 5). Các ô khác với `main` là của Gói A (bố cục A4 n
 | XECA — màn Vai trò | "Vận hành đối tác" có thêm quyền "b17 · Nhập tổng số kiện thực giao chặng 2" (không dùng được khi tắt) | Quản trị |
 | Ứng dụng tài xế | 1.2.0 không hiện gì mới (có kiểm thử trường hợp tắt); 1.1.0 bỏ qua trường mới | — |
 | Lilog — "Vận đơn gửi XECA", "Tạo yêu cầu XECA" | Không có ô "Tổng số kiện thực giao", không chặn mặt hàng thiếu quy cách | — |
-| **Lilog — chi tiết đơn hàng** (bấm dòng vận đơn; tính năng mới của đợt 1, bản đang chạy chưa có) | Cột **"Số kiện"** (số Lilog), số ở dòng tổng, chữ đỏ "chưa có số kiện" — **hiện cả khi tắt** | **Có — chờ quyết định** (giữ, hay chỉ hiện khi bật) |
+| Lilog — chi tiết đơn hàng (bấm dòng vận đơn; tính năng mới của đợt 1) | Không có cột "Số kiện", số ở dòng tổng, "Thực giao", chữ đỏ "chưa có số kiện" — chỉ hiện khi bật `integ.xeca.handover_packs_input` (**sửa khi chốt bản 02/12/2026**, gói `7b3854c`; trước đó hiện cả khi tắt) | — |
 | Lilog — màn Thiết lập | Thêm 3 thiết lập Gói C (và `integ.xeca.install_status` của mục K) | Quản trị |
 | Dữ liệu Lilog → XECA | Tạo yêu cầu: mỗi dòng thêm `qty_box` (chặng 2 thêm `box_group`); báo xuất kho: mỗi lô thêm `qty_box` — **luôn gửi**, XECA lưu, không hiện. `handover_packs` chỉ gửi khi bật `handover_packs_input` | Không |
 | Dữ liệu XECA → Lilog | Không khác | — |
