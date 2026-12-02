@@ -257,3 +257,59 @@ màn bảng kê Gói B bằng tài khoản Đối soát trên bản thử hiện
 - **Chưa có nút "chạy lại cài đặt" trên màn hình** của gói integ-XECA. Sửa xong lỗi thì phải **khởi động lại Lilog** để cài đặt chạy lại; khung đỏ
   chỉ mất sau lần khởi động đó.
 - Thiết lập đã có trong cơ sở dữ liệu không được cập nhật mô tả khi cài đặt (mục K.4).
+
+---
+
+## L. Thử đường nâng cấp từ bản đang chạy (02/12/2026) và mức độ kiểm thử
+
+### L.1. Cách làm
+
+Môi trường chính thức không dựng từ cơ sở dữ liệu trống mà nâng cấp từ bản đang chạy. Đợt 1 **chưa** thử đường này (không có ghi chép nào); lần
+này thử cho cả đợt 1 và đợt 2 gộp lại, đúng thứ tự của bản chốt đợt 1 (mục 3) và mục C.3 của tệp này.
+
+- Một cặp cơ sở dữ liệu riêng (`xeca_nangcap_test`, `lilog_nangcap_test`), Postgres và Redis riêng — không đụng hai bản thử chính.
+- **Trạng thái ban đầu giống môi trường chính thức:** XECA Kho vận mã `main` (`299e8e6e`), gói `integ-xeca` nhãn `v1.0.0`. Dựng bảng bằng lệnh dựng của
+  chính bản `main`; tài khoản cho đủ 11 vai trò mặc định; dữ liệu: kiểm thử tích hợp của bản `main` (đơn ở nhiều trạng thái, lượt phí, hai bảng kê),
+  cộng 7 đơn đi qua đúng đường tích hợp Lilog → XECA: chặng 1 ở bước 2, 6, 7 (đã xuất kho, đã in tờ khai), 8, đã nhập kho trung chuyển; chặng 2
+  chờ xác nhận và đã gán chuyến.
+- **Nâng cấp:** truy vấn quyền Q1–Q3 → XECA: xem trước đồng bộ bảng bằng mã `dot-2/ycbs03` (`b3ae0885`) → đồng bộ → thay ứng dụng → lệnh chuyển đổi
+  lượt phí (chạy thử rồi ghi) → khởi động lại lần hai → gói `dot-2/ycbs03` (`745b376`): chép ba migration sang thư mục migration như lệnh cập nhật
+  của Lilog, chạy, chạy lại → thay gói → khởi động lại lần hai.
+
+### L.2. Kết quả: đạt, không có lỗi nào
+
+| Hạng mục | Kết quả |
+|---|---|
+| Xem trước đồng bộ bảng XECA | Đúng bằng mục B.4 (đợt 1) cộng C.4 (đợt 2): thêm `kv_request_line.qty_box`, `box_group`, `kv_charge.voids`; tạo lại bảng tổng hợp; thêm chỉ mục. "Không có lệnh nào làm mất dữ liệu". Xem trước lại sau đồng bộ: không còn dòng nào |
+| Bản cũ chạy trên bảng mới (lúc chuyển đổi) | XECA bản `main` vẫn làm được bước 7, mở được màn bảng kê |
+| Sáu bước cài đặt XECA (bản mới) | Đủ sáu bước, "hoàn tất", rồi mới mở cổng. Mẫu in tờ khai và phiếu xuất kho được cập nhật ánh xạ ô và tuỳ chọn in (`keep_footer`, `copy_page_total`) |
+| Quyền vai trò sau nâng cấp | **Vận hành đối tác:** thêm `kv_statement_partner` (Gói B), `kv_b17_set_packs` (Gói C). **Hỗ trợ:** gỡ `kv_price_partner` một lần, có dòng cảnh báo "gỡ quyền thừa". **Quản trị, Đối soát** và 7 vai trò còn lại: không đổi. Q1 sau phát hành: Quản trị, Hỗ trợ không còn quyền thừa; Q3 có một dòng |
+| Thiết lập mới XECA | `driver_events = false`, `pickup_shortage_events = off`, `packs.enabled = false`, `print.invalid_values` mặc định, `roles.manage_migrated` có giờ |
+| Lệnh chuyển đổi lượt phí | Chạy thử và ghi cùng số lượt (2 lượt nhập kho tạo mới, 1 lượt giao thành công vô hiệu); chạy lại: 0. Bảng kê Nháp kỳ chưa chốt cập nhật đúng bằng cột "Sau" |
+| Migration gói (H, J, C) | Chạy được; chạy lại: "No migrations to run!"; `xeca_link` đủ 7 cột mới. Gói `v1.0.0` vẫn nhận sự kiện bình thường trên bảng đã thêm cột |
+| Bước cài đặt của gói (bản mới) | Đủ 11 bước, không bước nào lỗi; `integ.xeca.install_status = {"ok":true,…}`; bốn màn Vận chuyển → XECA không có khung đỏ |
+| Thiết lập mới Lilog | `invalid_values` mặc định; `block_invalid_drop`, `require_driver_accepted`, `handover_packs_input`, `block_missing_pack` = `false`; `pickup_shortage_mode = off` |
+| Đơn cũ (tạo ở bản cũ) | Đi tiếp được: xuất kho và in tờ khai bằng mẫu mới (2 liên, chân trang "Liên · Trang"), nhận hàng, bàn giao, nhập kho trung chuyển; Lilog gói mới nhập kho đúng. Chi tiết đơn đã xong ở bản cũ mở được |
+| Bảng kê cũ | Đối soát và Vận hành đối tác xem dòng, xuất Excel; Đối soát chốt, Vận hành đối tác xác nhận được; Hỗ trợ bị từ chối (đúng thiết kế) |
+| Khởi động lại lần hai | XECA và Lilog: không sửa thêm gì (vai trò, mẫu in, thiết lập giữ nguyên cả thời điểm sửa); không có dòng chuyển quyền, gỡ quyền thừa |
+| Khoảng giữa: XECA mới, gói còn `v1.0.0` | Tạo yêu cầu, xác nhận (Lilog nhận sự kiện), tài xế nhận việc (không gửi sự kiện mới vì thiết lập tắt), Lilog báo xuất kho, in tờ khai, nhận hàng bước 7, xác nhận đơn chặng 2: chạy bình thường; Lilog 0 sự kiện lỗi |
+| Sau nâng cấp đủ hai bên | Đơn mới chặng 1 đi trọn bước 1–12; đơn mới chặng 2 in phiếu xuất kho bằng mẫu mới ("Số kiện hàng" lấy số Lilog, chấm phân cách nghìn, chân trang "XK3 · Liên 1 · Trang 1/1") và xuất kho bước 17; Lilog trừ kho đúng |
+
+**Ba điểm ghi nhận, không phải lỗi nâng cấp:**
+1. Phiếu xuất kho chặng 2 của mặt hàng **chưa khai quy cách đóng gói** không in được ("thiếu quy cách đóng gói") — **giống hệt bản `main`** trước
+   nâng cấp. Khai quy cách thì in được.
+2. Bảng kê Nháp của **chính tháng đang chạy** không được cập nhật tổng sau lệnh chuyển đổi (bản mới chỉ cập nhật bảng kê Tạm tính của tháng hiện
+   tại). Trường hợp này chỉ có do kiểm thử tự lập; bản `main` trên môi trường chính thức chỉ lập bảng kê Nháp cho tháng trước vào ngày mùng 1, nên
+   bảng kê chưa chốt lúc phát hành là kỳ 11 — đã thử, cập nhật đúng.
+3. Bốn sự kiện "dead" trên XECA thuộc đơn giả của kiểm thử tích hợp bản `main` (không có trên Lilog) — tạo trước nâng cấp.
+
+Nhật ký và ảnh chụp trạng thái từng giai đoạn: thư mục làm việc của nhóm phát triển (`nangcap/snap-*.txt`, `nangcap/logs/`).
+
+### L.3. Mức độ kiểm thử
+
+| Phần | Đã kiểm | Chưa kiểm hoặc giới hạn |
+|---|---|---|
+| Kiểm thử đơn vị | XECA 351 đạt (1 bỏ qua: so tệp mẫu ứng dụng — đạt trên máy Mac); gói 263/263 (giờ Việt Nam và giờ quốc tế); ứng dụng 74/74 | — |
+| Kiểm thử tích hợp (XECA) | 68/68 lúc làm lại Gói C (01/12) | Chưa chạy lại sau bản bảo vệ bước cài đặt (đang thử Gói C trên bản thử chính) |
+| Đường nâng cấp | Mục L.2 | Lilog dùng bản giả lập trên mã XECA Kho vận, không phải mã Lilog thật — đội quản trị Lilog vẫn phải kiểm trên Lilog thử (bản chốt đợt 1, mục 6.1) |
+| Duyệt màn hình Gói B ngày 01/12 (khoảng 11:44–12:18) | Người duyệt đã nhận Gói B | **Không còn nhật ký cài đặt** của bản thử lúc đó để đối chiếu (mục K.6). Xem lại màn hình bảng kê trên bản thử đã cài đặt đủ: **chưa xem lại** — điền ngày khi xem xong |
