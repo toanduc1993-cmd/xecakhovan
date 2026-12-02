@@ -169,7 +169,7 @@ describe('YCBS-03 Gói C — tóm tắt cho ứng dụng (tệp mẫu chi tiết
 
 describe('YCBS-03 Gói C — thiết lập cài được', () => {
     // Sự cố khi thử 01/12/2026: mô tả thiết lập quá 250 ký tự làm install() dừng giữa chừng (vai trò, mẫu in không cài).
-    it('mọi thiết lập mô-đun có tên, mô tả không quá 250 ký tự (cột res_setting.description)', async () => {
+    it('mọi thiết lập mô-đun có tên, mô tả dưới 200 ký tự (cột res_setting.description cho 250)', async () => {
         const written = [];
         const mod = require('../index');
         const db = {getModel: () => ({write: async s => { written.push(s); }}), pool: {query: async () => ({rows: [], rowCount: 0})},
@@ -177,7 +177,8 @@ describe('YCBS-03 Gói C — thiết lập cài được', () => {
         await mod.install(db).catch(() => {});
         assert.ok(written.some(s => s.id === packs.SETTING), 'có thiết lập số kiện');
         for (const s of written){
-            assert.ok(String(s.description || '').length <= 250, `${s.id}: mô tả ${String(s.description).length} ký tự`);
+            // Cột cho 250 ký tự; giữ dưới 200 để còn khoảng dư khi sửa mô tả (giải thích dài đưa vào hướng dẫn sử dụng).
+            assert.ok(String(s.description || '').length < 200, `${s.id}: mô tả ${String(s.description).length} ký tự (phải dưới 200)`);
             assert.ok(String(s.name || '').length <= 250, `${s.id}: tên quá dài`);
         }
     });
