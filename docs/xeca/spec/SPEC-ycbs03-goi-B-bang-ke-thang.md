@@ -139,17 +139,18 @@ Quyết định này **thay thế** cách tính "lượt phí chính ở bước
 **Lệnh chuyển đổi dữ liệu đã có** — `modules/xeca-khovan/scripts/ycbs03-convert-charges.js` (logic ở `lib/charge-convert.js`)
 
 - Mặc định chạy thử (làm trong một giao dịch rồi huỷ); `--apply` mới ghi. Từ chối chạy nếu không có `--apply` mà lại có tham số lạ.
-- Tạo lượt `stock_in` cho mọi yêu cầu chặng 1 có mốc bước 12 `stock_in` từ 17/11/2026 00:00 giờ Việt Nam mà chưa có lượt nhập kho: khối lượng từ số thực nhập ở dòng mốc bước 12, thời điểm = thời điểm `clock.at` của mốc, kỳ theo giờ Việt Nam, đơn giá hiệu lực tại thời điểm đó. Không ghi chú trên dòng tạo ra (ghi chú hiện trên bảng kê gửi đối tác và BTCOM); dấu vết ở cột `created_by` = `ycbs03-convert` (quyết định 01/12/2026).
+- Tạo lượt `stock_in` cho mọi yêu cầu chặng 1 có mốc bước 12 `stock_in` từ **01/11/2026 00:00 giờ Việt Nam** (quyết định 03/12/2026: tính từ đầu tháng 11/2026; bản `ycbs03-rc.1` dùng mốc 17/11/2026 — sửa ở `ycbs03-rc.2`) mà chưa có lượt nhập kho: khối lượng từ số thực nhập ở dòng mốc bước 12, thời điểm = thời điểm `clock.at` của mốc, kỳ theo giờ Việt Nam, đơn giá hiệu lực tại thời điểm đó. Không ghi chú trên dòng tạo ra (ghi chú hiện trên bảng kê gửi đối tác và BTCOM); dấu vết ở cột `created_by` = `ycbs03-convert` (quyết định 01/12/2026).
 - Vô hiệu mọi lượt `delivered` chưa vô hiệu thuộc kỳ chưa chốt (ghi chú "YCBS-03 01/12/2026: giao thành công không còn tính phí").
 - **Không đụng kỳ đã chốt:** lượt (tạo mới hoặc vô hiệu) mà kỳ đó có bảng kê ở trạng thái khác Tạm tính / Nháp cho **một trong hai** quan hệ của lượt thì bỏ qua và in vào danh sách "bỏ qua".
 - Chạy lại cho cùng kết quả: điều kiện "chưa có lượt nhập kho", "chưa vô hiệu" + hai chỉ mục duy nhất.
 - Sau khi ghi: làm mới bảng tổng hợp, cập nhật tổng của bảng kê Nháp / Tạm tính (bảng kê không còn lượt nào về 0).
-- In: số lượt tạo, số lượt vô hiệu, số bỏ qua; với từng kỳ, từng quan hệ, từng bên: số lượt, tổng kg, tổng tiền **trước và sau**.
+- Giữ mốc cố định 01/11/2026 thay vì chỉ dựa vào "kỳ chưa chốt": kỳ không có bảng kê nào cũng bị coi là chưa chốt, nên bỏ mốc sẽ tạo lượt phí ngược cho mọi mốc bước 12 của tháng 10/2026 trở về trước. Mốc từ 01/11/2026 thuộc kỳ đã chốt vẫn bỏ qua như dưới.
+- In: mốc nhập kho đang dùng; số lượt tạo, số lượt vô hiệu, số bỏ qua; số lượt và tổng kg nhập kho còn hiệu lực theo từng kỳ (gồm lượt đã có trước); với từng kỳ, từng quan hệ, từng bên: số lượt, tổng kg, tổng tiền **trước và sau**.
 - Trên môi trường chính thức do đội triển khai chạy theo ghi chú phát hành, **ngay sau** khi phát hành (mã cũ còn chạy thì vẫn ghi lượt giao thành công). Đối soát **không chốt kỳ 11/2026 trước khi chạy** lệnh này, nếu không kỳ đó giữ cách tính cũ.
 
 **Thay đổi bảng dữ liệu thêm** (ngoài mục 3): cột `kv_charge.voids UUID` (để trống được); hai chỉ mục duy nhất một phần ở trên; bảng tổng hợp tạo lại lần nữa (thêm `leg`, `tokhai_no`, `hub_name`, bỏ lượt bị vô hiệu).
 
-**Kiểm thử** — nhập đủ; nhập thiếu một phần; có dòng số 0; nhập kho lúc 23:30 ngày cuối tháng giờ Việt Nam; giao thành công ở bước 18 không sinh lượt; giao lại lần 2 và trả về kho vẫn sinh lượt phụ; một yêu cầu không có hai lượt nhập kho; lệnh chuyển đổi chạy thử không ghi, chạy hai lần không trùng, không đụng kỳ đã chốt.
+**Kiểm thử** — nhập đủ; nhập thiếu một phần; có dòng số 0; nhập kho lúc 23:30 ngày cuối tháng giờ Việt Nam; giao thành công ở bước 18 không sinh lượt; giao lại lần 2 và trả về kho vẫn sinh lượt phụ; một yêu cầu không có hai lượt nhập kho; lệnh chuyển đổi chạy thử không ghi, chạy hai lần không trùng, không đụng kỳ đã chốt; mốc nhập kho đúng 00:00 ngày 01/11/2026 giờ Việt Nam có lượt, 23:59:59 ngày 31/10 không có.
 
 ## 3. Thay đổi bảng dữ liệu
 

@@ -262,7 +262,7 @@ describe('Lập trùng khi ô bên để trống (SPEC-ycbs03-goi-B §2.1)', () 
 });
 
 describe('Tiêu chí 1, 2, 6: phạm vi xem và đơn giá theo từng bên', () => {
-    it('should show Sao Nghệ ops the November statement: stock-ins (b12) + the 2nd redelivery since 17/11, total = kg × 1.400', async () => {
+    it('should show Sao Nghệ ops the November statement: stock-ins (b12) + the 2nd redelivery, total = kg × 1.400', async () => {
         const s = await St(U.sn_ops).summary();
         const nov = s.statements.find(x => x.period === '2026-11');
         assert.deepEqual([nov.relation, nov.party, nov.status], ['xeca_partner', PARTNER_SN, 'draft']);
@@ -451,9 +451,12 @@ describe('Lệnh chuyển đổi lượt phí cũ sang cách tính từ 01/12/20
             {code: 'GAO25', qty: 10, uw: 25, stocked: 8, status: 'short'}, {code: 'DAU1L', qty: 4, uw: 12, stocked: 0, status: 'damaged'}]);
         // CV2: nhập kho 18/11 tại kho Sao Nghệ — kỳ 11/2026 của Sao Nghệ đã được Đối soát chốt ở bài trước -> bỏ qua.
         F.cv2 = await stockedIn('CV2', H.SN, '2026-11-18T03:00:00Z', [{code: 'GAO25', qty: 2, uw: 25, stocked: 2, status: 'stocked'}]);
-        // CV0: nhập kho 10/11, trước mốc 17/11 -> không thuộc diện chuyển đổi.
         F.cv3 = await stockedIn('CV3', H.HB, '2026-11-25T03:00:00Z', [{code: 'GAO25', qty: 2, uw: 25, stocked: 0, status: 'expired'}]);
-        F.cv0 = await stockedIn('CV0', H.HB, '2026-11-10T03:00:00Z', [{code: 'GAO25', qty: 2, uw: 25, stocked: 2, status: 'stocked'}]);
+        // Mốc 01/11/2026 00:00 giờ Việt Nam (quyết định 03/12/2026, trước đó 17/11): CV0 nhập đúng 00:00 ngày 01/11 -> có lượt, kỳ 11/2026;
+        // CV4 nhập 10/11 (trước mốc cũ 17/11) -> có lượt; CVP nhập 23:59:59 ngày 31/10 -> ngoài diện chuyển đổi (không tạo, không vào danh sách bỏ qua).
+        F.cv0 = await stockedIn('CV0', H.HB, '2026-10-31T17:00:00Z', [{code: 'GAO25', qty: 2, uw: 25, stocked: 2, status: 'stocked'}]);
+        F.cv4 = await stockedIn('CV4', H.HB, '2026-11-10T03:00:00Z', [{code: 'GAO25', qty: 4, uw: 25, stocked: 4, status: 'stocked'}]);
+        F.cvp = await stockedIn('CVP', H.HB, '2026-10-31T16:59:59Z', [{code: 'GAO25', qty: 2, uw: 25, stocked: 2, status: 'stocked'}]);
         await reqRow('DLR1', H.HB, 'archived', 'OUT.2611.9901', 'Bưu điện Hoà Bình', 2);
         F.dl1 = await charge({request: R.DLR1, partner: PARTNER_HB, kg: 450, at: '2026-11-26T03:00:00Z', kind: 'delivered'});
         F.dl2 = await charge({request: R.DLR1, partner: PARTNER_HB, kg: 30, at: '2026-10-26T03:00:00Z', kind: 'delivered'});
@@ -473,10 +476,14 @@ describe('Lệnh chuyển đổi lượt phí cũ sang cách tính từ 01/12/20
             ['ITS-CV3', 'stock_in', '2026-11', 'khối lượng nhập kho bằng 0'],
             ['ITS-DLR1', 'delivered', '2026-10', 'kỳ đã chốt'],
         ]);
-        // Hoà Bình kỳ 11: trước = giao thành công 450 kg; sau = nhập kho 8 × 25 = 200 kg (dòng hỏng không tính).
+        // Hoà Bình kỳ 11: trước = giao thành công 450 kg; sau = nhập kho CV1 8 × 25 = 200 kg (dòng hỏng không tính) + CV0 50 kg + CV4 100 kg.
         assert.deepEqual(hb(res, 'before', '2026-11'), {n: 1, kg: 450, amount: 630000});
-        assert.deepEqual(hb(res, 'after', '2026-11'), {n: 1, kg: 200, amount: 280000});
+        assert.deepEqual(hb(res, 'after', '2026-11'), {n: 3, kg: 350, amount: 490000});
         assert.deepEqual(hb(res, 'before', '2026-10'), hb(res, 'after', '2026-10'), 'kỳ đã chốt giữ nguyên');
+        // Tổng lượt nhập kho kỳ 11 sau chuyển đổi = lượt đã có trước + lượt tạo mới (đối chiếu với số thực nhập trước khi ghi thật).
+        const nov = res.stockIns.find(r => r.period === '2026-11');
+        const had = (await q(`SELECT count(*)::int AS n FROM kv_charge WHERE kind = 'stock_in' AND period = '2026-11'`))[0].n;
+        assert.equal(nov.n, had + res.created);
     });
 
     it('should apply: stock-in charge from the b12 checkpoint in the right period, void (not delete) the old delivered charge', async () => {
@@ -484,7 +491,10 @@ describe('Lệnh chuyển đổi lượt phí cũ sang cách tính từ 01/12/20
         const cv1 = await q('SELECT kind, weight_kg::float8 AS kg, period, btcom_amount::float8 AS b, partner_amount::float8 AS p, created_by, note FROM kv_charge WHERE request = $1', [F.cv1.id]);
         // Không ghi chú (hiện trên bảng kê gửi đối tác / BTCOM); dấu vết ở created_by.
         assert.deepEqual(cv1, [{kind: 'stock_in', kg: 200, period: '2026-11', b: 301600, p: 280000, created_by: 'its-convert', note: null}]);
-        for (const k of ['cv0', 'cv2', 'cv3']){
+        const made = await q(`SELECT r.code, c.weight_kg::float8 AS kg, c.period FROM kv_charge c JOIN kv_request r ON r.id = c.request
+            WHERE c.request = ANY($1) AND c.kind = 'stock_in' ORDER BY r.code`, [[F.cv0.id, F.cv4.id]]);
+        assert.deepEqual(made, [{code: 'ITS-CV0', kg: 50, period: '2026-11'}, {code: 'ITS-CV4', kg: 100, period: '2026-11'}]);
+        for (const k of ['cvp', 'cv2', 'cv3']){
             assert.equal((await q('SELECT count(*)::int AS n FROM kv_charge WHERE request = $1', [F[k].id]))[0].n, 0, k);
         }
         const voids = await q("SELECT voids, period, weight_kg::float8 AS kg, note, created_by FROM kv_charge WHERE kind = 'void' AND voids = ANY($1)", [[F.dl1, F.dl2]]);
@@ -507,6 +517,6 @@ describe('Lệnh chuyển đổi lượt phí cũ sang cách tính từ 01/12/20
         await billing.draftPending(db.pool, new Date('2026-12-02T00:00:00Z'));
         assert.equal((await q('SELECT count(*)::int AS n FROM kv_mv_charge_month WHERE charge = $1', [F.dl1]))[0].n, 0);
         const st = await q("SELECT status, total::float8 AS total FROM kv_statement WHERE relation = 'xeca_partner' AND party = $1 ORDER BY period", [PARTNER_HB]);
-        assert.deepEqual(st, [{status: 'closed', total: 42000}, {status: 'draft', total: 280000}]);
+        assert.deepEqual(st, [{status: 'closed', total: 42000}, {status: 'draft', total: 490000}]);
     });
 });

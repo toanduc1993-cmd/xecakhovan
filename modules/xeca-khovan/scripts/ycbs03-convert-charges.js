@@ -29,15 +29,18 @@ function parseArgs(argv){
 const fmt = n => Number(n || 0).toLocaleString('vi-VN');
 
 function report(res, apply, owners = new Map()){
-    const {compare} = require('../lib/charge-convert');
+    const {compare, SINCE_TEXT} = require('../lib/charge-convert');
     const partyText = r => (!r.party ? '(chưa xác định)'
         : r.relation === 'btcom_xeca' && owners.has(String(r.party)) ? `${owners.get(String(r.party))} (${r.party})` : r.party);
     const lines = [];
     lines.push(apply ? '=== ĐÃ GHI ===' : '=== CHẠY THỬ — KHÔNG GHI (thêm --apply để ghi) ===');
+    lines.push(`Mốc nhập kho bước 12 được tạo lượt: từ ${SINCE_TEXT}`);
     lines.push(`Lượt nhập kho tạo mới: ${res.created}`);
     lines.push(`Lượt giao thành công vô hiệu: ${res.voided}`);
     lines.push(`Bỏ qua: ${res.skipped.length}`);
     for (const s of res.skipped) lines.push(`  - ${s.code || '(không mã)'} · ${s.kind} · kỳ ${s.period} · ${s.reason}`);
+    lines.push('Lượt nhập kho sau chuyển đổi, theo kỳ (gồm lượt đã có trước):');
+    for (const r of res.stockIns || []) lines.push(`  - kỳ ${r.period}: ${r.n} lượt, ${fmt(r.kg)} kg`);
     lines.push('');
     lines.push('Kỳ     | Quan hệ      | Bên                  | Trước: lượt / kg / tiền          | Sau: lượt / kg / tiền');
     for (const r of compare(res.before, res.after)){

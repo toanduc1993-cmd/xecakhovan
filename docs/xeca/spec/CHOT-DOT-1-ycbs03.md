@@ -269,7 +269,7 @@ Bộ giả lập ở máy là bản sao mã Lilog có sẵn các phần Lilog đ
 | Mẫu in đang dùng | Trước phát hành (bước 8) | A.3 bước 2 |
 | `fc-list Tinos` trong vùng chứa | Sau bước 13 | A.3 bước 1 |
 | In lại phiếu OUT.2611.3944 với dữ liệu thật; `pdffonts` trên ảnh chính thức | Sau phát hành | A.4 |
-| Tổng tiền kỳ 11/2026 sau lệnh chuyển đổi; Gói B tiêu chí 1 và 3 trên số liệu thật (đơn từ 17/11/2026, giá 1.400 đồng) | Sau bước 16 | B.5 |
+| Tổng tiền kỳ 11/2026 sau lệnh chuyển đổi; Gói B tiêu chí 1 và 3 trên số liệu thật (lượt nhập kho trung chuyển từ 01/11/2026 — quyết định 03/12/2026, thay mốc 17/11; giá 1.400 đồng) | Sau bước 16 | B.5 |
 | Tin Telegram của mọi loại (lần đầu gửi thật; bản thử ở máy chưa cấu hình Telegram) | Sau khi ghép nhóm | H.10 |
 | Một đơn chặng 1 thật đi trọn phương án A và Gói J | Sau bước 32 | H.5, J.4 |
 

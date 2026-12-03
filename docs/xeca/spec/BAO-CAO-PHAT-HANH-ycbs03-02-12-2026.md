@@ -1,4 +1,4 @@
-# BÁO CÁO PHÁT HÀNH – Yêu cầu bổ sung số 03 (YCBS-03), bản dùng trước – 02/12/2026
+# BÁO CÁO PHÁT HÀNH – Yêu cầu bổ sung số 03 (YCBS-03), bản dùng trước – 02/12/2026 (bản sửa `ycbs03-rc.2` – 03/12/2026)
 
 | | |
 |---|---|
@@ -10,7 +10,7 @@
 **Nơi lưu:** tệp này nằm trong kho `xecakhovan`, nhánh `phat-hanh/ycbs03-2026-12`, đường dẫn `docs/xeca/spec/BAO-CAO-PHAT-HANH-ycbs03-02-12-2026.md`;
 mọi đường dẫn tới tài liệu trong báo cáo bấm được trên GitHub. Đường dẫn mã nguồn (dạng `tệp:dòng`) xem ở phụ lục, mục "Mở mã nguồn trên GitHub".
 
-**Cách đọc:** mục 1 là tóm tắt và các việc chặn phát hành; mục 4 là danh sách việc của đội, đánh số; mục 5 là thứ tự chung. Các mục 2, 3, 6–9 là chi
+**Cách đọc:** **mục 0 là bản sửa `ycbs03-rc.2` (03/12/2026) — đội đọc trước**; mục 1 là tóm tắt và các việc chặn phát hành; mục 4 là danh sách việc của đội, đánh số; mục 5 là thứ tự chung. Các mục 2, 3, 6–9 là chi
 tiết để tra cứu. Mọi mã commit, số liệu lấy từ lịch sử git của nhánh phát hành và từ các lần chạy kiểm thử ghi ở mục 6; chỗ nào không kiểm lại được
 có ghi rõ.
 
@@ -21,6 +21,68 @@ có ghi rõ.
 - **Đồng bộ bảng:** lệnh `setup.js db --sync -M xeca-khovan` của XECA Kho vận, tạo hoặc sửa bảng theo mô hình dữ liệu trong mã.
 - **Bộ giả lập Lilog:** bản sao mã Lilog chạy ở máy của nhóm phát triển (trong kho `xecakhovan`), có sẵn các phần Lilog đã sửa cho XECA. Không phải Lilog thật.
 - **Bước 1–20:** 20 bước của quy trình phối hợp BTCOM → Sao Nghệ → XECA (tài liệu yêu cầu [XECA_URD_QuyTrinh_PhoiHop_BTCOM_SaoNghe_XECA_20Buoc.docx](../XECA_URD_QuyTrinh_PhoiHop_BTCOM_SaoNghe_XECA_20Buoc.docx)).
+
+---
+
+## 0. Bản sửa `ycbs03-rc.2` (03/12/2026) — lệnh chuyển đổi lượt phí tính từ 01/11/2026
+
+**Vì sao.** Quyết định ngày 03/12/2026 của anh Toàn (phụ trách sản phẩm XECA): lệnh chuyển đổi lượt phí tạo lượt nhập kho trung chuyển cho
+**mọi mốc nhập kho bước 12 của chặng 1 từ đầu tháng 11/2026** thuộc kỳ chưa chốt. Bản `ycbs03-rc.1` chỉ tạo cho mốc từ 17/11/2026, nên các đơn
+nhập kho từ 01/11 đến 16/11 **mất lượt phí**: lượt giao thành công cũ của chúng vẫn bị vô hiệu nhưng không có lượt nhập kho thay.
+
+**Thay đổi trong `ycbs03-rc.2`** (một commit trên nhánh `phat-hanh/ycbs03-2026-12`, ngay sau đầu nhánh cũ; nhãn `ycbs03-rc.1` giữ nguyên):
+- `modules/xeca-khovan/lib/charge-convert.js`: mốc nhập kho bước 12 đổi từ 17/11/2026 sang **01/11/2026 00:00 giờ Việt Nam**. Vẫn bỏ qua mọi
+  lượt thuộc kỳ đã chốt như cũ. Giữ một mốc cố định (không bỏ hẳn mốc) vì kỳ không có bảng kê nào cũng bị coi là chưa chốt: bỏ mốc sẽ tạo lượt
+  phí ngược cho mọi mốc nhập kho của tháng 10/2026 trở về trước.
+- `modules/xeca-khovan/scripts/ycbs03-convert-charges.js`: kết quả in thêm hai phần — dòng **"Mốc nhập kho bước 12 được tạo lượt: từ 01/11/2026
+  00:00 giờ Việt Nam"** và **"Lượt nhập kho sau chuyển đổi, theo kỳ"** (số lượt, tổng kg của từng kỳ, gồm lượt đã có trước). Chạy thử vẫn không ghi.
+- Kiểm thử, [đặc tả Gói B](SPEC-ycbs03-goi-B-bang-ke-thang.md) mục 2.7, [bản chốt đợt 1](CHOT-DOT-1-ycbs03.md) mục 6.
+- **Không** đổi bảng dữ liệu, thiết lập, màn hình, quyền, mẫu in. Gói integ-XECA **không đổi** (vẫn `v2.1.0-rc.1` / `v2.1.0`). Mã ứng dụng đang chạy
+  (ghi lượt phí khi nhập kho, bảng kê) giữ nguyên; chỉ lệnh chuyển đổi chạy một lần là khác.
+
+**Đội kỹ thuật làm theo thứ tự** (thay cho A12–A13 của bản `ycbs03-rc.1`):
+
+| Số | Làm gì | Đạt khi | Lệnh / tra |
+|---|---|---|---|
+| R1 | Giữ việc A7: Đối soát **chưa chốt kỳ 11/2026** tới khi xong R5. Nếu đã có bên chốt kỳ 11, **dừng, báo anh Toàn** trước khi làm tiếp (lệnh sẽ bỏ qua bên đó) | Đối soát xác nhận | `SELECT relation, party, status FROM kv_statement WHERE period = '2026-11' ORDER BY 1, 2;` — chỉ có `draft` / `provisional` |
+| R2 | **Triển khai `ycbs03-rc.2`** bằng `deploy/gcp/deploy.sh` (như A9). Bản này không đổi bảng: chạy thử đồng bộ bảng **không có lệnh nào**; có lệnh bất kỳ thì **dừng** | Kết quả chạy thử đồng bộ bảng rỗng; nhật ký khởi động đủ sáu dòng "xong bước" rồi "server listening" (như A10) | [deploy/gcp/README.md](../../../deploy/gcp/README.md) |
+| R3 | **Chạy thử lại** lệnh chuyển đổi (không `--apply`): `deploy/gcp/setup-job.sh 'node modules/xeca-khovan/scripts/ycbs03-convert-charges.js'` | In "CHẠY THỬ — KHÔNG GHI" **và** dòng "Mốc nhập kho bước 12 được tạo lượt: từ 01/11/2026 00:00 giờ Việt Nam". Không có dòng này là ảnh cũ: **dừng** | — |
+| R4 | **Gửi anh Toàn trước khi ghi thật:** toàn văn kết quả R3 (số lượt tạo, vô hiệu, bỏ qua; dòng "kỳ 2026-11: … lượt, … kg"; bảng trước / sau từng bên) **kèm kết quả truy vấn đối chiếu dưới bảng này**. Dự kiến trên dữ liệu thật kỳ 2026-11: **10 lượt nhập kho, khoảng 11.359,6 kg** (số chính xác theo số thực nhập). Số lượt, tổng kg của R3 phải bằng số dòng có `kg > 0`, tổng cột `kg` của truy vấn | Anh Toàn nhận đủ | Truy vấn dưới bảng |
+| R5 | **Chỉ khi anh Toàn đồng ý bằng văn bản:** `deploy/gcp/setup-job.sh 'node modules/xeca-khovan/scripts/ycbs03-convert-charges.js --apply --yes'`, rồi làm A14 (kiểm tổng tiền kỳ 11 từng bên) và báo Đối soát được chốt kỳ 11 | In "ĐÃ GHI"; số lượt bằng R3; A14 đạt | Mục 4A, A14 |
+
+Truy vấn đối chiếu cho R4 — **chỉ đọc**, chạy trên cơ sở dữ liệu XECA chính thức; liệt kê mọi mốc nhập kho bước 12 của chặng 1 trong kỳ 2026-11 (giờ
+Việt Nam), khối lượng theo số thực nhập, cách lấy thời điểm giống hệt lệnh chuyển đổi. Dòng `kg = 0` (nhập 0 cả đơn) lệnh bỏ qua, không tạo lượt:
+
+```sql
+BEGIN READ ONLY;
+SELECT r.code,
+       to_char(cp.at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI') AS nhap_kho_gio_vn,
+       round(sum(cl.qty * COALESCE(l.unit_weight, CASE WHEN l.qty > 0 THEN l.weight / l.qty ELSE 0 END)), 1) AS kg,
+       EXISTS (SELECT 1 FROM kv_charge c WHERE c.request = r.id AND c.kind = 'stock_in') AS da_co_luot_nhap_kho
+  FROM kv_request r
+  JOIN LATERAL (SELECT cp.id, CASE WHEN cp.clock_flag OR cp.client_time IS NULL THEN cp.server_time ELSE cp.client_time END AS at
+                  FROM kv_checkpoint cp WHERE cp.request = r.id AND cp.step = 12 AND cp.action = 'stock_in'
+                 ORDER BY cp.server_time, cp.id LIMIT 1) cp ON true
+  JOIN kv_checkpoint_line cl ON cl.checkpoint = cp.id
+  JOIN kv_request_line l ON l.id = cl.request_line
+ WHERE r.leg = 1 AND cp.at >= '2026-10-31T17:00:00Z' AND cp.at < '2026-11-30T17:00:00Z'
+ GROUP BY r.id, r.code, cp.at
+ ORDER BY cp.at, r.code;
+ROLLBACK;
+```
+
+**Nếu đã ghi thật (A13) bằng `ycbs03-rc.1`:** vẫn làm R2–R5. Lệnh chạy lại không tạo trùng, không vô hiệu trùng: chỉ tạo thêm lượt nhập kho còn
+thiếu (mốc 01/11–16/11); cột "Trước" khi đó là số đã ghi bằng `ycbs03-rc.1`.
+
+**Quay lui:** `deploy/gcp/deploy.sh --rollback` về ảnh `ycbs03-rc.1` chỉ đổi ảnh (bản này không đổi bảng). Lượt phí đã ghi ở R5 giữ nguyên; gỡ thì
+theo Ghi chú đợt 1 mục B.7.
+
+**Kiểm thử bản sửa** (03/12/2026, vùng chứa Linux, ảnh thử `xeca-khovan:local-test` gắn mã `ycbs03-rc.2`): kiểm thử đơn vị XECA Kho vận 358 đạt,
+1 bỏ qua (như mục 6); kiểm thử tích hợp bảng kê `it_statement.js` trên bản sao riêng cơ sở dữ liệu thử: **24/24 đạt** — mốc nhập kho đúng 00:00
+ngày 01/11 có lượt, ngày 10/11 (trước mốc cũ) có lượt, 23:59:59 ngày 31/10 không có lượt và không vào danh sách bỏ qua; kỳ đã chốt vẫn bỏ qua; chạy
+hai lần không trùng. Cùng bộ kiểm thử với mốc cũ 17/11: 3 bài hỏng (kiểm thử bắt được lỗi). Truy vấn đối chiếu R4 đã thử trên dữ liệu thử (ranh
+giới 00:00 ngày 01/11, 23:59 ngày 30/11, giờ máy điện thoại): khớp cách tính của lệnh. **Chưa chạy trên dữ liệu thật** — số 10 lượt / khoảng
+11.359,6 kg chờ R3–R4.
 
 ---
 
@@ -36,7 +98,7 @@ có ghi rõ.
 
 | Kho | Nhánh phát hành | Nhãn | Commit | So với bản đang chạy |
 |---|---|---|---|---|
-| `xecakhovan` (XECA Kho vận) | `phat-hanh/ycbs03-2026-12` | `ycbs03-rc.1` | `af7a60b7` (nhãn; đầu nhánh có thêm một commit chỉ tài liệu — phụ lục) | `main` = `299e8e6e`; 49 commit mã và tài liệu |
+| `xecakhovan` (XECA Kho vận) | `phat-hanh/ycbs03-2026-12` | **`ycbs03-rc.2`** (thay `ycbs03-rc.1` = `af7a60b7`; mục 0) | commit gắn nhãn `ycbs03-rc.2` = đầu nhánh | `main` = `299e8e6e`; 49 commit mã và tài liệu |
 | `integ-XECA` (gói Lilog) | `phat-hanh/ycbs03-2026-12` | `v2.1.0-rc.1` (Lilog thử); `v2.1.0` sẽ gắn trên cùng commit | `66fa993b` | nhãn `v1.0.0` (= `8a5d941`); 30 commit |
 
 GitHub: `toanduc1993-cmd/xecakhovan`, `toanduc1993-cmd/integ-XECA`. Nhánh `main` của hai kho **không bị đụng tới**.
@@ -51,7 +113,7 @@ các sự kiện mới của XECA và làm kẹt các sự kiện sau của cùn
 1. Đội xác nhận trên Lilog thật mọi hàm Lilog mà gói gọi (mục 4C, việc C7, C8) và kiểm trên Lilog thử 27 việc ở bảng 4B.1; phía XECA gắn nhãn `v2.1.0`.
 2. Ba truy vấn chỉ đọc của Gói B, gán tài khoản đối tác / BTCOM, truy vấn quyền Q1–Q3, kiểm mẫu in đang dùng, ghép nhóm Telegram (4A, việc A1–A6).
 3. Báo Đối soát không chốt kỳ 11/2026; Ban sản phẩm báo trước đối tác và BTCOM rằng tiền kỳ 11 sẽ đổi (A7, A8).
-4. Lệnh chuyển đổi lượt phí: **chạy thử, gửi anh Toàn (phụ trách sản phẩm XECA) tổng tiền kỳ 11 trước và sau theo từng bên, chỉ ghi thật khi được đồng ý** (A12–A13).
+4. Lệnh chuyển đổi lượt phí: **chạy thử bằng `ycbs03-rc.2`, gửi anh Toàn (phụ trách sản phẩm XECA) tổng tiền kỳ 11 trước và sau theo từng bên và số lượt, kg nhập kho, chỉ ghi thật khi được đồng ý** (mục 0, R1–R5; thay A12–A13).
 
 **Không nằm trong bản này:**
 - **Ứng dụng tài xế 1.2.0** (nhánh `dot-2/ycbs03` của `App-drive`, chỉ để sao lưu). Máy chủ mới dùng với **ứng dụng 1.1.0 đang chạy**; phiên bản
@@ -261,10 +323,10 @@ Mỗi việc có số; cột "Tra" chỉ tệp và mục có câu lệnh, truy v
 
 | Số | Làm gì | Khi nào | Đạt khi | Lệnh / tra |
 |---|---|---|---|---|
-| A9 | Phát hành **ngoài giờ (trước 07:00 hoặc sau 19:00)** từ nhãn `ycbs03-rc.1` bằng `deploy/gcp/deploy.sh`: dựng ảnh → chạy thử đồng bộ bảng → so kết quả → trả lời `y` → cập nhật ứng dụng | Sau A1–A8 | Kết quả chạy thử **đúng các dòng** ở Ghi chú đợt 1 mục B.4 cộng Ghi chú đợt 2 mục C.4 (thêm `kv_charge.voids`, `kv_request_line.qty_box`, `box_group`; tạo lại `kv_mv_charge_month`; chỉ mục) và "Không có lệnh nào làm mất dữ liệu". Có `DROP COLUMN` hay lệnh lạ: **dừng** | [deploy/gcp/README.md](../../../deploy/gcp/README.md) |
+| A9 | Phát hành **ngoài giờ (trước 07:00 hoặc sau 19:00)** từ nhãn `ycbs03-rc.2` (đã phát hành `ycbs03-rc.1` thì làm mục 0) bằng `deploy/gcp/deploy.sh`: dựng ảnh → chạy thử đồng bộ bảng → so kết quả → trả lời `y` → cập nhật ứng dụng | Sau A1–A8 | Kết quả chạy thử **đúng các dòng** ở Ghi chú đợt 1 mục B.4 cộng Ghi chú đợt 2 mục C.4 (thêm `kv_charge.voids`, `kv_request_line.qty_box`, `box_group`; tạo lại `kv_mv_charge_month`; chỉ mục) và "Không có lệnh nào làm mất dữ liệu". Có `DROP COLUMN` hay lệnh lạ: **dừng** | [deploy/gcp/README.md](../../../deploy/gcp/README.md) |
 | A10 | Đọc nhật ký vùng chứa mới: sáu dòng "xeca-khovan cài đặt: xong bước", "hoàn tất", rồi mới "server listening"; mỗi vai trò có quyền thừa ở Q1 có đúng một dòng cảnh báo "gỡ quyền thừa…" | Ngay sau A9 | Đủ | Ghi chú đợt 2 mục K.5; Ghi chú đợt 1 mục Q.6 |
 | A11 | Trong vùng chứa: `fc-list Tinos` | Sau A9 | Đủ Regular, Bold, Italic, Bold Italic | Ghi chú đợt 1 mục A.3 bước 1 |
-| A12 | **Chạy thử** lệnh chuyển đổi: `deploy/gcp/setup-job.sh 'node modules/xeca-khovan/scripts/ycbs03-convert-charges.js'`. **Gửi anh Toàn (phụ trách sản phẩm XECA) tổng tiền kỳ 11 trước và sau theo từng bên** (toàn văn kết quả) | Ngay sau A9 | In "CHẠY THỬ — KHÔNG GHI", có bảng trước / sau | Ghi chú đợt 1 mục B.2 bước 5 |
+| A12 | (Bằng `ycbs03-rc.2` — mục 0, R3–R4) **Chạy thử** lệnh chuyển đổi: `deploy/gcp/setup-job.sh 'node modules/xeca-khovan/scripts/ycbs03-convert-charges.js'`. **Gửi anh Toàn (phụ trách sản phẩm XECA) tổng tiền kỳ 11 trước và sau theo từng bên** (toàn văn kết quả) | Ngay sau A9 | In "CHẠY THỬ — KHÔNG GHI", có bảng trước / sau | Ghi chú đợt 1 mục B.2 bước 5 |
 | A13 | **Chỉ khi anh Toàn (phụ trách sản phẩm XECA) đồng ý bằng văn bản:** `deploy/gcp/setup-job.sh 'node modules/xeca-khovan/scripts/ycbs03-convert-charges.js --apply --yes'` | Sau khi có đồng ý | In "ĐÃ GHI", số lượt bằng bản chạy thử | Ghi chú đợt 1 mục B.2 bước 6 |
 | A14 | Kiểm tổng tiền kỳ 11 của từng bên trên màn hình và cơ sở dữ liệu; báo Đối soát được chốt kỳ 11 | Sau A13 | Bằng cột "Sau" của A13 | Ghi chú đợt 1 mục B.5 |
 | A15 | Chạy lại Q1–Q3 | Sau A9 | Quản trị, Hỗ trợ không còn quyền thừa; Q3 có một dòng | Ghi chú đợt 1 mục Q.6 |
@@ -615,13 +677,14 @@ Danh sách đầy đủ: [Bản chốt đợt 1](CHOT-DOT-1-ycbs03.md) mục 8; 
 
 | Kho | Nhánh phát hành | Nhãn | Commit của nhãn | Nhánh tích hợp | `main` (không đổi) |
 |---|---|---|---|---|---|
-| `xecakhovan` | `phat-hanh/ycbs03-2026-12` | `ycbs03-rc.1` | `af7a60b7` | `dot-2/ycbs03` = `af7a60b7` (chứa `dot-1/ycbs03` = `df7756cc`) | `299e8e6e` |
+| `xecakhovan` | `phat-hanh/ycbs03-2026-12` | `ycbs03-rc.2` (trước đó `ycbs03-rc.1` = `af7a60b7`) | đầu nhánh (`git rev-parse ycbs03-rc.2^{commit}`) | `dot-2/ycbs03` = `af7a60b7` (chứa `dot-1/ycbs03` = `df7756cc`) | `299e8e6e` |
 | `integ-XECA` | `phat-hanh/ycbs03-2026-12` | `v2.1.0-rc.1`; `v2.1.0` sẽ gắn trên cùng commit (mục 5, giai đoạn 3) | `66fa993b` | `dot-2/ycbs03` = `66fa993b` (chứa `dot-1/ycbs03` = `e446010`) | `6f707b2` (= `v1.0.0` + tài liệu) |
 | `App-drive` | — (không phát hành) | — | — | `dot-2/ycbs03` = `249d09e` (sao lưu) | không đổi |
 
 **Nhãn và commit tài liệu sau nhãn:** nhánh `phat-hanh/ycbs03-2026-12` của `xecakhovan` có thêm **một commit chỉ tài liệu** sau nhãn (đưa báo cáo này
 và bản chốt đợt 1 vào `docs/xeca/spec/`; mã commit xem bằng `git log -1 phat-hanh/ycbs03-2026-12`). Commit này không đổi mã, nên **nhãn
-`ycbs03-rc.1` giữ nguyên ở `af7a60b7`**: triển khai từ nhãn hay từ đầu nhánh cho cùng một ảnh máy chủ.
+`ycbs03-rc.1` giữ nguyên ở `af7a60b7`**: triển khai từ nhãn hay từ đầu nhánh cho cùng một ảnh máy chủ. Ngày 03/12/2026 thêm commit sửa lệnh chuyển
+đổi lượt phí (mục 0), gắn nhãn **`ycbs03-rc.2`** trên commit đó; từ đây triển khai từ `ycbs03-rc.2`.
 
 **Các lần gộp vào nhánh phát hành `xecakhovan`** (`git log --first-parent main..ycbs03-rc.1`): Gói B `04d9471a`; Gói A `ada28fa5`, `8803bdb8`;
 Gói H, phương án A, Gói I mục 4 `8966a059`, `41bdacff`; Gói J `5ff6d63e`; sửa lỗi phân quyền `6b10b927`; Gói C `0664c6c7`, `2a033a0b`, `e9c2e32b`,
@@ -648,5 +711,5 @@ Gói C `66fa993`.
 - mã của gói (đường dẫn như `lib/…`, `views/…`, `models/…`, `worker.js`, `index.js`, `scripts/…`):
   `https://github.com/toanduc1993-cmd/integ-XECA/blob/v2.1.0-rc.1/<tệp>#L<dòng>`;
 - bản sao mã Lilog và mã XECA (đường dẫn bắt đầu bằng `modules/`, `core/`):
-  `https://github.com/toanduc1993-cmd/xecakhovan/blob/ycbs03-rc.1/<tệp>#L<dòng>`.
+  `https://github.com/toanduc1993-cmd/xecakhovan/blob/ycbs03-rc.2/<tệp>#L<dòng>`.
 Mọi tệp mã nêu trong báo cáo đã kiểm có ở đúng đường dẫn tại hai nhãn trên.
