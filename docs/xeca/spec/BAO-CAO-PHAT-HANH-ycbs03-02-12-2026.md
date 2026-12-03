@@ -98,10 +98,12 @@ giới 00:00 ngày 01/11, 23:59 ngày 30/11, giờ máy điện thoại): khớp
 
 | Kho | Nhánh phát hành | Nhãn | Commit | So với bản đang chạy |
 |---|---|---|---|---|
-| `xecakhovan` (XECA Kho vận) | `phat-hanh/ycbs03-2026-12` | **`ycbs03-rc.2`** (thay `ycbs03-rc.1` = `af7a60b7`; mục 0) | commit gắn nhãn `ycbs03-rc.2` = đầu nhánh | `main` = `299e8e6e`; 49 commit mã và tài liệu |
+| `xecakhovan` (XECA Kho vận) | `phat-hanh/ycbs03-2026-12` | **`ycbs03-rc.2`** (thay `ycbs03-rc.1` = `af7a60b7`; mục 0) | `e63a46a1` (nhãn; đầu nhánh có thêm commit chỉ tài liệu — phụ lục) | Bản trước YCBS-03: `299e8e6e`; 49 commit mã và tài liệu tới `ycbs03-rc.1` |
 | `integ-XECA` (gói Lilog) | `phat-hanh/ycbs03-2026-12` | `v2.1.0-rc.1` (Lilog thử); `v2.1.0` sẽ gắn trên cùng commit | `66fa993b` | nhãn `v1.0.0` (= `8a5d941`); 30 commit |
 
-GitHub: `toanduc1993-cmd/xecakhovan`, `toanduc1993-cmd/integ-XECA`. Nhánh `main` của hai kho **không bị đụng tới**.
+GitHub: `toanduc1993-cmd/xecakhovan`, `toanduc1993-cmd/integ-XECA`. Nhánh `main` của `xecakhovan` **đang ở `5149a7a4`** do đội kỹ thuật
+gộp khi triển khai (đi tiến thẳng từ `299e8e6e`; `5149a7a4` = `ycbs03-rc.1` + ba commit chỉ tài liệu, là đầu nhánh phát hành trước bản sửa
+`ycbs03-rc.2`). **`main` chưa có bản sửa `ycbs03-rc.2`**: triển khai từ nhãn `ycbs03-rc.2`, không từ `main`.
 
 **Nhãn của gói trên Lilog:** Lilog thử cài **`v2.1.0-rc.1`**. Khi 27 việc kiểm ở bảng 4B.1 đạt và C7, C8 xong, đội báo anh Toàn; **phía XECA gắn nhãn
 `v2.1.0` trên cùng commit `66fa993b`**. **Lilog chính thức chỉ cài `v2.1.0`**, không cài bản `-rc`.
@@ -619,7 +621,7 @@ Nguyên tắc quay lui (A29, B18): tắt thiết lập Lilog trước, XECA sau;
 | Sửa lỗi phân quyền | Kiểm bằng truy vấn và nhật ký, khởi động lại hai lần | Có | — |
 | Dừng khởi động khi cài đặt lỗi (XECA), khung đỏ (gói) | Chưa bấm thử | Có; thử cố ý làm hỏng trên vùng chứa Linux và bản chép cơ sở dữ liệu 02/12 | — |
 | Gói C – số kiện | **Chưa nghiệm thu**, đang tắt | Có (cả hai trạng thái bật / tắt) | Khi tắt: so từng ô phiếu xuất kho, tờ khai với bản đợt 1 (trùng 261/261, 176/176 ô) và bản đang chạy (ô số kiện trùng) |
-| Đường nâng cấp từ bản đang chạy | — | Đã thử ngày 02/12/2026 | `main` + gói `v1.0.0` có dữ liệu → bản này, đúng thứ tự phát hành: **đạt, không lỗi** (Ghi chú đợt 2 mục L) |
+| Đường nâng cấp từ bản đang chạy | — | Đã thử ngày 02/12/2026 | `main` cũ (`299e8e6e`) + gói `v1.0.0` có dữ liệu → bản này, đúng thứ tự phát hành: **đạt, không lỗi** (Ghi chú đợt 2 mục L) |
 | Mọi phần phía Lilog | — | — | **Mới chạy trên bộ giả lập** (bản sao mã Lilog có sẵn phần Lilog đã sửa cho XECA), **chưa chạy trên Lilog thật** — bảng 4B.1 |
 | Telegram | — | Có (giả lập) | **Chưa gửi thật lần nào** |
 | Ứng dụng tài xế 1.2.0 | — | 74/74 (tự động) | Không nằm trong bản này; **chưa thử trên điện thoại** |
@@ -675,18 +677,21 @@ Danh sách đầy đủ: [Bản chốt đợt 1](CHOT-DOT-1-ycbs03.md) mục 8; 
 
 **Nhánh, nhãn, commit**
 
-| Kho | Nhánh phát hành | Nhãn | Commit của nhãn | Nhánh tích hợp | `main` (không đổi) |
+| Kho | Nhánh phát hành | Nhãn | Commit của nhãn | Nhánh tích hợp | `main` trước YCBS-03 |
 |---|---|---|---|---|---|
-| `xecakhovan` | `phat-hanh/ycbs03-2026-12` | `ycbs03-rc.2` (trước đó `ycbs03-rc.1` = `af7a60b7`) | đầu nhánh (`git rev-parse ycbs03-rc.2^{commit}`) | `dot-2/ycbs03` = `af7a60b7` (chứa `dot-1/ycbs03` = `df7756cc`) | `299e8e6e` |
+| `xecakhovan` | `phat-hanh/ycbs03-2026-12` | `ycbs03-rc.2` (trước đó `ycbs03-rc.1` = `af7a60b7`) | `e63a46a1` | `dot-2/ycbs03` = `af7a60b7` (chứa `dot-1/ycbs03` = `df7756cc`) | `299e8e6e` |
 | `integ-XECA` | `phat-hanh/ycbs03-2026-12` | `v2.1.0-rc.1`; `v2.1.0` sẽ gắn trên cùng commit (mục 5, giai đoạn 3) | `66fa993b` | `dot-2/ycbs03` = `66fa993b` (chứa `dot-1/ycbs03` = `e446010`) | `6f707b2` (= `v1.0.0` + tài liệu) |
 | `App-drive` | — (không phát hành) | — | — | `dot-2/ycbs03` = `249d09e` (sao lưu) | không đổi |
 
 **Nhãn và commit tài liệu sau nhãn:** nhánh `phat-hanh/ycbs03-2026-12` của `xecakhovan` có thêm **một commit chỉ tài liệu** sau nhãn (đưa báo cáo này
 và bản chốt đợt 1 vào `docs/xeca/spec/`; mã commit xem bằng `git log -1 phat-hanh/ycbs03-2026-12`). Commit này không đổi mã, nên **nhãn
 `ycbs03-rc.1` giữ nguyên ở `af7a60b7`**: triển khai từ nhãn hay từ đầu nhánh cho cùng một ảnh máy chủ. Ngày 03/12/2026 thêm commit sửa lệnh chuyển
-đổi lượt phí (mục 0), gắn nhãn **`ycbs03-rc.2`** trên commit đó; từ đây triển khai từ `ycbs03-rc.2`.
+đổi lượt phí (mục 0), gắn nhãn **`ycbs03-rc.2`** trên commit đó (`e63a46a1`); từ đây triển khai từ `ycbs03-rc.2`. Sau nhãn có thêm một commit chỉ tài liệu (sửa
+hiện trạng nhánh `main`); nhãn giữ nguyên ở `e63a46a1`.
 
-**Các lần gộp vào nhánh phát hành `xecakhovan`** (`git log --first-parent main..ycbs03-rc.1`): Gói B `04d9471a`; Gói A `ada28fa5`, `8803bdb8`;
+**`main` của `xecakhovan` hiện nay:** `5149a7a4` (đội kỹ thuật gộp khi triển khai; trước đó `299e8e6e`). Không chứa `ycbs03-rc.2`.
+
+**Các lần gộp vào nhánh phát hành `xecakhovan`** (`git log --first-parent 299e8e6e..ycbs03-rc.1`): Gói B `04d9471a`; Gói A `ada28fa5`, `8803bdb8`;
 Gói H, phương án A, Gói I mục 4 `8966a059`, `41bdacff`; Gói J `5ff6d63e`; sửa lỗi phân quyền `6b10b927`; Gói C `0664c6c7`, `2a033a0b`, `e9c2e32b`,
 `6146f5cb`; bảo vệ bước cài đặt `3c4fc61f`; Gói C khi tắt `07c0945e`; tài liệu `df7756cc`, `4d2c7c5e`, `b3ae0885`, `0a3e7a8b`, `af7a60b7`.
 
