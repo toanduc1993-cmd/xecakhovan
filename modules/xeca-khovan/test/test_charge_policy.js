@@ -4,8 +4,8 @@ const {describe, it} = require('node:test');
 const assert = require('node:assert/strict');
 const billing = require('../lib/billing');
 const sm = require('../lib/state-machine');
-const {compare, touchesClosed} = require('../lib/charge-convert');
-const {parseArgs} = require('../scripts/ycbs03-convert-charges');
+const {compare, touchesClosed, SINCE} = require('../lib/charge-convert');
+const {parseArgs, report} = require('../scripts/ycbs03-convert-charges');
 
 /** Giao dịch giả: bảng giá 1.508 / 1.400; ghi lại câu INSERT. existsStockIn: yêu cầu đã có lượt nhập kho. */
 function fakeClient({existsStockIn = false} = {}){
@@ -119,6 +119,15 @@ describe('Lệnh chuyển đổi — phần không cần cơ sở dữ liệu', 
         assert.equal(parseArgs(['--apply']).apply, true);
         assert.throws(() => parseArgs(['--force']), /Tham số lạ/);
         assert.throws(() => parseArgs(['--by', 'a b']), /--by/);
+    });
+
+    it('should take stock-ins from 01/11/2026 00:00 Vietnam time (quyết định 03/12/2026), not from 17/11', () => {
+        assert.equal(new Date(SINCE).getTime(), new Date('2026-11-01T00:00:00+07:00').getTime());
+        assert.equal(billing.vnPeriod(new Date(SINCE)), '2026-11', 'mốc thuộc kỳ 11/2026');
+        assert.equal(billing.vnPeriod(new Date(new Date(SINCE).getTime() - 1)), '2026-10', 'ngay trước mốc là kỳ 10/2026');
+        const out = report({created: 0, voided: 0, skipped: [], before: [], after: [], stockIns: [{period: '2026-11', n: 10, kg: 11359.6}]}, false);
+        assert.match(out, /từ 01\/11\/2026 00:00 giờ Việt Nam/);
+        assert.match(out, /kỳ 2026-11: 10 lượt, 11\.359,6 kg/);
     });
 
     it('should treat a charge as closed when either of its two statements is closed', () => {

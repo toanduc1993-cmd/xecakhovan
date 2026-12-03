@@ -1,6 +1,6 @@
 /**
  * Chuyển lượt phí đã ghi theo cách cũ sang cách tính từ 01/12/2026 (SPEC-ycbs03-goi-B §2.7). Chạy một lần, lặp lại cho cùng kết quả.
- *  1. Tạo lượt 'stock_in' cho mọi yêu cầu chặng 1 có mốc b12 stock_in từ 17/11/2026 (giờ Việt Nam) mà chưa có lượt nhập kho:
+ *  1. Tạo lượt 'stock_in' cho mọi yêu cầu chặng 1 có mốc b12 stock_in từ 01/11/2026 (giờ Việt Nam) mà chưa có lượt nhập kho:
  *     khối lượng từ số thực nhập ở dòng mốc b12, thời điểm = clock.at của mốc, đơn giá hiệu lực tại thời điểm đó.
  *  2. Vô hiệu mọi lượt 'delivered' chưa vô hiệu: THÊM dòng kind 'void' (voids = lượt bị vô hiệu) — kv_charge chỉ thêm, không sửa.
  *  3. Không đụng kỳ đã chốt: lượt mà kỳ có bảng kê khác Tạm tính / Nháp ở một trong hai quan hệ của lượt -> bỏ qua, liệt kê.
@@ -9,7 +9,11 @@
 const billing = require('./billing');
 const {loadHub} = require('./hubs');
 
-const SINCE = '2026-11-16T17:00:00Z'; // 17/11/2026 00:00 giờ Việt Nam
+// Mốc nhập kho bước 12 được tạo lượt: từ 01/11/2026 00:00 giờ Việt Nam (quyết định 03/12/2026: tính từ đầu tháng 11/2026; trước đó là 17/11/2026).
+// Giữ mốc cố định, không chỉ dựa vào "kỳ chưa chốt": kỳ không có bảng kê nào cũng bị coi là chưa chốt, nên bỏ mốc sẽ tạo lượt phí ngược cho
+// mọi mốc b12 của tháng 10/2026 trở về trước. Kỳ đã chốt từ 11/2026 trở đi vẫn bỏ qua như cũ (bước 3).
+const SINCE = '2026-10-31T17:00:00Z'; // 01/11/2026 00:00 giờ Việt Nam
+const SINCE_TEXT = '01/11/2026 00:00 giờ Việt Nam';
 const VOID_NOTE = 'YCBS-03 01/12/2026: giao thành công không còn tính phí (thay bằng lượt nhập kho trung chuyển)';
 // Lượt nhập kho do lệnh này tạo KHÔNG ghi chú (ghi chú hiện trên bảng kê gửi đối tác / BTCOM); dấu vết ở created_by (quyết định 01/12/2026).
 const OPEN = [billing.ST.PROVISIONAL, billing.ST.DRAFT];
@@ -29,6 +33,15 @@ async function totals(client){
     return rows.map(r => Object.assign(r, {kg: Math.round(r.kg * 10) / 10, amount: Math.round(r.amount)}));
 }
 
+/** Lượt nhập kho còn hiệu lực theo kỳ (số lượt, tổng kg) — để đối chiếu với số thực nhập bước 12 trước khi ghi thật. */
+async function stockInTotals(client){
+    const rows = (await client.query(
+        `SELECT c.period, count(*)::int AS n, COALESCE(sum(c.weight_kg), 0)::float8 AS kg FROM kv_charge c
+         WHERE c.kind = 'stock_in' AND NOT EXISTS (SELECT 1 FROM kv_charge v WHERE v.kind = 'void' AND v.voids = c.id)
+         GROUP BY c.period ORDER BY c.period`)).rows;
+    return rows.map(r => Object.assign(r, {kg: Math.round(r.kg * 10) / 10}));
+}
+
 /** Khoá (quan hệ|bên|kỳ) của bảng kê đã chốt (trạng thái khác Tạm tính / Nháp). */
 async function closedKeys(client){
     const rows = (await client.query(
@@ -42,7 +55,7 @@ function touchesClosed(closed, ch){
 }
 
 /**
- * @returns {{created, voided, skipped: Array<{code, kind, period, reason}>, before, after}}
+ * @returns {{created, voided, skipped: Array<{code, kind, period, reason}>, before, after, stockIns: Array<{period, n, kg}>}}
  */
 async function convert(client, {by = 'ycbs03-convert'} = {}){
     const before = await totals(client);
@@ -99,7 +112,7 @@ async function convert(client, {by = 'ycbs03-convert'} = {}){
     }
 
     const after = await totals(client);
-    return {created, voided, skipped, before, after};
+    return {created, voided, skipped, before, after, stockIns: await stockInTotals(client)};
 }
 
 /** Bảng so sánh trước / sau theo (kỳ, quan hệ, bên) — dùng để in. */
@@ -117,4 +130,4 @@ function compare(before, after){
         .map(x => Object.assign(x, {before: x.before || zero, after: x.after || zero}));
 }
 
-module.exports = {SINCE, VOID_NOTE, totals, closedKeys, touchesClosed, convert, compare};
+module.exports = {SINCE, SINCE_TEXT, VOID_NOTE, totals, stockInTotals, closedKeys, touchesClosed, convert, compare};
