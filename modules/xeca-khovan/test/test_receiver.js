@@ -129,3 +129,25 @@ describe('Gói D — sự kiện đổi người nhận (tệp mẫu gói sinh) 
         assert.match(src, /const body = 'Người nhận đã thay đổi — mở đơn để xem';/);
     });
 });
+
+// Tệp mẫu cho ứng dụng (App-drive test/fixtures/dot3-goi-d/receiver_blocks.json — kiểm thử ứng dụng receiver_test.dart đọc tệp này).
+// XK_WRITE_FIXTURES=1 XK_APP_DIR=<App-drive> thì ghi; có mã ứng dụng cạnh XECA thì so khớp; không có thì bỏ qua.
+describe('Gói D — tệp mẫu khối người nhận cho ứng dụng', () => {
+    const appDir = process.env.XK_APP_DIR || path.resolve(__dirname, '../../../../App-drive');
+    const F = path.join(appDir, 'test', 'fixtures', 'dot3-goi-d', 'receiver_blocks.json');
+    const changed = '2026-12-04T03:00:00.000Z';
+    const blocks = () => ({
+        leg1_xeca_driver: R.build(leg1({receiver_changed_at: changed}), ctx({roles: [sm.ROLE.DRV_HN]})),
+        leg1_partner_driver: R.build(leg1(), ctx({roles: [sm.ROLE.DRV_SN]})),
+        leg1_missing: R.build(leg1({sn_driver: null, receiver_phone: null}), ctx({roles: [sm.ROLE.DRV_HN]})),
+        leg2_post: R.build(leg2({receiver_changed_at: changed}), ctx({roles: [sm.ROLE.DRV_SN]})),
+        leg2_closed: R.build(leg2({status: sm.S.COMPLETED}), ctx({roles: [sm.ROLE.DRV_SN]})),
+    });
+    it('tệp mẫu của ứng dụng khớp đúng hàm máy chủ', {skip: !process.env.XK_WRITE_FIXTURES && !fs.existsSync(F) && 'không có mã ứng dụng cạnh XECA'}, () => {
+        if (process.env.XK_WRITE_FIXTURES){
+            fs.mkdirSync(path.dirname(F), {recursive: true});
+            fs.writeFileSync(F, JSON.stringify(blocks(), null, 2) + '\n');
+        }
+        assert.deepEqual(JSON.parse(fs.readFileSync(F, 'utf8')), blocks());
+    });
+});
