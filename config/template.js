@@ -1,6 +1,8 @@
 const path = require('path');
 const config = {
     env: "development", //production
+    // true = trang lỗi in vết lỗi (stack) khi env "development" — CHỈ dùng trên máy lập trình. Mặc định tắt (YCBS-03 đợt 3, lỗi lab số 9).
+    show_error_stack: false,
     port: 3403,
     log: {
         path: "console",

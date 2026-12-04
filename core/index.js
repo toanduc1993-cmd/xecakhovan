@@ -181,17 +181,17 @@ SagaApp.prototype.startExpress = function(db, router){
     app.use(router);
 
     // catch 404 and forward to error handler
+    // YCBS-03 đợt 3 (lỗi kiểm thử lab số 9, cách b): thông điệp không chứa địa chỉ trang; địa chỉ chỉ ghi nhật ký (core/lib/error-page.js).
+    const errorPage = require('./lib/error-page');
     app.use(function (req, res, next) {
-        var err = new Error('Not Found: ' + req.url);
-        err.status = 404;
-        next(err);
+        next(errorPage.notFound(req));
     });
 
     // error handlers
 
     // development error handler
-    // will print stacktrace
-    if (app.get('env') === 'development') {
+    // will print stacktrace — chỉ khi cấu hình bật riêng show_error_stack: true (mặc định tắt, kể cả env development).
+    if (app.get('env') === 'development' && errorPage.showStack(config)) {
         app.use(function (err, req, res, next) {
             if (err.message == 'User not found'){
                 req.session.destroy(() => {});
@@ -213,14 +213,9 @@ SagaApp.prototype.startExpress = function(db, router){
         }
         res.status(err.status || 500);
         logger.error({err: err.message, stack: err.stack, request_id: req.id, url: req.url}, 'request error');
-        if (err.status == 403) {
-            res.render('error403', { message: err.message });
-            return;
-        }
-        res.render('error', {
-            message: 'Opps! :-(',
-            error: false
-        });
+        // 403 và lỗi khác như trước; 404: trang tiếng Việt riêng, không địa chỉ, không vết lỗi.
+        const page = errorPage.view(err);
+        res.render(page.name, page.locals);
     });
     app.set('port', config.port);
     var server = http.createServer(app);
