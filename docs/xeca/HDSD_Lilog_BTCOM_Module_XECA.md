@@ -1,6 +1,9 @@
 # HƯỚNG DẪN SỬ DỤNG — MODULE XECA TRÊN LILOG BTCOM
 
-**Phiên bản:** 1.9 · **Ngày:** 04/12/2026 · gói `@liberico-ai/integ-xeca` 2.1.1
+**Phiên bản:** 2.0 (bản nháp đợt 3) · **Ngày:** 04/12/2026 · gói `@liberico-ai/integ-xeca` 2.2.0
+
+**Mới trong bản 2.0 (gói 2.2.0, đợt 3 — mọi mục sau thiết lập, mặc định tắt):** tự đóng phần đã nhập lại kho tổng còn treo trên phiếu chuyển
+kho (mục 7); số kiện báo XECA theo dòng gốc, gói tính số kiện khi Lilog để trống — dấu "(gói tính)" (mục "Số kiện").
 
 **Mới trong bản 1.9 (gói 2.1.1 — sửa lỗi kiểm thử lab 03/12/2026):** "Tạo yêu cầu XECA" báo ngay mặt hàng thiếu khối lượng (mục 3); không còn
 nút "Xuất kho XECA" khi tài xế XECA đã nhận hàng (mục 2); nút "Huỷ" cho vận đơn gửi XECA bị lỗi, chưa tới XECA (mục 11); nút "Chốt chênh lệch"
@@ -284,6 +287,12 @@ Lịch sử trạng thái và sự kiện xem trên form vận đơn (Vận chuy
 - Khi xuất kho một dòng lấy từ nhiều lô, Lilog tách dòng và tính lại số kiện từng dòng tách — tổng có thể lệch dòng gốc 0,01 (đang hỏi đội quản trị
   Lilog). XECA hiện đúng số các dòng tách.
 - Số kiện thực nhận ở các bước sau lưu trên XECA, **không gửi về Lilog**; tồn kho Lilog không đổi vì số kiện.
+- **Gói 2.2.0 (đợt 3), khi quản trị bật:**
+  - `integ.xeca.packs_by_origin`: gói lưu số kiện dòng gốc lúc "Xuất kho XECA" và chia cho các lô sao cho **tổng đúng số dòng gốc** (ví dụ 25 chai
+    2,08 kiện xuất từ hai lô: 1,66 + 0,42 = 2,08, không còn lệch 0,01). Chi tiết đơn hàng dùng số dòng gốc kể cả sau khi kho trung chuyển nhập kho.
+  - `integ.xeca.packs_from_packaging`: dòng Lilog chưa có số kiện mà mặt hàng **đã** có quy cách (ví dụ phiếu lập trước khi khai quy cách, hoặc
+    phần còn lại của lô đã nhập lại một phần) thì gói tính = số lượng ÷ số đơn vị một thùng (2 chữ số), hiện kèm **"(gói tính)"** trên Lilog và
+    trên XECA. Mặt hàng chưa có quy cách: vẫn trống.
 
 ---
 
@@ -353,6 +362,13 @@ huỷ mà còn giữ lô hiện ở thẻ "Chưa gửi / đã huỷ" với dòng
 ---
 
 ## 7. Chốt chênh lệch số lượng
+
+> **Tự đóng phần đã nhập lại (gói 2.2.0, khi quản trị bật `integ.xeca.auto_close_returned`).** Sau "Duyệt nhập lại" hoặc "Nhập lại phần chênh",
+> khi kho trung chuyển nhập kho xong, gói tự chốt phần đã về kho tổng còn treo trên phiếu chuyển kho, lý do "Đã nhập lại kho tổng — phiếu NK…".
+> Lịch sử vận đơn có dòng "XECA: tự đóng phần đã nhập lại kho tổng trên phiếu chuyển kho". Gói **chỉ** đóng khi số còn treo **bằng đúng** số
+> đã nhập lại; còn treo nhiều hơn (có hàng mất thật) thì chuông báo, thủ kho kiểm rồi bấm "Chốt chênh lệch" như dưới. Lưu ý: lịch sử phiếu
+> Lilog vẫn ghi "Chốt chênh lệch (hao hụt)" (chức năng của Lilog) — xem lý do để biết là hàng đã nhập lại. Tài khoản dịch vụ thiếu quyền
+> "Chốt chênh lệch" thì chuông báo, bấm tay với lý do trong chuông.
 
 Trong quá trình vận chuyển, số lượng thực tế có thể **lệch** so với yêu cầu ở các bước:
 - **Bước 7** (tài xế XECA nhận tại kho tổng): nhận thiếu → phần thiếu vẫn ở kho tổng.
