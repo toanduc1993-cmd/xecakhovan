@@ -115,6 +115,11 @@ root.install = async function(db){
             description: 'true = menu Tồn kho trung chuyển: tồn hiện tại, nhật ký nhập xuất, nhập – xuất – tồn, đối chiếu và Báo lệch tồn (cần gói 2.2.0). ' +
                 'Đổi xong khởi động lại',
             _value: 'false'},
+        // YCBS-03 đợt 3, việc nhỏ (mục 19): nút gửi lại sự kiện đã dừng (lib/outbox.js resendDeadNow).
+        {id: require('./lib/outbox').RESEND_SETTING, name: 'Nút gửi lại sự kiện đã dừng về Lilog',
+            description: 'true = chi tiết yêu cầu hiện sự kiện gửi Lilog đã dừng và nút Gửi lại (người có quyền Quản trị cấu hình XECA). ' +
+                'false (mặc định) = không có',
+            _value: 'false'},
         {id: receiver.SETTING.BLOCK_FROM_NOTIFIED, name: 'Ngày chặn đã báo (hệ thống tự ghi)',
             description: 'Hệ thống tự ghi ngày chặn nhận việc đã báo nhóm Telegram XECA. Không sửa tay', _value: '-'},
     ];

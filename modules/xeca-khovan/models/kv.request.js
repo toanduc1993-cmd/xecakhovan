@@ -77,6 +77,8 @@ class KvRequest extends Model {
             tokhai: auth.INGEST.id,
             // YCBS-03 đợt 3, Gói E phần 2: cổng vị trí hàng cho Lilog (chỉ đọc, không có số điện thoại).
             locations: auth.INGEST.id,
+            // YCBS-03 đợt 3, việc nhỏ: gửi lại sự kiện đã dừng (chỉ khi bật xeca-khovan.outbox.resend_button).
+            resend_dead: auth.MANAGE.id,
             drivers: auth.VIEW.id,
             me: auth.VIEW.id,
             my_jobs: auth.DRIVER.id,
@@ -215,8 +217,12 @@ class KvRequest extends Model {
             receiverBlock = await receiverLib.blockFor(this.pool, req, {roles, hub: hubRow,
                 isXecaOps: hasAny(sm.ROLE.OPSX) || can(auth.VIEW_ALL.id), isPartnerOps: hasAny(sm.ROLE.OPS3)});
         }
+        // YCBS-03 đợt 3, việc nhỏ: sự kiện gửi Lilog đã dừng — chỉ khi bật xeca-khovan.outbox.resend_button và người xem có kv_manage.
+        const outbox = require('../lib/outbox');
+        const deadEvents = can(auth.MANAGE.id) && await outbox.resendOn(this.pool) ? await outbox.deadOf(this.pool, id) : null;
         return {
             ...(receiverBlock ? {receiver_block: receiverBlock} : {}),
+            ...(deadEvents ? {dead_events: deadEvents} : {}),
             request: req, lines, checkpoints, trip, roles, notices, driver_names, hub, counterpart, handover,
             documents: docs.map(d => ({id: d.id, kind: d.kind, no: d.no, revision: d.revision, status: d.status, step: d.step,
                 issued_at: d.issued_at, cancelled_at: d.cancelled_at, cancel_reason: d.cancel_reason,
@@ -229,6 +235,17 @@ class KvRequest extends Model {
             // YCBS-03 Gói C: số kiện phải nhận, theo dòng, cách nhập theo thao tác (ứng dụng hiện theo) — chỉ khi bật thiết lập.
             packs: packs.view(req, lines, checkpoints, packsOn),
         };
+    }
+
+    /** YCBS-03 đợt 3, việc nhỏ (mục 19): gửi lại các sự kiện đã dừng của yêu cầu về Lilog, theo thứ tự (lib/outbox.js resendDeadNow). */
+    async resend_dead(id){
+        const outbox = require('../lib/outbox');
+        if (!(await outbox.resendOn(this.pool))) throw new KvError(CODES.VALIDATION, 'Chưa bật nút gửi lại sự kiện đã dừng (xeca-khovan.outbox.resend_button)');
+        const req = await this.get_visible(id);
+        const ids = await outbox.resendDeadNow(this.db, req.id, this.user && this.user.username);
+        if (!ids.length) throw new KvError(CODES.VALIDATION, 'Yêu cầu không có sự kiện nào đã dừng');
+        if (this.db.app && this.db.app.logger) this.db.app.logger.info({request: req.id, outbox: ids, by: this.user && this.user.username}, 'kv outbox resend dead');
+        return {resent: ids.length};
     }
 
     /** YCBS-03 đợt 3, Gói E phần 2: vị trí hàng của tối đa 200 vận đơn Lilog — {source_ids} (lib/locations.js). */
