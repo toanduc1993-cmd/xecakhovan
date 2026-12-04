@@ -158,3 +158,20 @@ describe('Màn Bảng kê tháng: nút hiện theo can của máy chủ', () => 
         assert.ok(condOf('Gửi khiếu nại').some(c => c.startsWith('cur.can && cur.can.feedback')));
     });
 });
+
+describe('Màn Bảng kê tháng: câu hướng dẫn theo cách tính hiện hành (lỗi kiểm thử lab 03/12/2026 số 3)', () => {
+    it('should explain charges by stock-in at the hub (b12) and b18 extra runs, not the old "giao xong" rule', () => {
+        const path = require('path');
+        const {render, texts} = require('./helpers/html-scope');
+        const html = render(path.join(__dirname, '..', 'views', 'statements.pug'), {canManage: true, canEdit: true,
+            kv: {statusText: require('../lib/state-machine').STATUS_TEXT}});
+        const t = texts(html).find(x => x.text.includes('chưa có lượt nào tính phí'));
+        assert.ok(t, 'có câu hướng dẫn khi kỳ hiện tại chưa có lượt');
+        assert.match(t.text, /nhập kho trung chuyển \(bước 12\)/);
+        assert.match(t.text, /bước 18/);
+        assert.doesNotMatch(t.text, /giao xong|lượt giao nào|cập nhật ngay/);
+        // Cùng cách tính của máy chủ (lib/billing.js CHARGEABLE): b12 nhập kho tính, b18 giao thành công không tính.
+        const {CHARGEABLE} = require('../lib/billing');
+        assert.deepEqual(CHARGEABLE, {stock_in: true, delivered: false, redelivery: true, returned: true});
+    });
+});
