@@ -16,7 +16,7 @@ block main
             h3.kt-portlet__head-title Kỳ bảng kê
         .kt-portlet__body.kt-portlet__body--fit
           .p-3.kt-font-muted(v-if="loaded && !hasCurrent")
-            | Tháng {{currentText}} chưa có lượt giao nào tính phí. Bảng kê tạm tính cập nhật ngay khi có đơn giao xong; bảng kê chính thức lập ngày 01 tháng sau.
+            | Tháng {{currentText}} chưa có lượt nào tính phí. Lượt tính phí ghi khi hàng nhập kho trung chuyển (bước 12), và khi giao lại hoặc trả về kho (bước 18); bảng kê tạm tính cập nhật trong vài phút, bảng kê chính thức lập ngày 01 tháng sau.
           table.table.table-sm.table-hover.mb-0
             tbody
               tr(v-for="s in list", :key="s.id", @click="open(s)", style="cursor:pointer;", :class="{'kt-bg-light-brand': cur && cur.id === s.id}")
