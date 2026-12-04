@@ -1,6 +1,6 @@
 const {describe, it} = require('node:test');
 const assert = require('node:assert/strict');
-const {buildScope, scopeDomains, inScope, loadScope, NONE} = require('../lib/statement-scope');
+const {buildScope, scopeDomains, inScope, loadScope, statementActions, NONE} = require('../lib/statement-scope');
 const {evalPrefix} = require('../../../core/db/utils');
 const {DEFAULT_ROLES} = require('../lib/roles');
 const auth = require('../auth');
@@ -85,5 +85,76 @@ describe('Quyền bảng kê theo vai trò (YCBS-03 §3.3 mục 4, quyết đị
     it('should keep Quản trị away from statements', () => {
         const g = grantsOf('XECA - Quản trị');
         for (const p of [auth.BILLING.id, auth.STATEMENT_BTCOM.id, auth.STATEMENT_PARTNER.id]) assert.ok(!g.includes(p), p);
+    });
+});
+
+/**
+ * Nút trên màn Bảng kê tháng theo vai trò (lỗi kiểm thử lab 03/12/2026: Vận hành đối tác thấy nút "Chốt bảng kê"). Máy chủ vẫn kiểm
+ * khi làm (kv.statement: close cần kv_billing; confirm / feedback cần quyền xác nhận của đúng quan hệ) — đây là điều kiện hiện nút.
+ */
+describe('Nút chốt / xác nhận / khiếu nại theo vai trò (lỗi kiểm thử lab 03/12/2026)', () => {
+    const CUR = '2026-12';
+    const draftOld = rel => Object.assign({status: 'draft', period: '2026-11'}, rel);
+    const closed = rel => Object.assign({status: 'closed', period: '2026-11'}, rel);
+    const acts = (role, st) => statementActions(st, canOf(grantsOf(role)), CUR);
+    const NO = {close: false, confirm: false, feedback: false};
+
+    it('should hide "Chốt bảng kê" from Vận hành đối tác and Đối tác xem, show it to Đối soát only', () => {
+        for (const role of ['XECA - Vận hành đối tác', 'XECA - Đối tác xem', 'XECA - BTCOM xem', 'XECA - Vận hành XECA', 'XECA - Quản trị']){
+            assert.deepEqual(acts(role, draftOld(SN)), NO, role);
+            assert.deepEqual(acts(role, draftOld(BT)), NO, role);
+        }
+        assert.deepEqual(acts('XECA - Đối soát', draftOld(SN)), {close: true, confirm: false, feedback: false});
+        assert.deepEqual(acts('XECA - Đối soát', draftOld(BT)), {close: true, confirm: false, feedback: false});
+    });
+
+    it('should not offer closing the current (provisional) period or an already closed statement', () => {
+        assert.equal(acts('XECA - Đối soát', {status: 'draft', period: CUR, relation: 'xeca_partner', party: 'Sao Nghệ'}).close, false);
+        assert.equal(acts('XECA - Đối soát', {status: 'provisional', period: CUR, relation: 'xeca_partner', party: 'Sao Nghệ'}).close, false);
+        assert.equal(acts('XECA - Đối soát', closed(SN)).close, false);
+    });
+
+    it('should offer Xác nhận / khiếu nại of a closed statement only to the counterpart of that relation', () => {
+        const both = {close: false, confirm: true, feedback: true};
+        assert.deepEqual(acts('XECA - Vận hành đối tác', closed(SN)), both);
+        assert.deepEqual(acts('XECA - Đối tác xem', closed(SN)), both);
+        assert.deepEqual(acts('XECA - BTCOM xem', closed(BT)), both);
+        assert.deepEqual(acts('XECA - Vận hành đối tác', closed(BT)), NO, 'đối tác không xác nhận bảng kê BTCOM');
+        assert.deepEqual(acts('XECA - BTCOM xem', closed(SN)), NO, 'BTCOM không xác nhận bảng kê đối tác');
+        assert.deepEqual(acts('XECA - Đối soát', closed(SN)), NO, 'Đối soát không tự xác nhận');
+        for (const status of ['draft', 'confirmed', 'disputed']){
+            assert.deepEqual(acts('XECA - Vận hành đối tác', Object.assign(closed(SN), {status})), NO, status);
+        }
+    });
+
+    it('should attach can to every statement returned by summary() (đúng đường màn hình gọi)', async () => {
+        const KvStatement = require('../models/kv.statement');
+        const grants = grantsOf('XECA - Vận hành đối tác');
+        const list = [draftOld(SN), closed(SN)].map((x, i) => Object.assign({id: 's' + i}, x));
+        const fake = {list: async () => list, _partyNames: async rows => rows, _can: p => grants.includes(p)};
+        const r = await KvStatement.prototype.summary.call(fake);
+        assert.deepEqual(r.statements.map(x => x.can), [NO, {close: false, confirm: true, feedback: true}]);
+    });
+
+    it('should keep the server refusing close without kv_billing (models/kv.statement.js permissions)', () => {
+        const KvStatement = require('../models/kv.statement');
+        const perms = KvStatement.prototype.permissions.call({});
+        assert.equal(perms.close, auth.BILLING.id);
+        assert.equal(perms.adjust, auth.BILLING.id);
+    });
+});
+
+describe('Màn Bảng kê tháng: nút hiện theo can của máy chủ', () => {
+    it('should gate Chốt / Xác nhận / Khiếu nại on cur.can (không theo trạng thái đơn thuần)', () => {
+        const path = require('path');
+        const {render, texts} = require('./helpers/html-scope');
+        const html = render(path.join(__dirname, '..', 'views', 'statements.pug'), {canManage: true, canEdit: true,
+            kv: {statusText: require('../lib/state-machine').STATUS_TEXT}});
+        const t = texts(html);
+        const condOf = txt => (t.find(x => x.text.startsWith(txt)) || {conds: []}).conds;
+        assert.ok(condOf('Chốt bảng kê').includes('cur.can && cur.can.close'), JSON.stringify(condOf('Chốt bảng kê')));
+        assert.ok(condOf('Xác nhận').includes('cur.can && cur.can.confirm'));
+        assert.ok(condOf('Khiếu nại').includes('cur.can && cur.can.feedback'));
+        assert.ok(condOf('Gửi khiếu nại').some(c => c.startsWith('cur.can && cur.can.feedback')));
     });
 });

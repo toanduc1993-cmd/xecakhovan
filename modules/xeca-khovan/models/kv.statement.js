@@ -74,7 +74,9 @@ class KvStatement extends Model {
     /** Màn hình Bảng kê tháng: kỳ hiện tại (giờ Việt Nam) + danh sách bảng kê trong phạm vi. */
     async summary(){
         const current = billing.vnPeriod(new Date());
-        const statements = await this._partyNames(await this.list());
+        // can: nút người xem được bấm (chốt / xác nhận / khiếu nại) — màn hình chỉ hiện theo đây (lib/statement-scope.js statementActions).
+        const statements = (await this._partyNames(await this.list()))
+            .map(s => Object.assign(s, {can: scopeLib.statementActions(s, p => this._can(p), current)}));
         return {current_period: current, current_period_text: billing.periodText(current), statements};
     }
 
@@ -92,7 +94,7 @@ class KvStatement extends Model {
         const st = (await this._partyNames([await this._visible(id)]))[0];
         const detail = await billing.statementLines(this.pool, st, filters);
         return Object.assign(detail, {
-            columns: exporter.COLUMNS.map(c => ({key: c.key, label: c.label, numeric: !!c.format})),
+            columns: exporter.columnsFor(detail.packs_enabled).map(c => ({key: c.key, label: c.label, numeric: !!c.format})),
             rows: detail.lines.map(l => Object.assign(exporter.rowOf(l), {charge: l.charge})),
         });
     }
