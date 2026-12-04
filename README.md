@@ -2,12 +2,12 @@
 >
 > | | |
 > |---|---|
-> | Nhãn cần lấy | XECA Kho vận: **`ycbs03-rc.2`** (kho `xecakhovan`; sửa lệnh chuyển đổi lượt phí so với `ycbs03-rc.1` — báo cáo mục 0). Gói integ-XECA (kho `integ-XECA`): **`v2.1.0-rc.1`** cho Lilog thử; **Lilog chính thức chỉ cài `v2.1.0`** — nhãn này sẽ gắn trên cùng commit `66fa993b` sau khi Lilog thử đạt |
-> | Thứ tự | **XECA Kho vận trước, gói integ-XECA sau** |
-> | Báo cáo phát hành | [docs/xeca/spec/BAO-CAO-PHAT-HANH-ycbs03-02-12-2026.md](docs/xeca/spec/BAO-CAO-PHAT-HANH-ycbs03-02-12-2026.md) |
+> | Nhãn cần lấy | XECA Kho vận: **`ycbs03-rc.3`** (kho `xecakhovan`; bản vá lỗi kiểm thử lab 03/12 trên `ycbs03-rc.2`). Gói integ-XECA (kho `integ-XECA`): **`v2.1.1-rc.1`** (nhánh `sua-loi/2.1.1`) cho lab; **Lilog chính thức chỉ cài nhãn không có `-rc`**: `v2.1.0` tới khi Quantv gắn `v2.1.1` sau khi lab đạt |
+> | Thứ tự | Bản vá: lên lab cả hai → kiểm → chính thức, **gói trước hoặc cùng lúc** với XECA (không phụ thuộc nhau) |
+> | Ghi chú phát hành | Bản vá: [docs/xeca/spec/GHI-CHU-PHAT-HANH-ycbs03-rc.3-integ-xeca-2.1.1.md](docs/xeca/spec/GHI-CHU-PHAT-HANH-ycbs03-rc.3-integ-xeca-2.1.1.md). Bản gốc: [docs/xeca/spec/BAO-CAO-PHAT-HANH-ycbs03-02-12-2026.md](docs/xeca/spec/BAO-CAO-PHAT-HANH-ycbs03-02-12-2026.md) |
 > | Đầu mối | anh Toàn (phụ trách sản phẩm XECA) |
 >
-> **Các nhánh khác không dùng để triển khai.** Chỉ dùng hai nhãn trên (hoặc nhánh `phat-hanh/ycbs03-2026-12`).
+> **Các nhánh khác không dùng để triển khai.** Chỉ dùng các nhãn trên (hoặc nhánh `phat-hanh/ycbs03-2026-12` của `xecakhovan`, `sua-loi/2.1.1` của `integ-XECA`).
 
 # Lilog
 
