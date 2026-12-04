@@ -75,6 +75,8 @@ class KvRequest extends Model {
             ingest: auth.INGEST.id,
             // Lilog cấp số / lấy tệp in tờ khai (YCBS-01 §11.2 L5) — tài khoản dịch vụ tích hợp.
             tokhai: auth.INGEST.id,
+            // YCBS-03 đợt 3, Gói E phần 2: cổng vị trí hàng cho Lilog (chỉ đọc, không có số điện thoại).
+            locations: auth.INGEST.id,
             drivers: auth.VIEW.id,
             me: auth.VIEW.id,
             my_jobs: auth.DRIVER.id,
@@ -227,6 +229,11 @@ class KvRequest extends Model {
             // YCBS-03 Gói C: số kiện phải nhận, theo dòng, cách nhập theo thao tác (ứng dụng hiện theo) — chỉ khi bật thiết lập.
             packs: packs.view(req, lines, checkpoints, packsOn),
         };
+    }
+
+    /** YCBS-03 đợt 3, Gói E phần 2: vị trí hàng của tối đa 200 vận đơn Lilog — {source_ids} (lib/locations.js). */
+    async locations(args){
+        return require('../lib/locations').locations(this.pool, args || {});
     }
 
     /** Lilog cấp số / lấy tệp in tờ khai (YCBS-01 §11.2 L5). */

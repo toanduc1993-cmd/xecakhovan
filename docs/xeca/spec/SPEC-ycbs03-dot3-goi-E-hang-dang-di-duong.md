@@ -16,4 +16,10 @@
 
 ## Phần 2 (mục 9.2) — cổng vị trí hàng trong XECA, cột trong gói
 
-Bổ sung khi làm Gói E phần 2 (mục dưới).
+| Mục | Nội dung |
+|---|---|
+| XECA (9.2.1) | `kv.request.locations({source_ids})` qua API v2 (cùng đường gói đang gọi `ingest`, `tokhai`), quyền `kv_b01_ingest` (tài khoản dịch vụ Lilog). Tối đa 200 vận đơn. Mỗi vận đơn: bước (mốc gần nhất), trạng thái, bên đang giữ hàng (kho tổng, tài xế XECA, tài xế đối tác, kho trung chuyển, bưu điện), họ tên người giữ — **không trả số điện thoại**, thời điểm mốc gần nhất, cảnh báo chậm theo `lib/sla.js`; vận đơn không có trên XECA ở `missing`. Bốn câu truy vấn cho cả lô (`lib/locations.js`) |
+| Gói (9.2.2) | `providers/xeca-khovan.js` `locations`; thiết lập `integ.xeca.in_transit_location` (mặc định `false`; chỉ bật khi XECA đợt 3 đã lên). Bật: màn "Hàng đang đi đường" thẻ "Theo vận đơn" thêm cột "Vị trí (XECA)", gọi khi mở và khi bấm "Tải lại", theo lô 200 |
+| 9.2.3 | Không lấy được (XECA tắt, lỗi mạng, XECA cũ): phần 1 vẫn hiện, cột để trống, dòng "Chưa lấy được vị trí từ XECA, bấm tải lại" |
+| Tiêu chí | 200 vận đơn trả lời dưới 2 giây (`test_locations.js`); cặp: 40 vận đơn 0,16 giây; tắt XECA phần 1 vẫn hiện; không có số điện thoại (kiểm cả hai phía) |
+
