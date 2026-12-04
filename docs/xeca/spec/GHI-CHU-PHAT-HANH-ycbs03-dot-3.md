@@ -107,10 +107,17 @@ Không có lệnh chạy tay. Quyền `wh_inv_close_shortage` cho tài khoản d
 | `integ.xeca.links_by_owner` | Lilog | `false` | Việc nhỏ |
 | `xeca-khovan.receiver.enabled` | XECA | `false` | Gói D — khối người nhận (web, ứng dụng) |
 | `xeca-khovan.receiver.partner_ops_phone` | XECA | `false` | Gói D — Vận hành đối tác thấy số điện thoại |
-| `xeca-khovan.receiver.block_from` | XECA | `-` | Gói D — ngày bắt đầu chặn nhận việc khi thiếu người nhận (đề xuất: ngày phát hành + 14 ngày) |
+| `xeca-khovan.receiver.block_from` | XECA | `-` | Gói D — ngày bắt đầu chặn nhận việc khi thiếu người nhận. **Để trống (`-`, chỉ cảnh báo) khi lên; Ban sản phẩm chốt ngày sau** |
 | `xeca-khovan.hub_inventory.enabled` | XECA | `false` | Gói F — cần gói 2.2.0; đổi xong khởi động lại |
 | `xeca-khovan.outbox.resend_button` | XECA | `false` | Việc nhỏ — nút gửi lại tin đã dừng |
 | `show_error_stack` (tệp cấu hình) | XECA | `false` | Lỗi 9 — chỉ máy lập trình; lab / chính thức để `false` hoặc bỏ trống |
+
+### 3.2a. Việc của quản trị Lilog trước khi bật (quyết định 04/12/2026)
+
+| Việc | Trước khi bật |
+|---|---|
+| Cấp quyền `wh_inv_close_shortage` cho tài khoản dịch vụ (`integ.xeca.service_user`, vai trò "XECA - tài khoản dịch vụ") trên màn vai trò Lilog — `scripts/setup-xeca.js` đóng băng nên gói không tự cấp | `integ.xeca.auto_close_returned` (Phần 2, việc 10) |
+| Khởi động lại Lilog sau khi đổi | `integ.xeca.in_transit_screen` (menu đọc lúc khởi động) |
 
 ### 3.3. Dữ liệu và cấu trúc
 
@@ -129,12 +136,15 @@ cách (b). Cách (a) (chạy lab với `env: "production"`) đội kỹ thuật 
 
 ### 3.5. Hạn chế đã biết
 
+Các điểm dưới đây Ban sản phẩm đã chấp nhận ngày 04/12/2026:
+
 - Gói I: số kiện là số Lilog (quyết định Gói C), không hiện "2 thùng + 1 chai" như tài liệu mục 7.5.
-- Gói E, F: "Xuất Excel" là tệp CSV UTF-8 (mở bằng Excel) như quyết định số 29; chưa có tệp .xlsx.
+- Gói E, F: "Xuất Excel" là tệp CSV UTF-8 (mở bằng Excel) như quyết định số 29; không làm tệp .xlsx.
 - Gói F: "Số kiện quy đổi" chỉ hiện khi bật số kiện (`xeca-khovan.packs.enabled`).
 - Menu Gói E (Lilog) và Gói F (XECA) đọc thiết lập lúc khởi động.
-- Lượt phí vẫn lưu tên đối tác (đề xuất đổi sang mã — chờ quyết).
+- Lượt phí vẫn lưu tên đối tác; đổi sang mã đối tác do Lilog cấp (phương án A) làm ở đợt 4.
 - Ứng dụng: nhãn "Báo thiếu hàng" không nằm sau thiết lập (ứng dụng không có thiết lập); chỉ đổi chữ, cùng thao tác.
+- Lỗi chi tiết đơn hàng mất dòng (có từ 2.1.1) sửa trong 2.2.0, không làm bản vá riêng.
 
 ### 3.6. Kiểm trên lab
 
