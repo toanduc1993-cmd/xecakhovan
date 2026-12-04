@@ -1,6 +1,11 @@
 # HƯỚNG DẪN SỬ DỤNG — MODULE XECA TRÊN LILOG BTCOM
 
-**Phiên bản:** 1.8 · **Ngày:** 02/12/2026 · gói `@liberico-ai/integ-xeca` 2.1.0
+**Phiên bản:** 1.9 · **Ngày:** 04/12/2026 · gói `@liberico-ai/integ-xeca` 2.1.1
+
+**Mới trong bản 1.9 (gói 2.1.1 — sửa lỗi kiểm thử lab 03/12/2026):** "Tạo yêu cầu XECA" báo ngay mặt hàng thiếu khối lượng (mục 3); không còn
+nút "Xuất kho XECA" khi tài xế XECA đã nhận hàng (mục 2); nút "Huỷ" cho vận đơn gửi XECA bị lỗi, chưa tới XECA (mục 11); nút "Chốt chênh lệch"
+chỉ hiện khi kho trung chuyển đã nhập kho xong mà còn phần chưa nhận (mục 7); hỏi xác nhận / lý do bằng hộp thoại trong trang thay hộp của
+trình duyệt.
 
 **Mới trong bản 1.8:** khung đỏ "Gói tích hợp XECA cài đặt chưa hoàn tất" trên các màn Vận chuyển → XECA và cách xử lý (mục 11); giải thích đầy đủ thiết lập báo thiếu (mục 5a).
 
@@ -96,6 +101,10 @@ Màn hình tuỳ theo thiết lập **`integ.xeca.require_driver_accepted`** (qu
 | **Bật** (`true`) | Không có nút; cột thao tác hiện **"Chờ tài xế XECA nhận việc"**. Gọi thẳng cũng bị từ chối: *Chờ tài xế XECA nhận việc — …, chưa xuất kho được*. Không có gì bị trừ tồn | Nút **"Xuất kho XECA"**; cột trạng thái có dòng *Tài xế XECA nhận việc <giờ>* |
 | **Tắt** (`false`, mặc định) | Nút "Xuất kho XECA" kèm dòng nhắc *Bấm khi tài xế XECA đã nhận việc* — thủ kho tự kiểm trước khi bấm | Như cột bên trái |
 
+**Tài xế XECA đã nhận hàng** (từ "Đang chuyển ra bến" trở đi) mà dòng vận đơn chưa có báo xuất kho có dòng (vd lần báo trước bị XECA từ
+chối): **không có nút** "Xuất kho XECA", cột thao tác ghi *Tài xế XECA đã nhận hàng — không xuất kho XECA được nữa* (di chuột xem trạng thái).
+Gọi thẳng cũng bị từ chối, tồn kho không đổi (gói 2.1.1). Báo Vận hành XECA kiểm số hàng thực tế đã đi.
+
 **Đã xuất kho trên Lilog, XECA chưa nhận báo xuất kho** (vd bấm "Xuất kho XECA" trước bước 6 khi thiết lập tắt): cột "Xuất kho" hiện cảnh báo đỏ cùng tên này, **lý do** XECA trả (thường là *LOCKED — yêu cầu đang ở trạng thái …*) và nút **"Gửi lại báo xuất kho"**.
 - Khi tài xế XECA nhận việc, Lilog **tự gửi lại** báo xuất kho; cảnh báo mất sau ít giây.
 - Nếu cảnh báo vẫn còn sau khi tài xế đã nhận việc: bấm "Gửi lại báo xuất kho" (không xuất thêm, tồn kho không đổi), chờ cảnh báo mất rồi "In tờ khai".
@@ -131,7 +140,9 @@ Chặng 1 chuyển hàng từ kho tổng BTCOM (Hà Nội) về kho trung chuy�
 
 Khi bấm nút, hệ thống thực hiện **tự động** (BTCOM không cần làm gì thêm):
 
-1. **Kiểm tra:** đủ tồn kho, đủ cấu hình kho trung chuyển, đủ thông tin.
+1. **Kiểm tra:** đủ tồn kho, đủ cấu hình kho trung chuyển, đủ thông tin; **mọi mặt hàng có khối lượng (kg)** trên danh mục sản phẩm — thiếu
+   thì báo *<mã> (<tên>): thiếu khối lượng (kg) trên danh mục sản phẩm — …* và không tạo gì (gói 2.1.1; áp dụng cả lệnh chặng 2 tạo từ phiếu
+   xuất kho có sẵn). Bổ sung khối lượng ở danh mục sản phẩm rồi tạo lại.
 2. **Tạo phiếu kho** loại INTERNAL (chuyển kho nội bộ), Kho tổng HN → Kho trung chuyển.
 3. **Tạo vận đơn** với đơn vị vận chuyển = XECA, gắn đúng dòng phiếu.
 4. Chuyển vận đơn sang **Sẵn sàng** (READY).
@@ -353,6 +364,9 @@ Trong quá trình vận chuyển, số lượng thực tế có thể **lệch**
 
 - Sau bước 7 hoặc bước 12, nếu số nhận < số gửi, phần chênh lệch nằm ở trạng thái **đang vận chuyển** trên phiếu kho (SHIPPED nhưng chưa RECEIVED).
 - Phiếu kho sẽ **treo ở IN_RECEIVING** cho đến khi BTCOM chốt chênh lệch.
+- **Nút "Chốt chênh lệch" trên màn Vận đơn gửi XECA (gói 2.1.1)** chỉ hiện khi đủ ba điều kiện: đơn chặng 1 **đã "Xuất kho XECA"**, XECA
+  **đã nhập kho trung chuyển xong** (trạng thái "Đã nhập kho …" trở đi) và phiếu **còn dòng đã xuất chưa nhận**. Trước đó hàng còn trên đường,
+  chốt sẽ thành hao hụt sai — máy chủ cũng từ chối, nêu lý do. Lý do chốt bắt buộc.
 
 ### Cách chốt
 
@@ -506,6 +520,12 @@ Khi vận đơn chuyển READY nhưng gửi sang XECA lỗi (mạng, XECA không
 1. Hệ thống **tự thử lại** trong khoảng 24 giờ (cách nhau tăng dần), ghi lỗi lên dòng vận đơn ngay từ lần đầu.
 2. Hết lượt: gửi thông báo cho người tạo.
 3. Trong lúc có lỗi, dòng vận đơn có nút **"Gửi lại"** (chỉ khi lần gửi gần nhất bị lỗi, không có ở đơn đối tác đã xác nhận — mục 5).
+   Cột lỗi ghi cả mã và câu lỗi gốc, ví dụ *(lần 1/11, sẽ tự thử lại) ENOTFOUND | getaddrinfo ENOTFOUND …*; gửi được thì lỗi tự mất.
+4. **Vận đơn chưa tới XECA** (lỗi gửi, vd *PAYLOAD_INVALID | Dòng MUOI1: thiếu khối lượng (kg)* với đơn tạo trước gói 2.1.1) nằm ở thẻ
+   "Chưa gửi / đã huỷ", có hai cách (gói 2.1.1):
+   - sửa nguyên nhân (vd bổ sung khối lượng trên danh mục sản phẩm — dòng nhắc ngay dưới nút) rồi bấm **"Gửi lại"**;
+   - bấm **"Huỷ"** (quyền "XECA - Tạo yêu cầu"): huỷ vận đơn, nhả lô, phiếu do màn "Tạo yêu cầu XECA" tạo thì huỷ cả phiếu; XECA không nhận
+     gì. Lịch sử vận đơn ghi "XECA: huỷ vận đơn gửi XECA bị lỗi (chưa tới XECA)" kèm lỗi gửi.
 
 ### Lỗi nghiệp vụ
 
