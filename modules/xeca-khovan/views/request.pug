@@ -31,8 +31,10 @@ block main
                 b.mr-1 Ngày yêu cầu:
                 | {{r.requested_date ? r.requested_date.slice(0, 10) : ''}} · {{r.total_weight}} kg
                 span.kt-badge.kt-badge--warning.kt-badge--inline.ml-2(v-if="r.leg === 1 && Number(r.total_weight) > 1500") vượt 1.500 kg khoang hàng
-              //- YCBS-03 Gói C: số kiện lấy từ Lilog (lib/packs.js) — chỉ khi bật xeca-khovan.packs.enabled
-              p(v-if="packs && packs.enabled")
+              //- YCBS-03 Gói C: số kiện lấy từ Lilog (lib/packs.js) — chỉ khi bật xeca-khovan.packs.enabled.
+              //- Dùng div, không dùng p: trình duyệt tự đóng <p> trước <div> con, khối "Tổng số kiện thực giao" thoát khỏi v-if và hiện
+              //- cả khi tắt (lỗi kiểm thử lab 03/12/2026). Kiểm thử: test/test_views_packs.js.
+              div.mb-3(v-if="packs && packs.enabled")
                 b.mr-1 Số kiện (Lilog):
                 span(v-if="packs.total != null") {{packs.total_text}}
                 span.kt-badge.kt-badge--warning.kt-badge--inline.ml-2(v-if="packs.missing.length") {{packs.missing_text}}: {{packs.missing.join(', ')}}
