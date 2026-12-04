@@ -23,6 +23,8 @@ const DATA_TABLES = [
     'kv_statement_feedback', 'kv_statement', 'kv_charge',
     'kv_document_file', 'kv_document_print', 'kv_document',
     'kv_checkpoint_line', 'kv_checkpoint', 'kv_outbox', 'kv_inbox', 'kv_notice', 'kv_alert',
+    // YCBS-03 đợt 3, Gói F: phiếu Báo lệch tồn (dữ liệu nghiệp vụ)
+    'kv_stock_report',
     'kv_request_line', 'kv_request', 'kv_trip',
 ];
 const KEEP_TABLES = ['kv_hub', 'kv_hub_user', 'kv_tariff', 'kv_holiday', 'kv_owner', 'kv_device'];

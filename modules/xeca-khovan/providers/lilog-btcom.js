@@ -102,6 +102,27 @@ class XecaLilogBtcomProvider extends BaseProvider {
     }
 
     /**
+     * YCBS-03 đợt 3, Gói F (mục 10.2.2): nhật ký nhập xuất kho trung chuyển trên Lilog — GET <url gốc>/journal?warehouse=&from=&to=
+     * (gói integ-XECA 2.2.0 trở lên, tối đa 31 ngày một lần gọi).
+     * @returns {Promise<Array<{at, kind, inventory_code, order_code, xeca_code, product_code, product_name, lot, expired_date, qty, unit}>>}
+     */
+    async journal(warehouseCode, from, to){
+        if (this.opts.mode !== 'http' || !this.isConfigured()) throw new Error('Provider xeca-lilog-btcom chưa ở mode http — không tra nhật ký được');
+        const url = String(this.opts.url).replace(/\/events\/?$/, '') + '/journal';
+        const res = await this._http.get(url, {
+            timeout: Math.min(this.opts.timeoutMs || 10000, 10000),
+            params: {warehouse: warehouseCode, from, to},
+            headers: {Authorization: `Bearer ${this.opts.token}`},
+            validateStatus: () => true,
+        });
+        if (res.status === 404 && !(res.data && res.data.error)) throw new Error('Lilog chưa có cổng nhật ký (gói integ-XECA 2.2.0 trở lên)');
+        if (res.status < 200 || res.status >= 300){
+            throw new Error(`Lilog BTCOM trả HTTP ${res.status} khi tra nhật ký${res.data && res.data.error ? ': ' + res.data.error.message : ''}`);
+        }
+        return (res.data && res.data.lines) || [];
+    }
+
+    /**
      * Nút Test (SPEC-ycbs01 §13): mode http gọi thật tới Lilog để kiểm url + token — GET …/stock không tham số
      * cần cùng token với webhook sự kiện: 401 = token sai; 400 (thiếu warehouse) / 200 = kết nối và token đúng.
      * mode log nói rõ là KHÔNG gửi gì.

@@ -18,6 +18,7 @@ const driverEvents = require('./lib/driver-events');
 const shortage = require('./lib/shortage');
 const packs = require('./lib/packs');
 const receiver = require('./lib/receiver');
+const hubInventory = require('./lib/hub-inventory');
 // Phông chứng từ phục vụ cho trang in biên bản chênh lệch (views/bbcl.pug) — chỉ các tệp này (YCBS-03 gói A).
 const FONT_DIR = path.join(__dirname, 'print-templates', 'fonts');
 const FONT_FILES = ['Tinos-Regular.ttf', 'Tinos-Bold.ttf', 'Tinos-Italic.ttf', 'Tinos-BoldItalic.ttf'];
@@ -57,6 +58,8 @@ const root = {
         'kv.holiday',
         'kv.owner',
         'kv.alert',
+        // YCBS-03 đợt 3, Gói F: phiếu "Báo lệch tồn", màn Tồn kho trung chuyển
+        'kv.stock.report',
     ],
 };
 
@@ -107,6 +110,11 @@ root.install = async function(db){
             description: 'YYYY-MM-DD: từ ngày này tài xế XECA không nhận việc được khi đơn chặng 1 thiếu người nhận tại bến. - = chỉ cảnh báo. ' +
                 'Lùi ngày thì báo nhóm Telegram XECA',
             _value: '-'},
+        // YCBS-03 đợt 3, Gói F (lib/hub-inventory.js): menu đọc thiết lập lúc khởi động.
+        {id: hubInventory.SETTING, name: 'Màn Tồn kho trung chuyển (Gói F)',
+            description: 'true = menu Tồn kho trung chuyển: tồn hiện tại, nhật ký nhập xuất, nhập – xuất – tồn, đối chiếu và Báo lệch tồn (cần gói 2.2.0). ' +
+                'Đổi xong khởi động lại',
+            _value: 'false'},
         {id: receiver.SETTING.BLOCK_FROM_NOTIFIED, name: 'Ngày chặn đã báo (hệ thống tự ghi)',
             description: 'Hệ thống tự ghi ngày chặn nhận việc đã báo nhóm Telegram XECA. Không sửa tay', _value: '-'},
     ];
@@ -261,6 +269,8 @@ const WEB_CALLS = {
     'kv.statement': ['list', 'summary', 'lines', 'close', 'confirm', 'feedback', 'adjust'],
     'kv.holiday': ['list', 'set_year'],
     'kv.owner': ['list', 'save'],
+    // YCBS-03 đợt 3, Gói F
+    'kv.stock.report': ['hubs', 'stock', 'journal', 'nxt', 'reports', 'report_diff'],
 };
 async function modelCall(req, res){
     try {
@@ -358,6 +368,28 @@ rt.get('kv-font', '/fonts/:file', function(req, res, next){
     res.sendFile(path.join(FONT_DIR, req.params.file), {headers: {'Content-Type': 'font/ttf'}});
 });
 rt.get('kv-statements', '/statements', render('statements', p.VIEW));
+// YCBS-03 đợt 3, Gói F: màn Tồn kho trung chuyển + tệp CSV nhật ký / nhập – xuất – tồn — chỉ khi bật xeca-khovan.hub_inventory.enabled.
+function hubInventoryOn(req, res, next){
+    hubInventory.isOn(req.db.pool).then(on => (on ? next() : res.status(404).type('text/plain; charset=utf-8')
+        .send('Chưa bật màn Tồn kho trung chuyển (xeca-khovan.hub_inventory.enabled)')), next);
+}
+rt.get('kv-hub-inventory', '/hub-inventory', [hubInventoryOn, render('hub-inventory', p.VIEW)]);
+rt.get('kv-hub-inventory-export', '/hub-inventory/export', [hubInventoryOn, async function(req, res){
+    try {
+        req.required(p.VIEW);
+        const {hub, from, to, kind} = req.query || {};
+        const M = req.db.getModel('kv.stock.report', {user: req.user});
+        const body = kind === 'nxt'
+            ? hubInventory.csv(hubInventory.NXT_COLS, (await M.nxt(String(hub || ''), from, to)).rows)
+            : hubInventory.csv(hubInventory.JOURNAL_COLS, (await M.journal(String(hub || ''), from, to)).lines);
+        res.set('Content-Type', 'text/csv; charset=utf-8');
+        res.set('Content-Disposition', `attachment; filename="${kind === 'nxt' ? 'nhap-xuat-ton' : 'nhat-ky-nhap-xuat'}-${from}-${to}.csv"`);
+        res.send(body);
+    } catch (e){
+        res.status(e instanceof KvError && e.code === 'NOT_FOUND' ? 404 : 400).type('text/plain; charset=utf-8')
+            .send(e.details && e.details.length ? e.details.join('; ') : e.message);
+    }
+}]);
 rt.get('kv-statement-export', '/statements/export', exportStatement);
 rt.get('kv-settings', '/settings', render('settings', p.VIEW));
 rt.post('kv-api-detail', '/api/detail', jsonCall('detail'));
@@ -375,6 +407,10 @@ nav.register([
 
 root.init = function(app){
     worker.listen(app.db);
+    // YCBS-03 đợt 3, Gói F: menu Tồn kho trung chuyển chỉ khi bật thiết lập (đọc lúc khởi động; tắt: menu như bản đang chạy).
+    hubInventory.isOn(app.db.pool).then(on => {
+        if (on) nav.register([{parent: 'root', id: 'kv-hub-inventory', url: 'kv-hub-inventory', text: 'Tồn kho trung chuyển', p: p.VIEW}]);
+    }).catch(() => {});
     // Cài đặt lỗi (không phải lỗi kết nối tạm thời): không mở cổng, thoát mã 1 — lib/install-steps.js.
     holdPortUntil(app, root.install(app.db));
 };

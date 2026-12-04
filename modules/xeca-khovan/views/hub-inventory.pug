@@ -1,0 +1,224 @@
+extends /layout
+block vars
+  - var title = "Tồn kho trung chuyển"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      select.form-control.form-control-sm(v-model="hub", style="width:240px;", @change="reload")
+        option(v-for="h in hubs", :value="h.id", :key="h.id") {{[h.partner, h.name].filter(Boolean).join(' · ')}}
+block main
+  //- YCBS-03 đợt 3, Gói F (tài liệu mục 10.2; lib/hub-inventory.js): Lilog là sổ tồn — XECA chỉ đọc, không sửa số trên Lilog.
+  //- Vận hành đối tác chỉ thấy kho của đối tác mình (máy chủ lọc). Chỉ khi bật xeca-khovan.hub_inventory.enabled.
+  .kt-portlet
+    .kt-portlet__head
+      .kt-portlet__head-label
+        ul.nav.nav-tabs.nav-tabs-line.mb-0
+          li.nav-item(v-for="t in tabs", :key="t.key")
+            a.nav-link(:class="{active: tab === t.key}", href="#", @click.prevent="tab = t.key; reload()") {{t.text}}
+    .kt-portlet__body(v-if="!hubs.length")
+      .kt-font-muted Bạn chưa được gán kho trung chuyển nào.
+    //- Tồn hiện tại
+    .kt-portlet__body.kt-portlet__body--fit(v-if="hub && tab === 'stock'")
+      .p-3
+        span.kt-font-muted Số Lilog lúc {{fmt(stock.fetched_at)}}{{stock.cached ? ' (bộ nhớ đệm ≤ 5 phút)' : ''}}
+        button.btn.btn-sm.btn-brand.ml-2(@click="loadStock(true)", :disabled="busy") Tải lại
+      table.table.table-sm.table-striped.mb-0
+        thead
+          tr
+            th Mã hàng
+            th Tên hàng
+            th Lô
+            th Hạn dùng
+            th.text-right Tồn thực tế
+            th.text-right Đang giữ (lệnh giao)
+            th.text-right Khả dụng
+            th Đơn vị
+            th.text-right(v-if="stock.packs_enabled") Số kiện quy đổi
+        tbody
+          tr(v-for="(l, i) in stock.lines", :key="i")
+            td {{l.product_code}}
+            td {{l.product_name}}
+            td {{l.lot || '—'}}
+            td {{l.expired_date || '—'}}
+            td.text-right
+              b {{num(l.on_hand)}}
+            td.text-right {{l.held ? num(l.held) : ''}}
+            td.text-right {{num(l.available)}}
+            td {{l.unit}}
+            td.text-right(v-if="stock.packs_enabled") {{l.packs_converted == null ? '—' : num(l.packs_converted)}}
+          tr(v-if="stock.loaded && !stock.lines.length")
+            td.kt-font-muted(:colspan="stock.packs_enabled ? 9 : 8") Kho không còn hàng
+    //- Nhật ký / nhập – xuất – tồn
+    .kt-portlet__body(v-if="hub && (tab === 'journal' || tab === 'nxt')")
+      .form-inline.mb-3
+        label.mr-2 Từ ngày
+        input.form-control.form-control-sm.mr-3(type="date", v-model="from")
+        label.mr-2 Đến ngày
+        input.form-control.form-control-sm.mr-3(type="date", v-model="to")
+        button.btn.btn-sm.btn-brand.mr-2(@click="reload", :disabled="busy") Xem
+        a.btn.btn-sm.btn-outline-brand(:href="exportUrl") Xuất Excel
+        span.kt-font-muted.ml-3(style="font-size:12px;") Tối đa 31 ngày một lần
+      table.table.table-sm.table-striped(v-if="tab === 'journal'")
+        thead
+          tr
+            th Thời điểm
+            th Loại
+            th Phiếu kho
+            th Vận đơn
+            th Yêu cầu XECA
+            th Mã hàng
+            th Lô
+            th Hạn dùng
+            th.text-right Số lượng
+            th Đơn vị
+        tbody
+          tr(v-for="(l, i) in journal", :key="i")
+            td {{fmt(l.at)}}
+            td {{kindText[l.kind] || l.kind}}
+            td {{l.inventory_code}}
+            td {{l.order_code || '—'}}
+            td
+              a(v-if="l.request_id", :href="requestUrl + '?id=' + l.request_id") {{l.request_code}}
+              span(v-else) {{l.request_code || '—'}}
+            td {{l.product_code}}
+            td {{l.lot || '—'}}
+            td {{l.expired_date || '—'}}
+            td.text-right(:class="{'kt-font-danger': l.qty < 0}") {{num(l.qty)}}
+            td {{l.unit}}
+          tr(v-if="loadedJournal && !journal.length")
+            td.kt-font-muted(colspan="10") Không có nhập xuất trong khoảng ngày này
+      table.table.table-sm.table-striped(v-if="tab === 'nxt'")
+        thead
+          tr
+            th Mã hàng
+            th Tên hàng
+            th Lô
+            th Hạn dùng
+            th.text-right Tồn đầu kỳ
+            th.text-right Nhập
+            th.text-right Xuất
+            th.text-right Điều chỉnh
+            th.text-right Tồn cuối kỳ
+        tbody
+          tr(v-for="(r, i) in nxt", :key="i")
+            td {{r.product_code}}
+            td {{r.product_name}}
+            td {{r.lot || '—'}}
+            td {{r.expired_date || '—'}}
+            td.text-right {{num(r.opening)}}
+            td.text-right {{num(r.in)}}
+            td.text-right {{num(r.out)}}
+            td.text-right {{num(r.adjust)}}
+            td.text-right
+              b {{num(r.closing)}}
+          tr(v-if="loadedNxt && !nxt.length")
+            td.kt-font-muted(colspan="9") Không có số liệu trong kỳ
+    //- Đối chiếu tồn
+    .kt-portlet__body(v-if="hub && tab === 'check'")
+      p.kt-font-muted Nhập số kiểm đếm thực tế từng lô; dòng để trống không tính. Hệ thống so với số Lilog (tra mới) và lập phiếu "Báo lệch tồn" gửi Vận hành XECA, Vận hành BTCOM qua Telegram. XECA không sửa số trên Lilog.
+      table.table.table-sm.table-bordered
+        thead
+          tr
+            th Mã hàng
+            th Lô
+            th Hạn dùng
+            th.text-right Số Lilog (tồn thực tế)
+            th(style="width:140px;") Số đếm thực tế
+        tbody
+          tr(v-for="(l, i) in stock.lines", :key="i")
+            td {{l.product_code}} · {{l.product_name}}
+            td {{l.lot || '—'}}
+            td {{l.expired_date || '—'}}
+            td.text-right {{num(l.on_hand)}} {{l.unit}}
+            td
+              input.form-control.form-control-sm(type="number", min="0", step="any", v-model="counts[i]")
+      .form-inline
+        input.form-control.form-control-sm.mr-2(v-model.trim="note", placeholder="Ghi chú (không bắt buộc)", maxlength="250", style="width:360px;")
+        button.btn.btn-sm.btn-warning(@click="sendReport", :disabled="busy") Đối chiếu và báo lệch
+      .mt-3(v-if="report")
+        .kt-font-success(v-if="report.matched") Khớp số Lilog — không có dòng lệch.
+        div(v-else)
+          b Đã lập phiếu {{report.code}}
+          |  ({{report.lines.length}} dòng lệch) — Telegram: {{report.telegram && report.telegram.sent != null ? report.telegram.sent + ' nhóm' : 'chưa cấu hình'}}
+      h6.mt-4 Phiếu đã báo
+      table.table.table-sm
+        tbody
+          tr(v-for="r in reports", :key="r.id")
+            td {{r.code}}
+            td {{fmt(r.created_at)}}
+            td {{r.created_by}}
+            td {{(r.lines || []).length}} dòng lệch
+            td.kt-font-muted {{r.note}}
+          tr(v-if="!reports.length")
+            td.kt-font-muted Chưa có phiếu
+block script
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {hubs: [], hub: null, tab: 'stock', busy: false,
+        tabs: [{key: 'stock', text: 'Tồn hiện tại'}, {key: 'journal', text: 'Nhật ký nhập xuất'}, {key: 'nxt', text: 'Nhập – xuất – tồn'},
+          {key: 'check', text: 'Đối chiếu tồn'}],
+        stock: {lines: [], fetched_at: null, loaded: false}, journal: [], nxt: [], loadedJournal: false, loadedNxt: false,
+        counts: [], note: '', report: null, reports: [], from: '', to: '',
+        kindText: {nhap: 'Nhập', xuat: 'Xuất', dieu_chinh: 'Điều chỉnh'}, requestUrl: '#{url("kv-request")}', exportBase: '#{url("kv-hub-inventory-export")}'},
+      computed: {
+        exportUrl: function(){
+          return this.exportBase + '?kind=' + this.tab + '&hub=' + encodeURIComponent(this.hub || '') + '&from=' + this.from + '&to=' + this.to;
+        }
+      },
+      created: function(){
+        var vm = this;
+        var d = new Date(Date.now() + 7 * 3600e3);
+        vm.to = d.toISOString().slice(0, 10);
+        vm.from = new Date(d.getTime() - 6 * 86400e3).toISOString().slice(0, 10);
+        vm.call('hubs', []).then(function(h){ vm.hubs = h; if (h.length){ vm.hub = h[0].id; vm.reload(); } }).catch(function(e){ toastr.error(e.message); });
+      },
+      methods: {
+        call: function(method, args){
+          return this.$http.post('#{url("kv-api-call")}', {model: 'kv.stock.report', method: method, args: args}).then(function(res){
+            if (!res.body.ok){ var e = new Error(res.body.details && res.body.details.length ? res.body.details.join('; ') : res.body.message); throw e; }
+            return res.body.result;
+          });
+        },
+        reload: function(){
+          if (!this.hub) return;
+          if (this.tab === 'stock' || this.tab === 'check') this.loadStock(false);
+          if (this.tab === 'journal') this.loadJournal();
+          if (this.tab === 'nxt') this.loadNxt();
+          if (this.tab === 'check') this.loadReports();
+        },
+        loadStock: function(refresh){
+          var vm = this; vm.busy = true;
+          vm.call('stock', [vm.hub, !!refresh]).then(function(s){ vm.stock = Object.assign({loaded: true}, s); vm.counts = s.lines.map(function(){ return ''; }); })
+            .catch(function(e){ toastr.error(e.message); }).then(function(){ vm.busy = false; });
+        },
+        loadJournal: function(){
+          var vm = this; vm.busy = true;
+          vm.call('journal', [vm.hub, vm.from, vm.to]).then(function(r){ vm.journal = r.lines; vm.loadedJournal = true; })
+            .catch(function(e){ toastr.error(e.message); }).then(function(){ vm.busy = false; });
+        },
+        loadNxt: function(){
+          var vm = this; vm.busy = true;
+          vm.call('nxt', [vm.hub, vm.from, vm.to]).then(function(r){ vm.nxt = r.rows; vm.loadedNxt = true; })
+            .catch(function(e){ toastr.error(e.message); }).then(function(){ vm.busy = false; });
+        },
+        loadReports: function(){
+          var vm = this;
+          vm.call('reports', [vm.hub]).then(function(r){ vm.reports = r; }).catch(function(){});
+        },
+        sendReport: function(){
+          var vm = this;
+          var counts = vm.stock.lines.map(function(l, i){ return {product_code: l.product_code, product_name: l.product_name, lot: l.lot, expired_date: l.expired_date,
+            unit: l.unit, counted: vm.counts[i] === '' ? null : Number(vm.counts[i])}; }).filter(function(c){ return c.counted != null; });
+          if (!counts.length){ toastr.warning('Nhập ít nhất một số đếm'); return; }
+          vm.busy = true;
+          vm.call('report_diff', [vm.hub, counts, vm.note]).then(function(r){ vm.report = r; vm.loadReports(); })
+            .catch(function(e){ toastr.error(e.message); }).then(function(){ vm.busy = false; });
+        },
+        fmt: function(ts){ return ts ? new Date(ts).toLocaleString('vi-VN') : ''; },
+        num: function(n){ if (n == null || n === '') return ''; var v = Math.round(Number(n) * 1000) / 1000; var p = String(Math.abs(v)).split('.');
+          return (v < 0 ? '-' : '') + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (p[1] ? ',' + p[1] : ''); }
+      }
+    });
