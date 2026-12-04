@@ -236,3 +236,61 @@ describe('YCBS-03 Gói C TẮT (xeca-khovan.packs.enabled = false) — in và m�
         assert.match(src, /actions = packs\.visibleActions\(sm\.availableActions\(req, null, permOk\), packsOn\)/);
     });
 });
+
+/**
+ * YCBS-03 đợt 3, Phần 2, việc 12 (C4): gói integ-XECA 2.2.0 tính số kiện từ quy cách khi Lilog để trống và gửi qty_box_source "package".
+ * Tệp mẫu do gói sinh: test/fixtures/dot3-goi-tinh/ (gói: test/test_packs_packaging.js). Đặc tả: SPEC-ycbs03-dot3-phan-2-viec-lilog-ve-goi.md mục 3.
+ */
+describe('Đợt 3 việc 12 — số kiện "gói tính" (tệp mẫu gói sinh)', () => {
+    const GT = path.join(__dirname, 'fixtures', 'dot3-goi-tinh');
+    const gt = name => JSON.parse(fs.readFileSync(path.join(GT, `${name}.json`), 'utf8'));
+    const createdEnv = lines => ({event_type: 'transport_request.created', event_id: '00000000-0000-4000-8000-0000000000d2', timestamp: NOW.toISOString(),
+        source: 'lilog-btcom', version: 'v1', payload: {source_id: '70', source_code: 'VD71', inventory_id: 36, inventory_code: 'CK36', leg: 1,
+            owner_code: 'BTCOM', requested_date: '2026-12-05', pickup: {name: 'Kho tổng', address: 'Hà Nội'}, drop_point: {name: 'Kho Sao Nghệ', address: 'Nghi Lộc'},
+            hub: {code: 'SN', name: 'Kho Nghi Lộc', partner: 'Sao Nghệ'}, lines}});
+
+    it('dữ liệu tạo yêu cầu có qty_box_source qua kiểm nhận; giá trị lạ bị từ chối; lưu "package" chỉ cho dòng gói tính', async () => {
+        const lines = gt('created_leg1_goi_tinh');
+        assertValid('ingest', createdEnv(lines));
+        assert.throws(() => assertValid('ingest', createdEnv([Object.assign({}, lines[0], {qty_box_source: 'tu-dat'})])));
+        const saved = [];
+        const client = {query: async (sql, p) => { if (/^\s*INSERT INTO kv_request_line/.test(sql)) saved.push([p[3], p[14], p[16]]); return {rowCount: 1, rows: []}; }};
+        await ingest._insertLines(client, 'r1', lines);
+        assert.deepEqual(saved, [['NUOC500', 2.08, 'package'], ['DAU1L', 3, null], ['MUOI1', null, null]]);
+    });
+
+    it('màn hình: dòng gói tính có dấu "(gói tính)", tổng "có số gói tính"; dữ liệu cũ (không có trường) như trước', () => {
+        const lines = gt('created_leg1_goi_tinh').map((l, i) => Object.assign({id: `g${i}`}, l));
+        const v = packs.view({meta: {}}, lines, [], true);
+        assert.deepEqual([v.total_text, v.estimated, v.total_estimated, v.missing], ['5,08', {g0: true}, true, ['MUOI1']]);
+        const old = packs.view({meta: {}}, fixture('created_leg1_lines').map((l, i) => Object.assign({id: `x${i}`}, l)), [], true);
+        assert.deepEqual([old.estimated, old.total_estimated], [{}, false]);
+        const pug = fs.readFileSync(path.join(__dirname, '..', 'views', 'request.pug'), 'utf8');
+        assert.match(pug, /\{\{packs\.lines\[l\.id\]\}\}\{\{packs\.estimated && packs\.estimated\[l\.id\] \? ' \(gói tính\)' : ''\}\}/);
+        assert.match(pug, /\{\{packs\.total_text\}\}\{\{packs\.total_estimated \? ' \(có số gói tính\)' : ''\}\}/);
+    });
+
+    it('báo xuất kho (tệp mẫu gói sinh): lô nhập lại một phần có số gói tính -> XECA lưu số và dấu', async () => {
+        const env = gt('stock_shipped_goi_tinh');
+        assertValid('ingest', env);
+        const st = {req: reqOf({source_id: '64', shipped_report_no: 1, meta: {}}), lines: [{id: 'o1', source_line_id: '201', product_code: 'BIA330',
+            product_name: 'Bia lon 330ml', unit: 'LON', qty: 72, qty_box: 3}]};
+        st.req.meta.order_lines = [{source_line_id: '201', product_code: 'BIA330', product_name: 'Bia lon 330ml', unit: 'LON', qty: 72, unit_weight: 0.36}];
+        const client = {query: async (sql, p = []) => {
+            const s = sql.replace(/\s+/g, ' ').trim();
+            if (/^SELECT \* FROM kv_request WHERE source_system/.test(s)) return {rowCount: 1, rows: [st.req]};
+            if (/^SELECT \* FROM kv_request_line WHERE request/.test(s) || /^SELECT id, source_line_id FROM kv_request_line/.test(s)) return {rows: st.lines.slice()};
+            if (/^INSERT INTO kv_request_line/.test(s)){ st.lines.push({id: `n${st.lines.length}`, source_line_id: p[2], product_code: p[3], qty: p[6], lot: p[8], qty_box: p[14], qty_box_source: p[16]}); return {rowCount: 1, rows: []}; }
+            if (/^UPDATE kv_request_line SET product_code/.test(s)){ Object.assign(st.lines.find(l => l.id === p[0]), {qty: p[4], lot: p[6], qty_box: p[12], qty_box_source: p[14]}); return {rowCount: 1, rows: []}; }
+            if (/^DELETE FROM kv_request_line/.test(s)){ st.lines = st.lines.filter(l => !p[0].includes(l.id)); return {rowCount: 1, rows: []}; }
+            if (/^UPDATE kv_request SET shipped_report_no/.test(s)){ Object.assign(st.req, {shipped_report_no: p[1], meta: JSON.parse(p[3])}); return {rowCount: 1, rows: []}; }
+            if (/FROM kv_document/.test(s)) return {rows: []};
+            if (/^INSERT INTO kv_checkpoint/.test(s)) return {rowCount: 1, rows: []};
+            throw new Error(`câu SQL chưa giả lập: ${s.slice(0, 80)}`);
+        }};
+        await ingest.handleStockShipped(client, env, {username: 'demo.lilog'});
+        const lines = st.lines.filter(l => Number(l.qty) > 0);
+        assert.deepEqual(lines.map(l => [l.lot, Number(l.qty), l.qty_box, l.qty_box_source]), [['65', 48, 2, 'package']]);
+        assert.deepEqual(packs.view(st.req, lines, [], true).estimated, {[lines[0].id]: true});
+    });
+});

@@ -116,6 +116,9 @@ function view(req, lines, checkpoints, enabled){
         // Số kiện Lilog (không tự tính)
         total: s.total, total_text: fmt(s.total), missing: s.missing, missing_text: s.missing.length ? MISSING_TEXT : '',
         lines: Object.fromEntries((lines || []).map(l => [l.id, firstOf.has(l.id) ? fmt(l.qty_box) : ''])),
+        // YCBS-03 đợt 3 (việc 12 — C4): dòng có số do gói integ-XECA tính từ quy cách (Lilog để trống) -> "(gói tính)".
+        estimated: Object.fromEntries((lines || []).filter(l => firstOf.has(l.id) && l.qty_box != null && l.qty_box_source === 'package').map(l => [l.id, true])),
+        total_estimated: (lines || []).some(l => firstOf.has(l.id) && l.qty_box != null && l.qty_box_source === 'package'),
         // Số kiện đếm khi bàn giao
         handover, handover_by: p.handover_by || null, handover_source: p.handover_source || null,
         expected: last ? last.received : handover,

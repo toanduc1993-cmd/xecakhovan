@@ -97,6 +97,8 @@ const ingestSchema = {
                             // YCBS-03 Gói C: số kiện của Lilog theo dòng (qty_box), nhóm dòng phiếu (chặng 2) — gói 2.1.0 trở lên
                             qty_box: {anyOf: [{type: 'number', minimum: 0}, {type: 'null'}]},
                             box_group: {anyOf: [{type: 'string', maxLength: 50}, {type: 'null'}]},
+                            // YCBS-03 đợt 3 (việc 12 — C4): nguồn số kiện — 'package' = gói tính từ quy cách (gói 2.2.0 trở lên)
+                            qty_box_source: {anyOf: [{enum: ['lilog', 'package']}, {type: 'null'}]},
                             lot: {anyOf: [{type: 'string', maxLength: 50}, {type: 'null'}]},
                             // lot_updated: lô đang ghi trên XECA (để nhận diện dòng)
                             old_lot: {anyOf: [{type: 'string', maxLength: 50}, {type: 'null'}]},

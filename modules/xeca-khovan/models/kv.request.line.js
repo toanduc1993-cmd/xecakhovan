@@ -30,6 +30,9 @@ class KvRequestLine extends Model {
             // (chặng 2 một dòng phiếu giữ nhiều lô: các dòng lô cùng box_group, số kiện tính một lần).
             qty_box: {datatype: 'NUMERIC(15,4)', label: 'Số kiện (Lilog)'},
             box_group: {datatype: DATATYPES.SHORT_STRING, label: 'Dòng phiếu Lilog (nhóm số kiện)'},
+            // YCBS-03 đợt 3 (Phần 2, việc 12 — C4): 'package' = gói integ-XECA tính từ quy cách vì Lilog để trống (hiện "gói tính");
+            // trống / 'lilog' = số của Lilog. Gói 2.2.0 trở lên, chỉ khi bật integ.xeca.packs_from_packaging.
+            qty_box_source: {datatype: DATATYPES.SHORT_STRING, label: 'Nguồn số kiện'},
             missing_expiry: {datatype: DATATYPES.BOOLEAN, default: 'false', label: 'Thiếu hạn dùng'},
             stock_in_status: {datatype: 'VARCHAR(20)', label: 'Kết quả nhập kho b12'},
         }, db);

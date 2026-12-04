@@ -47,16 +47,19 @@ function checkLeg2Lots(leg, lines){
     return lines.filter(l => !l.lot).map(l => `Dòng ${l.product_code}: chặng 2 phải có lô do BTCOM chọn`);
 }
 
+/** YCBS-03 đợt 3 (việc 12): chỉ lưu 'package' (gói tính); số Lilog để trống như trước. */
+const sourceOf = l => (l.qty_box != null && l.qty_box_source === 'package' ? 'package' : null);
+
 async function insertLines(client, requestId, lines){
     let i = 0;
     for (const l of lines){
         await client.query(
             `INSERT INTO kv_request_line (id, request, source_line_id, product_code, product_name, unit, qty, weight,
-                lot, expired_date, sort_order, unit_weight, unit_price, pack_size, qty_box, box_group, created_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,NOW(),NOW())`,
+                lot, expired_date, sort_order, unit_weight, unit_price, pack_size, qty_box, box_group, qty_box_source, created_at, updated_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,NOW(),NOW())`,
             [crypto.randomUUID(), requestId, String(l.source_line_id), l.product_code, l.product_name, l.unit || null,
                 l.qty, l.weight, l.lot || null, l.expired_date || null, l.sort_order ?? i, l.unit_weight ?? null,
-                l.unit_price ?? null, l.pack_size ?? null, l.qty_box ?? null, l.box_group ?? null]);
+                l.unit_price ?? null, l.pack_size ?? null, l.qty_box ?? null, l.box_group ?? null, sourceOf(l)]);
         i++;
     }
 }
@@ -75,9 +78,9 @@ async function upsertLines(client, requestId, lines){
             await client.query(
                 `UPDATE kv_request_line SET product_code=$2, product_name=$3, unit=$4, qty=$5, weight=$6, lot=$7,
                     expired_date=$8, sort_order=$9, unit_weight=$10, unit_price=$11, pack_size=$12, qty_box=$13, box_group=$14,
-                    updated_at=NOW() WHERE id=$1`,
+                    qty_box_source=$15, updated_at=NOW() WHERE id=$1`,
                 [existing, l.product_code, l.product_name, l.unit || null, l.qty, l.weight, l.lot || null, l.expired_date || null, i++,
-                    l.unit_weight ?? null, l.unit_price ?? null, l.pack_size ?? null, l.qty_box ?? null, l.box_group ?? null]);
+                    l.unit_weight ?? null, l.unit_price ?? null, l.pack_size ?? null, l.qty_box ?? null, l.box_group ?? null, sourceOf(l)]);
         } else {
             await insertLines(client, requestId, [l]);
             i++;
@@ -283,6 +286,8 @@ async function handleStockShipped(client, env, user){
         g.qty = round3(g.qty + Number(l.qty || 0));
         // YCBS-03 Gói C: số kiện Lilog của lô (gói đã cộng qty_box các dòng đã xuất cùng lô); một phần không có số -> cả lô không có số.
         g.qty_box = g.qty_box == null || l.qty_box == null ? null : Math.round((g.qty_box + Number(l.qty_box)) * 10000) / 10000;
+        // YCBS-03 đợt 3 (việc 12): một phần của lô do gói tính -> cả lô mang dấu "gói tính".
+        if (l.qty_box_source === 'package') g.qty_box_source = 'package';
         groups.set(key, g);
     }
     if (errors.length) throw new KvError(CODES.VALIDATION, errors);
@@ -422,4 +427,5 @@ async function ingest(db, user, env){
 }
 
 // handleShortageDeclined, handleCancelled, handleStockShipped: kiểm thử đi đường thật của Gói J (test/test_shortage_path.js).
-module.exports = {ingest, handleShortageDeclined, handleCancelled, handleStockShipped};
+// _insertLines: cho kiểm thử (đợt 3 việc 12 — lưu nguồn số kiện).
+module.exports = {ingest, handleShortageDeclined, handleCancelled, handleStockShipped, _insertLines: insertLines};

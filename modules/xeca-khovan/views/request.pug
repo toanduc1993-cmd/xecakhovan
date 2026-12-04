@@ -36,7 +36,8 @@ block main
               //- cả khi tắt (lỗi kiểm thử lab 03/12/2026). Kiểm thử: test/test_views_packs.js.
               div.mb-3(v-if="packs && packs.enabled")
                 b.mr-1 Số kiện (Lilog):
-                span(v-if="packs.total != null") {{packs.total_text}}
+                //- YCBS-03 đợt 3 (việc 12): có dòng số kiện do gói integ-XECA tính từ quy cách (Lilog để trống).
+                span(v-if="packs.total != null") {{packs.total_text}}{{packs.total_estimated ? ' (có số gói tính)' : ''}}
                 span.kt-badge.kt-badge--warning.kt-badge--inline.ml-2(v-if="packs.missing.length") {{packs.missing_text}}: {{packs.missing.join(', ')}}
                 div(style="font-size:12px;")
                   span(v-if="packs.handover != null") Tổng số kiện thực giao: <b>{{packs.handover}}</b> — {{packs.handover_source === 'lilog' ? 'thủ kho nhập trên Lilog' : packs.handover_by}}
@@ -98,7 +99,7 @@ block main
                     span.kt-badge.kt-badge--warning.kt-badge--inline(v-if="l.missing_expiry") thiếu HSD
                   td(style="text-align:right;") {{num(l.qty)}}
                   td(v-if="packs && packs.enabled", style="white-space:nowrap; text-align:right;")
-                    span(v-if="packs.lines[l.id]") {{packs.lines[l.id]}}
+                    span(v-if="packs.lines[l.id]") {{packs.lines[l.id]}}{{packs.estimated && packs.estimated[l.id] ? ' (gói tính)' : ''}}
                     span.kt-font-warning(v-else-if="l.qty_box == null") chưa có
                   td(v-for="s in qtySteps", style="text-align:right;", :title="stepLine(s, l.id).reason || ''")
                     span(:class="{'kt-font-danger kt-font-bold': stepLine(s, l.id).reason}") {{stepLine(s, l.id).qty === undefined ? '—' : num(stepLine(s, l.id).qty)}}
