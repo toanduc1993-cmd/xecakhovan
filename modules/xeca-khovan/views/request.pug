@@ -31,6 +31,15 @@ block main
                 b.mr-1 Ngày yêu cầu:
                 | {{r.requested_date ? r.requested_date.slice(0, 10) : ''}} · {{r.total_weight}} kg
                 span.kt-badge.kt-badge--warning.kt-badge--inline.ml-2(v-if="r.leg === 1 && Number(r.total_weight) > 1500") vượt 1.500 kg khoang hàng
+              //- YCBS-03 đợt 3, Gói D: khối người nhận / người giao (lib/receiver.js) — chỉ khi bật xeca-khovan.receiver.enabled.
+              div.mb-3(v-if="rb")
+                b.mr-1 {{rb.receiver.title}}:
+                | {{rb.receiver.name}}{{rb.receiver.person ? ' (' + rb.receiver.person + ')' : ''}}{{rb.receiver.phone ? ' · ' + rb.receiver.phone : ''}}{{rb.receiver.address ? ' · ' + rb.receiver.address : ''}}{{rb.receiver.note ? ' · ' + rb.receiver.note : ''}}
+                span.kt-badge.kt-badge--danger.kt-badge--inline.ml-2(v-if="rb.missing") thiếu người nhận
+                span.kt-badge.kt-badge--warning.kt-badge--inline.ml-2(v-if="rb.changed_at") đổi lúc {{fmt(rb.changed_at)}}
+                div(v-if="rb.deliverer")
+                  b.mr-1 {{rb.deliverer.title}}:
+                  | {{rb.deliverer.name}}{{rb.deliverer.phone ? ' · ' + rb.deliverer.phone : ''}}
               //- YCBS-03 Gói C: số kiện lấy từ Lilog (lib/packs.js) — chỉ khi bật xeca-khovan.packs.enabled.
               //- Dùng div, không dùng p: trình duyệt tự đóng <p> trước <div> con, khối "Tổng số kiện thực giao" thoát khỏi v-if và hiện
               //- cả khi tắt (lỗi kiểm thử lab 03/12/2026). Kiểm thử: test/test_views_packs.js.
@@ -348,7 +357,7 @@ block script
         docStatus: {issued: 'Đã cấp số', handed_over: 'Đã bàn giao', cancelled: 'Đã huỷ', printed: 'Đã in 03 liên',
           received_by_driver: 'Tài xế đã nhận phiếu', two_returned: 'Đã nhận 02 liên', copy3_received: 'XECA đã nhận liên 3',
           pending: 'Chờ tài xế XECA xác nhận', confirmed: 'Đã xác nhận'},
-        documents: [], counterpart: null, exchanges: null, docUrl: '#{url("kv-doc")}', bbclUrl: '#{url("kv-bbcl")}',
+        documents: [], counterpart: null, rb: null, exchanges: null, docUrl: '#{url("kv-doc")}', bbclUrl: '#{url("kv-bbcl")}',
         r: {}, lines: [], checkpoints: [], notices: [], packs: null, hub: null, trip: null, actions: [], driverNames: {}, drivers3pl: [], driversXeca: [], trips: [],
         tripDrivers: [], newTrip: {open: false, delivery_date: '', driver: null, note: ''},
         form: {action: null, input: {}, hn_arrive_local: ''}, errors: [], busy: false
@@ -387,6 +396,7 @@ block script
             vm.notices = d.notices || [];
             vm.documents = d.documents || [];
             vm.counterpart = d.counterpart || null;
+            vm.rb = d.receiver_block || null;
             vm.hub = d.hub || null;
             vm.driverNames = d.driver_names || {};
             // Tài xế đối tác lọc theo kho trung chuyển của yêu cầu (SPEC §2c) — nạp sau khi biết hub.

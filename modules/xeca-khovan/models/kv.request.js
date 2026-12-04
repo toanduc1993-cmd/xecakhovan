@@ -3,6 +3,7 @@ const {withSchema} = require('../lib/schema');
 const auth = require('../auth');
 const sm = require('../lib/state-machine');
 const shortage = require('../lib/shortage');
+const receiverLib = require('../lib/receiver'); // YCBS-03 đợt 3, Gói D: khối người nhận
 const packs = require('../lib/packs'); // YCBS-03 Gói C: số kiện // YCBS-03 Gói J: "Đang chờ Lilog cập nhật số xuất kho"
 const access = require('../lib/access');
 const {markSeen, markOpsRead} = require('../lib/reminders');
@@ -204,7 +205,16 @@ class KvRequest extends Model {
         // YCBS-03 Gói C: tắt số kiện thì không có nút "Tổng số kiện thực giao" (set_packs) — màn hình như bản đang chạy.
         const packsOn = await packs.isOn(this.pool);
         const actions = packs.visibleActions(sm.availableActions(req, null, permOk), packsOn);
+        // YCBS-03 đợt 3, Gói D: khối người nhận / người giao theo người xem — chỉ khi bật xeca-khovan.receiver.enabled (tắt: không có khóa này).
+        let receiverBlock = null;
+        if (await receiverLib.isOn(this.pool)){
+            const hubRow = req.hub ? (await this.pool.query('SELECT name, address, station_name, receiver_name, receiver_phone FROM kv_hub WHERE id = $1',
+                [req.hub])).rows[0] : null;
+            receiverBlock = await receiverLib.blockFor(this.pool, req, {roles, hub: hubRow,
+                isXecaOps: hasAny(sm.ROLE.OPSX) || can(auth.VIEW_ALL.id), isPartnerOps: hasAny(sm.ROLE.OPS3)});
+        }
         return {
+            ...(receiverBlock ? {receiver_block: receiverBlock} : {}),
             request: req, lines, checkpoints, trip, roles, notices, driver_names, hub, counterpart, handover,
             documents: docs.map(d => ({id: d.id, kind: d.kind, no: d.no, revision: d.revision, status: d.status, step: d.step,
                 issued_at: d.issued_at, cancelled_at: d.cancelled_at, cancel_reason: d.cancel_reason,

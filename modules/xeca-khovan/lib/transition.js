@@ -23,6 +23,7 @@ const {driverHasType} = require('./drivers');
 const driverEvents = require('./driver-events');
 const shortage = require('./shortage');
 const packs = require('./packs');
+const receiverLib = require('./receiver'); // YCBS-03 đợt 3, Gói D
 
 const LATE_SYNC_MS = 120 * 1000;
 const CLOCK_SKEW_MS = 5 * 60 * 1000; // YCBS-01 §12.1
@@ -410,6 +411,11 @@ async function act(db, user, id, action, input = {}, ctx = {}){
 
         const g = def.guard(req, input, deps, ctx) || {};
         if (g.errors && g.errors.length) throw new KvError(CODES.VALIDATION, g.errors);
+        // YCBS-03 đợt 3, Gói D: thiếu người nhận tại bến -> từ ngày chặn (xeca-khovan.receiver.block_from) tài xế XECA không nhận việc được.
+        if (action === 'accept_hn'){
+            const blocked = await receiverLib.acceptBlock(client, req, now);
+            if (blocked) throw new KvError(CODES.VALIDATION, [blocked]);
+        }
 
         const toStatus = g.to || def.to || req.status;
         let eventType = g.event !== undefined ? g.event : def.event;

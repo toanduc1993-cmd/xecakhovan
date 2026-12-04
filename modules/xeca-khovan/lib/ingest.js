@@ -383,6 +383,43 @@ async function handleLotUpdated(client, env, user){
     return {request_id: req.id, code: req.code, status: req.status, notify: {step: stocked ? 12 : 7, action: 'lilog_lot_updated'}};
 }
 
+/**
+ * YCBS-03 đợt 3, Gói D: Lilog đổi người nhận (họ tên, số điện thoại, ghi chú) — kể cả sau bước 14 khi vận đơn Lilog đã khoá. Không đổi trạng
+ * thái, không đổi dòng hàng. Chặng 2: điểm giao (contact_name, contact_phone, contact); chặng 1: người nhận tại bến do BTCOM nhập.
+ * Ghi nhật ký yêu cầu (mốc receiver_updated, trước / sau), báo tài xế đang giữ đơn.
+ */
+async function handleReceiverUpdated(client, env, user){
+    const p = env.payload;
+    const rs = await client.query('SELECT * FROM kv_request WHERE source_system = $1 AND source_id = $2 FOR UPDATE', [env.source, String(p.source_id)]);
+    if (rs.rowCount === 0) throw new KvError(CODES.NOT_FOUND, `Không có yêu cầu nguồn ${p.source_id}`);
+    const req = rs.rows[0];
+    if (sm.TERMINAL_STATUSES.includes(req.status)){
+        throw new KvError(CODES.LOCKED, `Yêu cầu ${req.code} đã ở "${sm.STATUS_TEXT[req.status]}" — không đổi người nhận được`);
+    }
+    const r = p.receiver || {};
+    const name = String(r.name || '').trim() || null;
+    const phone = String(r.phone || '').replace(/[\s.]/g, '') || null;
+    const note = r.note === undefined ? undefined : (String(r.note || '').trim() || null);
+    if (!name || !phone) throw new KvError(CODES.VALIDATION, 'Đổi người nhận phải có họ tên và số điện thoại');
+    let before;
+    if (req.leg === sm.LEG.SN_TO_POST){
+        const d = Object.assign({}, req.drop_point || {});
+        before = {name: d.contact_name || null, phone: d.contact_phone || null, note: req.receiver_note || null};
+        Object.assign(d, {contact_name: name, contact_phone: phone, contact: [name, phone].join(' · ')});
+        await client.query(`UPDATE kv_request SET drop_point = $2, receiver_note = COALESCE($3, receiver_note), receiver_changed_at = NOW(),
+            version = version + 1, updated_at = NOW() WHERE id = $1`, [req.id, JSON.stringify(d), note === undefined ? null : note]);
+    } else {
+        before = {name: req.receiver_name || null, phone: req.receiver_phone || null, note: req.receiver_note || null};
+        await client.query(`UPDATE kv_request SET receiver_name = $2, receiver_phone = $3, receiver_note = COALESCE($4, receiver_note),
+            receiver_changed_at = NOW(), version = version + 1, updated_at = NOW() WHERE id = $1`, [req.id, name, phone, note === undefined ? null : note]);
+    }
+    const after = {name, phone, note: note === undefined ? before.note : note};
+    const step = req.leg === 1 ? 1 : 14;
+    await checkpoint(client, req.id, step, 'receiver_updated', req.status, req.status, user.username,
+        {reason: p.reason, meta: {event_id: env.event_id, by: p.by || null, before, after}});
+    return {request_id: req.id, code: req.code, status: req.status, notify: {step, action: 'receiver_updated'}};
+}
+
 const HANDLERS = {
     'transport_request.created': handleCreated,
     'transport_request.updated': handleUpdated,
@@ -390,6 +427,7 @@ const HANDLERS = {
     'transport_request.stock_shipped': handleStockShipped,
     'transport_request.lot_updated': handleLotUpdated,
     'transport_request.shortage_declined': handleShortageDeclined,
+    'transport_request.receiver_updated': handleReceiverUpdated,
 };
 
 async function ingest(db, user, env){
@@ -428,4 +466,4 @@ async function ingest(db, user, env){
 
 // handleShortageDeclined, handleCancelled, handleStockShipped: kiểm thử đi đường thật của Gói J (test/test_shortage_path.js).
 // _insertLines: cho kiểm thử (đợt 3 việc 12 — lưu nguồn số kiện).
-module.exports = {ingest, handleShortageDeclined, handleCancelled, handleStockShipped, _insertLines: insertLines};
+module.exports = {ingest, handleShortageDeclined, handleCancelled, handleStockShipped, handleReceiverUpdated, _insertLines: insertLines};

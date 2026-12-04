@@ -51,7 +51,12 @@ async function runSla(db, now = new Date(), send = notify){
 async function runDaily(db, now = new Date()){
     const locked = await accounts.lockInactive(db, now);
     const statements = await billing.monthlyJob(db, now);
-    return {locked, statements};
+    // YCBS-03 đợt 3, Gói D: ngày chặn nhận việc khi thiếu người nhận bị lùi -> báo nhóm Telegram XECA (lỗi gửi không chặn việc khác).
+    const receiverBlock = await require('./lib/receiver').notifyBlockDate(db.pool,
+        text => require('./lib/notifier').sendTelegram(db, null, () => `[XECA] ${text}`, {targets: ['xeca']}),
+        (id, value) => db.pool.query('UPDATE res_setting SET _value = $2, updated_at = NOW() WHERE id = $1', [id, value]))
+        .catch(e => ({error: e.message}));
+    return {locked, statements, receiver_block: receiverBlock};
 }
 
 /** Mỗi 2 phút: làm mới bảng tổng hợp không chặn người đọc, cập nhật bảng kê Tạm tính của tháng hiện tại (YCBS-03 §3.3 mục 1). */

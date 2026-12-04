@@ -31,6 +31,8 @@ const ACTION_TEXT = {
     report_weight_diff: 'Đối tác báo lệch khối lượng cân mẫu', source_update: 'BTCOM sửa đơn — đối tác xác nhận lại', source_cancel: 'BTCOM huỷ đơn',
     print_px: 'Đã in phiếu xuất kho 03 liên', receive_px: 'Tài xế đã nhận phiếu xuất kho', receive_copy3: 'XECA đã nhận liên 3',
     set_receiver: 'Cập nhật người nhận tại bến', add_note: 'Ghi chú của Vận hành XECA',
+    // YCBS-03 đợt 3, Gói D
+    receiver_updated: 'BTCOM đổi người nhận (họ tên, số điện thoại, ghi chú) — trạng thái đơn giữ nguyên',
 };
 
 /**
@@ -325,6 +327,14 @@ const adapters = {
         if (hnText && req.hn_driver){
             const i = plan.findIndex(p => p.party === req.hn_driver);
             if (i >= 0) plan[i] = Object.assign({}, plan[i], {body: hnText}); else plan.push({party: req.hn_driver, body: hnText});
+        }
+        // YCBS-03 đợt 3, Gói D: người nhận đổi — báo mọi tài xế đang giữ đơn (ứng dụng hiện băng "Người nhận đã thay đổi").
+        if (n.action === 'receiver_updated'){
+            for (const party of [req.hn_driver, req.sn_driver, trip && trip.driver].filter(Boolean)){
+                const i = plan.findIndex(p => p.party === party);
+                const body = 'Người nhận đã thay đổi — mở đơn để xem';
+                if (i >= 0) plan[i] = Object.assign({}, plan[i], {body}); else plan.push({party, body});
+            }
         }
         if (n.action === 'receive_handover' && n.diff > 0 && req.hn_driver && !plan.some(p => p.party === req.hn_driver)){
             plan.push({party: req.hn_driver, body: 'Cần làm: Xác nhận biên bản chênh lệch tại bến'});

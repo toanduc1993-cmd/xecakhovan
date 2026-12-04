@@ -17,6 +17,7 @@ const contact = require('./lib/contact');
 const driverEvents = require('./lib/driver-events');
 const shortage = require('./lib/shortage');
 const packs = require('./lib/packs');
+const receiver = require('./lib/receiver');
 // Phông chứng từ phục vụ cho trang in biên bản chênh lệch (views/bbcl.pug) — chỉ các tệp này (YCBS-03 gói A).
 const FONT_DIR = path.join(__dirname, 'print-templates', 'fonts');
 const FONT_FILES = ['Tinos-Regular.ttf', 'Tinos-Bold.ttf', 'Tinos-Italic.ttf', 'Tinos-BoldItalic.ttf'];
@@ -93,6 +94,21 @@ root.install = async function(db){
             description: 'true = hiện số kiện Lilog (web, ứng dụng, chứng từ, bảng kê); xác nhận nhanh theo tổng số kiện thực giao ở b7, b9; ' +
                 'nhập tổng ở b17; ô số kiện ở b12, b18. false (mặc định) = như trước',
             _value: 'false'},
+        // YCBS-03 đợt 3, Gói D (lib/receiver.js): khối người nhận / người giao theo người xem, sự kiện đổi người nhận.
+        {id: receiver.SETTING.ENABLED, name: 'Khối người nhận trên ứng dụng và trang web (Gói D)',
+            description: 'true = ứng dụng, trang web hiện người nhận / người giao đúng người xem, số điện thoại theo quyền; cảnh báo thiếu người nhận. ' +
+                'false (mặc định) = như trước',
+            _value: 'false'},
+        {id: receiver.SETTING.PARTNER_OPS_PHONE, name: 'Vận hành đối tác thấy số điện thoại người nhận',
+            description: 'true = Vận hành đối tác thấy số điện thoại người nhận của đơn qua kho trung chuyển của mình (khi bật khối người nhận); ' +
+                'false (mặc định) = ẩn',
+            _value: 'false'},
+        {id: receiver.SETTING.BLOCK_FROM, name: 'Ngày bắt đầu chặn nhận việc khi thiếu người nhận',
+            description: 'YYYY-MM-DD: từ ngày này tài xế XECA không nhận việc được khi đơn chặng 1 thiếu người nhận tại bến. - = chỉ cảnh báo. ' +
+                'Lùi ngày thì báo nhóm Telegram XECA',
+            _value: '-'},
+        {id: receiver.SETTING.BLOCK_FROM_NOTIFIED, name: 'Ngày chặn đã báo (hệ thống tự ghi)',
+            description: 'Hệ thống tự ghi ngày chặn nhận việc đã báo nhóm Telegram XECA. Không sửa tay', _value: '-'},
     ];
     // Bước có tên (lib/install-steps.js): lỗi ở bước nào thì dừng, nêu tên bước và lỗi gốc; init() giữ cổng tới khi xong.
     const logger = db.app && db.app.logger;

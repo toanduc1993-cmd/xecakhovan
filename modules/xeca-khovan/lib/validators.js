@@ -41,7 +41,9 @@ const ingestSchema = {
             // YCBS-01 §11.2: Lilog báo đã xuất phiếu chuyển kho (b7) / sửa lô, hạn dùng sau b7.
             'transport_request.stock_shipped', 'transport_request.lot_updated',
             // YCBS-03 Gói J: thủ kho kho tổng không đồng ý số tài xế báo thiếu.
-            'transport_request.shortage_declined']},
+            'transport_request.shortage_declined',
+            // YCBS-03 đợt 3, Gói D: Lilog đổi người nhận (họ tên, số điện thoại, ghi chú) — không đổi trạng thái, dòng hàng.
+            'transport_request.receiver_updated']},
         event_id: {type: 'string', format: 'uuid'},
         timestamp: {type: 'string', minLength: 10},
         source: {type: 'string', minLength: 1, maxLength: 50},
