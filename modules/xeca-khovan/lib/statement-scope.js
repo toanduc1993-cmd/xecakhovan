@@ -61,4 +61,20 @@ async function loadScope(pool, user, can){
     return buildScope(can, {owners, partners});
 }
 
-module.exports = {buildScope, scopeDomains, inScope, loadScope, NONE};
+/**
+ * Người xem được làm gì với một bảng kê (nút trên màn Bảng kê tháng) — cùng điều kiện máy chủ kiểm khi làm (models/kv.statement.js,
+ * lib/billing.js closeStatement / respond). Sửa lỗi kiểm thử lab 03/12/2026: nút "Chốt bảng kê" hiện với Vận hành đối tác.
+ *  - close: Nháp, kỳ đã qua, có quyền Đối soát (kv_billing);
+ *  - confirm / feedback: Đã chốt, người xem là bên được xác nhận (kv_statement_btcom với bảng kê XECA – BTCOM, kv_statement_partner với
+ *    bảng kê XECA – đối tác).
+ * @param {{status, relation, period}} st
+ * @param {(perm: string) => boolean} can
+ * @param {string} currentPeriod kỳ hiện tại theo giờ Việt Nam ('YYYY-MM')
+ */
+function statementActions(st, can, currentPeriod){
+    const counterpart = st.relation === RELATIONS.BTCOM ? auth.STATEMENT_BTCOM.id : auth.STATEMENT_PARTNER.id;
+    const respond = st.status === 'closed' && !!can(counterpart);
+    return {close: st.status === 'draft' && st.period < currentPeriod && !!can(auth.BILLING.id), confirm: respond, feedback: respond};
+}
+
+module.exports = {buildScope, scopeDomains, inScope, loadScope, statementActions, NONE};

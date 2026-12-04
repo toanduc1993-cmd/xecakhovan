@@ -32,8 +32,10 @@ block main
           .kt-portlet__head-label
             h3.kt-portlet__head-title {{relText[cur.relation]}} · {{cur.party_name}} · kỳ {{cur.period}} · {{stText[cur.status] || cur.status}}
           .kt-portlet__head-toolbar
-            button.btn.btn-sm.btn-brand.mr-2(v-if="cur.status === 'draft'", @click="close", :disabled="busy") Chốt bảng kê
-            button.btn.btn-sm.btn-success.mr-2(v-if="cur.status === 'closed'", @click="confirm", :disabled="busy") Xác nhận
+            //- Nút theo quyền người xem (máy chủ tính sẵn cur.can — lib/statement-scope.js statementActions): Chốt chỉ Đối soát;
+            //- Xác nhận / khiếu nại chỉ bên được xác nhận (sửa lỗi kiểm thử lab 03/12/2026).
+            button.btn.btn-sm.btn-brand.mr-2(v-if="cur.can && cur.can.close", @click="close", :disabled="busy") Chốt bảng kê
+            button.btn.btn-sm.btn-success.mr-2(v-if="cur.can && cur.can.confirm", @click="confirm", :disabled="busy") Xác nhận
             a.btn.btn-sm.btn-outline-brand.mr-2(:href="exportUrl") Xuất Excel
             button.btn.btn-sm.btn-light(onclick="window.print()") In / Lưu PDF
         .kt-portlet__body
@@ -55,11 +57,11 @@ block main
             thead
               tr
                 th(v-for="c in detail.columns", :style="c.numeric ? 'text-align:right;' : ''") {{c.label}}
-                th(v-if="cur.status === 'closed'") Khiếu nại
+                th(v-if="cur.can && cur.can.feedback") Khiếu nại
             tbody
               tr(v-for="r in detail.rows", :key="r.charge")
                 td(v-for="c in detail.columns", :style="c.numeric ? 'text-align:right;' : ''") {{cell(c, r[c.key])}}
-                td(v-if="cur.status === 'closed'")
+                td(v-if="cur.can && cur.can.feedback")
                   input(type="checkbox", :value="r.charge", v-model="disputes")
               tr(v-if="!detail.rows.length")
                 td.kt-font-muted(:colspan="detail.columns.length") Không có dòng nào khớp bộ lọc.
@@ -73,7 +75,7 @@ block main
                 td(style="text-align:right;")
                   b {{money(detail.total)}}
                 td
-          .p-3(v-if="cur.status === 'closed' && disputes.length")
+          .p-3(v-if="cur.can && cur.can.feedback && disputes.length")
             input.form-control.mb-2(v-model="note", placeholder="Nội dung khiếu nại")
             button.btn.btn-sm.btn-warning(@click="feedback", :disabled="busy || !note") Gửi khiếu nại {{disputes.length}} dòng
           .p-3(v-if="detail.info.length")
