@@ -25,11 +25,13 @@ const LINES = [
 ];
 const ST = {id: 's1', relation: 'xeca_partner', party: 'Sao Nghệ', period: '2026-11', status: 'draft', party_name: 'Sao Nghệ'};
 
-function fakePool(lines = LINES){
+// packsOn: thiết lập xeca-khovan.packs.enabled (YCBS-03 Gói C) — mặc định tắt như bản đang chạy.
+function fakePool(lines = LINES, {packsOn = false} = {}){
     const calls = [];
     return {calls, query: async (sql, p) => {
         calls.push({sql, p});
         if (sql.includes('FROM kv_mv_charge_month')) return {rows: lines};
+        if (sql.includes('FROM res_setting') && p && p[0] === 'xeca-khovan.packs.enabled') return {rows: packsOn ? [{_value: 'true'}] : []};
         return {rows: []};
     }};
 }
@@ -86,14 +88,16 @@ describe('Xuất Excel khớp màn hình (YCBS-03 §3.3 mục 5–6, tiêu chí 
     it('should build one row per screen line, same order, same columns, and the same totals', async () => {
         const d = await billing.statementLines(fakePool(), ST, {kind: 'stock_in'});
         const sheet = exporter.buildSheet(d, {partyName: 'Sao Nghệ'});
+        // Tắt số kiện: không có cột "Số kiện" (lỗi kiểm thử lab 03/12/2026 — cột trống vẫn hiện).
+        assert.equal(d.packs_enabled, false);
         assert.deepEqual(sheet.columns.map(c => c.label), ['Ngày', 'Mã yêu cầu', 'Loại lượt', 'Số tờ khai gửi hàng', 'Mã phiếu chuyển kho Lilog',
-            'Kho trung chuyển', 'Mã phiếu xuất kho Lilog', 'Bưu điện nhận', 'Số kiện', 'Khối lượng tính phí (kg)', 'Đơn giá (đồng/kg)',
+            'Kho trung chuyển', 'Mã phiếu xuất kho Lilog', 'Bưu điện nhận', 'Khối lượng tính phí (kg)', 'Đơn giá (đồng/kg)',
             'Thành tiền (đồng)', 'Ghi chú']);
         assert.equal(sheet.rows.length, d.lines.length);
         sheet.rows.forEach((r, i) => {
             assert.equal(r.code, d.lines[i].code || '');
             assert.equal(r.amount, Number(d.lines[i].amount));
-            assert.equal(r.packs, null, 'số kiện để trống tới Gói C');
+            assert.equal(r.packs, null, 'tắt số kiện: không mang số kiện');
         });
         // Dòng nhập kho: số tờ khai, mã phiếu chuyển kho, kho trung chuyển; KHÔNG điền mã phiếu xuất kho / bưu điện.
         assert.deepEqual(sheet.rows[0], {date: '17/11/2026', code: 'KV1-261117-00001', kind: 'Nhập kho trung chuyển', tokhai_no: 'TK-0001',
@@ -105,6 +109,21 @@ describe('Xuất Excel khớp màn hình (YCBS-03 §3.3 mục 5–6, tiêu chí 
         assert.deepEqual(sheet.totals, {count: 2, total_kg: 350.5, total: 490000, total_words: 'Bốn trăm chín mươi nghìn đồng'});
         assert.match(sheet.title, /XECA – đối tác · Sao Nghệ · KỲ 11\/2026 · Nháp/);
         assert.equal(sheet.filter_text, 'Lọc: loại lượt: Nhập kho trung chuyển');
+    });
+
+    it('should show the "Số kiện" column (screen and file) only when xeca-khovan.packs.enabled is on (Gói C)', async () => {
+        const withPacks = LINES.map((l, i) => Object.assign({}, l, {packs: i === 0 ? '3' : null}));
+        const on = await billing.statementLines(fakePool(withPacks, {packsOn: true}), ST, {});
+        assert.equal(on.packs_enabled, true);
+        const sheetOn = exporter.buildSheet(on);
+        assert.equal(sheetOn.columns.filter(c => c.key === 'packs').map(c => c.label).join(), 'Số kiện');
+        assert.equal(sheetOn.rows[0].packs, 3);
+        // Tắt: số kiện có trong bảng tổng hợp vẫn không ra màn hình / tệp.
+        const off = await billing.statementLines(fakePool(withPacks), ST, {});
+        assert.equal(exporter.buildSheet(off).columns.some(c => c.key === 'packs'), false);
+        assert.ok(off.lines.every(l => l.packs === null));
+        assert.deepEqual(exporter.columnsFor(false).map(c => c.key), exporter.COLUMNS.map(c => c.key).filter(k => k !== 'packs'));
+        assert.deepEqual(exporter.columnsFor(true), exporter.COLUMNS);
     });
 
     it('should write title, header, data and total rows into the workbook (aspose giả)', () => {
@@ -126,12 +145,14 @@ describe('Xuất Excel khớp màn hình (YCBS-03 §3.3 mục 5–6, tiêu chí 
         assert.equal(written.get('4,1'), 'KV1-261117-00001');
         assert.equal(written.get('4,3'), 'TK-0001');
         assert.equal(written.get('5,6'), 'OUT.2611.0002');
-        assert.equal(written.get('5,11'), 140700);
+        // Tắt số kiện: không có cột "Số kiện" — khối lượng cột 8, đơn giá 9, thành tiền 10.
+        assert.equal(written.get('3,8'), 'Khối lượng tính phí (kg)');
+        assert.equal(written.get('5,10'), 140700);
         assert.equal(written.get('6,0'), 'Tổng cộng: 2 lượt');
-        assert.equal(written.get('6,9'), 350.5);
-        assert.equal(written.get('6,11'), 490700);
+        assert.equal(written.get('6,8'), 350.5);
+        assert.equal(written.get('6,10'), 490700);
         assert.equal(written.get('7,0'), 'Bằng chữ: x');
-        assert.equal(written.has('4,8'), false, 'ô số kiện để trống');
+        assert.ok(![...written.values()].includes('Số kiện'), 'không có tiêu đề cột Số kiện');
     });
 
     // Chạy thật bằng aspose.cells.node: chỉ có trên Linux x64 (vùng chứa dựng từ Dockerfile, SPEC-ycbs03-goi-B §6.3).
@@ -148,8 +169,10 @@ describe('Xuất Excel khớp màn hình (YCBS-03 §3.3 mục 5–6, tiêu chí 
             const n = (r, c) => cells.get(r, c).getDoubleValue();
             assert.equal(v(3, 4), 'Mã phiếu chuyển kho Lilog');
             const rows = d.lines.map(exporter.rowOf);
+            const cols = exporter.columnsFor(d.packs_enabled);
+            const at = key => cols.findIndex(c => c.key === key);
             rows.forEach((r, i) => {
-                exporter.COLUMNS.forEach((c, j) => {
+                cols.forEach((c, j) => {
                     if (r[c.key] == null || r[c.key] === '') return;
                     if (c.format) assert.equal(n(4 + i, j), r[c.key], `${c.key} dòng ${i}`);
                     else assert.equal(v(4 + i, j), String(r[c.key]), `${c.key} dòng ${i}`);
@@ -157,8 +180,8 @@ describe('Xuất Excel khớp màn hình (YCBS-03 §3.3 mục 5–6, tiêu chí 
             });
             const tr = 4 + d.lines.length;
             assert.equal(v(tr, 0), 'Tổng cộng: 2 lượt');
-            assert.equal(n(tr, 9), 350.5);
-            assert.equal(n(tr, 11), d.total);
+            assert.equal(n(tr, at('weight_kg')), 350.5);
+            assert.equal(n(tr, at('amount')), d.total);
             assert.equal(v(tr + 1, 0), `Bằng chữ: ${d.total_words}`);
         });
 });

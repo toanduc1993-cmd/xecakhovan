@@ -312,8 +312,10 @@ async function statementLines(pool, st, filters){
         `SELECT charge, request, code, leg, source_inv_code, drop_name, tokhai_no, hub_name, kind, attempt_no, occurred_at,
                 occurred_date, weight_kg, price, amount, note, packs
          FROM kv_mv_charge_month WHERE ${where.join(' AND ')} ORDER BY occurred_at, charge`, params)).rows;
-    // YCBS-03 Gói C: cột số kiện chỉ hiện khi bật xeca-khovan.packs.enabled (không ảnh hưởng tiền).
-    if (!(await packs.isOn(pool))) lines.forEach(l => { l.packs = null; });
+    // YCBS-03 Gói C: cột số kiện chỉ hiện khi bật xeca-khovan.packs.enabled (không ảnh hưởng tiền). Tắt thì bỏ hẳn cột
+    // (lib/statement-export.js columnsFor) — lỗi kiểm thử lab 03/12/2026: cột "Số kiện" trống vẫn hiện trên màn hình và tệp Excel.
+    const packsOn = !!(await packs.isOn(pool));
+    if (!packsOn) lines.forEach(l => { l.packs = null; });
     const byParty = st.relation === RELATIONS.PARTNER
         ? "COALESCE((SELECT h.partner FROM kv_hub h WHERE h.id = r.hub), '') = $2"
         : "COALESCE(r.owner::text, '') = $2";
@@ -329,7 +331,7 @@ async function statementLines(pool, st, filters){
          ORDER BY r.code, l.sort_order, l.product_code`, [st.period, party])).rows;
     const feedback = (await pool.query('SELECT * FROM kv_statement_feedback WHERE statement = $1 ORDER BY created_at', [st.id])).rows;
     const totals = totalsOf(lines);
-    return Object.assign({statement: st, filters: f, lines, info, feedback}, totals);
+    return Object.assign({statement: st, filters: f, lines, info, feedback, packs_enabled: packsOn}, totals);
 }
 
 /** Đối soát chốt bảng kê Nháp của kỳ đã qua (draft -> closed), tổng tính lại từ số mới nhất. */

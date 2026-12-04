@@ -32,6 +32,9 @@ const COLUMNS = [
     {key: 'note', label: 'Ghi chú', width: 28},
 ];
 
+/** Cột theo thiết lập số kiện: tắt xeca-khovan.packs.enabled thì không có cột "Số kiện" (màn hình và tệp Excel). */
+const columnsFor = packsOn => COLUMNS.filter(c => packsOn || c.key !== 'packs');
+
 /** 'YYYY-MM-DD' -> 'DD/MM/YYYY' */
 function dmy(ymd){
     if (!ymd) return '';
@@ -74,7 +77,7 @@ function buildSheet(detail, {partyName} = {}){
     return {
         title: `BẢNG KÊ ${REL_TEXT[st.relation] || st.relation} · ${party} · KỲ ${periodText(st.period)} · ${STATUS_TEXT[st.status] || st.status}`,
         filter_text: filters.length ? `Lọc: ${filters.join(', ')}` : 'Toàn bộ dòng của kỳ',
-        columns: COLUMNS,
+        columns: columnsFor(!!detail.packs_enabled),
         rows: detail.lines.map(rowOf),
         totals: {count: detail.count, total_kg: detail.total_kg, total: detail.total, total_words: detail.total_words},
     };
@@ -143,4 +146,4 @@ function fileName(st){
     return `bang-ke-${st.relation === 'xeca_partner' ? 'doi-tac' : 'btcom'}-${st.period}.xlsx`;
 }
 
-module.exports = {COLUMNS, KIND_TEXT, REL_TEXT, STATUS_TEXT, dmy, rowOf, buildSheet, loadAspose, toXlsx, fileName};
+module.exports = {COLUMNS, columnsFor, KIND_TEXT, REL_TEXT, STATUS_TEXT, dmy, rowOf, buildSheet, loadAspose, toXlsx, fileName};
