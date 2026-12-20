@@ -143,8 +143,8 @@ Hệ thống XECA tự động:
 4. Nhấn **Xác nhận lịch**.
 
 **Điều kiện:**
-- Giờ nhận phải **sau thời điểm hiện tại ít nhất 4 giờ**.
-- Nếu ngày nhận lệch quá 1 ngày so với ngày mong muốn, phải ghi lý do.
+- Chỉ cần chọn ngày giờ nhận. Ô chọn ngày cho chọn từ 7 ngày trước tới 60 ngày sau, gợi ý sẵn ngày mong muốn của đơn.
+- Không còn điều kiện "sau hiện tại ít nhất 4 giờ"; lệch ngày mong muốn không bắt ghi lý do (có thể ghi nếu muốn). Thay đổi từ 20/12/2026.
 
 **Sau khi chốt:** tin Telegram và chuông thông báo gửi vận hành XECA (việc kế tiếp: phân công tài xế XECA) ghi rõ **"Nhận tại bến: 09:00 16/10/2026"**.
 
@@ -166,7 +166,7 @@ Hệ thống XECA tự động:
    - Chỉ hiện tài xế XECA. Người thuộc kho trung chuyển của đối tác **không** hiện ở đây, kể cả khi được gán nhầm role tài xế XECA.
 3. **Giờ tài xế XECA có mặt tại bến xe** được **điền sẵn** = giờ đối tác chốt ở bước 4 **trừ 30 phút**.
    - Dưới ô có dòng "Đối tác chốt nhận tại bến lúc …. Có mặt trước: **30 phút · 45 phút · 60 phút**" — bấm để đổi nhanh, hoặc sửa tay.
-   - Giờ có mặt phải **sớm hơn giờ đối tác nhận ít nhất 30 phút** — sửa tay sai thì hệ thống báo lỗi.
+   - Giờ điền sẵn chỉ là gợi ý. Từ 20/12/2026 hệ thống không còn bắt giờ có mặt sớm hơn giờ nhận 30 phút, cũng không bắt phân công trước giờ nhận 30 phút.
 4. Nhấn **Phân công**.
 
 **Sau khi phân công:** tài xế XECA nhận thông báo đẩy "Cần làm: Nhận việc — Nhận tại bến: 09:00 16/10/2026 · Tài xế XECA có mặt tại bến: 08:30 16/10/2026"; tin Telegram cũng ghi hai mốc giờ này.

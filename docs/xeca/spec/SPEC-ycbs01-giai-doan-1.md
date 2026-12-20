@@ -200,6 +200,8 @@ Gỡ khỏi role mặc định action không dùng ở giai đoạn 1: `refuse_h
 
 ### 6.2. b3–6 (YC1-03)
 
+> **Thay đổi 20/12/2026 (quyết định anh Toàn):** bỏ "giờ nhận ≥ chốt + 4 giờ" (máy chủ và ứng dụng) và bỏ "phân công tài xế XECA trước giờ nhận ≥ 30 phút" cùng "giờ có mặt sớm hơn giờ nhận ≥ 30 phút". Không chặn thao tác theo thời gian; nhắc SLA giữ nguyên.
+
 Theo bảng §5.2. Đổi nhãn "tài xế nội bộ BTCOM" thành "tài xế XECA", "Đã phân công tài xế nội bộ" thành "Đã phân công tài xế XECA" ở mọi màn hình, thông báo, mẫu in (rà `views/`, `lib/notifier.js`, app `action_spec.dart`).
 
 ### 6.3. b7 (YC1-04) — trình tự

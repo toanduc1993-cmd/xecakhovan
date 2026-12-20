@@ -2,12 +2,12 @@
 >
 > | | |
 > |---|---|
-> | Nhãn cần lấy | XECA Kho vận: **`ycbs03-rc.3`** (kho `xecakhovan`; bản vá lỗi kiểm thử lab 03/12 trên `ycbs03-rc.2`). Gói integ-XECA (kho `integ-XECA`): **`v2.1.1-rc.1`** (nhánh `sua-loi/2.1.1`) cho lab; **Lilog chính thức chỉ cài nhãn không có `-rc`**: `v2.1.0` tới khi Quantv gắn `v2.1.1` sau khi lab đạt |
+> | Nhãn cần lấy | XECA Kho vận: **`ycbs03-rc.4`** (kho `xecakhovan`; `ycbs03-rc.3` + bỏ điều kiện thời gian chặn ở bước 4, 5 — 20/12/2026). Ứng dụng tài xế: **1.1.1+8** (kho App-drive, nhánh `sua-loi/1.1.1-bo-chan-thoi-gian`). Gói integ-XECA (kho `integ-XECA`): **`v2.1.1-rc.1`** (nhánh `sua-loi/2.1.1`) cho lab; **Lilog chính thức chỉ cài nhãn không có `-rc`**: `v2.1.0` tới khi Quantv gắn `v2.1.1` sau khi lab đạt |
 > | Thứ tự | Bản vá: lên lab cả hai → kiểm → chính thức, **gói trước hoặc cùng lúc** với XECA (không phụ thuộc nhau) |
-> | Ghi chú phát hành | Bản vá: [docs/xeca/spec/GHI-CHU-PHAT-HANH-ycbs03-rc.3-integ-xeca-2.1.1.md](docs/xeca/spec/GHI-CHU-PHAT-HANH-ycbs03-rc.3-integ-xeca-2.1.1.md). Bản gốc: [docs/xeca/spec/BAO-CAO-PHAT-HANH-ycbs03-02-12-2026.md](docs/xeca/spec/BAO-CAO-PHAT-HANH-ycbs03-02-12-2026.md) |
+> | Ghi chú phát hành | Bản vá rc.4: [docs/xeca/spec/GHI-CHU-PHAT-HANH-ycbs03-rc.4-bo-chan-thoi-gian.md](docs/xeca/spec/GHI-CHU-PHAT-HANH-ycbs03-rc.4-bo-chan-thoi-gian.md). Bản vá rc.3: [docs/xeca/spec/GHI-CHU-PHAT-HANH-ycbs03-rc.3-integ-xeca-2.1.1.md](docs/xeca/spec/GHI-CHU-PHAT-HANH-ycbs03-rc.3-integ-xeca-2.1.1.md). Bản gốc: [docs/xeca/spec/BAO-CAO-PHAT-HANH-ycbs03-02-12-2026.md](docs/xeca/spec/BAO-CAO-PHAT-HANH-ycbs03-02-12-2026.md) |
 > | Đầu mối | anh Toàn (phụ trách sản phẩm XECA) |
 >
-> **Các nhánh khác không dùng để triển khai.** Chỉ dùng các nhãn trên (hoặc nhánh `phat-hanh/ycbs03-2026-12` của `xecakhovan`, `sua-loi/2.1.1` của `integ-XECA`).
+> **Các nhánh khác không dùng để triển khai.** Chỉ dùng các nhãn trên (hoặc nhánh `sua-loi/ycbs03-bo-chan-thoi-gian` của `xecakhovan`, `sua-loi/2.1.1` của `integ-XECA`).
 
 # Lilog
 

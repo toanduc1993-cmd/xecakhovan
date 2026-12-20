@@ -172,8 +172,8 @@ Nếu `op_id` đã tồn tại thì trả lại kết quả cũ, không làm l�
 | confirm | 3 | waiting_confirm | confirmed | OPS3 | `sn_driver` là `tp.driver` |
 | reject | 3 | waiting_confirm | rejected | OPS3 | `reason` bắt buộc |
 | reassign_sn | 3 | confirmed, scheduled | confirmed | OPS3 | `sn_driver` mới; xoá `pickup_time` |
-| schedule | 4 | confirmed | scheduled | DRV-SN (= sn_driver) | `pickup_time ≥ now + 4h`. Ngoài `requested_date ± 1 ngày` thì phải có `reason` |
-| assign_hn | 5 | scheduled | hn_assigned | OPSX | `hn_driver` là `tp.driver`; `hn_arrive_time ≤ pickup_time − 30 phút`. Web điền sẵn `pickup_time − 30 phút` (giờ đối tác chốt ở b4), có nút chọn nhanh −30 / −45 / −60 phút |
+| schedule | 4 | confirmed | scheduled | DRV-SN (= sn_driver) | Bắt buộc `pickup_time` hợp lệ; `bus_trip` ≤ 50 ký tự; `reason` không bắt buộc. Từ 20/12/2026 bỏ `pickup_time ≥ now + 4h` và bỏ bắt `reason` khi ngoài `requested_date ± 1 ngày` (quyết định anh Toàn: không chặn thao tác theo thời gian) |
+| assign_hn | 5 | scheduled | hn_assigned | OPSX | `hn_driver` là `tp.driver`; bắt buộc `hn_arrive_time`. Từ 20/12/2026 bỏ `hn_arrive_time ≤ pickup_time − 30 phút` và bỏ "phân công trước giờ nhận ≥ 30 phút". Web điền sẵn `pickup_time − 30 phút` (giờ đối tác chốt ở b4), có nút chọn nhanh −30 / −45 / −60 phút |
 | accept_hn | 6 | hn_assigned | hn_accepted | DRV-HN (= hn_driver) | |
 | decline_hn | 6 | hn_assigned | scheduled | DRV-HN | `reason`; xoá `hn_driver` |
 | pick_up | 7 | hn_accepted | picked_up | DRV-HN | Đủ mọi dòng; lệch thì phải có `reason`; ≥ 1 ảnh; `confirm_method` + `confirm_by` (thủ kho BTCOM). **Khoá sửa nguồn** |

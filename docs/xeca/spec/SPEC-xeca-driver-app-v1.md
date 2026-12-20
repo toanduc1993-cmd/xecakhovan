@@ -83,7 +83,7 @@ Các API có sẵn:
 
 | Action | Bước | Trường nhập | Bắt buộc phía app (server vẫn kiểm lại) |
 |---|---|---|---|
-| `schedule` | 4 | Ngày + giờ có mặt tại bến; lý do (nếu lệch ngày) | Giờ ≥ hiện tại + 4h |
+| `schedule` | 4 | Ngày + giờ có mặt tại bến; lý do (không bắt buộc) | Chỉ bắt buộc chọn ngày giờ. Ô chọn ngày: 7 ngày trước → 60 ngày sau, gợi ý ngày mong muốn của đơn. Từ 20/12/2026 (bản 1.1.1+8) bỏ "giờ ≥ hiện tại + 4h" |
 | `accept_hn` | 6 | — | Hộp xác nhận |
 | `decline_hn` | 6 | Lý do | Có lý do |
 | `pick_up` | 7 | Số thực nhận từng dòng (mặc định = yêu cầu), lý do nếu lệch; ảnh lô hàng (≥ 1, `goods`); **tên thủ kho** + **ảnh phiếu xuất có chữ ký thủ kho** (`receipt`), `confirm_method = signature` | Đủ dòng, ảnh, tên thủ kho |

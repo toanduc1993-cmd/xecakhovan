@@ -123,7 +123,7 @@ Tạo một yêu cầu chặng 1 (10 bao HN → SN) qua HTTP như người dùng
 |---|---|---|---|---|
 | b1 | `admin` | Lilog: Vận chuyển → XECA → *Tạo yêu cầu XECA* | Chặng 1, kho HN, hub SN, GAO25 × 10 | Phiếu CK + vận đơn VD Sẵn sàng; *Vận đơn gửi XECA* có mã KV1 |
 | b3 | `demo.vanhanh-doitac` | XECA web | Xác nhận, chọn tài xế đối tác `demo.taixe-doitac` | sự kiện `accepted` → trạng thái `confirmed` |
-| b4 | `demo.taixe-doitac` | app | Xếp lịch nhận — **giờ nhận ≥ 4 giờ sau hiện tại** | — |
+| b4 | `demo.taixe-doitac` | app | Xếp lịch nhận — chỉ cần chọn ngày giờ (từ 20/12/2026 bỏ điều kiện 4 giờ) | — |
 | b5 | `demo.vanhanh-xeca` | XECA web | Gán tài xế XECA `demo.taixe-xeca`, giờ đến trước giờ nhận; vận hành đối tác đặt người nhận tại bến | — |
 | b6 | `demo.taixe-xeca` | app | Nhận việc | — |
 | b7 (Lilog) | `admin` | Lilog: *Vận đơn gửi XECA* | **Xuất kho XECA** (FEFO), rồi **In tờ khai** | Phiếu CK *Đã xuất kho*, tồn HN-01 lô HSD gần nhất giảm 10; tờ khai `TK-KV1-…` (PDF) |
