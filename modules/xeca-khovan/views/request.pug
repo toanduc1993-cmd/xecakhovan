@@ -246,9 +246,9 @@ block main
               option(v-for="d in driversXeca", :value="d.id") {{d.name}}
             small.kt-font-muted(v-if="!driversXeca.length") Chưa có tài khoản nào có role "XECA - Tài xế XECA"
           .form-group(v-if="needs('hn_arrive_time')")
-            label Giờ có mặt tại bến (sớm hơn giờ nhận ≥ 30 phút)
+            label Giờ có mặt tại bến
             input.form-control(type="datetime-local", v-model="form.hn_arrive_local")
-            //- Gợi ý theo giờ đối tác chốt ở b4 (pickup_time) — đã điền sẵn mốc muộn nhất hợp lệ (−30 phút).
+            //- Gợi ý theo giờ đối tác chốt ở b4 (pickup_time) — điền sẵn trước 30 phút (chỉ gợi ý, không bắt buộc từ 20/12/2026).
             div.mt-1(v-if="r.pickup_time")
               small.kt-font-muted Đối tác chốt nhận tại bến lúc {{fmt(r.pickup_time)}}. Có mặt trước:
               button.btn.btn-sm.btn-link.p-0.ml-2(v-for="m in [30, 45, 60]", :key="m", type="button", @click="form.hn_arrive_local = arriveBefore(m)") {{m}} phút

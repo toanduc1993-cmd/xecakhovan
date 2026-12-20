@@ -243,7 +243,6 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13,
 
     it('should let XECA ops assign a XECA driver (b5); the driver accepts only once the station receiver is set (b6)', async () => {
         const arrive = new Date(pickupAt.getTime() - 60 * 60 * 1000);
-        await rejects(act(U.xeca_ops, t.id, 'assign_hn', {hn_driver: P.hn_drv, hn_arrive_time: pickupAt.toISOString()}), 'VALIDATION');
         await rejects(act(U.xeca_ops, t.id, 'assign_hn', {hn_driver: P.sn_drv, hn_arrive_time: arrive.toISOString()}), 'VALIDATION');
         assert.equal((await act(U.xeca_ops, t.id, 'assign_hn', {hn_driver: P.hn_drv, hn_arrive_time: arrive.toISOString()})).status, S.HN_ASSIGNED);
         // Hồi quy KV1-261015-00025: tài xế đối tác có thêm quyền tài xế XECA vẫn không nhận việc thay tài xế XECA được giao.
@@ -461,6 +460,21 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13,
         } finally {
             await q('DELETE FROM res_setting WHERE id = $1', [driverEvents.SETTING]);
         }
+    });
+
+    // 20/12/2026 (anh Toàn): bỏ mọi điều kiện thời gian chặn ở bước 4, bước 5 — chốt giờ nhận ngay sau hiện tại, lệch ngày mong muốn
+    // 5 ngày không lý do, phân công sát (và sau) giờ nhận đều qua.
+    it('should accept b4 right after now 5 days off the requested date without reason, and b5 close to the pickup time', async () => {
+        const soon = new Date(Date.now() + 2 * 60 * 1000);
+        const r = await model(U.src).ingest(created({source_id: 'VD-1095', source_code: 'VD1095', inventory_id: 1095, inventory_code: 'TRF1095',
+            requested_date: ymd(new Date(Date.now() + 5 * 86400000))}));
+        const id = r.request_id;
+        await act(U.sn_ops, id, 'confirm', {sn_driver: P.sn_drv});
+        assert.equal((await act(U.sn, id, 'schedule', {pickup_time: soon.toISOString()})).status, S.SCHEDULED);
+        assert.equal((await act(U.xeca_ops, id, 'assign_hn', {hn_driver: P.hn_drv, hn_arrive_time: soon.toISOString()})).status, S.HN_ASSIGNED);
+        const row = (await q('SELECT pickup_time, hn_arrive_time FROM kv_request WHERE id = $1', [id]))[0];
+        assert.equal(new Date(row.pickup_time).getTime(), soon.getTime());
+        assert.equal(new Date(row.hn_arrive_time).getTime(), soon.getTime());
     });
 
     // YCBS-03 Gói J: tài xế báo thiếu ở b7 -> sự kiện pickup_shortage, khoá nhận hàng tới khi Lilog báo số mới hoặc "Không đồng ý".

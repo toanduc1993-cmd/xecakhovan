@@ -99,8 +99,6 @@ const ROLE = {
 // tokhai: ảnh tờ khai gửi hàng đã ký (b7, D07).
 const PHOTO_KINDS = ['goods', 'receipt', 'tokhai', 'damage', 'other'];
 const MAX_PHOTOS = 10; // YCBS-01 §12.4
-const HOUR = 3600 * 1000;
-const MINUTE = 60 * 1000;
 
 // ─── helpers dùng chung cho guard ─────────────────────────────────────────────
 
@@ -351,19 +349,10 @@ def(LEG.HN_TO_SN, 'schedule', {
         if (!t || Number.isNaN(t.getTime())){
             return {errors: ['Phải chọn ngày giờ nhận hàng tại bến']};
         }
-        if (t.getTime() < actAt(deps).getTime() + 4 * HOUR){
-            errors.push('Giờ nhận phải sau thời điểm chốt ít nhất 4 giờ');
-        }
+        // 20/12/2026 (anh Toàn): bỏ mọi điều kiện thời gian chặn thao tác — không còn "sau thời điểm chốt ít nhất 4 giờ",
+        // không còn bắt lý do khi ngày nhận lệch ngày mong muốn (lý do gửi kèm vẫn ghi vào nhật ký như cũ).
         const busTrip = input.bus_trip === undefined ? undefined : (String(input.bus_trip || '').trim() || null);
         if (busTrip && busTrip.length > 50) errors.push('Chuyến xe tối đa 50 ký tự');
-        if (req.requested_date){
-            const want = new Date(req.requested_date);
-            const dayMs = 24 * HOUR;
-            const diffDays = Math.floor((startOfDay(t) - startOfDay(want)) / dayMs);
-            if (Math.abs(diffDays) > 1 && isBlank(input.reason)){
-                errors.push('Ngày nhận lệch quá 1 ngày so với ngày mong muốn: phải ghi lý do');
-            }
-        }
         const patch = {pickup_time: t.toISOString()};
         if (busTrip !== undefined) patch.bus_trip = busTrip;
         return {errors, patch};
@@ -379,12 +368,8 @@ def(LEG.HN_TO_SN, 'assign_hn', {
         const t = input.hn_arrive_time ? new Date(input.hn_arrive_time) : null;
         if (!t || Number.isNaN(t.getTime())){
             errors.push('Phải nhập giờ tài xế XECA có mặt tại bến');
-        } else if (req.pickup_time && t.getTime() > new Date(req.pickup_time).getTime() - 30 * MINUTE){
-            errors.push('Giờ có mặt tại bến phải sớm hơn giờ tài xế đối tác nhận ít nhất 30 phút');
         }
-        if (req.pickup_time && actAt(deps).getTime() > new Date(req.pickup_time).getTime() - 30 * MINUTE){
-            errors.push('Phải phân công trước giờ nhận ít nhất 30 phút');
-        }
+        // 20/12/2026 (anh Toàn): bỏ "có mặt sớm hơn giờ nhận ít nhất 30 phút" và "phân công trước giờ nhận ít nhất 30 phút".
         return {errors, patch: {hn_driver: input.hn_driver, hn_arrive_time: t ? t.toISOString() : null}};
     },
 });
@@ -680,12 +665,6 @@ for (const leg of [LEG.HN_TO_SN, LEG.SN_TO_POST]){
         step: 0, from: Object.values(S), to: null, roles: [ROLE.OPSX], event: null,
         guard: (req, input) => ({errors: isBlank(input.notes) ? ['Nhập nội dung ghi chú'] : []}),
     });
-}
-
-function startOfDay(d){
-    const x = new Date(d);
-    x.setHours(0, 0, 0, 0);
-    return x.getTime();
 }
 
 function getAction(leg, name){

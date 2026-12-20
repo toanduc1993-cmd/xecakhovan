@@ -86,35 +86,34 @@ describe('KvRequest chặng 1 — guard', () => {
         assert.equal(run(1, 'reject', {}, {reason: 'Quá tải'}).errors.length, 0);
     });
 
-    it('should reject schedule earlier than now + 4h', () => {
-        const r = run(1, 'schedule', {requested_date: '2026-10-01'}, {pickup_time: '2026-10-01T10:00:00+07:00'});
-        assert.ok(r.errors.some(e => /4 giờ/.test(e)));
+    // 20/12/2026 (anh Toàn): bỏ mọi điều kiện thời gian chặn thao tác ở bước 4 và bước 5.
+    it('should accept a pickup time right after now and 5 days off the requested date without reason (b4)', () => {
+        const input = {pickup_time: new Date(NOW.getTime() + 60 * 1000).toISOString()};
+        const r = run(1, 'schedule', {requested_date: '2026-09-26'}, input);
+        assert.deepEqual(r.errors, []);
+        assert.equal(r.patch.pickup_time, input.pickup_time);
+        assert.deepEqual(run(1, 'schedule', {requested_date: '2026-10-06'}, {pickup_time: '2026-10-01T08:30:00+07:00'}).errors, []);
     });
 
-    it('should require reason when pickup date is more than 1 day off requested date', () => {
-        const input = {pickup_time: '2026-10-05T08:00:00+07:00'};
-        assert.ok(run(1, 'schedule', {requested_date: '2026-10-01'}, input).errors.some(e => /lệch quá 1 ngày/.test(e)));
-        assert.equal(run(1, 'schedule', {requested_date: '2026-10-01'}, Object.assign({reason: 'Xe hỏng'}, input)).errors.length, 0);
+    it('should still require a valid pickup date-time (b4)', () => {
+        assert.deepEqual(run(1, 'schedule', {}, {}).errors, ['Phải chọn ngày giờ nhận hàng tại bến']);
+        assert.deepEqual(run(1, 'schedule', {}, {pickup_time: 'không phải ngày'}).errors, ['Phải chọn ngày giờ nhận hàng tại bến']);
     });
 
-    it('should require hn_arrive_time at least 30 minutes before pickup_time', () => {
-        const req = {pickup_time: '2026-10-02T14:00:00+07:00'};
-        assert.ok(run(1, 'assign_hn', req, {hn_driver: 7, hn_arrive_time: '2026-10-02T13:45:00+07:00'}).errors.length > 0);
-        assert.equal(run(1, 'assign_hn', req, {hn_driver: 7, hn_arrive_time: '2026-10-02T13:15:00+07:00'}).errors.length, 0);
+    it('should accept assigning the XECA driver close to (or after) the pickup time (b5)', () => {
+        const req = {pickup_time: '2026-10-01T08:10:00+07:00'};
+        assert.deepEqual(run(1, 'assign_hn', req, {hn_driver: 7, hn_arrive_time: '2026-10-01T08:05:00+07:00'}).errors, []);
+        assert.deepEqual(run(1, 'assign_hn', req, {hn_driver: 7, hn_arrive_time: '2026-10-01T08:10:00+07:00'}).errors, []);
+        const late = deps({now: new Date('2026-10-01T08:30:00+07:00')});
+        assert.deepEqual(run(1, 'assign_hn', req, {hn_driver: 7, hn_arrive_time: '2026-10-01T08:40:00+07:00'}, late).errors, []);
     });
 
-    it('should require assigning the XECA driver at least 30 minutes before pickup time (YC1-03)', () => {
-        const req = {pickup_time: '2026-10-01T08:20:00+07:00'};
-        const r = run(1, 'assign_hn', req, {hn_driver: 7, hn_arrive_time: '2026-10-01T07:40:00+07:00'});
-        assert.ok(r.errors.some(e => /trước giờ nhận ít nhất 30 phút/.test(e)));
-    });
-
-    it('should judge the 4-hour schedule rule by the device time of the action (YCBS-01 §12.1)', () => {
-        // Chốt ngoại tuyến 08:00 cho giờ nhận 12:30, đồng bộ lúc 09:00 vẫn hợp lệ.
-        const d = deps({now: new Date('2026-10-01T09:00:00+07:00'), at: new Date('2026-10-01T08:00:00+07:00')});
-        assert.deepEqual(run(1, 'schedule', {}, {pickup_time: '2026-10-01T12:30:00+07:00'}, d).errors, []);
-        const late = deps({now: new Date('2026-10-01T09:00:00+07:00')});
-        assert.ok(run(1, 'schedule', {}, {pickup_time: '2026-10-01T12:30:00+07:00'}, late).errors.some(e => /4 giờ/.test(e)));
+    it('should still require a valid XECA driver and the arrival time (b5)', () => {
+        const req = {pickup_time: '2026-10-01T08:10:00+07:00'};
+        assert.deepEqual(run(1, 'assign_hn', req, {hn_arrive_time: '2026-10-01T08:00:00+07:00'}).errors, ['Phải chọn tài xế XECA']);
+        assert.ok(run(1, 'assign_hn', req, {hn_driver: 7, hn_arrive_time: '2026-10-01T08:00:00+07:00'}, deps({drivers_ok: false}))
+            .errors.some(e => /không phải Tài xế XECA/.test(e)));
+        assert.deepEqual(run(1, 'assign_hn', req, {hn_driver: 7}).errors, ['Phải nhập giờ tài xế XECA có mặt tại bến']);
     });
 
     it('should accept a bus trip of at most 50 characters at b4', () => {
