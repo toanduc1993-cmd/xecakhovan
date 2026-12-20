@@ -5,7 +5,7 @@ Ngày 20/12/2026. Quyết định của anh Toàn: bỏ mọi điều kiện th�
 | | |
 |---|---|
 | XECA Kho vận | Nhãn **`ycbs03-rc.4`** trên nhánh `sua-loi/ycbs03-bo-chan-thoi-gian`, tách từ `ycbs03-rc.3`. Chỉ có phần sửa dưới đây, không có mã đợt 3 |
-| Ứng dụng tài xế | **1.1.1 (bản dựng 8)**, nhánh `sua-loi/1.1.1-bo-chan-thoi-gian` của App-drive, tách từ `main` (1.1.0+7 đang phát hành) |
+| Ứng dụng tài xế | **1.1.1 (bản dựng 8)**, nhánh `sua-loi/1.1.1-bo-chan-thoi-gian` của App-drive, tách từ `main` (1.1.0+7 đang phát hành). Nhãn **`v1.1.1-rc.2`** = commit `2732e68` (đầu nhánh). **`v1.1.1-rc.1` trỏ commit ngoài nhánh (`0246f9d`, cùng mã) — dựng bản ký từ `v1.1.1-rc.2`.** Nhãn chính thức `v1.1.1` sau này gắn trên `2732e68` |
 | Gói integ-XECA (Lilog) | **Không cần gói đi kèm** — xem mục 1a |
 | Dữ liệu, cấu trúc bảng, thiết lập | Không đổi. Không cần chạy migration, không có thiết lập mới |
 | Thứ tự | Máy chủ trước, ứng dụng sau. Ứng dụng 1.1.0 cũ vẫn dùng được với máy chủ mới, nhưng vẫn tự chặn "4 giờ" trên máy; muốn hết chặn ở bước 4 thì tài xế phải cài 1.1.1 |
