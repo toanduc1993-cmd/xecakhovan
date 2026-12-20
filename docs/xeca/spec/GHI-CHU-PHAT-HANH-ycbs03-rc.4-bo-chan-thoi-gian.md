@@ -9,7 +9,7 @@ Ngày 20/12/2026. Quyết định của anh Toàn: bỏ mọi điều kiện th�
 | Gói integ-XECA (Lilog) | **Không cần gói đi kèm** — xem mục 1a |
 | Dữ liệu, cấu trúc bảng, thiết lập | Không đổi. Không cần chạy migration, không có thiết lập mới |
 | Thứ tự | Máy chủ trước, ứng dụng sau. Ứng dụng 1.1.0 cũ vẫn dùng được với máy chủ mới, nhưng vẫn tự chặn "4 giờ" trên máy; muốn hết chặn ở bước 4 thì tài xế phải cài 1.1.1 |
-| Chính thức | Sau khi anh Toàn thử trên lab đạt, gắn nhãn không có đuôi `-rc` trên **cùng commit** |
+| Chính thức | Sau khi anh Toàn thử trên lab đạt (cách đặt nhãn chờ anh Quân thống nhất): **`ycbs03`** gắn trên **đầu nhánh `sua-loi/ycbs03-bo-chan-thoi-gian`** (lúc ghi là `87cfc159`). Các commit sau `ycbs03-rc.4` chỉ sửa tài liệu, mã giống hệt rc.4. Nhãn `ycbs03-rc.4` giữ ở `e21d673d`, không dời. Ứng dụng **`v1.1.1`** gắn trên `2732e68` |
 
 ## 1a. Gói và nhãn cần lên cùng, theo bản đang chạy chính thức
 
