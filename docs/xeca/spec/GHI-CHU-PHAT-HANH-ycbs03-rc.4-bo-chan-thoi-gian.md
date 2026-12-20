@@ -6,10 +6,26 @@ Ngày 20/12/2026. Quyết định của anh Toàn: bỏ mọi điều kiện th�
 |---|---|
 | XECA Kho vận | Nhãn **`ycbs03-rc.4`** trên nhánh `sua-loi/ycbs03-bo-chan-thoi-gian`, tách từ `ycbs03-rc.3`. Chỉ có phần sửa dưới đây, không có mã đợt 3 |
 | Ứng dụng tài xế | **1.1.1 (bản dựng 8)**, nhánh `sua-loi/1.1.1-bo-chan-thoi-gian` của App-drive, tách từ `main` (1.1.0+7 đang phát hành) |
-| Gói integ-XECA (Lilog) | Không đổi |
+| Gói integ-XECA (Lilog) | **Không cần gói đi kèm** — xem mục 1a |
 | Dữ liệu, cấu trúc bảng, thiết lập | Không đổi. Không cần chạy migration, không có thiết lập mới |
 | Thứ tự | Máy chủ trước, ứng dụng sau. Ứng dụng 1.1.0 cũ vẫn dùng được với máy chủ mới, nhưng vẫn tự chặn "4 giờ" trên máy; muốn hết chặn ở bước 4 thì tài xế phải cài 1.1.1 |
 | Chính thức | Sau khi anh Toàn thử trên lab đạt, gắn nhãn không có đuôi `-rc` trên **cùng commit** |
+
+## 1a. Gói và nhãn cần lên cùng, theo bản đang chạy chính thức
+
+`ycbs03-rc.4` chỉ sửa điều kiện kiểm ở bước 4, 5 của XECA:
+- không đổi dữ liệu trao đổi với Lilog;
+- không đổi cấu trúc bảng: từ `ycbs03-rc.1`, `rc.2` hay `rc.3` lên `rc.4` đều không có migration;
+- không có thiết lập mới.
+
+Vì vậy **rc.4 không cần gói integ-XECA 2.1.1**. Gói đang chạy (2.1.0 hoặc 2.1.1) giữ nguyên được.
+
+| Chính thức đang ở | Cần đưa lên cùng `ycbs03-rc.4` |
+|---|---|
+| `ycbs03-rc.3` (gói 2.1.0 hoặc 2.1.1) | Không gì thêm. Ứng dụng tài xế 1.1.1+8 |
+| `ycbs03-rc.2`, gói integ-XECA 2.1.0 | Không cần gói. Lên rc.4 là có luôn 4 sửa lỗi của rc.3 phía XECA: dòng số kiện khi tắt, cột "Số kiện" bảng kê, nút chốt bảng kê theo quyền, câu hướng dẫn bảng kê. Ghi chú: `GHI-CHU-PHAT-HANH-ycbs03-rc.3-integ-xeca-2.1.1.md` mục 1 điểm 1–4 và mục 3 điểm 1. Gói `v2.1.1` (sửa "Xuất kho XECA" đơn đã nhận hàng làm lệch tồn và 4 lỗi khác phía Lilog) nên lên riêng theo kế hoạch rc.3, không phụ thuộc rc.4. Ứng dụng tài xế 1.1.1+8 |
+| `ycbs03-rc.1` | Như dòng trên, cộng việc của rc.2 nếu chưa làm: chạy thử lại lệnh chuyển đổi lượt phí bằng mã mới, gửi số cho anh Toàn, chỉ ghi thật khi được đồng ý (`BAO-CAO-PHAT-HANH-ycbs03-02-12-2026.md` mục 0, R3–R5) |
+| Bản trước YCBS-03 (chưa có nhãn `ycbs03-*`) | Không phải bản vá nhỏ. Phải làm đủ phát hành YCBS-03 theo `BAO-CAO-PHAT-HANH-ycbs03-02-12-2026.md` mục 4 và 5: XECA trước, sau đó gói `v2.1.0` hoặc `v2.1.1`. Báo anh Toàn trước khi làm |
 
 ## 1. Điều kiện đã bỏ
 
