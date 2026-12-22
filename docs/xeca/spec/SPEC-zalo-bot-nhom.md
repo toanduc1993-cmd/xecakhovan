@@ -308,5 +308,7 @@ Các kết quả:
 - Không có tin Zalo nào cho các bước khác (xác nhận, hẹn giờ, phân tài xế, bốc hàng, xuất phiếu…).
 - Tắt thiết lập, rồi làm "trả về kho" cho KV2-…00506 và tạo một yêu cầu mới. Kết quả: Zalo nhận 0 tin, Telegram nhận 2 tin, bộ đếm giữ ở 10.
 
-Việc còn lại: gửi thật vào nhóm "Test bot zalo" bằng mã bot thật. Đã kiểm khả thi ở bước A: tin thử đã tới nhóm. Đường gửi của provider giống
-nhau, chỉ khác `baseURL` và mã.
+Gửi thật (22/12/2026, 13:3x): Docker không khởi động lại được (Docker Desktop báo lỗi), nên không chạy lại cặp với mã thật. Thay vào đó,
+`providers/zalo-bot.js` của nhánh, với mã bot thật đọc từ biến môi trường, gửi lại đúng 9 tin `basic` mà cặp đã tạo vào nhóm
+"Test bot zalo", kèm 1 tin mở đầu. getMe đạt (Bot XECA kho vận, BASIC). Zalo nhận cả 10 tin, mỗi tin trả `message_id`, không lỗi.
+Còn lại: chạy trọn cặp với mã thật khi Docker chạy lại được. Không có chỗ nào khác ngoài `baseURL` và mã bot.
