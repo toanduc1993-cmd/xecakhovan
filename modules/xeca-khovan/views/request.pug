@@ -343,7 +343,7 @@ block script
       data: {
         id: new URLSearchParams(location.search).get('id'),
         statusText: !{JSON.stringify(kv.statusText)}, actionText: Object.assign({}, LOG_TEXT, ACTION_TEXT),
-        docKind: {tokhai: 'Tờ khai gửi hàng', px: 'Phiếu xuất kho', bbcl: 'Biên bản chênh lệch'},
+        docKind: {tokhai: 'Tờ khai gửi hàng (điện tử)', px: 'Phiếu xuất kho', bbcl: 'Biên bản chênh lệch'},
         docStatus: {issued: 'Đã cấp số', handed_over: 'Đã bàn giao', cancelled: 'Đã huỷ', printed: 'Đã in 03 liên',
           received_by_driver: 'Tài xế đã nhận phiếu', two_returned: 'Đã nhận 02 liên', copy3_received: 'XECA đã nhận liên 3',
           pending: 'Chờ tài xế XECA xác nhận', confirmed: 'Đã xác nhận'},

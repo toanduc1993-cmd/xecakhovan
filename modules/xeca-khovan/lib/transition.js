@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const sm = require('./state-machine');
 const access = require('./access');
 const documents = require('./documents');
+const tokhaiAuto = require('./tokhai-auto');
 const px = require('./px');
 const billing = require('./billing');
 const hubs = require('./hubs');
@@ -382,7 +383,13 @@ async function act(db, user, id, action, input = {}, ctx = {}){
         const now = new Date();
         const clock = effectiveTime(ctx, now);
         const hub = await hubs.loadHub(client, req.hub);
-        const docs = await documents.current(client, id);
+        let docs = await documents.current(client, id);
+        // Bản "luồng đúng tròn": b7 không còn chờ in tờ khai — đơn đã có báo xuất kho mà chưa có tờ khai điện tử (nhận báo trước khi lên
+        // bản, hoặc lúc đó cấp lỗi) thì cấp ngay ở đây, trong cùng transaction. Mã bàn giao b9 dẫn xuất từ số tờ khai này.
+        if (action === 'pick_up' && req.leg === sm.LEG.HN_TO_SN && !docs.tokhai && Number(req.shipped_report_no) > 0){
+            await tokhaiAuto.ensure(client, req);
+            docs = await documents.current(client, id);
+        }
         const secret = handoverSecret(db);
         const deps = {
             lines,

@@ -137,20 +137,24 @@ describe('KvRequest chặng 1 — guard', () => {
         assert.ok(run(1, 'set_receiver', {}, {receiver: {phone: 'abc'}}).errors.some(e => /không hợp lệ/.test(e)));
     });
 
-    it('should block pick_up before Lilog reports the stock shipped, and before the tờ khai is issued (D08)', () => {
+    // Bản "luồng đúng tròn" (22/12/2026, quyết định 1): tờ khai điện tử do XECA tự cấp — bước 7 không còn chặn "Chưa có tờ khai".
+    it('should block pick_up before Lilog reports the stock shipped; no longer waits for a printed tờ khai (D08)', () => {
         assert.match(run(1, 'pick_up', {shipped_report_no: 0}, {}).errors[0], /chưa xuất phiếu chuyển kho/);
-        assert.match(run(1, 'pick_up', {shipped_report_no: 1}, {}, deps({docs: {}})).errors[0], /Chưa có tờ khai/);
+        assert.ok(!run(1, 'pick_up', {shipped_report_no: 1}, {}, deps({docs: {}})).errors.some(e => /tờ khai/i.test(e)));
     });
 
-    it('should require equal quantities, goods photo and signed tờ khai photo at pick_up — no PIN/OTP (D07)', () => {
+    // Bản "luồng đúng tròn": bỏ điều kiện "Bắt buộc ảnh tờ khai đã ký". App 1.1.0 / 1.1.1 vẫn gửi kèm ảnh loại tokhai — vẫn nhận.
+    it('should require equal quantities and a goods photo at pick_up — signed tờ khai photo no longer required, no PIN/OTP (D07)', () => {
         const d = deps({docs: {tokhai: TK}});
         const r = run(1, 'pick_up', {shipped_report_no: 1}, {lines: fullLines(10, 4, {reason: 'Thiếu'})}, d);
         assert.ok(r.errors.some(e => /Báo chênh lệch/.test(e)));
         assert.ok(r.errors.some(e => /ảnh hàng/.test(e)));
-        assert.ok(r.errors.some(e => /ảnh tờ khai/.test(e)));
-        const ok = run(1, 'pick_up', {shipped_report_no: 1}, {lines: fullLines(), photos: [GOODS, TKPHOTO]}, d);
-        assert.deepEqual(ok.errors, []);
-        assert.deepEqual(ok.docs, [{kind: 'tokhai', op: 'handed_over'}]);
+        assert.ok(!r.errors.some(e => /ảnh tờ khai/.test(e)));
+        for (const photos of [[GOODS], [GOODS, TKPHOTO]]){
+            const ok = run(1, 'pick_up', {shipped_report_no: 1}, {lines: fullLines(), photos}, d);
+            assert.deepEqual(ok.errors, []);
+            assert.deepEqual(ok.docs, [{kind: 'tokhai', op: 'handed_over'}]);
+        }
     });
 
     it('should reject unknown and duplicated lines', () => {

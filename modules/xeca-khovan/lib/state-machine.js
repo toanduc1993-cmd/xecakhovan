@@ -384,8 +384,9 @@ def(LEG.HN_TO_SN, 'decline_hn', {
     guard: (req, input) => ({errors: requireReason(input), patch: {hn_driver: null, hn_arrive_time: null}}),
 });
 /**
- * b7 (YCBS-01 §5.3, D07, D08): Lilog xuất phiếu chuyển kho TRƯỚC, báo XECA (dòng theo lô), thủ kho in tờ khai; tài xế xác nhận
- * SAU CÙNG — chỉ khi số thực nhận bằng số đã xuất ở mọi dòng, có ảnh hàng và ảnh tờ khai đã ký. Không PIN/OTP.
+ * b7 (YCBS-01 §5.3, D07, D08): Lilog xuất phiếu chuyển kho TRƯỚC, báo XECA (dòng theo lô), XECA tự cấp tờ khai điện tử; tài xế xác
+ * nhận SAU CÙNG — chỉ khi số thực nhận bằng số đã xuất ở mọi dòng và có ảnh hàng. Không PIN/OTP. (Trước bản "luồng đúng tròn": thủ kho
+ * phải in tờ khai và tài xế phải chụp ảnh tờ khai đã ký.)
  * Xác nhận b7 = bằng chứng đã bàn giao tờ khai (tờ khai -> Đã bàn giao trong cùng transaction).
  */
 def(LEG.HN_TO_SN, 'pick_up', {
@@ -394,21 +395,18 @@ def(LEG.HN_TO_SN, 'pick_up', {
         // YCBS-03 Gói J: đã báo thiếu, Lilog chưa báo số xuất kho mới (và chưa "Không đồng ý") -> chưa nhận hàng được.
         if (shortage.pending(req)){
             return {errors: [req.meta.shortage.all_zero ? 'Đã báo không có hàng nào — chờ BTCOM huỷ đơn'
-                : 'Đang chờ Lilog cập nhật số xuất kho sau khi báo thiếu — chờ thủ kho xử lý rồi in tờ khai mới']};
+                : 'Đang chờ Lilog cập nhật số xuất kho sau khi báo thiếu — chờ thủ kho xử lý, XECA sẽ cấp tờ khai mới']};
         }
         if (!(Number(req.shipped_report_no) > 0)){
             return {errors: ['Kho tổng BTCOM chưa xuất phiếu chuyển kho trên Lilog — chờ thủ kho xuất kho rồi nhận hàng']};
         }
-        const tk = deps.docs && deps.docs.tokhai;
-        if (!tk || tk.status !== 'issued'){
-            return {errors: ['Chưa có tờ khai gửi hàng — thủ kho phải in tờ khai trên Lilog trước khi giao hàng']};
-        }
+        // Bản "luồng đúng tròn" (quyết định 1): tờ khai ĐIỆN TỬ do XECA tự cấp khi nhận báo xuất kho (lib/tokhai-auto.js; chưa có thì
+        // transition cấp ngay trước bước này) — không còn chờ thủ kho in, không bắt buộc ảnh tờ khai đã ký.
         const r = checkLines(input, deps, {refLabel: 'đã xuất', overHint: OVER_SHIPPED_HINT});
         if (r.hasDiff){
             r.errors.push('Số thực nhận khác số đã xuất — dùng "Báo chênh lệch" để thủ kho điều chỉnh trên Lilog');
         }
         if (!photosOfKind(input, 'goods').length) r.errors.push('Bắt buộc ảnh hàng');
-        if (!photosOfKind(input, 'tokhai').length) r.errors.push('Bắt buộc ảnh tờ khai đã ký');
         return {errors: r.errors, lines: r.lines, docs: [{kind: 'tokhai', op: 'handed_over'}]};
     },
 });

@@ -113,7 +113,7 @@ class KvRequest extends Model {
         const out = [];
         for (const r of rows){
             const doc = (await documents.current(this.pool, r.id)).tokhai;
-            if (!doc) throw new KvError(CODES.VALIDATION, `${r.code} chưa có tờ khai gửi hàng (cấp khi thủ kho in trên Lilog ở bước 7)`);
+            if (!doc) throw new KvError(CODES.VALIDATION, `${r.code} chưa có tờ khai gửi hàng (XECA tự cấp khi nhận báo xuất kho của Lilog)`);
             out.push(Object.assign({id: r.id, code: doc.no}, doc.data));
         }
         return out;
