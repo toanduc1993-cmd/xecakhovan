@@ -1,5 +1,7 @@
 # SPEC — Yêu cầu bổ sung số 01 (giai đoạn 1): đủ điều kiện chạy đơn hàng thật
 
+> **Cập nhật 22/12/2026 — bản "luồng đúng tròn":** §5.3 (bước 7) đã đổi — tờ khai điện tử do XECA tự cấp khi nhận báo xuất kho; không chờ in, không bắt buộc ảnh tờ khai đã ký. Xem [SPEC-ycbs03-luong-tron-chang-1.md](SPEC-ycbs03-luong-tron-chang-1.md); chỗ nào khác thì theo tài liệu đó.
+
 - **Ngày:** 26/10/2026 · **Trạng thái:** Draft, chờ Arch Lead duyệt (§17). Chưa code.
 - **Căn cứ:** `XECA_YeuCauBoSung_01_v1.2.docx` (XECA-KV-YCBS-01 v1.2, 26/10/2026). Tài liệu này **thay** URD bổ sung v1.3-BS05; SPEC viết theo BS05 trước đó đã bỏ.
   - Xung đột với tài liệu cũ: theo YCBS-01.

@@ -1,5 +1,7 @@
 # Đặc tả YCBS-03 – Gói H: Vận đơn chờ đối tác xác nhận (YC3-01)
 
+> **Cập nhật 22/12/2026 — bản "luồng đúng tròn":** bước 4.3 đã đổi — XECA nhận và giữ báo xuất kho từ khi đối tác xác nhận, không chờ tới bước 6; Lilog tự báo khi phiếu xuất đủ. Xem [SPEC-ycbs03-luong-tron-chang-1.md](SPEC-ycbs03-luong-tron-chang-1.md); chỗ nào khác thì theo tài liệu đó.
+
 | Mục | Nội dung |
 |---|---|
 | Căn cứ | XECA-KV-YCBS-03-XK01 phiên bản 1.2, mục 4 |

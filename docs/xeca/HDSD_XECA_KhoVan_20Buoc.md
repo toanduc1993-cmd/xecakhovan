@@ -2,7 +2,11 @@
 
 ## Quy trình 20 bước: BTCOM → Kho trung chuyển → VNPOST
 
-**Phiên bản:** 1.1 · **Ngày:** 16/10/2026
+**Phiên bản:** 1.2 · **Ngày:** 22/12/2026
+
+**Mới trong bản 1.2 (bản "luồng đúng tròn" chặng 1):** tờ khai gửi hàng là tờ khai điện tử do XECA tự cấp khi kho tổng xuất kho; kho tổng
+được xuất kho trước khi tài xế XECA nhận việc; bước 7 chỉ cần ảnh hàng; bước 12 không nhập đôi khi phiếu đã nhập tay trên Lilog (bước 6, 7,
+9, 12 và mục 5.5).
 
 ---
 
@@ -194,6 +198,10 @@ Hệ thống XECA tự động:
 2. Nhập **lý do** (bắt buộc).
 3. Yêu cầu quay về trạng thái *Đã có lịch nhận*, vận hành XECA phân công tài xế khác.
 
+**Kho tổng BTCOM xuất kho lúc nào:** bất kỳ lúc nào từ khi đối tác đã xác nhận (bước 3) tới trước khi tài xế XECA nhận hàng (bước 7) — không
+phải chờ tài xế nhận việc. Thủ kho xuất phiếu chuyển kho trên Lilog (nút "Xuất kho XECA" hoặc chức năng xuất kho thường); khi phiếu xuất đủ
+mọi dòng, Lilog tự báo XECA. XECA lưu số đã xuất theo từng lô và **tự cấp tờ khai gửi hàng điện tử**.
+
 ---
 
 ### Bước 7 — Tài xế XECA nhận hàng tại kho BTCOM
@@ -203,25 +211,27 @@ Hệ thống XECA tự động:
 - **Trạng thái trước:** `Tài xế XECA đã nhận việc`
 - **Trạng thái sau:** `Đang chuyển ra bến`
 
+**Điều kiện:** kho tổng BTCOM đã xuất phiếu chuyển kho trên Lilog và XECA đã nhận báo xuất kho. Chưa có thì app báo *"Kho tổng BTCOM chưa
+xuất phiếu chuyển kho trên Lilog — chờ thủ kho xuất kho rồi nhận hàng"*. Tờ khai gửi hàng điện tử đã được XECA tự cấp, app hiện
+**"Tờ khai điện tử số …"** — tài xế **không phải chờ thủ kho in**.
+
 **Cách thực hiện:**
 
 1. Đến kho tổng BTCOM theo lịch.
 2. Mở chi tiết yêu cầu trên app.
 3. Nhấn **Nhận hàng**.
-4. Kiểm tra và nhập **số lượng thực tế từng dòng hàng**.
-   - Nếu số lượng lệch so với yêu cầu, phải ghi **lý do** cho dòng bị lệch.
-5. Chụp ảnh lô hàng đã lên xe (**bắt buộc ít nhất 1 ảnh**).
-6. **Xác nhận của thủ kho BTCOM** (bắt buộc):
-   - Chọn phương thức: PIN, OTP, hoặc chữ ký.
-   - Nhập tên thủ kho BTCOM xác nhận.
-7. Nhấn **Xác nhận nhận hàng**.
+4. Kiểm đếm, nhập **số thực nhận từng dòng (theo lô)**. Số thực nhận phải **bằng số kho đã xuất** ở mọi dòng.
+5. Chụp ảnh lô hàng đã lên xe (**bắt buộc ít nhất 1 ảnh hàng**). Ảnh tờ khai giấy là tuỳ chọn.
+6. Nhấn **Xác nhận nhận hàng**.
+
+**Số thực nhận khác số đã xuất:** không xác nhận được. Nhấn **Báo chênh lệch** (kèm ảnh) để thủ kho điều chỉnh trên Lilog; Lilog báo số
+mới, XECA huỷ tờ khai cũ và cấp tờ khai mới, khi đó nhận hàng theo số mới.
 
 **Lưu ý quan trọng:**
 - Từ bước này trở đi, Lilog BTCOM **không thể sửa hoặc huỷ** yêu cầu nữa (khoá sửa nguồn).
-- Mọi dòng hàng phải được xác nhận số lượng.
-- Sau khi xác nhận, XECA báo sang Lilog BTCOM để **xuất kho** phiếu chuyển kho. Nếu kho BTCOM **chưa xuất kho xong** (vd thiếu tồn tại vị trí xuất), các bước 8–12 **tạm khoá**:
-  - App báo *"Kho BTCOM chưa xuất kho xong (bước 7) — chờ vận hành xử lý, app sẽ tự gửi lại"*. Thao tác đã bấm **được giữ lại** và tự gửi khi BTCOM xử lý xong, tài xế không phải làm lại.
-  - Web báo `WAITING_SOURCE` kèm lỗi phía Lilog. Vận hành BTCOM xử lý trên Lilog (*Vận chuyển → XECA → Vận đơn gửi XECA*).
+- Không còn xác nhận bằng PIN / OTP / chữ ký của thủ kho; xác nhận nhận hàng trên app là bằng chứng đã bàn giao tờ khai.
+- App bản 1.1.0 và 1.1.1 vẫn đòi một ảnh ở ô **"Ảnh tờ khai đã ký"**: chụp một ảnh bất kỳ của lô hàng vào ô đó là đi tiếp được. Từ bản
+  1.1.2 ô này không bắt buộc.
 
 ---
 
@@ -265,11 +275,11 @@ Hệ thống XECA tự động:
 4. Kiểm tra và nhập **số lượng thực nhận từng dòng**.
    - Lệch so với số bước 7: phải ghi lý do + chụp ảnh.
    - Số nhận **không được vượt** số đã nhận ở bước 7.
-5. (Tùy chọn) Nhập **biển số xe khách** cho tờ khai gửi hàng.
+5. (Tùy chọn) Nhập **biển số xe khách**.
 6. Nhấn **Xác nhận nhận hàng**.
 
 **Kết quả:**
-- Hệ thống tự động sinh **Tờ khai gửi hàng hóa điện tử** (theo Luật Đường bộ 2024) gồm: số tờ khai, ba bên (người gửi BTCOM, người nhận, đơn vị vận tải), biển số xe, tuyến, dòng hàng theo số thực nhận.
+- Tờ khai gửi hàng hóa điện tử đã có từ lúc kho tổng xuất kho (xem bước 6, 7 và mục 5.5) — bước 9 không sinh tờ khai mới. Số nhận lệch số bước 7 thì hệ thống lập **biên bản chênh lệch điện tử**, tài xế XECA xác nhận trên app.
 
 **Cách từ chối:**
 
@@ -333,7 +343,11 @@ Hệ thống XECA tự động:
 4. Nhập **số lô** và **hạn dùng** cho từng dòng (bắt buộc).
 5. Nhấn **Xác nhận nhập kho**.
 
-**Lưu ý:** Sự kiện `stocked_in` được gửi về Lilog BTCOM để ghi nhận kho BTCOM nhận hàng (phiếu nhập kho tại Lilog).
+**Lưu ý:**
+- Sự kiện `stocked_in` được gửi về Lilog BTCOM; Lilog **tự nhập kho** phiếu chuyển kho vào kho trung chuyển theo đúng số này.
+- **Không nhập tay phiếu chuyển kho trên Lilog** — mọi lần nhập kho trung chuyển làm ở bước 12 trên XECA. Nếu phiếu lỡ đã được nhập tay
+  trên Lilog: bước 12 vẫn làm bình thường để đóng đơn và tính cước; Lilog không nhập lần hai, tồn kho không đổi; số khác nhau thì người quản
+  lý tích hợp bên BTCOM nhận thông báo để đối chiếu.
 
 ---
 
@@ -534,8 +548,12 @@ Cũng có thể tạo chuyến ở menu *Chuyến giao bưu điện* (chọn kho
 
 ### 5.5. Tờ khai gửi hàng hóa
 
-- Tờ khai điện tử được tự động sinh khi bước 9 thành công.
-- Nút **In tờ khai** trên web chỉ hiện khi đã có tờ khai (sau bước 9).
+- Tờ khai là **tờ khai điện tử**: XECA tự cấp ngay khi nhận báo xuất kho của Lilog (kho tổng xuất đủ phiếu chuyển kho), không cần ai bấm in.
+- Lilog báo xuất kho lần sau (thủ kho điều chỉnh số, nhập lại phần chênh): XECA huỷ tờ khai cũ, cấp tờ mới (số có hậu tố -A, -B…).
+- **In giấy là tuỳ chọn:** nút **In tờ khai** (trên Lilog và web XECA) in đúng tờ khai đã cấp.
+- Thiếu thông tin bên gửi / bên nhận / đơn vị vận tải: tờ khai vẫn được cấp để hàng đi được, Vận hành XECA nhận cảnh báo; muốn **in** thì
+  phải bổ sung đủ cấu hình trước.
+- Mã bàn giao 6 số ở bước 8 – 9 dẫn xuất từ số tờ khai.
 - Mẫu tờ khai sửa được tại Cài đặt hệ thống → Mẫu In.
 - Thông tin ba bên trên tờ khai lấy từ cấu hình kho trung chuyển (menu *Kho trung chuyển*).
 

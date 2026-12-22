@@ -1,5 +1,7 @@
 # Đặc tả YCBS-03 – Gói J: Tài xế báo thiếu hàng ở bước 7 thì tự cập nhật Lilog (YC3-10)
 
+> **Cập nhật 22/12/2026 — bản "luồng đúng tròn":** sau khi nhập lại, XECA tự huỷ tờ khai cũ và tự cấp tờ khai điện tử mới; thủ kho không bắt buộc in. Xem [SPEC-ycbs03-luong-tron-chang-1.md](SPEC-ycbs03-luong-tron-chang-1.md); chỗ nào khác thì theo tài liệu đó.
+
 | Mục | Nội dung |
 |---|---|
 | Căn cứ | XECA-KV-YCBS-03-XK01 phiên bản 1.2, mục 8 (và mục 12 dòng 7, mục 13.3); chỉ đạo 01/12/2026 tối |
