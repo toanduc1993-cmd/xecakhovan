@@ -10,7 +10,7 @@
  * cộng vào kv_zalo_usage (theo tháng, giờ Việt Nam); Zalo báo hết hạn mức (429) thì cảnh báo Quản trị tối đa một lần mỗi ngày.
  */
 const crypto = require('crypto');
-const {readSetting, getProvider, SETTING} = require('./providers');
+const {readSetting, SETTING, DEFAULT_ID} = require('./providers');
 const {S} = require('./state-machine');
 const basic = require('./zalo-basic');
 
@@ -155,13 +155,13 @@ async function send(db, text, {provider, code, kind, force = false} = {}){
         db.app.logger.warn({code}, 'kv zalo: chưa đặt chat.id nhóm Zalo (xeca-khovan.zalo.ops_group)');
         return {skipped: 'no_group'};
     }
-    const bot = provider || await getProvider(db, SETTING.ZALO);
-    if (!bot){
+    const zbot = provider || (await bot(db)).bot;
+    if (!zbot){
         db.app.logger.warn({code}, 'kv zalo: chưa có Service Provider xeca-zalo-bot');
         return {skipped: 'no_provider'};
     }
     try {
-        const r = await bot.send({channel_id: cfg.group, message: text});
+        const r = await zbot.send({channel_id: cfg.group, message: text});
         await record(db, {sent: r.sent});
         return {sent: r.sent, parts: r.parts, mode: r.mode};
     } catch (e){
@@ -175,6 +175,28 @@ async function send(db, text, {provider, code, kind, force = false} = {}){
 }
 
 const JOB_OPTS = {attempts: 3, backoff: {type: 'exponential', delay: 30000}, removeOnComplete: 100, removeOnFail: 100};
+
+/** updated_at của bản ghi provider lúc nạp lần cuối, theo id — so với CSDL để biết mã bot / mode vừa đổi. */
+const loadedAt = new Map();
+
+/**
+ * Bộ gửi Zalo hiện hành, luôn theo bản ghi mới nhất ở System → Service Providers.
+ * Lõi giữ bộ gửi trong bộ nhớ và chỉ nạp lại khi nhận tin "model:change" qua Redis. Ghi thẳng CSDL, mất tin Redis
+ * hay tiến trình không có Redis thì vẫn giữ bản cũ. Nên mỗi lần dùng, đọc updated_at của bản ghi: khác lần nạp trước
+ * thì nạp lại. Lưu mã bot hoặc đổi mode có hiệu lực ngay, không cần khởi động lại.
+ * @returns {Promise<{id: string, bot: object|null}>}
+ */
+async function bot(db){
+    const id = (await readSetting(db, SETTING.ZALO)) || DEFAULT_ID[SETTING.ZALO];
+    if (!db.hasModel || !db.hasModel('sys.service.provider')) return {id, bot: null};
+    const row = (await db.pool.query('SELECT updated_at FROM sys_service_provider WHERE id = $1', [id])).rows[0];
+    if (!row) return {id, bot: null};
+    const stamp = row.updated_at ? new Date(row.updated_at).getTime() : 0;
+    const fresh = loadedAt.get(id) !== stamp;
+    const p = await db.getModel('sys.service.provider').get_provider(id, fresh);
+    if (p && fresh) loadedAt.set(id, stamp);
+    return {id, bot: p || null};
+}
 
 /**
  * Xếp một tin dựng sẵn (nhắc quá hạn, chốt bảng kê, cảnh báo Quản trị…) thành job kv-notify adapter 'zalo' riêng,
@@ -200,4 +222,4 @@ async function enqueueText(db, text, {kind, code, jobId} = {}){
 }
 
 module.exports = {SETTINGS, EVENTS, DEFAULT_EVENTS, eventsOf, BASIC_MONTHLY_QUOTA, IMPORTANT_ACTIONS, TEXT_KINDS, JOB_OPTS, isImportant, config, wants, vnDay, monthKey,
-    record, usage, alertFor, send, enqueueText};
+    record, usage, alertFor, bot, send, enqueueText};

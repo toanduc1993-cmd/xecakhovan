@@ -3,7 +3,6 @@ const {withSchema} = require('../lib/schema');
 const auth = require('../auth');
 const {KvError, CODES} = require('../lib/errors');
 const zalo = require('../lib/zalo');
-const {getProvider, readSetting, SETTING, DEFAULT_ID} = require('../lib/providers');
 const {fmtTime} = require('../lib/notifier');
 const required = true;
 
@@ -28,9 +27,9 @@ class KvZaloUsage extends Model {
         return {read: auth.MANAGE.id, list: auth.MANAGE.id, status: auth.MANAGE.id, save: auth.MANAGE.id, test_send: auth.MANAGE.id};
     }
 
+    /** Bộ gửi theo bản ghi mới nhất (lib/zalo.bot): vừa lưu mã bot / đổi mode thì "Gửi tin thử" dùng ngay bản mới. */
     async _provider(){
-        const id = (await readSetting(this.db, SETTING.ZALO)) || DEFAULT_ID[SETTING.ZALO];
-        return {id, bot: await getProvider(this.db, SETTING.ZALO)};
+        return zalo.bot(this.db);
     }
 
     /** Thiết lập, bản ghi provider, trạng thái bot (getMe — chỉ khi mode=bot), số tin tháng này. Không trả mã bot. */

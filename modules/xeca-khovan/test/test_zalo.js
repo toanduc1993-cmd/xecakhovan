@@ -58,10 +58,18 @@ const bot = (extra = {}) => new ZaloBot(Object.assign({mode: 'bot', token: TOKEN
  * db giả: res_setting, kv_zalo_usage (đếm), kv_request / kv_hub (nội dung tin), Quản trị + sys_notification (cảnh báo),
  * Redis giả cho claimAlert, createJob ghi job.
  */
-function fakeDb({settings = {}, redis = true, data = null} = {}){
+function fakeDb({settings = {}, redis = true, data = null, sp = null} = {}){
     const db = {settings: Object.assign({}, settings), usage: {}, notices: [], jobs: [], kv: new Map(), data};
     db.app = {logger: silent};
+    if (sp){
+        db.hasModel = name => name === 'sys.service.provider';
+        db.getModel = () => sp.model;
+    }
     db.pool = {query: async (sql, params = []) => {
+        if (sp && /FROM sys_service_provider WHERE id = \$1/.test(sql)){
+            const r = sp.records[params[0]];
+            return {rowCount: r ? 1 : 0, rows: r ? [{updated_at: r.updated_at}] : []};
+        }
         if (/FROM res_setting WHERE id = \$1/.test(sql)){
             const v = db.settings[params[0]];
             return {rowCount: v == null ? 0 : 1, rows: v == null ? [] : [{_value: v}]};
@@ -103,6 +111,25 @@ function fakeDb({settings = {}, redis = true, data = null} = {}){
     }
     return db;
 }
+/**
+ * System → Service Providers giả: bản ghi {updated_at, config} theo id, và get_provider(id, force) giữ bản đã nạp trong bộ nhớ
+ * như lõi (chỉ nạp lại khi force). Không phát tin "model:change": tiến trình không biết bản ghi vừa đổi.
+ */
+function fakeSP(records){
+    const sp = {records, cache: {}, loads: 0};
+    sp.model = {async get_provider(id, force){
+        if (!sp.cache[id] || force){
+            const r = sp.records[id];
+            if (!r) return null;
+            sp.loads++;
+            sp.cache[id] = new ZaloBot(Object.assign({logger: silent, min_interval_ms: 0, retry_delay_ms: 1}, r.config));
+        }
+        return sp.cache[id];
+    }};
+    return sp;
+}
+const at = min => new Date(Date.UTC(2026, 11, 22, 1, min));
+
 const ON = {'xeca-khovan.zalo.enabled': 'true', 'xeca-khovan.zalo.ops_group': 'zgr-test123', 'xeca-khovan.zalo.ops_events': 'important',
     'xeca-khovan.telegram.ops_group': '-1001'};
 
@@ -481,5 +508,85 @@ describe("Chế độ 'basic' (mặc định): mẫu tin riêng, chỉ yêu cầ
         // Telegram: vẫn formatMessage như cũ.
         await notifier.notifyOne(db, 'telegram', N({action: 'stock_in', step: 12}), tg);
         assert.match(tg.msgs[1].message, /^\\\[XECA Kho vận\] KV1-9\nĐã nhập kho trung chuyển/, 'formatMessage, escape Markdown');
+    });
+});
+
+describe('Lưu mã bot / đổi mode ở Service Providers: có hiệu lực ngay, không khởi động lại', () => {
+    it('mode log → bot → mã cũ: lần gửi sau dùng ngay bản ghi mới, dù tiến trình không nhận tin Redis', async () => {
+        const sp = fakeSP({'xeca-zalo-bot': {updated_at: at(0), config: {mode: 'log', token: '', baseURL: srv.url}}});
+        const db = fakeDb({settings: ON, sp});
+        assert.equal((await zalo.send(db, 'tin 1')).mode, 'log');
+        assert.equal(srv.calls.length, 0, 'mode=log: không gọi Zalo');
+        // Quản trị dán mã bot, chọn mode=bot, bấm lưu: lõi ghi updated_at mới.
+        sp.records['xeca-zalo-bot'] = {updated_at: at(5), config: {mode: 'bot', token: TOKEN, baseURL: srv.url}};
+        assert.equal((await zalo.bot(db)).bot.opts.mode, 'bot', 'màn Quản trị (trạng thái, Gửi tin thử) thấy ngay mode=bot');
+        assert.equal((await notifier.notifyOne(db, 'zalo', {zalo_text: 'tin 2', zalo_kind: 'admin_alert'})).sent, 1, 'job hàng đợi');
+        assert.equal(srv.sends()[0].body.text, 'tin 2');
+        // Đặt lại mã bot trên Zalo Bot Creator nhưng lưu nhầm mã cũ: lần gửi sau báo 401 ngay.
+        sp.records['xeca-zalo-bot'] = {updated_at: at(10), config: {mode: 'bot', token: 'ma-cu', baseURL: srv.url}};
+        assert.equal((await zalo.send(db, 'tin 3')).zalo_code, 401);
+        // Lưu lại mã đúng: gửi được.
+        sp.records['xeca-zalo-bot'] = {updated_at: at(12), config: {mode: 'bot', token: TOKEN, baseURL: srv.url}};
+        assert.equal((await zalo.send(db, 'tin 4')).sent, 1);
+    });
+
+    it('bản ghi không đổi: không nạp lại mỗi tin', async () => {
+        const sp = fakeSP({'xeca-zalo-bot': {updated_at: at(20), config: {mode: 'bot', token: TOKEN, baseURL: srv.url}}});
+        const db = fakeDb({settings: ON, sp});
+        for (const t of ['a', 'b', 'c']) assert.equal((await zalo.send(db, t)).sent, 1);
+        assert.equal(sp.loads, 1);
+    });
+
+    it('chưa có bản ghi provider: bỏ qua êm, không ném lỗi', async () => {
+        const db = fakeDb({settings: ON, sp: fakeSP({})});
+        assert.deepEqual(await zalo.send(db, 'x'), {skipped: 'no_provider'});
+    });
+});
+
+describe('Telegram KHÔNG cấu hình (như bản chính thức): tin Zalo vẫn đủ, cảnh báo Quản trị vẫn tới qua web', () => {
+    // Nhóm Telegram '-' (chưa đặt), không có bản ghi provider 'telegram'; chỉ có xeca-zalo-bot.
+    const NO_TG = Object.assign({}, ON, {'xeca-khovan.telegram.ops_group': '-', 'xeca-khovan.zalo.ops_events': 'all'});
+    const spBot = () => fakeSP({'xeca-zalo-bot': {updated_at: at(30), config: {mode: 'bot', token: TOKEN, baseURL: srv.url}}});
+
+    it('tin đổi trạng thái: job telegram bỏ qua êm, job zalo gửi', async () => {
+        const db = fakeDb({settings: NO_TG, sp: spBot()});
+        const n = N({action: 'reject', to_status: 'rejected', reason: 'hết chỗ'});
+        await queues.enqueueNotify(db, n);
+        const jobs = db.jobs.filter(j => ['telegram', 'zalo'].includes(j.data.adapter));
+        assert.deepEqual(jobs.map(j => j.data.adapter), ['telegram', 'zalo']);
+        const tg = await notifier.notifyOne(db, 'telegram', jobs[0].data.n);
+        assert.ok(!tg || !tg.sent, 'không gửi Telegram, không ném lỗi');
+        assert.equal((await notifier.notifyOne(db, 'zalo', jobs[1].data.n)).sent, 1);
+        assert.equal(srv.sends().length, 1);
+    });
+
+    it('cảnh báo Quản trị: chuông web + nhóm Zalo, Telegram 0', async () => {
+        const db = fakeDb({settings: NO_TG, sp: spBot()});
+        const r = await notifier.alertAdmins(db, {key: 'print_font_missing_notg', text: 'Máy chủ thiếu phông chữ'});
+        assert.deepEqual(r, {web: 1, telegram: 0, zalo: true});
+        assert.equal(db.notices[0], '[XECA] Máy chủ thiếu phông chữ');
+        assert.equal((await notifier.notifyOne(db, 'zalo', db.jobs[0].data.n)).sent, 1);
+    });
+
+    it('429 / 401 của bot Zalo: cảnh báo Quản trị vẫn tới qua web', async () => {
+        const db = fakeDb({settings: NO_TG, sp: spBot()});
+        srv.script.sendMessage = [{error_code: 429}];
+        assert.equal((await zalo.send(db, 'a')).zalo_code, 429);
+        assert.match(db.notices[0], /hết hạn mức tin trong tháng/);
+        const db2 = fakeDb({settings: NO_TG, sp: fakeSP({'xeca-zalo-bot': {updated_at: at(31), config: {mode: 'bot', token: 'sai', baseURL: srv.url}}})});
+        await zalo.send(db2, 'b');
+        assert.match(db2.notices[0], /Mã bot Zalo sai hoặc đã đặt lại/);
+    });
+
+    it('nhắc quá hạn 15 phút và chốt bảng kê: vẫn xếp tin Zalo', async () => {
+        const db = fakeDb({settings: NO_TG, sp: spBot()});
+        const out = await handleRemind(db, {notice_id: 'n1', kind: 'escalate'}, {fcm: {send: async () => ({sent: 0, failed: 0, invalid: []})}});
+        assert.equal(out.telegram, false);
+        const st = {id: 'st1', relation: 'xeca_partner', party: 'Sao Nghệ', party_name: 'Sao Nghệ', period: '2026-11', total: 1250000,
+            closed_at: new Date()};
+        assert.deepEqual(await notifier.notifyStatementClosed(db, st), {skipped: true}, 'Telegram bỏ qua');
+        assert.deepEqual(db.jobs.map(j => j.data.n.zalo_kind), ['escalate', 'statement']);
+        for (const j of db.jobs) assert.equal((await notifier.notifyOne(db, 'zalo', j.data.n)).sent, 1);
+        assert.match(srv.sends()[1].body.text, /Đã chốt bảng kê XECA – đối tác · Sao Nghệ/);
     });
 });

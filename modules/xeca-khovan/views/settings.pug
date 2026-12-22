@@ -89,7 +89,7 @@ block main
             b Tin tháng {{zl.usage.month}}: 
             | {{zl.usage.sent.toLocaleString('vi-VN')}} / {{zl.quota_basic.toLocaleString('vi-VN')}} (hạn mức gói Basic)
             span(v-if="zl.usage.failed") · {{zl.usage.failed}} lần lỗi
-            span(v-if="!zl.usage.table").kt-font-danger  · chưa có bảng kv_zalo_usage (chạy setup db --sync)
+            span(v-if="!zl.usage.table").kt-font-danger  · chưa có bảng kv_zalo_usage (chạy node scripts/xk/zalo-thiet-lap.js bang)
           p.mb-2.kt-font-danger(v-if="zl.usage.quota_at") Zalo báo hết hạn mức tin lúc {{time(zl.usage.quota_at)}}
           p.mb-2.kt-font-muted(v-if="zl.usage.last_error") Lỗi gần nhất ({{time(zl.usage.last_error_at)}}): {{zl.usage.last_error}}
           .form-group
