@@ -1,6 +1,6 @@
 # Đặc tả — "luồng đúng tròn" chặng 1 (bước 6 – bước 12)
 
-**Ngày:** 22/12/2026 · **Quyết định thiết kế:** anh Toàn, 22/12/2026 · **Triển khai:** [GHI-CHU-PHAT-HANH-ycbs03-luong-tron.md](GHI-CHU-PHAT-HANH-ycbs03-luong-tron.md)
+**Ngày:** 22/12/2026 · **Quyết định thiết kế:** anh Toàn, 22/12/2026 · **Nhãn thử:** `ycbs03.1-rc.1` (XECA), `v2.1.2-rc.1` (gói), `v1.1.2-rc.1` (ứng dụng) · **Triển khai:** [GHI-CHU-PHAT-HANH-ycbs03-luong-tron.md](GHI-CHU-PHAT-HANH-ycbs03-luong-tron.md)
 
 Tài liệu này **thay thế** các đoạn sau ở những chỗ nói khác: SPEC-ycbs01-giai-doan-1.md §5.3 (bước 7: in tờ khai, ảnh tờ khai đã ký),
 SPEC-ycbs03-goi-H-van-don-cho-xac-nhan.md bước 4.3 (XECA chỉ nhận báo xuất kho ở bước 6), SPEC-ycbs03-goi-J-bao-thieu-buoc-7.md (thủ kho
@@ -17,7 +17,7 @@ không kẹt, không nhập đôi, không lệch tồn kho.
 | # | Quyết định | Hệ quả |
 |---|---|---|
 | 1 | Tờ khai gửi hàng là **tờ khai điện tử do XECA tự cấp** khi nhận báo xuất kho | Bước 7 không chờ in, không bắt buộc ảnh tờ khai đã ký. In giấy là tuỳ chọn. Mã bàn giao bước 8 vẫn dẫn xuất từ số tờ khai |
-| 2 | Mọi lần nhập kho trung chuyển đi qua XECA bước 12 | Lilog chặn nhập tay phiếu đã gửi XECA — **chưa làm, cần lõi Lilog** (§7). Phiếu lỡ nhập tay: bước 12 không nhập lại |
+| 2 | Mọi lần nhập kho trung chuyển đi qua XECA bước 12 | Lilog chặn nhập tay phiếu đã gửi XECA — **chưa làm, cần lõi Lilog; anh Toàn chốt 22/12: bản này không chặn, đội Lilog làm sau** (§7). Phiếu lỡ nhập tay: bước 12 không nhập lại |
 | 3 | Kho tổng được xuất kho trước khi tài xế XECA nhận việc | XECA nhận và giữ báo xuất kho từ "Đối tác đã xác nhận". Thiết lập Lilog `integ.xeca.require_driver_accepted` mặc định tắt |
 
 ## 3. Gói tích hợp trên Lilog (integ-XECA 2.1.2)
@@ -30,7 +30,9 @@ nhận hết. Vì vậy `org_line_id` **không** dùng làm căn cứ duy nhất
 Dòng gốc (dòng đã gửi sang XECA trong yêu cầu), lấy theo thứ tự ưu tiên:
 
 1. `xeca_link.request_lines` — gói lưu `[{id, product}]` mỗi lần gửi hoặc sửa yêu cầu (cột mới, từ 2.1.2);
-2. dòng phiếu gắn với dòng vận đơn (`tp_order_wh`) — cho yêu cầu tạo trước 2.1.2; bảng này chỉ do vận đơn ghi, tách dòng không đụng tới;
+2. dòng phiếu gắn với dòng vận đơn (`tp_order_wh`) — cho yêu cầu tạo trước 2.1.2; bảng này chỉ do vận đơn ghi, tách dòng không đụng tới.
+   Phòng khi dữ liệu chính thức khác (bảng chứa cả dòng tách): một sản phẩm có nhiều dòng trong bảng mà chỉ một phần tạo cùng lúc với
+   phiếu thì chỉ giữ phần đó; dòng tạo sau là dòng tách;
 3. các dòng tạo cùng lúc với dòng đầu tiên của phiếu (trong 5 giây);
 4. quy tắc cũ (`org_line_id` trống hoặc trỏ chính nó).
 
@@ -111,4 +113,4 @@ phương án: ghi chú phát hành, mục 7. Tới khi có: §3.3 bảo đảm k
 | D2 | Luồng chuẩn, phiếu tách nhiều lô, xuất hai đợt, chưa nhận: bước 12 nhận đủ mọi lô | gói `test/test_luong_tron.js`; bản thử cặp |
 | D3 | Xuất trước khi tài xế nhận việc: XECA giữ báo; xuất một phần không báo | gói, XECA, bản thử cặp |
 | D4 | Chặn nhập tay | **không có** — chưa làm (§7) |
-| D5 | Ứng dụng 1.1.1 với máy chủ mới | XECA `test/it_flow.js` (mức máy chủ); **chưa** thử trên điện thoại |
+| D5 | Ứng dụng 1.1.1 với máy chủ mới | XECA `test/it_flow.js` (mức máy chủ); ứng dụng dựng từ nhãn `v1.1.1` trên máy ảo Android với bản thử cặp: bước 7 → 11 trên ứng dụng, bước 12 trên web — đạt (22/12/2026) |

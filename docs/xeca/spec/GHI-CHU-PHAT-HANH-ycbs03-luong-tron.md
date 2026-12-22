@@ -1,14 +1,16 @@
 # Ghi chú phát hành — bản sửa "luồng đúng tròn" chặng 1
 
-**Ngày soạn:** 22/12/2026 · **Trạng thái:** đã lập trình và kiểm thử trên máy; **chưa đẩy, chưa gắn nhãn, chưa triển khai**.
+**Ngày soạn:** 22/12/2026 · **Trạng thái:** anh Toàn duyệt 22/12/2026; đã đẩy ba nhánh và gắn **nhãn thử**; **chưa triển khai**, chưa gắn nhãn chính thức.
 **Người quyết định thiết kế:** anh Toàn (phụ trách sản phẩm XECA), chốt ngày 22/12/2026.
 **Hạn:** lên chính thức **trước 31/12/2026**.
 
-| Thành phần | Nhánh (chỉ có trên máy lập trình) | Tách từ | Phiên bản |
-|---|---|---|---|
-| XECA Kho vận (kho `xecakhovan`) | `sua-loi/ycbs03-luong-tron` | nhãn `ycbs03` | chưa đặt nhãn |
-| Gói tích hợp Lilog (kho `integ-XECA`) | `sua-loi/2.1.2` | nhãn `v2.1.0` | 2.1.2 |
-| Ứng dụng tài xế (kho `App-drive`) | `sua-loi/1.1.2` | nhãn `v1.1.1` | 1.1.2 (số dựng 9) |
+| Thành phần | Nhánh | Tách từ | **Nhãn thử (lấy nhãn này lên lab)** | Nhãn chính thức (chưa gắn) |
+|---|---|---|---|---|
+| XECA Kho vận (kho `xecakhovan`) | `sua-loi/ycbs03-luong-tron` | nhãn `ycbs03` | **`ycbs03.1-rc.1`** | `ycbs03.1` |
+| Gói tích hợp Lilog (kho `integ-XECA`) | `sua-loi/2.1.2` | nhãn `v2.1.0` | **`v2.1.2-rc.1`** | `v2.1.2` |
+| Ứng dụng tài xế (kho `App-drive`) | `sua-loi/1.1.2` | nhãn `v1.1.1` | **`v1.1.2-rc.1`** (1.1.2, số dựng 9) | `v1.1.2` |
+
+Nhãn chính thức gắn trên đúng commit của nhãn thử sau khi lab thử đạt và anh Toàn duyệt.
 
 Đặc tả đầy đủ: [SPEC-ycbs03-luong-tron-chang-1.md](SPEC-ycbs03-luong-tron-chang-1.md).
 
@@ -50,12 +52,12 @@ chiếu theo mã sản phẩm, nhận và ghi cảnh báo cho Vận hành XECA t
 
 Bản `ycbs03` (XECA) và `v1.1.1` (ứng dụng) lên chính thức **trước**. Bản này lên **bản thử lab trước**, đạt rồi mới lên chính thức.
 
-1. **XECA Kho vận** nhánh `sua-loi/ycbs03-luong-tron`. Không có migration, không có thiết lập mới.
-2. **Gói integ-XECA 2.1.2** trên Lilog, **cùng đợt** với bước 1 (XECA trước, gói ngay sau):
+1. **XECA Kho vận** nhãn `ycbs03.1-rc.1` (chính thức: `ycbs03.1`). Không có migration, không có thiết lập mới.
+2. **Gói integ-XECA** nhãn `v2.1.2-rc.1` (chính thức: `v2.1.2`) trên Lilog, **cùng đợt** với bước 1 (XECA trước, gói ngay sau):
    - chạy migration của gói (`npm run migrate up`): thêm cột `xeca_link.request_lines`. Chỉ thêm cột, chạy lại không lỗi. Chưa chạy thì các
      màn Vận chuyển → XECA hiện khung đỏ "Gói tích hợp XECA cài đặt chưa hoàn tất" và gói vẫn chạy bằng cách nhận diện dự phòng;
    - khởi động lại Lilog.
-3. **Ứng dụng tài xế 1.1.2**: phát hành sau, không gấp. Ứng dụng 1.1.0 và 1.1.1 vẫn dùng được với máy chủ mới (mục 5).
+3. **Ứng dụng tài xế** nhãn `v1.1.2-rc.1` (chính thức: `v1.1.2`): phát hành sau, không gấp. Ứng dụng 1.1.0 và 1.1.1 vẫn dùng được với máy chủ mới (mục 5).
 
 Nếu hai bước 1 và 2 lệch nhau vài giờ thì không hỏng dữ liệu:
 
@@ -101,25 +103,28 @@ Làm **sau khi** cả XECA và gói 2.1.2 đã lên chính thức và migration 
 
 ## 7. Việc phải lập trình trong Lilog (ngoài gói)
 
+**Quyết định của anh Toàn (22/12/2026): bản này lên với phương án C; phương án A nhờ đội Lilog làm sau.**
+
 **Chặn nhập tay phiếu chuyển kho đã gửi XECA (quyết định 2) chưa làm.** Lý do: lõi Lilog không có điểm móc trước khi nhập kho
 (`wh.inventory.receive`), và quy tắc của gói cấm ghi đè hàm của module khác, cấm sửa lõi. Đề xuất để anh Toàn và đội Lilog chọn:
 
 | Phương án | Ai làm | Nội dung |
 |---|---|---|
-| A (khuyến nghị) | Đội Lilog | Thêm điểm móc trước khi nhập kho trong lõi (ví dụ phát sự kiện "sắp nhập phiếu" cho các gói đăng ký, gói nào từ chối thì dừng). Gói integ-XECA đăng ký: phiếu có vận đơn XECA chặng 1 chưa tới bước 12 thì từ chối kèm câu "Phiếu này nhập kho qua XECA (bước 12)" |
+| A (làm sau) | Đội Lilog | Thêm điểm móc trước khi nhập kho trong lõi (ví dụ phát sự kiện "sắp nhập phiếu" cho các gói đăng ký, gói nào từ chối thì dừng). Gói integ-XECA đăng ký: phiếu có vận đơn XECA chặng 1 chưa tới bước 12 thì từ chối kèm câu "Phiếu này nhập kho qua XECA (bước 12)" |
 | B | Đội Lilog | Ẩn nút nhập kho trên màn phiếu chuyển kho khi phiếu có vận đơn XECA (chỉ chặn giao diện, gọi thẳng vẫn nhập được) |
-| C (đang có) | — | Không chặn. Gói phát hiện phiếu đã nhập tay, bước 12 của XECA không nhập lại, lệch số thì báo. Đủ an toàn về tồn kho nhưng không ép được quy trình |
+| C (**bản này**) | — | Không chặn. Gói phát hiện phiếu đã nhập tay, bước 12 của XECA không nhập lại, lệch số thì báo. Đủ an toàn về tồn kho nhưng không ép được quy trình |
 
 ## 8. Kết quả kiểm thử (trên máy, 22/12/2026)
 
 | Bộ kiểm thử | Kết quả |
 |---|---|
-| Gói 2.1.2 — toàn bộ | 303 ca: 301 đạt, 0 trượt, 2 bỏ qua có sẵn |
-| Gói — tệp mới `test/test_luong_tron.js` chạy trên mã 2.1.0 | trượt 24 / 26 ca (đúng yêu cầu: kiểm thử mới phải trượt trên mã cũ) |
+| Gói 2.1.2 — toàn bộ | 308 ca: 306 đạt, 0 trượt, 2 bỏ qua có sẵn |
+| Gói — tệp mới `test/test_luong_tron.js` (32 ca) chạy trên mã cũ | trên mã 2.1.0: trượt 24 / 26 ca đầu (đúng yêu cầu: kiểm thử mới phải trượt trên mã cũ); 5 ca "bảng liên kết chứa dòng tách" trượt trên mã trước khi sửa mục đó |
 | XECA — kiểm thử đơn vị (trong bộ chứa) | 397 ca: 396 đạt, 0 trượt, 1 bỏ qua có sẵn |
 | XECA — kiểm thử tích hợp trên cơ sở dữ liệu thử | 77 ca đạt, 0 trượt |
 | Ứng dụng 1.1.2 | phân tích mã sạch, 68 ca đạt |
 | Chạy trọn vòng trên bản thử cặp (XECA + Lilog lõi thật, cơ sở dữ liệu chép dùng một lần) | đạt — hai kịch bản dưới |
+| Ứng dụng **1.1.1** (dựng từ nhãn `v1.1.1`) trên máy ảo Android với máy chủ mới | đạt — kịch bản 3 dưới |
 
 Kịch bản 1 — tái hiện sự cố rồi sửa: trên **mã cũ** (XECA `ycbs03`, gói 2.1.0) xuất phiếu hai đợt, hai lô bằng chức năng thường, nhập tay
 vào kho trung chuyển, bấm "Xuất kho XECA" → XECA từ chối đúng câu "Dòng phiếu ... không thuộc đơn". Đổi sang **mã mới**, bấm "Gửi lại báo
@@ -128,8 +133,16 @@ xuất kho" → XECA nhận, tự cấp tờ khai; đi bước 7 → 12 chỉ v�
 Kịch bản 2 — xuất trước khi tài xế nhận việc: tạo yêu cầu mới, đối tác xác nhận; xuất một phần → chưa báo; xuất nốt → Lilog tự báo, XECA
 nhận khi đơn mới ở "Đối tác đã xác nhận" và cấp tờ khai; đi tiếp bước 4 → 12; Lilog nhập kho đúng một lần, đúng số.
 
-**Chưa kiểm được:** ứng dụng 1.1.1 trên điện thoại thật với máy chủ mới (mới kiểm ở mức máy chủ: máy chủ nhận yêu cầu có và không có ảnh tờ
-khai). Khối lượng 979,6 kg và 1.018 kg trong kiểm thử dùng khối lượng đơn vị **giả định** khớp tổng; đơn 00043 dùng số giả định.
+Kịch bản 3 — ứng dụng 1.1.1 với máy chủ mới (đơn KV1-261222-00335 trên bản thử cặp; kho tổng xuất hai đợt, hai lô trước khi tài xế nhận
+việc): ứng dụng hiện "Tờ khai gửi hàng TK-… · Đã cấp" và số đã xuất từng lô dù không ai bấm in. Bước 7: chỉ có ảnh hàng thì **ứng dụng** báo
+"Thiếu Ảnh tờ khai đã ký" (ứng dụng tự chặn, máy chủ không đòi); chụp thêm một ảnh vào ô đó thì xác nhận được, tờ khai sang "Đã bàn giao".
+Bước 8, 9, 10, 11 trên ứng dụng và bước 12 trên web XECA đều đạt; Lilog nhập kho đúng một lần (7 + 5), vận đơn hoàn thành, có dòng cước.
+Không có chỗ nào ứng dụng 1.1.1 chặn mà máy chủ không gỡ được. Ảnh màn hình: `_xem-thu/luong-tron-22-12/` (máy lập trình).
+
+Ghi nhận thêm (có từ trước, không do bản này): sau bước 9 không lệch số, ứng dụng vẫn gợi ý "Chuyển sang <tài xế XECA> để Xác nhận biên bản
+chênh lệch tại bến" vì máy chủ liệt kê thao tác đó theo trạng thái đơn chứ không theo việc có biên bản hay không. Không chặn gì; nên sửa ở đợt sau.
+
+**Chưa kiểm được:** ứng dụng trên điện thoại thật (mới thử trên máy ảo). Khối lượng 979,6 kg và 1.018 kg trong kiểm thử dùng khối lượng đơn vị **giả định** khớp tổng; đơn 00043 dùng số giả định.
 
 ## 9. Kiểm thử cũ đã phải sửa
 
