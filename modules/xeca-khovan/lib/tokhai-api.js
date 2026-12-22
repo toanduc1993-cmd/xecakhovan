@@ -1,17 +1,19 @@
 /**
- * Cấp số + tệp in tờ khai cho Lilog (YCBS-01 §5.3, §11.2 L5): thủ kho BTCOM bấm "In tờ khai" trên vận đơn XECA của Lilog, Lilog gọi
- * kv.request.tokhai qua tài khoản dịch vụ. Một lần gọi trả cả số và tệp PDF 02 liên. Gọi lại trả đúng số cũ; tệp in lại có dòng
+ * Tệp in tờ khai cho Lilog (YCBS-01 §5.3, §11.2 L5): thủ kho BTCOM bấm "In tờ khai" trên vận đơn XECA của Lilog, Lilog gọi
+ * kv.request.tokhai qua tài khoản dịch vụ. Từ bản "luồng đúng tròn" tờ khai là ĐIỆN TỬ, XECA tự cấp lúc nhận báo xuất kho; in là tuỳ
+ * chọn và dùng đúng tờ khai đang có, không cấp số mới. Một lần gọi trả cả số và tệp PDF 02 liên. Gọi lại trả đúng số cũ; tệp in lại có dòng
  * "BẢN IN LẠI LẦN n". Mỗi lần gọi ghi một dòng nhật ký in (kv_document_print, kênh lilog) — không ghi mốc (kv_checkpoint).
  */
 const sm = require('./state-machine');
 const documents = require('./documents');
 const tokhai = require('./tokhai');
-const packs = require('./packs');
-const contact = require('./contact');
-const hubs = require('./hubs');
 const print = require('./print');
 const {assertValid} = require('./validators');
 const {KvError, CODES} = require('./errors');
+const tokhaiAuto = require('./tokhai-auto');
+
+// Trạng thái còn nhận báo xuất kho / cấp tờ khai: từ "đối tác đã xác nhận" tới "tài xế XECA đã nhận việc".
+const PRE_PICKUP = [sm.S.CONFIRMED, sm.S.SCHEDULED, sm.S.HN_ASSIGNED, sm.S.HN_ACCEPTED];
 
 /**
  * @param {object} db
@@ -36,31 +38,26 @@ async function issue(db, user, args, opts = {}){
         const docs = await documents.current(client, req.id);
         doc = docs.tokhai;
         if (!doc){
-            // Điều kiện cấp số: "Tài xế XECA đã nhận việc" và đã nhận báo xuất kho của Lilog (YCBS-01 §5.3).
-            if (req.status !== sm.S.HN_ACCEPTED){
-                throw new KvError(CODES.INVALID_TRANSITION, `Đơn ${req.code} đang ở "${sm.STATUS_TEXT[req.status]}" — chỉ cấp tờ khai khi tài xế XECA đã nhận việc`);
+            // Bản "luồng đúng tròn": tờ khai điện tử thường ĐÃ được cấp lúc nhận báo xuất kho (lib/tokhai-auto.js). Chưa có (đơn nhận báo
+            // trước khi lên bản, hoặc lúc đó cấp lỗi): cấp ở đây — từ "đối tác đã xác nhận" tới trước khi tài xế XECA nhận hàng.
+            if (!PRE_PICKUP.includes(req.status)){
+                throw new KvError(CODES.INVALID_TRANSITION, `Đơn ${req.code} đang ở "${sm.STATUS_TEXT[req.status]}" — chỉ cấp tờ khai trước khi tài xế XECA nhận hàng`);
             }
-            if (!(Number(req.shipped_report_no) > 0)){
-                throw new KvError(CODES.WAITING_SOURCE, 'XECA chưa nhận báo xuất kho của đơn — xuất phiếu chuyển kho trên Lilog trước');
-            }
-            const lines = (await client.query('SELECT * FROM kv_request_line WHERE request = $1 ORDER BY sort_order, id', [req.id])).rows
-                .map(l => Object.assign(l, {expired_date: l.expired_date instanceof Date ? sm.isoDate(l.expired_date) : l.expired_date}));
-            const parties = hubs.partiesFor(await hubs.loadHub(client, req.hub), await tokhai.loadSender(client));
-            const missing = tokhai.missingFields(parties);
-            if (missing.length) throw new KvError(CODES.VALIDATION, missing.map(m => `${m} — Vận hành XECA bổ sung cấu hình`));
-            // Giá trị giữ chỗ / số điện thoại sai: chỉ cảnh báo, không chặn (YCBS-03 gói A, quyết định 6).
-            warnings = tokhai.placeholderWarnings(parties, await contact.loadInvalid(client));
+            const r = await tokhaiAuto.ensure(client, req, {strict: true});
+            doc = r.doc;
+            warnings = r.warnings;
             if (warnings.length) db.app && db.app.logger && db.app.logger.warn({code: req.code, count: warnings.length}, 'kv tokhai: dữ liệu giữ chỗ');
-            const revision = await documents.nextTokhaiRevision(client, req.id);
-            const no = tokhai.tokhaiNo(req.code, revision);
-            const at = new Date();
-            // YCBS-03 Gói C: tổng số kiện Lilog của các dòng đã xuất (qty_box gói gửi trong báo xuất kho) khi bật số kiện.
-            const packInfo = await packs.isOn(client) ? packs.summary(lines) : null;
-            const data = Object.assign(tokhai.buildToKhai({req, lines, parties, no, at, packs: packInfo}), warnings.length ? {warnings} : {});
-            doc = await documents.insert(client, {request: req.id, kind: 'tokhai', no, revision, status: 'issued', step: 7, data,
-                issued_at: at.toISOString()});
         } else if (doc.status !== 'issued' && doc.status !== 'handed_over'){
             throw new KvError(CODES.INVALID_TRANSITION, `Tờ khai ${doc.no} đã ${doc.status}`);
+        } else if (doc.data && Array.isArray(doc.data.missing) && doc.data.missing.length){
+            // Tờ khai điện tử cấp khi cấu hình còn thiếu: bản in cần đủ thông tin. Đã bổ sung thì dựng lại nội dung, GIỮ NGUYÊN số.
+            const built = await tokhaiAuto.buildData(client, req, doc.no, new Date(doc.issued_at || Date.now()));
+            if (built.missing.length || doc.status !== 'issued'){
+                throw new KvError(CODES.VALIDATION, (built.missing.length ? built.missing : doc.data.missing).map(m => `${m} — Vận hành XECA bổ sung cấu hình`));
+            }
+            await client.query('UPDATE kv_document SET data = $2, updated_at = NOW() WHERE id = $1', [doc.id, JSON.stringify(built.data)]);
+            doc = Object.assign({}, doc, {data: built.data});
+            warnings = built.warnings;
         }
         if (doc.data && Array.isArray(doc.data.warnings) && !warnings.length) warnings = doc.data.warnings;
         printNo = await documents.logPrint(client, doc.id, {by: args.printed_by, channel: 'lilog', reason: args.reason});

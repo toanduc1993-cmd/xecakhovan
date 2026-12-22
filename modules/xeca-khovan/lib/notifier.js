@@ -21,7 +21,7 @@ const STEP_TEXT = {
 };
 // Thao tác không đổi trạng thái / hệ thống — nhãn riêng (YCBS-01).
 const ACTION_TEXT = {
-    lilog_shipped: 'Kho tổng đã xuất phiếu chuyển kho — chờ in tờ khai', lilog_adjusted: 'Kho tổng điều chỉnh xuất kho — in lại tờ khai, thu hồi 02 liên cũ',
+    lilog_shipped: 'Kho tổng đã xuất phiếu chuyển kho — đã cấp tờ khai điện tử', lilog_adjusted: 'Kho tổng điều chỉnh xuất kho — đã cấp lại tờ khai điện tử, bản in cũ (nếu có) hết giá trị',
     lilog_lot_updated: 'BTCOM sửa lô / hạn dùng', report_pickup_diff: 'Tài xế XECA báo chênh lệch tại kho tổng — thủ kho điều chỉnh trên Lilog',
     // YCBS-03 Gói J
     pickup_shortage: 'Tài xế XECA báo thiếu tại kho tổng — đã gửi Lilog, chờ cập nhật số xuất kho',
@@ -86,6 +86,8 @@ function formatMessage(n, hub, sched){
         lines.push(`Lý do: ${n.reason || '(không ghi)'}`);
     }
     if (SCHEDULE_STEPS.includes(n.step)) lines.push(...scheduleLines(sched));
+    // Bản "luồng đúng tròn": cảnh báo khi nhận báo xuất kho (dòng nhận theo mã sản phẩm, tờ khai điện tử thiếu thông tin).
+    if ((n.action === 'lilog_shipped' || n.action === 'lilog_adjusted') && n.reason) lines.push(`CẢNH BÁO: ${n.reason}`);
     lines.push(`Người thực hiện: ${n.actor}`);
     if (n.diff > 0) lines.push(`CẢNH BÁO: ${n.diff} dòng chênh lệch số lượng`);
     if (n.flags && n.flags.expired) lines.push(`CẢNH BÁO: ${n.flags.expired} dòng hết hạn — không nhập kho, hàng để riêng chờ BTCOM xử lý`);
@@ -320,7 +322,7 @@ const adapters = {
         const plan = planPush(req, trip && trip.driver);
         // b9 lệch số: biên bản chênh lệch chờ tài xế XECA xác nhận (YCBS-01 §5.4) — chỉ báo khi biên bản vừa lập.
         // YCBS-03 Gói J: tin cho tài xế XECA khi Lilog cập nhật số xuất kho / thủ kho không đồng ý số báo thiếu.
-        const hnText = n.action === 'lilog_adjusted' ? 'Số xuất kho đã cập nhật, chờ tờ khai mới'
+        const hnText = n.action === 'lilog_adjusted' ? 'Số xuất kho đã cập nhật, tờ khai điện tử đã cấp lại'
             : n.action === 'lilog_shortage_declined' ? `Thủ kho không đồng ý số báo thiếu — đếm lại với thủ kho${n.reason ? ` (${n.reason})` : ''}` : null;
         if (hnText && req.hn_driver){
             const i = plan.findIndex(p => p.party === req.hn_driver);

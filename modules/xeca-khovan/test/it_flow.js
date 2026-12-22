@@ -288,6 +288,8 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13,
         t.tk = a.no;
     });
 
+    // Bản "luồng đúng tròn" (22/12/2026): tờ khai điện tử — báo xuất kho lần 2 tự huỷ tờ khai cũ VÀ tự cấp lại số -A; Lilog in thì nhận
+    // đúng số đó (trước đây phải chờ thủ kho in mới có tờ khai, và chưa in thì tài xế không nhận hàng được).
     it('should refuse pick-up with a quantity diff, take the discrepancy report, and reissue a -A tờ khai after adjustment', async () => {
         const diffLines = [{request_line: t.lines[0].id, qty: 40}, {request_line: t.lines[1].id, qty: 9, reason: 'Thiếu 1 thùng'}];
         await rejects(act(U.hn, t.id, 'pick_up', {lines: diffLines, photos: PHOTOS}), 'VALIDATION');
@@ -298,19 +300,19 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13,
             {source_line_id: '2', lot: 'D2609', expired_date: '2027-03-01', qty: 9},
         ]));
         const docs = await q("SELECT no, status, cancel_reason FROM kv_document WHERE request = $1 AND kind = 'tokhai' ORDER BY revision", [t.id]);
-        assert.deepEqual(docs.map(d => [d.no, d.status]), [[t.tk, 'cancelled']]);
-        await rejects(act(U.hn, t.id, 'pick_up', {lines: [{request_line: t.lines[0].id, qty: 40}, {request_line: t.lines[1].id, qty: 9}],
-            photos: PHOTOS}), 'VALIDATION');
+        assert.deepEqual(docs.map(d => [d.no, d.status]), [[t.tk, 'cancelled'], [`${t.tk}-A`, 'issued']]);
         const c = await tokhaiApi.issue(db, U.src, {source_id: 'VD-1001', printed_by: 'thukho.ha'}, {render: fakeRender});
-        assert.equal(c.no, `${t.tk}-A`);
+        assert.equal(c.no, `${t.tk}-A`, 'in dùng tờ khai đang có, không cấp số mới');
+        assert.equal((await q("SELECT count(*)::int n FROM kv_document WHERE request = $1 AND kind = 'tokhai'", [t.id]))[0].n, 2);
         t.tk = c.no;
     });
 
-    it('should record pick-up with goods and signed tờ khai photos, handing the tờ khai over (b7)', async () => {
+    // Bản "luồng đúng tròn": bước 7 chỉ cần ảnh hàng — không còn bắt buộc ảnh tờ khai đã ký.
+    it('should record pick-up with the goods photo only, handing the electronic tờ khai over (b7)', async () => {
         await rejects(act(U.hn, t.id, 'pick_up', {lines: [{request_line: t.lines[0].id, qty: 40}, {request_line: t.lines[1].id, qty: 9}],
-            photos: [PHOTOS[0]]}), 'VALIDATION');
+            photos: []}), 'VALIDATION');
         const r = await act(U.hn, t.id, 'pick_up', {
-            lines: [{request_line: t.lines[0].id, qty: 40}, {request_line: t.lines[1].id, qty: 9}], photos: PHOTOS,
+            lines: [{request_line: t.lines[0].id, qty: 40}, {request_line: t.lines[1].id, qty: 9}], photos: [PHOTOS[0]],
         }, {lat: 21.0, lng: 105.8, client_time: new Date().toISOString(), op_id: 'op-pickup-0001'});
         assert.equal(r.status, S.PICKED_UP);
         assert.equal((await q("SELECT status FROM kv_document WHERE no = $1", [t.tk]))[0].status, 'handed_over');
@@ -505,7 +507,8 @@ describe('Chặng 1 — Kho tổng BTCOM → bến → Kho Sao Nghệ (b1–b13,
             assert.equal((await model(U.hn).detail(id)).request.status_text, 'Đang chờ Lilog cập nhật số xuất kho');
             // Lilog: thủ kho không đồng ý -> mở khoá (pick_up không còn báo "Đang chờ Lilog").
             await model(U.src).ingest(env('transport_request.shortage_declined', {source_id: 'VD-1004', report_no: 1, reason: 'Đã giao đủ', by: 'thukho.ha'}));
-            await assert.rejects(act(U.hn, id, 'pick_up', {lines: pickLines, photos: PHOTOS}), e => !/Đang chờ Lilog/.test(JSON.stringify(e.details || e.message)));
+            // (Bản "luồng đúng tròn": tờ khai điện tử đã có nên nhận hàng đủ số sẽ THÀNH CÔNG — thử bằng số lệch để đơn ở lại bước 6.)
+            await assert.rejects(act(U.hn, id, 'pick_up', {lines: diff, photos: PHOTOS}), e => !/Đang chờ Lilog/.test(JSON.stringify(e.details || e.message)));
             assert.equal((await q("SELECT count(*)::int n FROM kv_checkpoint WHERE request = $1 AND action = 'lilog_shortage_declined'", [id]))[0].n, 1);
             // Báo thiếu lại, Lilog nhập lại và báo lần 2 -> hết chờ, dòng còn số mới.
             await act(U.hn, id, 'report_pickup_diff', {lines: diff, photos: PHOTOS});
@@ -864,3 +867,177 @@ describe('Cách ly theo kho trung chuyển — Sao Nghệ / Văn Minh (SPEC §2c
     });
 });
 
+
+/**
+ * Bản "luồng đúng tròn" chặng 1 (22/12/2026). Dựng ĐÚNG ba đơn kẹt bước 6 trên chính thức sáng 22/12: Lilog báo xuất kho mang id dòng
+ * tách (1285257, 1287033, 1286740, 1285744) nên XECA từ chối "Dòng phiếu ... không thuộc đơn", không có tờ khai, tài xế không nhận hàng
+ * được. Khối lượng một đơn vị là số GIẢ ĐỊNH, chọn để tổng khớp số thật: 3221 = 979,6 kg; 3222 = 1.018 kg.
+ */
+describe('Bản "luồng đúng tròn" chặng 1 — ba đơn kẹt bước 6, tờ khai điện tử, nhận báo xuất kho sớm', () => {
+    const pickupAt = new Date(Date.now() + 6 * 3600 * 1000);
+    const GOODS = [{url: '/attachments/it/goods.jpg', kind: 'goods'}];
+    const EXP = '2027-06-30';
+    const ORDERS = [
+        {sid: 'VD-3221', trf: 'TRF.2612.3221', kg: 979.6, lines: [['1282409', '0516B', 200, 2.15], ['1282410', 'SP610', 60, 1.66], ['1282411', 'SP611', 180, 2.5]],
+            old: [['1282409', 'L1', 19], ['1285257', 'L2', 108], ['1287033', 'L3', 73], ['1282410', 'L5', 60], ['1282411', 'L6', 180]],
+            fixed: [['1282409', 'L1', 19], ['1282409', 'L2', 108], ['1282409', 'L3', 73], ['1282410', 'L5', 60], ['1282411', 'L6', 180]]},
+        {sid: 'VD-3222', trf: 'TRF.2612.3222', kg: 1018, lines: [['1282414', '0707B', 160, 1.3], ['1282415', 'SP708', 750, 1.08]],
+            old: [['1282414', 'L1', 149], ['1286740', 'L2', 11], ['1282415', 'L4', 750]],
+            fixed: [['1282414', 'L1', 149], ['1282414', 'L2', 11], ['1282415', 'L4', 750]]},
+        {sid: 'VD-3241', trf: 'TRF.2612.3241', kg: 1050, lines: [['1284434', '0516B', 120, 2.15], ['1284433', 'SP802', 120, 1.2], ['1284432', 'SP801', 720, 0.9]],
+            old: [['1284434', 'L1', 104], ['1285744', 'L2', 16], ['1284433', 'L8', 120], ['1284432', 'L7', 720]],
+            fixed: [['1284434', 'L1', 104], ['1284434', 'L2', 16], ['1284433', 'L8', 120], ['1284432', 'L7', 720]]},
+    ];
+    const createdEnv = (o, extra = {}) => env('transport_request.created', Object.assign({
+        source_id: o.sid, source_code: o.sid.replace('-', ''), inventory_id: 900000 + [...o.sid].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 90000, 7), inventory_code: o.trf, leg: 1,
+        owner_code: 'BTCOM', requested_date: ymd(pickupAt),
+        pickup: {name: 'Kho tổng BTCOM', address: 'Hà Nội'}, drop_point: {name: 'Kho Sao Nghệ', address: 'Nghi Lộc'}, hub: HUB,
+        lines: o.lines.map(([id, code, qty, w]) => ({source_line_id: id, product_code: code, product_name: code, unit: 'Thùng', qty, unit_weight: w})),
+    }, extra));
+    const reportEnv = (o, rows, no = 1, withCode = true) => env('transport_request.stock_shipped', {source_id: o.sid, inventory_code: o.trf, report_no: no,
+        shipped_at: new Date().toISOString(),
+        // Mã sản phẩm của dòng (kể cả dòng tách): dòng thứ i của lần báo cũ ứng với dòng gốc thứ i của lần báo đã lập lại.
+        lines: rows.map(([id, lot, qty], i) => Object.assign({source_line_id: id, lot, expired_date: EXP, qty},
+            withCode ? {product_code: (o.lines.find(l => l[0] === id) || o.lines.find(l => l[0] === o.fixed[i][0]))[1]} : {}))});
+    const tokhaiOf = async id => q("SELECT no, status, data FROM kv_document WHERE request = $1 AND kind = 'tokhai' ORDER BY revision", [id]);
+    const fullLines = async id => (await q('SELECT * FROM kv_request_line WHERE request = $1 ORDER BY sort_order', [id])).map(l => ({request_line: l.id, qty: Number(l.qty)}));
+
+    async function toDriverAccepted(id){
+        await act(U.sn_ops, id, 'confirm', {sn_driver: P.sn_drv});
+        await act(U.sn, id, 'schedule', {pickup_time: pickupAt.toISOString()});
+        await act(U.xeca_ops, id, 'assign_hn', {hn_driver: P.hn_drv, hn_arrive_time: new Date(pickupAt.getTime() - 3600 * 1000).toISOString()});
+        await act(U.sn_ops, id, 'set_receiver', {receiver: {name: 'Anh Tú', phone: '0912345678'}});
+        await act(U.hn, id, 'accept_hn');
+    }
+    /** b7 (chỉ ảnh hàng) -> b12. */
+    async function pickUpToClosed(id, pickPhotos = GOODS){
+        assert.equal((await act(U.hn, id, 'pick_up', {lines: await fullLines(id), photos: pickPhotos})).status, S.PICKED_UP);
+        const code = (await model(U.hn).detail(id)).handover.code;
+        assert.match(code, /^\d{6}$/, 'mã bàn giao dẫn xuất từ số tờ khai điện tử');
+        await act(U.hn, id, 'request_handover', {reason: 'Chưa cấu hình toạ độ bến'});
+        await act(U.sn, id, 'receive_handover', {lines: await fullLines(id), handover_code: code, photos: GOODS});
+        await act(U.sn, id, 'start_transit');
+        await act(U.sn, id, 'request_stock_in', {reason: 'Chưa cấu hình toạ độ kho'});
+        return act(U.sn_ops, id, 'stock_in', {lines: await fullLines(id)});
+    }
+
+    for (const o of ORDERS){
+        it(`D1 ${o.trf}: lần báo cũ bị từ chối như trên chính thức; lần báo lập lại được nhận -> tờ khai điện tử -> b7–b12 -> cước ${o.kg} kg`, async () => {
+            const id = (await model(U.src).ingest(createdEnv(o))).request_id;
+            await toDriverAccepted(id);
+            // Gói 2.1.0 đang chạy chính thức: id dòng tách, không kèm mã sản phẩm.
+            await assert.rejects(model(U.src).ingest(reportEnv(o, o.old, 1, false)),
+                e => e.code === 'VALIDATION' && /không thuộc đơn/.test(e.details.join(' ')) && /không kèm mã sản phẩm/.test(e.details.join(' ')));
+            assert.deepEqual(await tokhaiOf(id), []);
+            await rejects(act(U.hn, id, 'pick_up', {lines: await fullLines(id), photos: GOODS}), 'VALIDATION');
+            // Gói 2.1.2 — "Gửi lại báo xuất kho" lập lại báo theo dòng gốc, cùng số lần báo 1.
+            const r = await model(U.src).ingest(reportEnv(o, o.fixed));
+            assert.equal(r.status, S.HN_ACCEPTED);
+            assert.equal(r.warnings, undefined);
+            const tk = await tokhaiOf(id);
+            assert.deepEqual(tk.map(d => d.status), ['issued']);
+            assert.match(tk[0].no, /^TK-KV1-\d{6}-\d{5}$/);
+            assert.equal(tk[0].data.electronic, true);
+            assert.equal((await q('SELECT count(*)::int n FROM kv_document_print p JOIN kv_document d ON d.id = p.document WHERE d.request = $1', [id]))[0].n, 0,
+                'tờ khai điện tử — chưa ai in');
+            const det = await model(U.hn).detail(id);
+            assert.deepEqual([det.tokhai.no, det.tokhai.status], [tk[0].no, 'issued']);
+            const lots = await q('SELECT source_line_id, product_code, lot, qty FROM kv_request_line WHERE request = $1 ORDER BY sort_order', [id]);
+            assert.deepEqual(lots.map(l => [l.source_line_id.split(':')[0], l.lot, Number(l.qty)]), o.fixed);
+            // b7 (chỉ ảnh hàng, không ảnh tờ khai) -> b12.
+            assert.equal((await pickUpToClosed(id)).status, S.CLOSED);
+            assert.equal((await tokhaiOf(id))[0].status, 'handed_over');
+            const charges = await q("SELECT kind, weight_kg FROM kv_charge WHERE request = $1", [id]);
+            assert.deepEqual(charges.map(c => [c.kind, Math.round(Number(c.weight_kg) * 1000) / 1000]), [['stock_in', o.kg]]);
+            // Sự kiện gửi Lilog chỉ mang id dòng gốc — gói nhận ra mọi dòng (b12: Lilog đã nhận từ trước, không nhập lại).
+            const stocked = (await q("SELECT payload FROM kv_outbox WHERE request = $1 AND event_type = 'transport_request.stocked_in'", [id]))[0].payload.payload;
+            const origins = new Set(o.lines.map(l => l[0]));
+            assert.ok(stocked.lines.every(l => origins.has(String(l.source_line_id).split(':')[0])), JSON.stringify(stocked.lines.map(l => l.source_line_id)));
+        });
+    }
+
+    it('B3: gói chưa sửa dòng gốc nhưng đã gửi mã sản phẩm -> XECA nhận theo mã sản phẩm, cảnh báo vận hành', async () => {
+        const o = Object.assign({}, ORDERS[1], {sid: 'VD-3222B', trf: 'TRF.2612.3222B'});
+        const id = (await model(U.src).ingest(createdEnv(o))).request_id;
+        await toDriverAccepted(id);
+        const r = await model(U.src).ingest(reportEnv(o, o.old));
+        assert.equal(r.warnings.length, 1);
+        assert.match(r.warnings[0], /Dòng phiếu 1286740 không có trong đơn — nhận theo mã sản phẩm 0707B \(dòng 1282414\)/);
+        const cp = (await q("SELECT meta FROM kv_checkpoint WHERE request = $1 AND action = 'lilog_shipped'", [id]))[0].meta;
+        assert.equal(cp.matched_by_product.length, 1);
+        assert.equal(Number((await q('SELECT total_weight FROM kv_request WHERE id = $1', [id]))[0].total_weight), 1018);
+    });
+
+    it('D3: kho tổng xuất TRƯỚC khi tài xế XECA nhận việc -> XECA giữ báo xuất kho; tài xế nhận việc là thấy hàng theo lô và nhận được', async () => {
+        const o = Object.assign({}, ORDERS[0], {sid: 'VD-3221S', trf: 'TRF.2612.3221S'});
+        const id = (await model(U.src).ingest(createdEnv(o))).request_id;
+        // Chưa có xác nhận của đối tác: chưa nhận.
+        await rejects(model(U.src).ingest(reportEnv(o, o.fixed)), 'LOCKED');
+        await act(U.sn_ops, id, 'confirm', {sn_driver: P.sn_drv});
+        const r = await model(U.src).ingest(reportEnv(o, o.fixed));
+        assert.equal(r.status, S.CONFIRMED, 'giữ báo, trạng thái đơn không đổi');
+        assert.deepEqual((await tokhaiOf(id)).map(d => d.status), ['issued'], 'tờ khai điện tử cấp ngay');
+        assert.equal((await q("SELECT meta FROM kv_checkpoint WHERE request = $1 AND action = 'lilog_shipped'", [id]))[0].meta.early, true);
+        await rejects(model(U.src).ingest(env('transport_request.cancelled', {source_id: o.sid})), 'LOCKED');
+        await act(U.sn, id, 'schedule', {pickup_time: pickupAt.toISOString()});
+        await act(U.xeca_ops, id, 'assign_hn', {hn_driver: P.hn_drv, hn_arrive_time: new Date(pickupAt.getTime() - 3600 * 1000).toISOString()});
+        await act(U.sn_ops, id, 'set_receiver', {receiver: {name: 'Anh Tú', phone: '0912345678'}});
+        await act(U.hn, id, 'accept_hn');
+        const det = await model(U.hn).detail(id);
+        assert.deepEqual(det.lines.map(l => [l.lot, Number(l.qty)]), o.fixed.map(f => [f[1], f[2]]));
+        assert.ok(det.actions.includes('pick_up'));
+        assert.equal(det.tokhai.status, 'issued');
+        assert.equal((await pickUpToClosed(id)).status, S.CLOSED);
+    });
+
+    it('D5 (phía máy chủ): app 1.1.0 / 1.1.1 chưa cập nhật — thấy tờ khai "issued" ngay sau báo xuất kho, gửi kèm ảnh loại tokhai vẫn nhận', async () => {
+        const o = Object.assign({}, ORDERS[2], {sid: 'VD-3241A', trf: 'TRF.2612.3241A'});
+        const id = (await model(U.src).ingest(createdEnv(o))).request_id;
+        await toDriverAccepted(id);
+        assert.equal((await model(U.hn).detail(id)).tokhai, null);
+        await model(U.src).ingest(reportEnv(o, o.fixed));
+        assert.equal((await model(U.hn).detail(id)).tokhai.status, 'issued');
+        const both = GOODS.concat([{url: '/attachments/it/tokhai.jpg', kind: 'tokhai'}]);
+        assert.equal((await pickUpToClosed(id, both)).status, S.CLOSED);
+    });
+
+    it('Lilog in tờ khai (tuỳ chọn): dùng đúng số đang có; báo lần 2 cấp lại -A; đơn có báo từ trước khi lên bản thì b7 tự cấp', async () => {
+        const o = Object.assign({}, ORDERS[1], {sid: 'VD-3222P', trf: 'TRF.2612.3222P'});
+        const id = (await model(U.src).ingest(createdEnv(o))).request_id;
+        await toDriverAccepted(id);
+        await model(U.src).ingest(reportEnv(o, o.fixed));
+        const no = (await tokhaiOf(id))[0].no;
+        const p1 = await tokhaiApi.issue(db, U.src, {source_id: o.sid, printed_by: 'thukho.ha'}, {render: fakeRender});
+        assert.deepEqual([p1.no, p1.print_no], [no, 1]);
+        await model(U.src).ingest(reportEnv(o, [['1282414', 'L1', 149], ['1282414', 'L2', 10], ['1282415', 'L4', 750]], 2));
+        assert.deepEqual((await tokhaiOf(id)).map(d => [d.no, d.status]), [[no, 'cancelled'], [`${no}-A`, 'issued']]);
+        // Giả lập đơn nhận báo xuất kho TRƯỚC khi lên bản: có báo, chưa có tờ khai.
+        await q("DELETE FROM kv_document WHERE request = $1 AND kind = 'tokhai' AND status = 'issued'", [id]);
+        assert.equal((await pickUpToClosed(id)).status, S.CLOSED);
+        const last = (await tokhaiOf(id)).pop();
+        assert.equal(last.status, 'handed_over');
+    });
+
+    it('Cấu hình tờ khai còn thiếu: VẪN cấp tờ khai điện tử (hàng không bị chặn), cảnh báo vận hành; bản in chỉ ra khi đã bổ sung, giữ nguyên số', async () => {
+        const o = Object.assign({}, ORDERS[1], {sid: 'VD-3222M', trf: 'TRF.2612.3222M'});
+        const id = (await model(U.src).ingest(createdEnv(o))).request_id;
+        await toDriverAccepted(id);
+        const hub = (await q('SELECT hub FROM kv_request WHERE id = $1', [id]))[0].hub;
+        const keep = (await q('SELECT receiver_id_no FROM kv_hub WHERE id = $1', [hub]))[0].receiver_id_no;
+        await q('UPDATE kv_hub SET receiver_id_no = NULL WHERE id = $1', [hub]);
+        try {
+            const r = await model(U.src).ingest(reportEnv(o, o.fixed));
+            assert.match(r.warnings.join(' '), /còn thiếu thông tin: .*thiếu/);
+            const tk = (await tokhaiOf(id))[0];
+            assert.equal(tk.status, 'issued');
+            assert.ok(tk.data.missing.length >= 1);
+            await rejects(tokhaiApi.issue(db, U.src, {source_id: o.sid, printed_by: 'thukho.ha'}, {render: fakeRender}), 'VALIDATION');
+            await q('UPDATE kv_hub SET receiver_id_no = $2 WHERE id = $1', [hub, keep]);
+            const p = await tokhaiApi.issue(db, U.src, {source_id: o.sid, printed_by: 'thukho.ha'}, {render: fakeRender});
+            assert.equal(p.no, tk.no);
+            assert.equal((await tokhaiOf(id))[0].data.missing, undefined);
+        } finally {
+            await q('UPDATE kv_hub SET receiver_id_no = $2 WHERE id = $1', [hub, keep]);
+        }
+    });
+});

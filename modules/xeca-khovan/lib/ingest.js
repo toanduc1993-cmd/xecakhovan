@@ -16,6 +16,7 @@ const {KvError, CODES} = require('./errors');
 const queues = require('./queues');
 const documents = require('./documents');
 const shortage = require('./shortage');
+const tokhaiAuto = require('./tokhai-auto');
 
 const MAX_KV1_KG = 1500; // sức chứa khoang hàng xe khách — cảnh báo, không chặn (YCBS-01 §5.1)
 const round3 = n => Math.round(Number(n || 0) * 1000) / 1000;
@@ -239,20 +240,25 @@ async function handleCancelled(client, env, user){
     return {request_id: req.id, code: req.code, status: sm.S.CANCELLED, notify: {step: 0, action: 'source_cancel'}};
 }
 
+// Trạng thái nhận báo xuất kho của Lilog (bản "luồng đúng tròn", quyết định 3).
+const SHIP_REPORT_STATUSES = [sm.S.CONFIRMED, sm.S.SCHEDULED, sm.S.HN_ASSIGNED, sm.S.HN_ACCEPTED];
+
 /**
  * L3 — Lilog đã xuất phiếu chuyển kho ở b7 (YCBS-01 §5.3, §11.2): dòng phiếu đã xuất theo lô. XECA gộp theo (dòng đơn, lô, HSD)
  * — các vị trí cùng lô thành một dòng, khác lô tách dòng — và thay dòng đơn bằng dòng theo lô (SPEC-ycbs01 T2).
  * Báo lần n+1 (thủ kho nhập lại phần chênh): thay số, tự huỷ tờ khai đang có (cấp lại hậu tố -A).
  */
-async function handleStockShipped(client, env, user){
+async function handleStockShipped(client, env, user, ctx){
     const p = env.payload;
     const rs = await client.query('SELECT * FROM kv_request WHERE source_system = $1 AND source_id = $2 FOR UPDATE',
         [env.source, String(p.source_id)]);
     if (rs.rowCount === 0) throw new KvError(CODES.NOT_FOUND, `Không có yêu cầu nguồn ${p.source_id}`);
     const req = rs.rows[0];
     if (req.leg !== sm.LEG.HN_TO_SN) throw new KvError(CODES.VALIDATION, 'Báo xuất kho phiếu chuyển kho chỉ cho đơn giao kho (KV1)');
-    if (req.status !== sm.S.HN_ACCEPTED){
-        throw new KvError(CODES.LOCKED, `Đơn ${req.code} đang ở "${sm.STATUS_TEXT[req.status]}" — chỉ xuất kho khi tài xế XECA đã nhận việc và chưa nhận hàng`);
+    // Bản "luồng đúng tròn" (quyết định 3): nhận và GIỮ báo xuất kho từ "đối tác đã xác nhận" — kho tổng xuất trước khi tài xế XECA
+    // nhận việc cũng được; tài xế nhận việc là thấy hàng theo lô. Trước đây chỉ nhận ở "tài xế XECA đã nhận việc".
+    if (!SHIP_REPORT_STATUSES.includes(req.status)){
+        throw new KvError(CODES.LOCKED, `Đơn ${req.code} đang ở "${sm.STATUS_TEXT[req.status]}" — chỉ nhận báo xuất kho từ khi đối tác đã xác nhận tới trước khi tài xế XECA nhận hàng`);
     }
     const reportNo = Number(p.report_no || 1);
     if (reportNo <= Number(req.shipped_report_no || 0)){
@@ -268,12 +274,24 @@ async function handleStockShipped(client, env, user){
     const orders = new Map(meta.order_lines.map(o => [String(o.source_line_id), o]));
     const groups = new Map();
     const errors = [];
+    const matched = []; // dòng nhận theo mã sản phẩm (B3) — cảnh báo
     for (const l of p.lines){
-        const orderId = String(l.source_line_id).split(':')[0];
-        const o = orders.get(orderId);
+        let orderId = String(l.source_line_id).split(':')[0];
+        let o = orders.get(orderId);
         if (!o){
-            errors.push(`Dòng phiếu ${l.source_line_id} không thuộc đơn ${req.code}`);
-            continue;
+            // Dự phòng (quyết định B3): không nhận ra id dòng (vd Lilog gửi id dòng tách). Mã sản phẩm khớp ĐÚNG MỘT dòng của đơn thì
+            // nhận theo dòng đó và cảnh báo vận hành; không khớp / khớp nhiều dòng thì từ chối, nêu rõ lý do.
+            const same = l.product_code ? meta.order_lines.filter(x => String(x.product_code) === String(l.product_code)) : [];
+            if (same.length !== 1){
+                errors.push(`Dòng phiếu ${l.source_line_id} không thuộc đơn ${req.code}` + (!l.product_code
+                    ? ' (báo xuất kho không kèm mã sản phẩm nên không đối chiếu được — cần gói integ-XECA 2.1.2 trở lên)'
+                    : same.length === 0 ? ` (mã sản phẩm ${l.product_code} không có trong đơn)`
+                        : ` (mã sản phẩm ${l.product_code} có ở ${same.length} dòng của đơn nên không xác định được dòng nào)`));
+                continue;
+            }
+            o = same[0];
+            orderId = String(o.source_line_id);
+            matched.push(`Dòng phiếu ${l.source_line_id} không có trong đơn — nhận theo mã sản phẩm ${l.product_code} (dòng ${orderId})`);
         }
         const lot = l.lot == null ? '' : String(l.lot);
         const exp = l.expired_date || null;
@@ -306,11 +324,19 @@ async function handleStockShipped(client, env, user){
         [req.id, reportNo, totalWeight(lines), JSON.stringify(meta), p.inventory_code || null]);
     const cancelled = reportNo > 1
         ? await documents.cancelOpen(client, req.id, ['tokhai'], `Điều chỉnh xuất kho lần ${reportNo - 1}`) : 0;
+    // Tờ khai ĐIỆN TỬ (quyết định 1): cấp ngay khi nhận báo xuất kho; lần báo n+1 đã huỷ tờ khai cũ ở trên nên cấp lại số mới.
+    const tk = await tokhaiAuto.ensureQuiet(client, Object.assign({}, req, {shipped_report_no: reportNo, meta, total_weight: totalWeight(lines),
+        source_inv_code: p.inventory_code || req.source_inv_code}), ctx && ctx.logger);
+    const warnings = matched.slice();
+    if (tk.missing.length) warnings.push(`Tờ khai ${tk.doc ? tk.doc.no : ''} còn thiếu thông tin: ${tk.missing.join('; ')} — Vận hành XECA bổ sung cấu hình`);
+    if (tk.error) warnings.push(`Chưa cấp được tờ khai điện tử: ${tk.error}`);
     await checkpoint(client, req.id, 7, 'lilog_shipped', req.status, req.status, user.username,
         {meta: {event_id: env.event_id, report_no: reportNo, inventory_code: p.inventory_code || null, tokhai_cancelled: cancelled,
+            tokhai_no: tk.doc ? tk.doc.no : undefined, early: req.status !== sm.S.HN_ACCEPTED || undefined,
+            matched_by_product: matched.length ? matched : undefined, warnings: warnings.length ? warnings : undefined,
             after_shortage: afterShortage || undefined}});
-    return {request_id: req.id, code: req.code, status: req.status,
-        notify: {step: 7, action: reportNo > 1 ? 'lilog_adjusted' : 'lilog_shipped'}};
+    return {request_id: req.id, code: req.code, status: req.status, warnings,
+        notify: {step: 7, action: reportNo > 1 ? 'lilog_adjusted' : 'lilog_shipped', reason: warnings.length ? warnings.join('; ') : undefined}};
 }
 
 /**
@@ -398,7 +424,7 @@ async function ingest(db, user, env){
             await client.query('ROLLBACK');
             return Object.assign({}, seen.rows[0].result, {duplicate: true});
         }
-        result = await HANDLERS[env.event_type](client, env, user);
+        result = await HANDLERS[env.event_type](client, env, user, {logger: db.app && db.app.logger});
         const stored = {request_id: result.request_id, code: result.code, status: result.status};
         await client.query(
             `INSERT INTO kv_inbox (event_id, event_type, source, request, result, created_at, updated_at)

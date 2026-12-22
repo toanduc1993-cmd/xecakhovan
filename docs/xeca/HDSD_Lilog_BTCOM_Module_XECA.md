@@ -1,6 +1,12 @@
 # HƯỚNG DẪN SỬ DỤNG — MODULE XECA TRÊN LILOG BTCOM
 
-**Phiên bản:** 1.9 · **Ngày:** 04/12/2026 · gói `@liberico-ai/integ-xeca` 2.1.1
+**Phiên bản:** 2.0 · **Ngày:** 22/12/2026 · gói `@liberico-ai/integ-xeca` 2.1.2 (bản "luồng đúng tròn") và 2.1.1
+
+**Mới trong bản 2.0 (gói 2.1.2 — "luồng đúng tròn" chặng 1):** kho tổng được xuất kho **trước** khi tài xế XECA nhận việc; phiếu chặng 1
+xuất đủ bằng bất kỳ cách nào thì Lilog **tự báo XECA**; "Gửi lại báo xuất kho" lập lại lần báo từ các dòng hiện có của phiếu (sửa lỗi "Dòng
+phiếu … không thuộc đơn" với phiếu xuất nhiều đợt / tách lô); tờ khai là tờ khai điện tử XECA tự cấp, in là tuỳ chọn; phiếu đã nhập tay thì
+bước 12 không nhập lại (mục 2a). **Lưu ý:** gói 2.1.2 tách từ 2.1.0 và **không** gồm các sửa của bản 1.9 (gói 2.1.1) — các mục ghi "gói 2.1.1"
+bên dưới chỉ đúng khi cài bản có 2.1.1.
 
 **Mới trong bản 1.9 (gói 2.1.1 — sửa lỗi kiểm thử lab 03/12/2026):** "Tạo yêu cầu XECA" báo ngay mặt hàng thiếu khối lượng (mục 3); không còn
 nút "Xuất kho XECA" khi tài xế XECA đã nhận hàng (mục 2); nút "Huỷ" cho vận đơn gửi XECA bị lỗi, chưa tới XECA (mục 11); nút "Chốt chênh lệch"
@@ -104,6 +110,23 @@ Màn hình tuỳ theo thiết lập **`integ.xeca.require_driver_accepted`** (qu
 **Tài xế XECA đã nhận hàng** (từ "Đang chuyển ra bến" trở đi) mà dòng vận đơn chưa có báo xuất kho có dòng (vd lần báo trước bị XECA từ
 chối): **không có nút** "Xuất kho XECA", cột thao tác ghi *Tài xế XECA đã nhận hàng — không xuất kho XECA được nữa* (di chuột xem trạng thái).
 Gọi thẳng cũng bị từ chối, tồn kho không đổi (gói 2.1.1). Báo Vận hành XECA kiểm số hàng thực tế đã đi.
+
+### 2a. Bản "luồng đúng tròn" (gói 2.1.2 cùng XECA Kho vận bản tương ứng)
+
+Các điểm dưới đây **thay** phần mô tả ở trên khi đã cài gói 2.1.2:
+
+- **Xuất kho lúc nào:** từ khi đối tác đã xác nhận, không phải chờ tài xế XECA nhận việc. XECA nhận và giữ báo xuất kho cho tới khi tài xế
+  nhận hàng. Thiết lập `integ.xeca.require_driver_accepted` để `false`; bật thì chỉ ẩn nút "Xuất kho XECA" trước bước 6.
+- **Xuất bằng cách nào cũng được báo:** dùng nút "Xuất kho XECA" hoặc chức năng xuất kho thường của Lilog (một đợt hay nhiều đợt, một lô hay
+  nhiều lô). Khi **mọi dòng** của phiếu đã xuất, Lilog tự báo XECA trong ít giây (chậm nhất 5 phút). Xuất một phần thì chưa báo. Tắt bằng
+  thiết lập `integ.xeca.auto_ship_report` = `false`.
+- **"Gửi lại báo xuất kho":** lập lại lần báo từ các dòng hiện có của phiếu rồi gửi. Dùng khi còn cảnh báo đỏ "XECA chưa nhận báo xuất kho",
+  kể cả với phiếu đã nhập vào kho trung chuyển. Không xuất thêm, tồn kho không đổi.
+- **Tờ khai:** XECA tự cấp tờ khai điện tử khi nhận báo xuất kho; tài xế nhận hàng được ngay. "In tờ khai" là tuỳ chọn, in đúng tờ khai đã cấp.
+- **Nhập kho trung chuyển:** **không nhập tay** phiếu chuyển kho đã gửi XECA — Lilog tự nhập khi đối tác làm bước 12 trên XECA. Phiếu lỡ
+  nhập tay: bước 12 không nhập lại, tồn kho không đổi; số XECA khác số đã nhận thì người quản lý tích hợp nhận thông báo nêu từng mặt hàng,
+  từng lô, và lịch sử vận đơn ghi lại. (Hiện Lilog chưa chặn được thao tác nhập tay — chờ đội Lilog bổ sung.)
+- **XECA báo cảnh báo khi nhận báo xuất kho** (vd nhận theo mã sản phẩm, thiếu cấu hình tờ khai): người quản lý tích hợp nhận thông báo.
 
 **Đã xuất kho trên Lilog, XECA chưa nhận báo xuất kho** (vd bấm "Xuất kho XECA" trước bước 6 khi thiết lập tắt): cột "Xuất kho" hiện cảnh báo đỏ cùng tên này, **lý do** XECA trả (thường là *LOCKED — yêu cầu đang ở trạng thái …*) và nút **"Gửi lại báo xuất kho"**.
 - Khi tài xế XECA nhận việc, Lilog **tự gửi lại** báo xuất kho; cảnh báo mất sau ít giây.

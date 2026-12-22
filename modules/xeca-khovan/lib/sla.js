@@ -29,10 +29,8 @@ const RULES = [
         applies: r => r.leg === LEG.HN_TO_SN && r.status === S.SCHEDULED, text: 'Chưa phân công tài xế XECA sau 2 giờ làm việc'},
     {id: 'assign_alert', working: true, limit_ms: 4 * HOUR, targets: ['xeca'],
         applies: r => r.leg === LEG.HN_TO_SN && r.status === S.SCHEDULED, text: 'CẢNH BÁO: chưa phân công tài xế XECA sau 4 giờ làm việc'},
-    {id: 'tokhai_15m', working: false, limit_ms: 15 * MINUTE, targets: ['xeca', 'btcom'],
-        since: r => r.shipped_at, milestone: r => `report-${r.shipped_report_no}`,
-        applies: r => r.leg === LEG.HN_TO_SN && r.status === S.HN_ACCEPTED && r.shipped_at && !r.has_tokhai,
-        text: 'Kho tổng đã xuất kho 15 phút nhưng chưa in tờ khai — xe chưa rời kho'},
+    // Bản "luồng đúng tròn": bỏ nhắc "đã xuất kho 15 phút nhưng chưa in tờ khai" (tokhai_15m) — tờ khai điện tử được cấp ngay khi nhận
+    // báo xuất kho, in là tuỳ chọn.
     {id: 'handover_30m', working: false, limit_ms: 30 * MINUTE, targets: ['xeca', 'hub'],
         since: r => r.pickup_time, milestone: r => `pickup-${new Date(r.pickup_time).toISOString()}`,
         applies: r => r.leg === LEG.HN_TO_SN && [S.PICKED_UP, S.AWAITING_HANDOVER].includes(r.status) && r.pickup_time,
