@@ -1,16 +1,16 @@
 # Ghi chú phát hành — bản sửa "luồng đúng tròn" chặng 1
 
-**Ngày soạn:** 22/12/2026 · **Trạng thái:** anh Toàn duyệt 22/12/2026; lab thử `rc.1` đạt bốn ca ngày 22/12 (mục 8a); đã gắn **nhãn thử `rc.2`**; lab lên `rc.2` và thử lại ca 2 đạt ngày 22/12 (mục 8b); **chưa triển khai chính thức**, chưa gắn nhãn chính thức — chờ anh Toàn duyệt.
+**Ngày soạn:** 22/12/2026 · **Trạng thái:** anh Toàn duyệt 22/12/2026; lab thử `rc.1` đạt bốn ca ngày 22/12 (mục 8a); đã gắn **nhãn thử `rc.2`**; lab lên `rc.2` và thử lại ca 2 đạt ngày 22/12 (mục 8b); **đã gắn nhãn chính thức `ycbs03.1` và `v2.1.2` ngày 22/12/2026** (anh Toàn duyệt); **chưa triển khai chính thức**. Ứng dụng giữ `v1.1.2-rc.1`, chưa phát hành, chưa gắn `v1.1.2`.
 **Người quyết định thiết kế:** anh Toàn (phụ trách sản phẩm XECA), chốt ngày 22/12/2026.
 **Hạn:** lên chính thức **trước 31/12/2026**.
 
-| Thành phần | Nhánh | Tách từ | **Nhãn thử (lấy nhãn này lên lab)** | Nhãn chính thức (chưa gắn) |
+| Thành phần | Nhánh | Tách từ | Nhãn thử (đã thử trên lab) | **Nhãn chính thức (lấy nhãn này lên chính thức)** |
 |---|---|---|---|---|
-| XECA Kho vận (kho `xecakhovan`) | `sua-loi/ycbs03-luong-tron` | nhãn `ycbs03` | **`ycbs03.1-rc.2`** (commit `301e7382`; `rc.1` đã thử lab 22/12) | `ycbs03.1` |
-| Gói tích hợp Lilog (kho `integ-XECA`) | `sua-loi/2.1.2` | nhãn `v2.1.0` | **`v2.1.2-rc.2`** (`rc.1` đã thử lab 22/12) | `v2.1.2` |
-| Ứng dụng tài xế (kho `App-drive`) | `sua-loi/1.1.2` | nhãn `v1.1.1` | **`v1.1.2-rc.1`** (1.1.2, số dựng 9) | `v1.1.2` |
+| XECA Kho vận (kho `xecakhovan`) | `sua-loi/ycbs03-luong-tron` | nhãn `ycbs03` | **`ycbs03.1-rc.2`** (commit `301e7382`; `rc.1` đã thử lab 22/12) | **`ycbs03.1`** — đã gắn 22/12/2026, commit `46fa5161` |
+| Gói tích hợp Lilog (kho `integ-XECA`) | `sua-loi/2.1.2` | nhãn `v2.1.0` | **`v2.1.2-rc.2`** (`rc.1` đã thử lab 22/12) | **`v2.1.2`** — đã gắn 22/12/2026, commit `1c57901` |
+| Ứng dụng tài xế (kho `App-drive`) | `sua-loi/1.1.2` | nhãn `v1.1.1` | **`v1.1.2-rc.1`** (1.1.2, số dựng 9) | `v1.1.2` — chưa gắn |
 
-Vị trí nhãn chính thức (anh Toàn chốt 22/12/2026), gắn sau khi anh Toàn duyệt: **`ycbs03.1` trên đầu nhánh `sua-loi/ycbs03-luong-tron`** — cùng mã với `ycbs03.1-rc.2` (commit `301e7382`), chỉ thêm các commit tài liệu sau đó; **`v2.1.2` trên đúng commit của `v2.1.2-rc.2` (`1c57901`)**; `v1.1.2` trên đúng commit của `v1.1.2-rc.1`.
+Vị trí nhãn chính thức (anh Toàn chốt và duyệt gắn 22/12/2026): **`ycbs03.1` trên đầu nhánh `sua-loi/ycbs03-luong-tron`** — cùng mã với `ycbs03.1-rc.2` (commit `301e7382`), chỉ thêm các commit tài liệu sau đó; **`v2.1.2` trên đúng commit của `v2.1.2-rc.2` (`1c57901`)**; `v1.1.2` trên đúng commit của `v1.1.2-rc.1`.
 
 **`rc.2` khác `rc.1`:** (1) theo nhận xét của anh Quân, ba chỗ bắt lỗi rồi bỏ qua im lặng nay ghi nhật ký mức lỗi — gói lúc ghi
 `xeca_link.request_lines` và lúc gửi thông báo cảnh báo báo xuất kho (kèm mã vận đơn, mã yêu cầu XECA); XECA lúc không hoàn về được điểm
