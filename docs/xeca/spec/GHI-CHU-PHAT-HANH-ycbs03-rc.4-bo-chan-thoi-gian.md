@@ -87,3 +87,20 @@ Các bài mới trượt khi chạy trên mã `ycbs03-rc.3`.
 1. Đơn ở trạng thái "Đối tác đã xác nhận", ngày mong muốn cách hôm nay 5 ngày. Tài xế đối tác chốt lịch với giờ nhận cách hiện tại khoảng 10 phút, không ghi lý do. Kết quả mong đợi: chốt được.
 2. Vận hành XECA phân công tài xế XECA ngay, giờ có mặt bằng giờ nhận. Kết quả mong đợi: phân công được.
 3. Trên ứng dụng 1.1.1, ô chọn ngày lùi được 7 ngày, tiến được 60 ngày, và gợi ý sẵn ngày mong muốn.
+
+## 5a. Kết quả thử trên lab — 22/12/2026: đạt
+
+Lab chạy `ycbs03-rc.4` (web hiện nhãn mới "Giờ có mặt tại bến"), ứng dụng 1.1.1 (8) bản STAGING trỏ lab. Đơn tạo mới cho lần thử, không đụng đơn khác.
+
+| Việc thử | Đơn | Kết quả |
+|---|---|---|
+| Mục 5.1: chốt lịch giờ nhận sau hiện tại 10 phút, lệch ngày mong muốn 5 ngày, không lý do | KV1-261222-00048 | Đạt |
+| Mục 5.2: phân công trước giờ nhận 9 phút, giờ có mặt bằng giờ nhận | KV1-261222-00048 | Đạt |
+| Mục 5.3: ô chọn ngày từ 15/12/2026 tới 20/02/2027, gợi ý sẵn 27/12 (ngày mong muốn) | KV1-261222-00048 | Đạt |
+| Phân công sau giờ nhận 2 phút, giờ có mặt sau giờ nhận 16 phút | KV1-261222-00050 | Đạt |
+| Chặng 1 tới hết (bước 6 → 12), Lilog nhận hàng vào kho trung chuyển | KV1-261222-00048 | Đạt |
+| Chặng 2 tới hết (bước 14 → 20), Lilog "Hoàn tất", phiếu xuất "Đã xuất kho" | KV2-261222-00049 | Đạt |
+
+Thấy thêm trên lab, có từ trước, không do bản vá này:
+- Đăng nhập bằng ứng dụng không ghi lần đăng nhập cuối, nên tài xế chỉ dùng ứng dụng bị tự khoá sau 60 ngày; tài khoản bị khoá báo "Sai tên hoặc mật khẩu". Hai tài khoản tài xế demo trên lab đã bị khoá như vậy.
+- Sau bước 11, ứng dụng gợi ý "Xác nhận biên bản chênh lệch tại bến" dù không có biên bản.
