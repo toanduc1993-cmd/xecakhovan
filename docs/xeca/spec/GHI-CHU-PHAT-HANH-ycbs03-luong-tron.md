@@ -1,6 +1,6 @@
 # Ghi chú phát hành — bản sửa "luồng đúng tròn" chặng 1
 
-**Ngày soạn:** 22/12/2026 · **Trạng thái:** anh Toàn duyệt 22/12/2026; lab thử `rc.1` đạt bốn ca ngày 22/12 (mục 8a); đã gắn **nhãn thử `rc.2`**; **chưa triển khai chính thức**, chưa gắn nhãn chính thức — chờ lab lên `rc.2` và thử lại nhanh ca 2.
+**Ngày soạn:** 22/12/2026 · **Trạng thái:** anh Toàn duyệt 22/12/2026; lab thử `rc.1` đạt bốn ca ngày 22/12 (mục 8a); đã gắn **nhãn thử `rc.2`**; lab lên `rc.2` và thử lại ca 2 đạt ngày 22/12 (mục 8b); **chưa triển khai chính thức**, chưa gắn nhãn chính thức — chờ anh Toàn duyệt.
 **Người quyết định thiết kế:** anh Toàn (phụ trách sản phẩm XECA), chốt ngày 22/12/2026.
 **Hạn:** lên chính thức **trước 31/12/2026**.
 
@@ -10,7 +10,7 @@
 | Gói tích hợp Lilog (kho `integ-XECA`) | `sua-loi/2.1.2` | nhãn `v2.1.0` | **`v2.1.2-rc.2`** (`rc.1` đã thử lab 22/12) | `v2.1.2` |
 | Ứng dụng tài xế (kho `App-drive`) | `sua-loi/1.1.2` | nhãn `v1.1.1` | **`v1.1.2-rc.1`** (1.1.2, số dựng 9) | `v1.1.2` |
 
-Nhãn chính thức gắn trên đúng commit của nhãn thử `rc.2` sau khi lab thử đạt và anh Toàn duyệt.
+Vị trí nhãn chính thức (anh Toàn chốt 22/12/2026), gắn sau khi anh Toàn duyệt: **`ycbs03.1` trên đầu nhánh `sua-loi/ycbs03-luong-tron`** — cùng mã với `ycbs03.1-rc.2` (commit `301e7382`), chỉ thêm các commit tài liệu sau đó; **`v2.1.2` trên đúng commit của `v2.1.2-rc.2` (`1c57901`)**; `v1.1.2` trên đúng commit của `v1.1.2-rc.1`.
 
 **`rc.2` khác `rc.1`:** (1) theo nhận xét của anh Quân, ba chỗ bắt lỗi rồi bỏ qua im lặng nay ghi nhật ký mức lỗi — gói lúc ghi
 `xeca_link.request_lines` và lúc gửi thông báo cảnh báo báo xuất kho (kèm mã vận đơn, mã yêu cầu XECA); XECA lúc không hoàn về được điểm
@@ -189,9 +189,25 @@ Ghi nhận trên lab, không tính lỗi mới: nút "Chốt chênh lệch" hi�
 thoại của trình duyệt (cả hai thuộc nhóm sửa lỗi lab 03/12 của 2.1.1, không có trong 2.1.2). Dòng nhắc "Bấm khi tài xế XECA đã nhận việc" và
 chữ "Chưa xuất" trên phiếu xuất một phần: đã sửa ở `v2.1.2-rc.2`. Các điểm của ứng dụng: xem mục 5.
 
-**`rc.2` chưa thử trên lab.** Kiểm thử trên máy với `rc.2`: gói 319 ca — 317 đạt, 0 trượt, 2 bỏ qua có sẵn; XECA đơn vị 398 ca — 397 đạt,
+Kiểm thử trên máy với `rc.2`: gói 319 ca — 317 đạt, 0 trượt, 2 bỏ qua có sẵn; XECA đơn vị 398 ca — 397 đạt,
 0 trượt, 1 bỏ qua có sẵn; XECA tích hợp chạy tuần tự 77 ca đạt (chạy song song thì nhóm đối soát tháng lúc đạt lúc trượt do dùng chung cơ sở
-dữ liệu thử — chưa truy nguyên nhân, không liên quan phần sửa). Trước khi gắn nhãn chính thức: lab lên `rc.2`, thử lại nhanh ca 2.
+dữ liệu thử — chưa truy nguyên nhân, không liên quan phần sửa).
+
+## 8b. Thử lại ca 2 trên lab với `rc.2` (22/12/2026, buổi chiều)
+
+Lab chạy XECA `ycbs03.1-rc.2`, gói `v2.1.2-rc.2`; ứng dụng 1.1.1 (số dựng 8) trên máy ảo. Đơn mới **KV1-261222-00054** (TO.2612.0085 /
+TRF.2612.0031, 4 chai STB3, 4,8 kg). **Đạt.**
+
+| Bước | Điều đã thấy |
+|---|---|
+| Đối tác xác nhận, xuất kho thường 1 / 4 chai | Màn "Vận đơn gửi XECA": cột "Xuất kho" ghi "Đã xuất một phần (1/2 dòng) — xuất đủ thì tự báo XECA"; dưới nút "Xuất kho XECA" ghi "Xuất được từ khi đối tác xác nhận. Xuất bằng chức năng xuất kho thường thì hệ thống tự báo XECA khi phiếu xuất đủ." XECA chưa có báo, chưa có tờ khai |
+| Xuất kho thường nốt 3 chai | 2 giây sau Lilog có lần báo 1 (lô 3803: 4); XECA nhận khi đơn còn "Sao Nghệ đã xác nhận", cấp tờ khai điện tử TK-KV1-261222-00054; cột "Xuất kho" chuyển "Đã xuất (lần 1)" |
+| Bước 4 → 11 (ứng dụng 1.1.1; bước 5 trên web) | Không bị chặn; không in tờ khai lần nào; bước 7 một ảnh hàng và một ảnh vào ô "Ảnh tờ khai đã ký" |
+| Bước 12 trên web XECA | Đơn "Đã nhập kho Sao Nghệ"; Lilog nhập đúng một lần (tồn kho trung chuyển 444 → 448), phiếu "Hoàn thành", không lỗi, không ghi thiếu; dòng cước 4,8 kg |
+
+Chưa xem trên lab (mới qua kiểm thử trên máy): chữ hiển thị khi `integ.xeca.auto_ship_report` tắt; trạng thái "Đã xuất đủ (x/y dòng) — đang chờ
+tự báo XECA" (lần báo tới sau 2 giây nên không kịp thấy); các dòng nhật ký lỗi mới của `rc.2` (chỉ ghi khi có lỗi, không đọc nhật ký máy chủ lab).
+Ba ca còn lại (1, 3, 4) thử trên `rc.1`, không thử lại trên `rc.2`. Nhật ký và ảnh: `_xem-thu/luong-tron-lab-22-12-rc2/` (máy lập trình).
 
 ## 9. Kiểm thử cũ đã phải sửa
 
