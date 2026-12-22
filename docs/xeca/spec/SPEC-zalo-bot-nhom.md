@@ -284,4 +284,29 @@ Theo trang https://bot.zaloplatforms.com/docs/authorize/, mã bot **không hết
 Toàn bộ bộ kiểm thử module trên máy phát triển ngày 22/12/2026: 437 kiểm thử, đạt 429. 6 kiểm thử lỗi do môi trường (bộ in Aspose không
 chạy trên máy Mac, thiếu `config/dev.js`); các kiểm thử này cũng lỗi y như vậy trước khi sửa.
 
-Chưa thử trên lab: bật thiết lập với bot thật và nhóm thử, rồi làm một đơn chặng 1 đi qua các bước có tin quan trọng.
+### 14.1 Thử trên cặp máy cục bộ (22/12/2026)
+
+Cặp XECA 3713 / Lilog giả lập 3717 chạy nhánh `tinh-nang/zalo-bot` (4175974f) với gói integ-XECA 2.1.2. Bộ gửi `xeca-zalo-bot` để
+`mode: bot` nhưng trỏ vào máy chủ Zalo GIẢ, mã giả. Chưa dùng mã bot thật vì mã bot chỉ anh Toàn tự đặt. Telegram trỏ vào máy chủ Telegram giả.
+Thiết lập lưu qua chính hàm của màn Quản trị: chat.id `zgr-c4267cfa93947aca2385`, chế độ `basic`, bật.
+
+Tin tới nhóm Zalo (giả), theo thứ tự, mỗi tin cách nhau 1 giây:
+
+| Giờ | Tin |
+|---|---|
+| 12:59:39 | Tin thử từ nút "Gửi tin thử" |
+| 12:59:53–56 | 4 tin "Yêu cầu mới từ BTCOM": KV1-…00503, KV1-…00504 (chặng 1); KV2-…00505, KV2-…00506 (chặng 2, có tên và địa chỉ bưu điện) |
+| 13:00:25 | KV1-…00504 — Sao Nghệ TỪ CHỐI yêu cầu · Lý do: … |
+| 13:00:39 | KV1-…00503 — Sao Nghệ ĐÃ NHẬN HÀNG tại bến |
+| 13:00:40 | KV1-…00503 — Sao Nghệ ĐÃ NHẬP KHO · 158 kg |
+| 13:00:47 | KV2-…00505 — Sao Nghệ ĐÃ GIAO BƯU ĐIỆN … · 2 đơn vị |
+| 13:00:48 | KV2-…00506 — Sao Nghệ GIAO BƯU ĐIỆN KHÔNG ĐƯỢC · Lý do: … |
+
+Các kết quả:
+- Bộ đếm trên màn Quản trị: tháng 2026-12 có 10 tin gửi, 0 lỗi. Con số này khớp với 10 tin máy chủ giả nhận được.
+- Telegram nhận 29 tin cho cùng các bước, đủ mọi bước như trước khi có Zalo.
+- Không có tin Zalo nào cho các bước khác (xác nhận, hẹn giờ, phân tài xế, bốc hàng, xuất phiếu…).
+- Tắt thiết lập, rồi làm "trả về kho" cho KV2-…00506 và tạo một yêu cầu mới. Kết quả: Zalo nhận 0 tin, Telegram nhận 2 tin, bộ đếm giữ ở 10.
+
+Việc còn lại: gửi thật vào nhóm "Test bot zalo" bằng mã bot thật. Đã kiểm khả thi ở bước A: tin thử đã tới nhóm. Đường gửi của provider giống
+nhau, chỉ khác `baseURL` và mã.
