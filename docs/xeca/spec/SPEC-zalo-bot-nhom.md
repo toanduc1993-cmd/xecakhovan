@@ -1,6 +1,6 @@
 # Đặc tả — Bot Zalo gửi thông báo vào nhóm Zalo vận hành (giai đoạn 1)
 
-**Ngày soạn:** 22/12/2026 · **Trạng thái:** đã xong mã trên nhánh `tinh-nang/zalo-bot` (chỉ trên máy, chưa đẩy, chưa gắn nhãn); chưa triển khai.
+**Ngày soạn:** 22/12/2026 · **Trạng thái:** đã xong mã trên nhánh `tinh-nang/zalo-bot`, đặt trên nhãn chính thức `ycbs03.1` (chỉ trên máy, chưa đẩy, chưa gắn nhãn); chưa triển khai. Ghi chú phát hành: [GHI-CHU-PHAT-HANH-ycbs03.2-zalo.md](GHI-CHU-PHAT-HANH-ycbs03.2-zalo.md).
 **Người quyết định:** anh Toàn (phụ trách sản phẩm XECA).
 **Tài liệu Zalo:** https://bot.zaloplatforms.com/docs/ (đọc lại ngày 22/12/2026). Chỗ tài liệu khác với mô tả ban đầu: mục 12.
 
@@ -57,6 +57,12 @@ Mã bot lưu **mã hoá** trong bảng `sys_service_provider`, giống mã của
    - giữ nguyên `baseURL` (`https://bot-api.zaloplatforms.com`), `timeout_ms` (20000) và `min_interval_ms` (1000, tức cách nhau ít nhất 1 giây
      giữa hai tin)
 3. Bấm **Test** của Service Provider. Kết quả đúng: `Ok — bot Bot XECA kho vận (BASIC)`.
+
+Lưu mã bot hoặc đổi `mode` **có hiệu lực ngay ở tin kế tiếp, không cần khởi động lại**. Lõi báo mọi tiến trình nạp lại bộ gửi qua Redis.
+Phòng khi tiến trình lỡ tin Redis hoặc bản ghi bị sửa thẳng trong CSDL, mỗi lần gửi XECA so `updated_at` của bản ghi với lần nạp trước,
+khác thì nạp lại (`lib/zalo.js`, hàm `bot`).
+
+Cách khác, không qua giao diện: `ZALO_BOT_TOKEN='…' node scripts/xk/zalo-thiet-lap.js ma-bot --xac-nhan <tên CSDL>` (mục 10).
 
 Thiết lập `xeca-khovan.zalo.provider` (mặc định `xeca-zalo-bot`) chỉ cần đổi khi dùng một bản ghi provider khác.
 
@@ -217,11 +223,28 @@ Tin dài đã gửi được một phần thì gặp lỗi gì cũng không gử
 
 ## 10. Triển khai
 
-1. Lên mã. Tạo bảng: `node scripts/setup.js db --sync -m kv.zalo.usage` (hoặc `-M xeca-khovan`). Chưa có bảng thì vẫn gửi được, chỉ
-   không đếm, và màn Quản trị báo "chưa có bảng kv_zalo_usage".
+1. Lên mã. Tạo bảng **chỉ cho model này**: `node scripts/xk/zalo-thiet-lap.js bang --dryrun` rồi `node scripts/xk/zalo-thiet-lap.js bang`
+   (gọi `node scripts/setup.js db --sync -m kv.zalo.usage [--dryrun]`). Không dùng `-M xeca-khovan` hay `db --sync` cả hệ cho việc này.
+   Chưa có bảng thì vẫn gửi được, chỉ không đếm, và màn Quản trị báo "chưa có bảng kv_zalo_usage".
 2. Khởi động lại máy chủ. Module tạo 4 thiết lập `xeca-khovan.zalo.*` (tắt) và Service Provider `xeca-zalo-bot` (`mode: log`).
-3. Làm mục 4, rồi mục 7.
+3. Làm mục 4, rồi mục 7. Hoặc dùng lệnh thiết lập bên dưới.
 4. Quay lui: tắt thiết lập. Không cần gỡ bảng hay provider.
+
+Lệnh thiết lập `scripts/xk/zalo-thiet-lap.js` dùng được cho lab, chính thức và bản thử ở máy. Lệnh đọc CSDL theo `SA_CONFIG` như máy chủ,
+chạy lại nhiều lần không hỏng. Lệnh ghi phải có `--xac-nhan <tên CSDL đang trỏ>`. Mã bot chỉ đọc từ biến môi trường `ZALO_BOT_TOKEN`,
+không in ra, không ghi tệp.
+
+| Lệnh | Việc |
+|---|---|
+| `kiem` | Xem hiện trạng (chỉ đọc): bảng, 4 thiết lập, provider (mode, đã có mã chưa — không in mã), getMe, số tin tháng này |
+| `bang [--dryrun]` | Tạo bảng `kv_zalo_usage` |
+| `ma-bot --xac-nhan <CSDL>` | Lưu `ZALO_BOT_TOKEN` vào provider, `mode: bot` (giữ các khoá cấu hình khác) |
+| `mode-log --xac-nhan <CSDL>` | Provider về `mode: log` (không gửi Zalo) |
+| `nhom <chat.id> [--loai basic\|important\|all] --xac-nhan <CSDL>` | Đặt nhóm và chế độ tin |
+| `bat` / `tat` `--xac-nhan <CSDL>` | Bật / tắt gửi vào nhóm Zalo |
+| `gui-thu --xac-nhan <CSDL>` | Gửi một tin thử (tính vào số tin tháng) |
+
+Trên máy chủ chạy bằng Docker: `docker exec [-e ZALO_BOT_TOKEN] <container XECA> node scripts/xk/zalo-thiet-lap.js …`.
 
 ## 11. Đặt lại mã bot khi lộ
 
@@ -232,6 +255,7 @@ Theo trang https://bot.zaloplatforms.com/docs/authorize/, mã bot **không hết
 2. Từ lúc đó tới khi cập nhật mã mới, tin vào nhóm Zalo bị lỗi 401. Quản trị nhận cảnh báo "Mã bot Zalo sai hoặc đã đặt lại"; Telegram
    không bị ảnh hưởng.
 3. Dán mã mới vào **Service Providers → `xeca-zalo-bot` → `token`**, bấm **Test**, rồi bấm **Gửi tin thử** trên màn Quản trị.
+   Có hiệu lực ngay, không cần khởi động lại.
 4. Nếu mã cũ từng được `export` trong Terminal thì mã còn trong lịch sử lệnh (`~/.zsh_history`). Đặt lại mã thì bản đó cũng vô hiệu.
 
 ## 12. Chỗ tài liệu Zalo khác mô tả ban đầu
@@ -262,7 +286,8 @@ Theo trang https://bot.zaloplatforms.com/docs/authorize/, mã bot **không hết
 | `modules/xeca-khovan/views/settings.pug` | Khung "Nhóm Zalo vận hành" |
 | `modules/xeca-khovan/index.js` | Thiết lập, bản ghi provider mặc định, đăng ký provider và model |
 | `scripts/xk/zalo-bot-thu.js` | Script kiểm khả thi `me` / `nhom` / `gui` |
-| `modules/xeca-khovan/test/test_zalo.js` | 43 kiểm thử với máy chủ Zalo giả (không gọi Zalo thật) |
+| `scripts/xk/zalo-thiet-lap.js` | Lệnh thiết lập cho lab / chính thức (mục 10) |
+| `modules/xeca-khovan/test/test_zalo.js` | 50 kiểm thử với máy chủ Zalo giả (không gọi Zalo thật) |
 
 ## 14. Kiểm thử
 
@@ -279,10 +304,15 @@ Theo trang https://bot.zaloplatforms.com/docs/authorize/, mã bot **không hết
 - lỗi không lộ mã bot; lỗi mạng gửi lại được; giới hạn tốc độ;
 - lỗi Zalo không làm Telegram gửi lặp hoặc thiếu;
 - đếm tin theo tháng; 429 cảnh báo một lần mỗi ngày và không vào nhóm Zalo; 401 cảnh báo mã bot;
-- cảnh báo Quản trị và nhắc 15 phút xếp job Zalo riêng với `jobId` cố định.
+- cảnh báo Quản trị và nhắc 15 phút xếp job Zalo riêng với `jobId` cố định;
+- lưu mã bot / đổi mode ở Service Providers có hiệu lực ở lần gửi kế tiếp dù tiến trình không nhận tin Redis (log → bot → mã cũ báo 401 →
+  mã đúng); bản ghi không đổi thì không nạp lại; chưa có bản ghi thì bỏ qua êm;
+- Telegram không cấu hình (nhóm `-`, không có provider `telegram`, như bản chính thức): job Telegram bỏ qua êm, job Zalo vẫn gửi; cảnh báo
+  Quản trị tới chuông web và nhóm Zalo; 429 / 401 vẫn cảnh báo qua web; nhắc 15 phút và chốt bảng kê vẫn xếp tin Zalo.
 
-Toàn bộ bộ kiểm thử module trên máy phát triển ngày 22/12/2026: 437 kiểm thử, đạt 429. 6 kiểm thử lỗi do môi trường (bộ in Aspose không
-chạy trên máy Mac, thiếu `config/dev.js`); các kiểm thử này cũng lỗi y như vậy trước khi sửa.
+Toàn bộ bộ kiểm thử module (`npm run test:xeca-khovan`) sau khi đặt nhánh lên nhãn `ycbs03.1`, ngày 22/12/2026: **445 kiểm thử, đạt 437**.
+6 kiểm thử lỗi do môi trường máy phát triển (bộ in Aspose không chạy trên Mac, thiếu `config/dev.js`). Cùng lệnh chạy trên đúng nhãn
+`ycbs03.1`: 395 kiểm thử, đạt 387, **cùng 6 lỗi đó, trùng từng tên**. Nhánh thêm đúng 50 kiểm thử Zalo, đạt cả 50. Lint đạt.
 
 ### 14.1 Thử trên cặp máy cục bộ (22/12/2026)
 
@@ -312,3 +342,19 @@ Gửi thật (22/12/2026, 13:3x): Docker không khởi động lại được (D
 `providers/zalo-bot.js` của nhánh, với mã bot thật đọc từ biến môi trường, gửi lại đúng 9 tin `basic` mà cặp đã tạo vào nhóm
 "Test bot zalo", kèm 1 tin mở đầu. getMe đạt (Bot XECA kho vận, BASIC). Zalo nhận cả 10 tin, mỗi tin trả `message_id`, không lỗi.
 Còn lại: chạy trọn cặp với mã thật khi Docker chạy lại được. Không có chỗ nào khác ngoài `baseURL` và mã bot.
+
+### 14.2 Thử lệnh thiết lập và các mục (a), (b) trên cặp máy cục bộ, bot thật (22/12/2026, sau khi đặt lên `ycbs03.1`)
+
+CSDL cặp được đưa về như máy chưa có Zalo (không bảng, không thiết lập, không provider), không có Telegram (nhóm `-`, không có provider
+`telegram`) — đúng tình trạng chính thức. Theo thứ tự:
+
+1. `kiem` báo đủ ba chỗ còn thiếu. `nhom` không có `--xac-nhan`: từ chối. Có `--xac-nhan` nhưng máy chủ chưa khởi động bản mới: báo
+   "khởi động máy chủ bản có nhóm Zalo một lần". `bang --dryrun`: chỉ `CREATE TABLE kv_zalo_usage` + một chỉ mục, không mất dữ liệu; `bang`: đạt.
+2. Khởi động XECA (nhánh này): ĐẠT, tạo 4 thiết lập và provider `mode: log`. `nhom zgr-… --loai basic`: đạt.
+3. **(a)** Màn Quản trị của máy chủ đang chạy đọc provider (`mode: log`). Từ tiến trình khác: `ma-bot` lưu mã thật. Không khởi động lại, màn
+   Quản trị thấy ngay `mode: bot`, getMe "Bot XECA kho vận (BASIC)", **Gửi tin thử** tới nhóm thật.
+4. **(b)** `bat`. Đối tác từ chối KV2-261222-00507: tin TỪ CHỐI tới nhóm thật; job Telegram chỉ ghi "chưa cấu hình provider telegram", không
+   lỗi. Lưu tạm mã sai: Gửi tin thử báo "Zalo 401: mã bot Zalo sai hoặc đã đặt lại"; **4 tài khoản Quản trị nhận chuông web**; bộ đếm ghi 1
+   lỗi. Lưu lại mã đúng: getMe đạt.
+5. Mã bot không có trong nhật ký máy chủ, bảng `sys_log`, hay tệp nào; trong CSDL chỉ ở dạng mã hoá.
+6. Dọn: `tat`; xoá provider `xeca-zalo-bot` (chứa mã đã mã hoá), 4 thiết lập và bảng `kv_zalo_usage` trên CSDL cặp; tắt cặp.
