@@ -171,6 +171,21 @@ describe('B1 — tờ khai điện tử: XECA tự cấp khi nhận báo xuất 
         assert.match(r2.warnings[0], /Tờ khai TK-9 còn thiếu thông tin: Người nhận: thiếu địa chỉ/);
     });
 
+    it('cấp tờ khai lỗi VÀ hoàn về điểm lưu cũng lỗi: ghi nhật ký mức error kèm mã yêu cầu, vẫn trả {doc: null, error}', async () => {
+        const logs = [];
+        const client = {query: async sql => {
+            if (/^SAVEPOINT/.test(sql)) return {rows: []};
+            if (/^ROLLBACK TO SAVEPOINT/.test(sql)) throw new Error('mất kết nối');
+            throw new Error('bảng cấu hình lỗi');
+        }};
+        const r = await realEnsure(client, {id: 'r-39', code: 'KV1-261215-00039'}, {error: (...a) => logs.push(a)});
+        assert.equal(r.doc, null);
+        assert.equal(r.error, 'bảng cấu hình lỗi');
+        assert.equal(logs.length, 1);
+        assert.deepEqual([logs[0][0].code, logs[0][0].request_id, logs[0][0].err, logs[0][0].cause], ['KV1-261215-00039', 'r-39', 'mất kết nối', 'bảng cấu hình lỗi']);
+        assert.match(logs[0][1], /không hoàn về được điểm lưu/);
+    });
+
     it('tin báo vận hành: "đã cấp tờ khai điện tử", kèm dòng CẢNH BÁO khi có', () => {
         assert.match(notifier.ACTION_TEXT.lilog_shipped, /đã cấp tờ khai điện tử/);
         const msg = notifier.formatMessage({code: 'KV1-261215-00038', action: 'lilog_shipped', step: 7, to_status: S.HN_ACCEPTED, actor: 'svc',

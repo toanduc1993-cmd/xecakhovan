@@ -248,7 +248,7 @@ const SHIP_REPORT_STATUSES = [sm.S.CONFIRMED, sm.S.SCHEDULED, sm.S.HN_ASSIGNED, 
  * — các vị trí cùng lô thành một dòng, khác lô tách dòng — và thay dòng đơn bằng dòng theo lô (SPEC-ycbs01 T2).
  * Báo lần n+1 (thủ kho nhập lại phần chênh): thay số, tự huỷ tờ khai đang có (cấp lại hậu tố -A).
  */
-async function handleStockShipped(client, env, user){
+async function handleStockShipped(client, env, user, ctx){
     const p = env.payload;
     const rs = await client.query('SELECT * FROM kv_request WHERE source_system = $1 AND source_id = $2 FOR UPDATE',
         [env.source, String(p.source_id)]);
@@ -326,7 +326,7 @@ async function handleStockShipped(client, env, user){
         ? await documents.cancelOpen(client, req.id, ['tokhai'], `Điều chỉnh xuất kho lần ${reportNo - 1}`) : 0;
     // Tờ khai ĐIỆN TỬ (quyết định 1): cấp ngay khi nhận báo xuất kho; lần báo n+1 đã huỷ tờ khai cũ ở trên nên cấp lại số mới.
     const tk = await tokhaiAuto.ensureQuiet(client, Object.assign({}, req, {shipped_report_no: reportNo, meta, total_weight: totalWeight(lines),
-        source_inv_code: p.inventory_code || req.source_inv_code}));
+        source_inv_code: p.inventory_code || req.source_inv_code}), ctx && ctx.logger);
     const warnings = matched.slice();
     if (tk.missing.length) warnings.push(`Tờ khai ${tk.doc ? tk.doc.no : ''} còn thiếu thông tin: ${tk.missing.join('; ')} — Vận hành XECA bổ sung cấu hình`);
     if (tk.error) warnings.push(`Chưa cấp được tờ khai điện tử: ${tk.error}`);
@@ -424,7 +424,7 @@ async function ingest(db, user, env){
             await client.query('ROLLBACK');
             return Object.assign({}, seen.rows[0].result, {duplicate: true});
         }
-        result = await HANDLERS[env.event_type](client, env, user);
+        result = await HANDLERS[env.event_type](client, env, user, {logger: db.app && db.app.logger});
         const stored = {request_id: result.request_id, code: result.code, status: result.status};
         await client.query(
             `INSERT INTO kv_inbox (event_id, event_type, source, request, result, created_at, updated_at)

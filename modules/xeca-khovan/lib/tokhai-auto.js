@@ -54,16 +54,24 @@ async function ensure(client, req, opts = {}){
  * Như ensure() nhưng KHÔNG làm hỏng việc đang làm (nhận báo xuất kho): lỗi thì hoàn về điểm lưu, trả {doc: null, error}. Tờ khai sẽ được
  * cấp lại ở lần báo sau, khi Lilog in, hoặc khi tài xế xác nhận nhận hàng (transition pick_up).
  */
-async function ensureQuiet(client, req){
+async function ensureQuiet(client, req, logger){
     try {
         await client.query('SAVEPOINT kv_tokhai_auto');
         const r = await ensure(client, req);
         await client.query('RELEASE SAVEPOINT kv_tokhai_auto');
         return r;
     } catch (e){
-        await client.query('ROLLBACK TO SAVEPOINT kv_tokhai_auto').catch(() => {});
+        // Hoàn về điểm lưu lỗi (vd mất kết nối): không nuốt im lặng — ghi nhật ký kèm mã yêu cầu và lỗi gốc. Hành vi trả về không đổi.
+        await client.query('ROLLBACK TO SAVEPOINT kv_tokhai_auto').catch(err => logError(logger,
+            {request_id: req.id, code: req.code, err: err.message, cause: e.message}, 'kv tokhai-auto: không hoàn về được điểm lưu sau khi cấp tờ khai lỗi'));
         return {doc: null, created: false, warnings: [], missing: [], error: e.message};
     }
+}
+
+/** Mức error; nơi gọi không truyền logger (kiểm thử, script) thì ra console. */
+function logError(logger, info, msg){
+    if (logger && typeof logger.error === 'function') logger.error(info, msg);
+    else console.error(msg, JSON.stringify(info));
 }
 
 module.exports = {ensure, ensureQuiet, buildData};
