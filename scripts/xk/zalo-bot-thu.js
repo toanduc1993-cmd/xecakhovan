@@ -20,6 +20,7 @@
  *  - Trong nhóm (Beta), bot chỉ nhận tin nhắc tên bot (@ chọn từ danh sách) hoặc tin trả lời tin của bot.
  */
 'use strict';
+/* global AbortSignal */
 
 const API = process.env.ZALO_BOT_API || 'https://bot-api.zaloplatforms.com'; // ZALO_BOT_API: chỉ để thử với máy chủ giả
 const TOKEN = (process.env.ZALO_BOT_TOKEN || '').trim();

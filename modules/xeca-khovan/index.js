@@ -17,6 +17,7 @@ const contact = require('./lib/contact');
 const driverEvents = require('./lib/driver-events');
 const shortage = require('./lib/shortage');
 const packs = require('./lib/packs');
+const zalo = require('./lib/zalo');
 // Phông chứng từ phục vụ cho trang in biên bản chênh lệch (views/bbcl.pug) — chỉ các tệp này (YCBS-03 gói A).
 const FONT_DIR = path.join(__dirname, 'print-templates', 'fonts');
 const FONT_FILES = ['Tinos-Regular.ttf', 'Tinos-Bold.ttf', 'Tinos-Italic.ttf', 'Tinos-BoldItalic.ttf'];
@@ -56,6 +57,8 @@ const root = {
         'kv.holiday',
         'kv.owner',
         'kv.alert',
+        // Nhóm Zalo vận hành (SPEC-zalo-bot-nhom): số tin đã gửi mỗi tháng.
+        'kv.zalo.usage',
     ],
 };
 
@@ -93,6 +96,18 @@ root.install = async function(db){
             description: 'true = hiện số kiện Lilog (web, ứng dụng, chứng từ, bảng kê); xác nhận nhanh theo tổng số kiện thực giao ở b7, b9; ' +
                 'nhập tổng ở b17; ô số kiện ở b12, b18. false (mặc định) = như trước',
             _value: 'false'},
+        // Nhóm Zalo vận hành (SPEC-zalo-bot-nhom, giai đoạn 1 — nhóm Zalo là tính năng thử nghiệm của Zalo). Đổi trên màn Quản trị.
+        {id: zalo.SETTINGS.ENABLED, name: 'Gửi thông báo vào nhóm Zalo vận hành',
+            description: 'true = tin vào nhóm Telegram vận hành XECA được gửi thêm vào nhóm Zalo (xeca-khovan.zalo.ops_group). Mặc định false',
+            _value: 'false'},
+        {id: zalo.SETTINGS.GROUP, name: 'chat.id nhóm Zalo vận hành',
+            description: 'Lấy bằng scripts/xk/zalo-bot-thu.js nhom sau khi nhắc tên bot trong nhóm (vd zgr-…)', _value: '-'},
+        {id: zalo.SETTINGS.EVENTS, name: 'Loại tin gửi vào nhóm Zalo',
+            description: 'important (mặc định) = chỉ tin quan trọng (đơn mới, từ chối, huỷ, chênh lệch, hết hạn / hỏng, trả về kho, quá hạn, ' +
+                'chốt bảng kê, cảnh báo Quản trị); all = như nhóm Telegram',
+            _value: 'important'},
+        {id: 'xeca-khovan.zalo.provider', name: 'Service Provider bot Zalo', description: 'ID bản ghi System → Service Providers (class xeca-zalo-bot)',
+            _value: 'xeca-zalo-bot'},
     ];
     // Bước có tên (lib/install-steps.js): lỗi ở bước nào thì dừng, nêu tên bước và lỗi gốc; init() giữ cổng tới khi xong.
     const logger = db.app && db.app.logger;
@@ -148,6 +163,12 @@ async function installProviders(db){
             await SP.write({id: 'xeca-fcm', provider_class: 'xeca-fcm', name: 'XECA Kho vận → FCM (app tài xế)',
                 config: {mode: 'log', service_account: ''}});
         }
+        // Bot Zalo: mode 'log' tới khi dán mã bot + đổi mode 'bot' trên UI (SPEC-zalo-bot-nhom).
+        const zaloBot = await db.pool.query('SELECT 1 FROM sys_service_provider WHERE id = $1', ['xeca-zalo-bot']);
+        if (zaloBot.rowCount === 0){
+            await SP.write({id: 'xeca-zalo-bot', provider_class: 'xeca-zalo-bot', name: 'XECA Kho vận → Zalo Bot (nhóm vận hành)',
+                config: {mode: 'log', token: '', baseURL: 'https://bot-api.zaloplatforms.com', timeout_ms: 20000, min_interval_ms: 1000}});
+        }
     }
 };
 
@@ -193,6 +214,7 @@ async function ensureTemplate(db, {category, name, description, tpl}){
 
 providers.register_file(path.resolve(__dirname, './providers/lilog-btcom'));
 providers.register_file(path.resolve(__dirname, './providers/fcm'));
+providers.register_file(path.resolve(__dirname, './providers/zalo-bot'));
 
 const nav = new NavigationBuilder();
 const rt = new RouteBuilder(root.prefix);
@@ -245,6 +267,7 @@ const WEB_CALLS = {
     'kv.statement': ['list', 'summary', 'lines', 'close', 'confirm', 'feedback', 'adjust'],
     'kv.holiday': ['list', 'set_year'],
     'kv.owner': ['list', 'save'],
+    'kv.zalo.usage': ['status', 'save', 'test_send'],
 };
 async function modelCall(req, res){
     try {

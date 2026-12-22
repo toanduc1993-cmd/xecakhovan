@@ -8,6 +8,7 @@
 const {ROLE} = require('./state-machine');
 const {getProvider, readSetting, SETTING} = require('./providers');
 const {pushToParty, escapeMarkdown, sendTelegram} = require('./notifier');
+const zalo = require('./zalo');
 
 const BACKUP_SETTING = {[ROLE.DRV_HN]: 'xeca-khovan.notify.backup.xeca', [ROLE.DRV_SN]: 'xeca-khovan.notify.backup.3pl'};
 const ROLE_TEXT = {[ROLE.DRV_HN]: 'tài xế XECA', [ROLE.DRV_SN]: 'tài xế đối tác'};
@@ -49,6 +50,8 @@ async function handleRemind(db, job, providers = {}){
     const who = `${ROLE_TEXT[notice.role] || 'tài xế'} ${driver ? driver.name : '#' + notice.party_id}`;
     const text = `[XECA Kho vận] ${req.code}\nCHƯA XEM sau 15 phút: ${who}\n${notice.body}`;
     const out = {escalated: true, telegram: false, sent: 0};
+    // Nhóm Zalo vận hành: job riêng, jobId cố định — job này chạy lại không xếp trùng (SPEC-zalo-bot-nhom).
+    await zalo.enqueueText(db, text, {kind: 'escalate', code: req.code, jobId: `kv-zalo-escalate-${id}`});
     const chat = await readSetting(db, 'xeca-khovan.telegram.ops_group');
     const tg = chat ? (providers.telegram || await getProvider(db, SETTING.TELEGRAM)) : null;
     if (tg && chat){
@@ -87,6 +90,7 @@ async function handleOpsRemind(db, job, providers = {}){
     const lock = `kv:ops-remind:${key}`;
     if (await db.redis.set(lock, '1', 'EX', OPS_REMIND_TTL_S, 'NX') !== 'OK') return {skipped: 'already_reminded'};
     const text = `${OPS_REMIND_PREFIX}${unread[0].message}\nChưa đọc: ${unread.map(u => u.username).join(', ')}`;
+    await zalo.enqueueText(db, text, {kind: 'ops_remind', code: req.code, jobId: `kv-zalo-ops-remind-${key}`});
     try {
         const out = await sendTelegram(db, req.id, () => text, {provider: providers.telegram, code: req.code});
         return Object.assign({unread: unread.length}, out);

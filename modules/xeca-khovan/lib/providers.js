@@ -4,16 +4,19 @@
  *   xeca-khovan.lilog.provider     (mặc định 'xeca-lilog-btcom')
  *   xeca-khovan.telegram.provider  (mặc định 'telegram')
  *   xeca-khovan.fcm.provider       (mặc định 'xeca-fcm')
+ *   xeca-khovan.zalo.provider      (mặc định 'xeca-zalo-bot')
  */
 const SETTING = {
     LILOG: 'xeca-khovan.lilog.provider',
     TELEGRAM: 'xeca-khovan.telegram.provider',
     FCM: 'xeca-khovan.fcm.provider',
+    ZALO: 'xeca-khovan.zalo.provider',
 };
 const DEFAULT_ID = {
     [SETTING.LILOG]: 'xeca-lilog-btcom',
     [SETTING.TELEGRAM]: 'telegram',
     [SETTING.FCM]: 'xeca-fcm',
+    [SETTING.ZALO]: 'xeca-zalo-bot',
 };
 
 async function readSetting(db, id){
