@@ -2,8 +2,8 @@
 >
 > | | |
 > |---|---|
-> | Nhãn cần lấy | XECA Kho vận: **`ycbs03-rc.4`** (kho `xecakhovan`; `ycbs03-rc.3` + bỏ điều kiện thời gian chặn ở bước 4, 5 — 20/12/2026). Ứng dụng tài xế: **1.1.1+8** (kho App-drive, nhãn **`v1.1.1-rc.2`**, nhánh `sua-loi/1.1.1-bo-chan-thoi-gian`; không dùng `v1.1.1-rc.1` — trỏ commit ngoài nhánh, cùng mã). Gói integ-XECA (kho `integ-XECA`): **`v2.1.1-rc.1`** (nhánh `sua-loi/2.1.1`) cho lab; **Lilog chính thức chỉ cài nhãn không có `-rc`**: `v2.1.0` tới khi Quantv gắn `v2.1.1` sau khi lab đạt |
-> | Thứ tự | Bản vá: lên lab cả hai → kiểm → chính thức, **gói trước hoặc cùng lúc** với XECA (không phụ thuộc nhau) |
+> | Nhãn cần lấy | **Chính thức (22/12/2026):** XECA Kho vận **`ycbs03`** (kho `xecakhovan`, commit `0d4f1bd2`; mã giống hệt `ycbs03-rc.4` — `ycbs03-rc.3` + bỏ điều kiện thời gian chặn ở bước 4, 5). Ứng dụng tài xế **`v1.1.1`** (kho App-drive, commit `2732e68`, 1.1.1+8; dựng bản ký từ nhãn này). Gói integ-XECA (kho `integ-XECA`): **không cần cho bản này** — chính thức đang chạy `v2.1.0` giữ nguyên; `v2.1.1` lên riêng theo kế hoạch rc.3. **Lilog chính thức chỉ cài nhãn không có `-rc`** |
+> | Thứ tự | Chính thức đang chạy `ycbs03-rc.2` + gói integ-XECA 2.1.0 (anh Quân xác nhận 21/12): lên `ycbs03` **không cần gói, không migration** (ghi chú rc.4, mục 1a). **Máy chủ trước, ứng dụng sau** |
 > | Ghi chú phát hành | Bản vá rc.4: [docs/xeca/spec/GHI-CHU-PHAT-HANH-ycbs03-rc.4-bo-chan-thoi-gian.md](docs/xeca/spec/GHI-CHU-PHAT-HANH-ycbs03-rc.4-bo-chan-thoi-gian.md). Bản vá rc.3: [docs/xeca/spec/GHI-CHU-PHAT-HANH-ycbs03-rc.3-integ-xeca-2.1.1.md](docs/xeca/spec/GHI-CHU-PHAT-HANH-ycbs03-rc.3-integ-xeca-2.1.1.md). Bản gốc: [docs/xeca/spec/BAO-CAO-PHAT-HANH-ycbs03-02-12-2026.md](docs/xeca/spec/BAO-CAO-PHAT-HANH-ycbs03-02-12-2026.md) |
 > | Đầu mối | anh Toàn (phụ trách sản phẩm XECA) |
 >

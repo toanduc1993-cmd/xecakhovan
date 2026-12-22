@@ -9,7 +9,8 @@ Ngày 20/12/2026. Quyết định của anh Toàn: bỏ mọi điều kiện th�
 | Gói integ-XECA (Lilog) | **Không cần gói đi kèm** — xem mục 1a |
 | Dữ liệu, cấu trúc bảng, thiết lập | Không đổi. Không cần chạy migration, không có thiết lập mới |
 | Thứ tự | Máy chủ trước, ứng dụng sau. Ứng dụng 1.1.0 cũ vẫn dùng được với máy chủ mới, nhưng vẫn tự chặn "4 giờ" trên máy; muốn hết chặn ở bước 4 thì tài xế phải cài 1.1.1 |
-| Chính thức | Sau khi anh Toàn thử trên lab đạt (cách đặt nhãn chờ anh Quân thống nhất): **`ycbs03`** gắn trên **đầu nhánh `sua-loi/ycbs03-bo-chan-thoi-gian`** (lúc ghi là `87cfc159`). Các commit sau `ycbs03-rc.4` chỉ sửa tài liệu, mã giống hệt rc.4. Nhãn `ycbs03-rc.4` giữ ở `e21d673d`, không dời. Ứng dụng **`v1.1.1`** gắn trên `2732e68` |
+| Chính thức | **Đã gắn 22/12/2026** (anh Quân thống nhất cách đặt nhãn 21/12, anh Toàn duyệt sau khi thử lab đạt — mục 5a): **`ycbs03`** trên `0d4f1bd2` (đầu nhánh `sua-loi/ycbs03-bo-chan-thoi-gian` lúc gắn). Các commit sau `ycbs03-rc.4` chỉ sửa tài liệu (README, ghi chú này), mã giống hệt rc.4. Ứng dụng **`v1.1.1`** trên `2732e68` (cùng commit `v1.1.1-rc.2`). Các nhãn rc giữ nguyên, không dời: `ycbs03-rc.4` ở `e21d673d`, `v1.1.1-rc.1` ở `0246f9d`, `v1.1.1-rc.2` ở `2732e68` |
+| Chính thức đang chạy | **`ycbs03-rc.2`, gói integ-XECA 2.1.0** (anh Quân xác nhận 21/12) → áp dụng dòng "`ycbs03-rc.2`, gói integ-XECA 2.1.0" của mục 1a: **không cần gói, không migration** |
 
 ## 1a. Gói và nhãn cần lên cùng, theo bản đang chạy chính thức
 
@@ -19,6 +20,11 @@ Ngày 20/12/2026. Quyết định của anh Toàn: bỏ mọi điều kiện th�
 - không có thiết lập mới.
 
 Vì vậy **rc.4 không cần gói integ-XECA 2.1.1**. Gói đang chạy (2.1.0 hoặc 2.1.1) giữ nguyên được.
+
+**Chính thức (anh Quân xác nhận 21/12/2026): đang chạy `ycbs03-rc.2`, gói integ-XECA 2.1.0 → làm theo dòng thứ hai của bảng.**
+- Lên nhãn `ycbs03` cho XECA và ứng dụng `v1.1.1`. Không cần gói, không migration, không thiết lập mới.
+- Từ rc.2 lên thẳng `ycbs03` là có luôn 4 sửa lỗi rc.3 phía XECA.
+- Gói `v2.1.1` không bắt buộc cho bản này, lên riêng theo kế hoạch rc.3.
 
 | Chính thức đang ở | Cần đưa lên cùng `ycbs03-rc.4` |
 |---|---|
