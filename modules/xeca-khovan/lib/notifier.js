@@ -315,15 +315,18 @@ const adapters = {
     },
     /**
      * Nhóm Zalo vận hành (SPEC-zalo-bot-nhom): cùng nội dung tin vào nhóm Telegram XECA (mục tiêu 'xeca'), chữ thường không Markdown;
-     * ops_events = 'important' thì chỉ loại tin quan trọng. Tin dựng sẵn (n.zalo_text — nhắc quá hạn, chốt bảng kê, cảnh báo Quản trị)
-     * gửi nguyên văn.
+     * ops_events = 'basic' (mặc định): mẫu tin riêng ngắn (lib/zalo-basic.js), chỉ yêu cầu mới / sửa và xác nhận của đối tác;
+     * 'important' thì chỉ loại tin quan trọng. Tin dựng sẵn (n.zalo_text — nhắc quá hạn, chốt bảng kê, cảnh báo Quản trị) gửi nguyên văn.
      */
     async zalo(db, n, provider){
         const cfg = await zalo.config(db);
         if (!cfg.enabled) return {skipped: 'disabled'};
         if (!zalo.wants(cfg, n, n.zalo_text ? null : targetsFor(n))) return {skipped: 'filtered'};
         let text = n.zalo_text;
-        if (!text){
+        if (!text && cfg.events === 'basic'){
+            text = await require('./zalo-basic').basicText(db, n);
+            if (!text) return {skipped: 'filtered'};
+        } else if (!text){
             const sched = n.request_id && SCHEDULE_STEPS.includes(n.step)
                 ? (await db.pool.query('SELECT pickup_time, hn_arrive_time FROM kv_request WHERE id = $1', [n.request_id])).rows[0]
                 : null;

@@ -99,6 +99,7 @@ block main
           .form-group
             label Loại tin gửi vào nhóm Zalo
             select.form-control.form-control-sm(v-model="zl.ops_events")
+              option(value="basic") Cơ bản: yêu cầu mới / sửa từ BTCOM và xác nhận của đối tác (mẫu ngắn)
               option(value="important") Chỉ tin quan trọng (đơn mới, từ chối, huỷ, chênh lệch, hết hạn / hỏng, trả về kho, quá hạn, bảng kê, cảnh báo)
               option(value="all") Mọi tin như nhóm Telegram vận hành
           .form-group

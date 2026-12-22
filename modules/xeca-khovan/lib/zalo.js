@@ -4,12 +4,15 @@
  * cùng nội dung (chữ thường, không định dạng Markdown). Telegram và thông báo đẩy giữ nguyên.
  *
  * Mỗi tin Zalo là một job kv-notify riêng (adapter 'zalo') — lỗi Zalo chỉ gửi lại job Zalo, không gửi lặp Telegram.
- * Bot gói Basic chỉ có 3.000 tin/tháng: ops_events = 'important' (mặc định) chỉ gửi loại tin quan trọng; mỗi tin gửi được
+ * Bot gói Basic chỉ có 3.000 tin/tháng. ops_events: 'basic' (MẶC ĐỊNH, chốt 22/12/2026) — chỉ yêu cầu mới / sửa từ BTCOM và xác nhận của
+ * đối tác, mẫu tin riêng ngắn (lib/zalo-basic.js); 'important' — loại tin quan trọng, nội dung như Telegram; 'all' — như nhóm Telegram.
+ * Mỗi tin gửi được
  * cộng vào kv_zalo_usage (theo tháng, giờ Việt Nam); Zalo báo hết hạn mức (429) thì cảnh báo Quản trị tối đa một lần mỗi ngày.
  */
 const crypto = require('crypto');
 const {readSetting, getProvider, SETTING} = require('./providers');
 const {S} = require('./state-machine');
+const basic = require('./zalo-basic');
 
 const SETTINGS = {
     ENABLED: 'xeca-khovan.zalo.enabled',
@@ -44,25 +47,38 @@ function isImportant(n){
     return !!(n.flags && (n.flags.expired || n.flags.damaged));
 }
 
+const EVENTS = ['basic', 'important', 'all'];
+const DEFAULT_EVENTS = 'basic';
+/** Giá trị ops_events hợp lệ; lạ / trống -> 'basic'. */
+function eventsOf(v){
+    const x = String(v || '').trim().toLowerCase();
+    return EVENTS.includes(x) ? x : DEFAULT_EVENTS;
+}
+
 /** Thiết lập nhóm Zalo; đọc lỗi (bảng / db giả) coi như tắt. */
 async function config(db){
+    const off = {enabled: false, group: null, events: DEFAULT_EVENTS};
     try {
-        if (!db || !db.pool) return {enabled: false, group: null, events: 'important'};
+        if (!db || !db.pool) return off;
         const [enabled, group, events] = await Promise.all([SETTINGS.ENABLED, SETTINGS.GROUP, SETTINGS.EVENTS].map(id => readSetting(db, id)));
         return {
             enabled: String(enabled || '').trim().toLowerCase() === 'true',
             group: group ? String(group).trim() || null : null,
-            events: String(events || '').trim().toLowerCase() === 'all' ? 'all' : 'important',
+            events: eventsOf(events),
         };
     } catch (e){
-        return {enabled: false, group: null, events: 'important'};
+        return off;
     }
 }
 
-/** Tin [n] có cần gửi vào nhóm Zalo theo thiết lập [cfg] không (chỉ những tin đang vào nhóm Telegram XECA). */
+/**
+ * Tin [n] có cần gửi vào nhóm Zalo theo thiết lập [cfg] không (chỉ những tin đang vào nhóm Telegram XECA).
+ * 'basic': chỉ yêu cầu mới / sửa và xác nhận của đối tác — tin dựng sẵn (nhắc, bảng kê, cảnh báo) không gửi.
+ */
 function wants(cfg, n, targets){
     if (!cfg.enabled || !cfg.group) return false;
     if (!n.zalo_kind && !(targets || []).includes('xeca')) return false;
+    if (cfg.events === 'basic') return basic.isBasic(n);
     return cfg.events === 'all' || isImportant(n);
 }
 
@@ -183,5 +199,5 @@ async function enqueueText(db, text, {kind, code, jobId} = {}){
     }
 }
 
-module.exports = {SETTINGS, BASIC_MONTHLY_QUOTA, IMPORTANT_ACTIONS, TEXT_KINDS, JOB_OPTS, isImportant, config, wants, vnDay, monthKey,
+module.exports = {SETTINGS, EVENTS, DEFAULT_EVENTS, eventsOf, BASIC_MONTHLY_QUOTA, IMPORTANT_ACTIONS, TEXT_KINDS, JOB_OPTS, isImportant, config, wants, vnDay, monthKey,
     record, usage, alertFor, send, enqueueText};

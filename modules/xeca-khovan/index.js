@@ -103,9 +103,9 @@ root.install = async function(db){
         {id: zalo.SETTINGS.GROUP, name: 'chat.id nhóm Zalo vận hành',
             description: 'Lấy bằng scripts/xk/zalo-bot-thu.js nhom sau khi nhắc tên bot trong nhóm (vd zgr-…)', _value: '-'},
         {id: zalo.SETTINGS.EVENTS, name: 'Loại tin gửi vào nhóm Zalo',
-            description: 'important (mặc định) = chỉ tin quan trọng (đơn mới, từ chối, huỷ, chênh lệch, hết hạn / hỏng, trả về kho, quá hạn, ' +
-                'chốt bảng kê, cảnh báo Quản trị); all = như nhóm Telegram',
-            _value: 'important'},
+            description: 'basic (mặc định) = yêu cầu mới / sửa từ BTCOM và xác nhận của đối tác, mẫu ngắn riêng; important = tin quan trọng ' +
+                'như Telegram; all = như nhóm Telegram. Chi tiết: SPEC-zalo-bot-nhom',
+            _value: zalo.DEFAULT_EVENTS},
         {id: 'xeca-khovan.zalo.provider', name: 'Service Provider bot Zalo', description: 'ID bản ghi System → Service Providers (class xeca-zalo-bot)',
             _value: 'xeca-zalo-bot'},
     ];

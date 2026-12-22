@@ -58,8 +58,8 @@ const bot = (extra = {}) => new ZaloBot(Object.assign({mode: 'bot', token: TOKEN
  * db giả: res_setting, kv_zalo_usage (đếm), kv_request / kv_hub (nội dung tin), Quản trị + sys_notification (cảnh báo),
  * Redis giả cho claimAlert, createJob ghi job.
  */
-function fakeDb({settings = {}, redis = true} = {}){
-    const db = {settings: Object.assign({}, settings), usage: {}, notices: [], jobs: [], kv: new Map()};
+function fakeDb({settings = {}, redis = true, data = null} = {}){
+    const db = {settings: Object.assign({}, settings), usage: {}, notices: [], jobs: [], kv: new Map(), data};
     db.app = {logger: silent};
     db.pool = {query: async (sql, params = []) => {
         if (/FROM res_setting WHERE id = \$1/.test(sql)){
@@ -76,6 +76,14 @@ function fakeDb({settings = {}, redis = true} = {}){
             return {rowCount: 1, rows: []};
         }
         if (/FROM kv_zalo_usage WHERE month/.test(sql)) return {rows: db.usage[params[0]] ? [db.usage[params[0]]] : []};
+        // Mẫu 'basic' (lib/zalo-basic.js): yêu cầu + kho, dòng hàng, mốc mới nhất của thao tác, dòng của mốc.
+        if (/FROM kv_request r LEFT JOIN kv_hub h/.test(sql)) return {rows: db.data ? [db.data.req] : []};
+        if (/FROM kv_request_line WHERE request/.test(sql)) return {rows: db.data ? db.data.lines : []};
+        if (/FROM kv_checkpoint WHERE request = \$1 AND action = \$2/.test(sql)){
+            db.cpAction = params[1];
+            return {rows: db.data && db.data.cp ? [db.data.cp] : []};
+        }
+        if (/FROM kv_checkpoint_line WHERE checkpoint/.test(sql)) return {rows: db.data ? db.data.cpLines || [] : []};
         if (/FROM kv_request r JOIN kv_hub h/.test(sql)) return {rows: [{name: 'Kho Nghi Lộc', partner: 'Sao Nghệ', telegram_chat: '-1002'}]};
         if (/FROM account a JOIN account_role/.test(sql)) return {rows: [{id: 7}]};
         if (/^INSERT INTO sys_notification/.test(sql.trim())){ db.notices.push(params[0]); return {rowCount: 1}; }
@@ -337,5 +345,141 @@ describe('Nhóm Zalo vận hành trong hàng đợi thông báo', () => {
         const db = fakeDb({settings: ON, redis: false});
         db.hasModel = () => false; // không có provider -> bỏ qua êm
         assert.deepEqual(await zalo.enqueueText(db, 'x', {kind: 'statement'}), {skipped: 'no_provider'});
+    });
+});
+
+describe("Chế độ 'basic' (mặc định): mẫu tin riêng, chỉ yêu cầu mới / sửa và xác nhận của đối tác", () => {
+    const BASIC = Object.assign({}, ON, {'xeca-khovan.zalo.ops_events': 'basic'});
+    // Đơn chặng 1: 2 mặt hàng, 3 dòng (2 dòng cùng mặt hàng A). Có tên / SĐT người nhận trong dữ liệu — không được lọt vào tin.
+    const L1 = [
+        {id: 'l1', product_code: 'A', qty: '10', weight: '25', unit_weight: '2.5', qty_box: '2', box_group: null},
+        {id: 'l2', product_code: 'A', qty: '4', weight: '10', unit_weight: '2.5', qty_box: '1', box_group: null},
+        {id: 'l3', product_code: 'B', qty: '6.5', weight: '13', unit_weight: '2', qty_box: '1.5', box_group: null},
+    ];
+    const REQ1 = {id: 'r1', code: 'KV1-261222-00001', leg: 1, pickup: {name: 'Kho tổng BTCOM', address: 'Hà Nội'},
+        drop_point: {name: 'Kho Sao Nghệ', address: 'Nghi Lộc', contact: 'Chị Lan 0911222333'}, requested_date: '2026-12-24',
+        total_weight: '48', hub_name: 'Kho Nghi Lộc', partner: 'Sao Nghệ', receiver_name: 'Nguyễn Văn A', receiver_phone: '0988777666'};
+    const REQ2 = Object.assign({}, REQ1, {code: 'KV2-261222-00002', leg: 2, pickup: {name: 'Kho Nghi Lộc'},
+        drop_point: {name: 'Bưu điện Nghi Lộc', address: 'Quán Hành, Nghi Lộc', contact: 'Chị Lan 0911222333'}});
+    // 08:15 23/12/2026 giờ Việt Nam
+    const AT = '2026-12-23T01:15:00.000Z';
+    const text = async (settings, data, n) => {
+        const db = fakeDb({settings: Object.assign({}, BASIC, settings), data});
+        const r = await notifier.notifyOne(db, 'zalo', n, bot());
+        return {r, db, sent: srv.sends().map(c => c.body.text)};
+    };
+    const noPII = t => { assert.doesNotMatch(t, /Lan|0911222333|Nguyễn Văn A|0988777666/); };
+
+    it('không đặt ops_events: mặc định basic', async () => {
+        assert.equal((await zalo.config(fakeDb({settings: {'xeca-khovan.zalo.enabled': 'true', 'xeca-khovan.zalo.ops_group': 'zgr-1'}}))).events, 'basic');
+        assert.equal(zalo.eventsOf('ALL'), 'all');
+        assert.equal(zalo.eventsOf('lạ'), 'basic');
+    });
+
+    it('yêu cầu mới chặng 1, có số kiện (bật số kiện)', async () => {
+        const {sent} = await text({'xeca-khovan.packs.enabled': 'true'}, {req: REQ1, lines: L1}, N({action: 'ingest', step: 2, to_status: 'waiting_confirm', actor: 'lilog'}));
+        assert.equal(sent[0], [
+            '[XECA] Yêu cầu mới từ BTCOM — KV1-261222-00001',
+            'Chặng 1: Kho tổng BTCOM → Kho Nghi Lộc',
+            'Số kiện: 4,5 · Khối lượng: 48 kg',
+            'Ngày cần đi: 24/12/2026',
+        ].join('\n'));
+        noPII(sent[0]);
+    });
+
+    it('yêu cầu mới chặng 1, không có số kiện: tổng số lượng · số mặt hàng', async () => {
+        // Tắt số kiện -> không dùng số kiện dù Lilog có.
+        const off = await text({}, {req: REQ1, lines: L1}, N({action: 'ingest', step: 2}));
+        assert.equal(off.sent[0].split('\n')[2], '20,5 đơn vị · 2 mặt hàng · Khối lượng: 48 kg');
+        // Bật nhưng một dòng Lilog chưa có số kiện -> cũng không dùng.
+        srv.reset();
+        const miss = await text({'xeca-khovan.packs.enabled': 'true'}, {req: REQ1, lines: [L1[0], Object.assign({}, L1[2], {qty_box: null})]},
+            N({action: 'ingest', step: 2}));
+        assert.equal(miss.sent[0].split('\n')[2], '16,5 đơn vị · 2 mặt hàng · Khối lượng: 48 kg');
+    });
+
+    it('yêu cầu mới chặng 2: kho trung chuyển → bưu điện (địa chỉ), không người nhận', async () => {
+        const lines = [{id: 'k1', product_code: 'A', qty: '3', weight: '7.5', qty_box: '1', box_group: 'g1'},
+            {id: 'k2', product_code: 'A', qty: '2', weight: '5', qty_box: '1', box_group: 'g1'}];
+        const {sent} = await text({'xeca-khovan.packs.enabled': 'true'}, {req: Object.assign({}, REQ2, {total_weight: '12.5'}), lines},
+            N({action: 'ingest', step: 14, code: REQ2.code}));
+        assert.equal(sent[0], [
+            '[XECA] Yêu cầu mới từ BTCOM — KV2-261222-00002',
+            'Chặng 2: Kho Nghi Lộc → Bưu điện Nghi Lộc (Quán Hành, Nghi Lộc)',
+            'Số kiện: 1 · Khối lượng: 12,5 kg',
+            'Ngày cần đi: 24/12/2026',
+        ].join('\n'), 'hai dòng lô cùng dòng phiếu: số kiện tính một lần');
+        noPII(sent[0]);
+    });
+
+    it('đơn BTCOM sửa rồi gửi lại: "Yêu cầu SỬA từ BTCOM"', async () => {
+        const {sent} = await text({}, {req: REQ1, lines: L1}, N({action: 'source_update', step: 1}));
+        assert.match(sent[0], /^\[XECA\] Yêu cầu SỬA từ BTCOM — KV1-261222-00001\nChặng 1: /);
+    });
+
+    it('b9 nhận hàng tại bến: một dòng, tên đối tác theo kho, giờ thao tác giờ Việt Nam', async () => {
+        const {sent, db} = await text({}, {req: REQ1, lines: L1, cp: {id: 'c9', at: AT, meta: {}}}, N({action: 'receive_handover', step: 9, diff: 1}));
+        assert.equal(sent[0], '[XECA] KV1-261222-00001 — Sao Nghệ ĐÃ NHẬN HÀNG tại bến · 08:15 23/12/2026');
+        assert.equal(db.cpAction, 'receive_handover');
+    });
+
+    it('b12 nhập kho: kg thực nhập; có thiếu / hỏng / hết hạn thì "· có chênh lệch"', async () => {
+        const cp = {id: 'c12', at: AT, meta: {}};
+        const cpLines = [{request_line: 'l1', qty: '10'}, {request_line: 'l2', qty: '3'}, {request_line: 'l3', qty: '0'}];
+        const ok = await text({}, {req: REQ1, lines: L1, cp, cpLines}, N({action: 'stock_in', step: 12, to_status: 'stocked'}));
+        assert.equal(ok.sent[0], '[XECA] KV1-261222-00001 — Sao Nghệ ĐÃ NHẬP KHO · 32,5 kg · 08:15 23/12/2026');
+        for (const extra of [{diff: 1}, {flags: {damaged: 1}}, {flags: {expired: 2}}]){
+            srv.reset();
+            const r = await text({}, {req: REQ1, lines: L1, cp, cpLines}, N(Object.assign({action: 'stock_in', step: 12}, extra)));
+            assert.equal(r.sent[0], '[XECA] KV1-261222-00001 — Sao Nghệ ĐÃ NHẬP KHO · 32,5 kg · 08:15 23/12/2026 · có chênh lệch');
+        }
+    });
+
+    it('b18 giao bưu điện: số kiện đếm (bật số kiện) hoặc số lượng', async () => {
+        const cpLines = [{request_line: 'k1', qty: '3'}, {request_line: 'k2', qty: '2'}];
+        const withPacks = await text({'xeca-khovan.packs.enabled': 'true'},
+            {req: REQ2, lines: [], cp: {id: 'c18', at: AT, meta: {packs: {received: 2}}}, cpLines}, N({action: 'deliver', step: 18, code: REQ2.code}));
+        assert.equal(withPacks.sent[0], '[XECA] KV2-261222-00002 — Sao Nghệ ĐÃ GIAO BƯU ĐIỆN Bưu điện Nghi Lộc · 2 kiện · 08:15 23/12/2026');
+        srv.reset();
+        const noPacks = await text({}, {req: REQ2, lines: [], cp: {id: 'c18', at: AT, meta: {packs: {received: 2}}}, cpLines},
+            N({action: 'deliver', step: 18}));
+        assert.equal(noPacks.sent[0], '[XECA] KV2-261222-00002 — Sao Nghệ ĐÃ GIAO BƯU ĐIỆN Bưu điện Nghi Lộc · 5 đơn vị · 08:15 23/12/2026');
+        noPII(noPacks.sent[0]);
+    });
+
+    it('việc không suôn sẻ: từ chối (lý do), giao không được (lý do), trả hàng về kho', async () => {
+        const data = {req: REQ2, lines: [], cp: {id: 'cx', at: AT, meta: {}}};
+        const cases = [
+            [N({action: 'reject', step: 15, to_status: 'rejected', reason: 'Kho đầy'}), '[XECA] KV2-261222-00002 — Sao Nghệ TỪ CHỐI yêu cầu · Lý do: Kho đầy · 08:15 23/12/2026'],
+            [N({action: 'delivery_failed', step: 18, reason: 'Bưu điện đóng cửa'}), '[XECA] KV2-261222-00002 — Sao Nghệ GIAO BƯU ĐIỆN KHÔNG ĐƯỢC · Lý do: Bưu điện đóng cửa · 08:15 23/12/2026'],
+            [N({action: 'return_to_warehouse', to_status: 'returned'}), '[XECA] KV2-261222-00002 — Sao Nghệ TRẢ HÀNG VỀ KHO · 08:15 23/12/2026'],
+            [N({action: 'reject', step: 3, to_status: 'rejected'}), '[XECA] KV2-261222-00002 — Sao Nghệ TỪ CHỐI yêu cầu · Lý do: (không ghi) · 08:15 23/12/2026'],
+        ];
+        for (const [n, want] of cases){
+            srv.reset();
+            assert.equal((await text({}, data, n)).sent[0], want, n.action);
+        }
+    });
+
+    it('ở basic không tin nào khác tới Zalo (đổi trạng thái khác, SLA, nhắc, bảng kê, cảnh báo Quản trị); Telegram không đổi', async () => {
+        const db = fakeDb({settings: BASIC, data: {req: REQ1, lines: L1, cp: {id: 'c', at: AT, meta: {}}}});
+        const others = ['confirm', 'schedule', 'assign_hn', 'accept_hn', 'pick_up', 'report_pickup_diff', 'pickup_shortage', 'pickup_empty',
+            'lilog_shipped', 'lilog_adjusted', 'lilog_shortage_declined', 'source_cancel', 'start_transit', 'print_px', 'ship', 'complete',
+            'archive', 'add_note', 'set_receiver', 'report_weight_diff', 'sla', 'outbox_dead'];
+        for (const action of others){
+            assert.deepEqual(await notifier.notifyOne(db, 'zalo', N({action, diff: 3, flags: {expired: 1}, sla: 'x', targets: ['xeca']}), bot()),
+                {skipped: 'filtered'}, action);
+        }
+        assert.equal(srv.calls.length, 0);
+        // Tin dựng sẵn: không xếp job Zalo.
+        for (const kind of ['escalate', 'ops_remind', 'statement', 'admin_alert']){
+            assert.deepEqual(await zalo.enqueueText(db, 'x', {kind}), {skipped: 'filtered'}, kind);
+        }
+        const tg = tgSpy();
+        assert.deepEqual(await notifier.alertAdmins(db, {key: 'k_basic', text: 'Cảnh báo'}, {provider: tg}), {web: 1, telegram: 1});
+        assert.equal(db.jobs.length, 0);
+        // Telegram: vẫn formatMessage như cũ.
+        await notifier.notifyOne(db, 'telegram', N({action: 'stock_in', step: 12}), tg);
+        assert.match(tg.msgs[1].message, /^\\\[XECA Kho vận\] KV1-9\nĐã nhập kho trung chuyển/, 'formatMessage, escape Markdown');
     });
 });

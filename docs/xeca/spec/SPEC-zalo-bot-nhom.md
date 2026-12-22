@@ -10,12 +10,12 @@
 
 ## 1. Phạm vi
 
-- Bật thiết lập thì tin đang vào **nhóm Telegram vận hành XECA** được gửi thêm vào **một** nhóm Zalo, cùng nội dung, dạng chữ thường (bỏ
-  định dạng Markdown của Telegram). Các tin này gồm:
-  - tin đổi trạng thái đơn có mục tiêu `xeca` trong `targetsFor`;
-  - nhắc và cảnh báo quá hạn;
-  - tin chốt bảng kê;
-  - cảnh báo Quản trị.
+- Bật thiết lập thì gửi thông báo vào **một** nhóm Zalo. Có ba chế độ (`xeca-khovan.zalo.ops_events`, mục 7):
+  - **`basic` (mặc định, anh Toàn chốt nội dung giai đoạn 1 ngày 22/12/2026):** chỉ hai loại tin, mẫu tin riêng, ngắn (mục 7a):
+    yêu cầu mới / sửa từ BTCOM, và xác nhận của đối tác kho trung chuyển.
+  - **`important`** và **`all`:** gửi thêm các tin đang vào **nhóm Telegram vận hành XECA**, cùng nội dung, dạng chữ thường (bỏ định
+    dạng Markdown của Telegram). Các tin này gồm tin đổi trạng thái đơn có mục tiêu `xeca` trong `targetsFor`, nhắc và cảnh báo quá hạn,
+    tin chốt bảng kê, cảnh báo Quản trị.
 - Nhóm Telegram của kho trung chuyển và nhóm Telegram của chủ hàng không có bản Zalo.
 - Telegram và thông báo đẩy giữ nguyên, không đổi.
 - **Chưa làm:** webhook (bot không trả lời tin trong nhóm), liên kết tài khoản Zalo của từng người, gửi tin riêng.
@@ -37,7 +37,7 @@ Theo bảng gói ở trang chủ https://bot.zaloplatforms.com/ (đọc 22/12/20
 - **Xem số tin còn lại:** Zalo không có hàm API nào trả về. XECA tự đếm số tin đã gửi (mục 9).
 - Hết hạn mức thì Zalo trả lỗi **429** "Quota exceeded — Vượt quá hạn mức tin nhắn hàng tháng của Bot".
 
-Vì gói Basic chỉ khoảng 100 tin mỗi ngày, mặc định chỉ gửi **tin quan trọng** (mục 7).
+Vì gói Basic chỉ khoảng 100 tin mỗi ngày, mặc định là chế độ **`basic`**, ít tin nhất (mục 7).
 
 ## 3. Tạo bot
 
@@ -115,22 +115,62 @@ Các thiết lập (`res_setting`, cũng sửa được ở System → Settings)
 |---|---|---|
 | `xeca-khovan.zalo.enabled` | `false` | `true` thì gửi thêm vào nhóm Zalo |
 | `xeca-khovan.zalo.ops_group` | `-` | chat.id nhóm Zalo (`zgr-…`) |
-| `xeca-khovan.zalo.ops_events` | `important` | `important`: chỉ tin quan trọng · `all`: như nhóm Telegram vận hành |
+| `xeca-khovan.zalo.ops_events` | `basic` | `basic`: hai loại tin, mẫu riêng (mục 7a) · `important`: tin quan trọng, nội dung như Telegram · `all`: như nhóm Telegram vận hành |
 | `xeca-khovan.zalo.provider` | `xeca-zalo-bot` | bản ghi Service Provider |
 
-**Tin quan trọng** (`important`, quyết định 22/12/2026):
+**Tin nào tới nhóm Zalo** theo ba chế độ (✓ = gửi; "mẫu riêng" = mục 7a; "như Telegram" = nội dung tin Telegram, bỏ Markdown):
 
-| Loại | Tin |
+| Tin (thao tác) | `basic` (mặc định) | `important` | `all` |
+|---|---|---|---|
+| Yêu cầu mới từ BTCOM — `ingest` (b2 chặng 1, b14 chặng 2) | ✓ mẫu riêng | ✓ như Telegram | ✓ như Telegram |
+| Yêu cầu SỬA từ BTCOM — `source_update` | ✓ mẫu riêng | — | ✓ |
+| Đối tác nhận hàng tại bến — `receive_handover` (b9) | ✓ mẫu riêng | chỉ khi có chênh lệch | ✓ |
+| Đối tác nhập kho — `stock_in` (b12) | ✓ mẫu riêng | chỉ khi có chênh lệch / hỏng / hết hạn | ✓ |
+| Đối tác giao bưu điện — `deliver` (b18) | ✓ mẫu riêng | chỉ khi có chênh lệch | ✓ |
+| Đối tác từ chối — `reject` (b3 / b15) | ✓ mẫu riêng | ✓ | ✓ |
+| Giao bưu điện không được — `delivery_failed` | ✓ mẫu riêng | — | ✓ |
+| Trả hàng về kho — `return_to_warehouse` | ✓ mẫu riêng | ✓ | ✓ |
+| Huỷ đơn — `source_cancel`, `pickup_empty`, trạng thái `cancelled` | — | ✓ | ✓ |
+| Chênh lệch / báo thiếu khác — `report_pickup_diff`, `pickup_shortage`, `lilog_shortage_declined`, `lilog_adjusted`, `report_weight_diff` | — | ✓ | ✓ |
+| Các bước khác có nhóm XECA (xác nhận, chốt lịch, phân công, nhận hàng kho tổng, xuất kho, in phiếu, hoàn tất…) | — | — | ✓ |
+| Nhắc và cảnh báo quá hạn — cảnh báo SLA có nhóm XECA; nhắc tài xế chưa xem sau 15 phút; nhắc vận hành chưa đọc sau 5 phút | — | ✓ | ✓ |
+| Chốt bảng kê | — | ✓ | ✓ |
+| Cảnh báo Quản trị — `alertAdmins`; gửi Lilog thất bại phải xử lý tay (`outbox_dead`) | — | ✓ | ✓ |
+| Tin chỉ cho nhóm kho / nhóm chủ hàng (không có nhóm XECA), vd nhắc xác nhận 2 giờ | — | — | — |
+
+Ở cả ba chế độ: cảnh báo về chính bot Zalo (hết hạn mức 429, mã bot sai 401) chỉ vào chuông web và nhóm Telegram, không vào nhóm Zalo.
+
+### 7a. Mẫu tin chế độ `basic`
+
+Mẫu riêng (`lib/zalo-basic.js`), không dùng `formatMessage` của Telegram. Chỉ tên và địa chỉ của tổ chức (kho, bưu điện). **Không** đưa
+họ tên, số điện thoại người nhận (kể cả khi `drop_point.contact` hay `receiver_*` có dữ liệu). Giờ là giờ thao tác theo giờ Việt Nam: giờ
+máy của người thao tác; nếu đồng hồ máy lệch (`clock_flag`) thì lấy giờ máy chủ. Tên đối tác lấy theo kho trung chuyển (`kv_hub.partner`).
+
+**1. Yêu cầu mới / sửa từ BTCOM** (khi XECA nhận đơn từ Lilog):
+
+```
+[XECA] Yêu cầu mới từ BTCOM — KV1-261222-00001          (đơn BTCOM sửa rồi gửi lại: "Yêu cầu SỬA từ BTCOM")
+Chặng 1: Kho tổng BTCOM → Kho Nghi Lộc                  (chặng 2: Kho Nghi Lộc → Bưu điện Nghi Lộc (Quán Hành, Nghi Lộc))
+Số kiện: 4,5 · Khối lượng: 48 kg
+Ngày cần đi: 24/12/2026
+```
+
+- Chặng 1: `<tên kho lấy hàng (pickup.name)> → <tên kho trung chuyển>`. Chặng 2: `<tên kho trung chuyển> → <tên bưu điện>
+  (<địa chỉ bưu điện>)`.
+- Dòng số kiện dùng số kiện Lilog (mỗi dòng phiếu tính một lần), chỉ khi bật số kiện (`xeca-khovan.packs.enabled`) **và** mọi dòng đều
+  có số. Nếu không: `20,5 đơn vị · 2 mặt hàng · Khối lượng: 48 kg` (tổng số lượng, số mã hàng khác nhau).
+- Khối lượng: `total_weight` của yêu cầu. Ngày cần đi: `requested_date`.
+
+**2. Xác nhận của đối tác kho trung chuyển** (một dòng):
+
+| Bước | Mẫu |
 |---|---|
-| Đơn mới | `ingest`: đơn mới từ BTCOM (b2 / b14) |
-| Đối tác từ chối | `reject`, trạng thái `rejected` |
-| Huỷ đơn | `source_cancel`, `pickup_empty`, trạng thái `cancelled` |
-| Chênh lệch / báo thiếu | có dòng chênh lệch (`diff > 0`), `report_pickup_diff`, `pickup_shortage`, `lilog_shortage_declined`, `lilog_adjusted`, `report_weight_diff` |
-| Hàng hết hạn / hỏng | cờ `expired` hoặc `damaged` |
-| Trả về kho | `return_to_warehouse`, trạng thái `returned` |
-| Nhắc và cảnh báo quá hạn | cảnh báo SLA (`sla`) có nhóm XECA; nhắc tài xế chưa xem việc sau 15 phút; nhắc vận hành chưa đọc sau 5 phút |
-| Chốt bảng kê | tin chốt bảng kê |
-| Cảnh báo Quản trị | `alertAdmins` (vd máy chủ thiếu phông chữ); gửi Lilog thất bại phải xử lý tay (`outbox_dead`) |
+| b9 nhận hàng tại bến | `[XECA] <mã> — <đối tác> ĐÃ NHẬN HÀNG tại bến · 08:15 23/12/2026` |
+| b12 nhập kho | `[XECA] <mã> — <đối tác> ĐÃ NHẬP KHO · 32,5 kg · 08:15 23/12/2026` — có dòng thiếu / hỏng / hết hạn thì thêm ` · có chênh lệch`. Kg thực nhập = Σ(số thực nhập × kg/đơn vị), cách tính như lượt phí nhập kho (dòng hỏng / hết hạn là 0) |
+| b18 giao bưu điện | `[XECA] <mã> — <đối tác> ĐÃ GIAO BƯU ĐIỆN <tên bưu điện> · 2 kiện · 08:15 23/12/2026` — số kiện đếm ở b18 khi bật số kiện, không thì tổng số lượng giao (`5 đơn vị`) |
+| Từ chối (b3 / b15) | `[XECA] <mã> — <đối tác> TỪ CHỐI yêu cầu · Lý do: <lý do> · <giờ>` |
+| Giao bưu điện không được | `[XECA] <mã> — <đối tác> GIAO BƯU ĐIỆN KHÔNG ĐƯỢC · Lý do: <lý do> · <giờ>` |
+| Trả hàng về kho | `[XECA] <mã> — <đối tác> TRẢ HÀNG VỀ KHO · <giờ>` |
 
 Tắt nhóm Zalo: bỏ dấu "Gửi thông báo vào nhóm Zalo" rồi Lưu, hoặc đặt `xeca-khovan.zalo.enabled = false`. Không cần khởi động lại.
 
@@ -143,7 +183,8 @@ Tắt nhóm Zalo: bỏ dấu "Gửi thông báo vào nhóm Zalo" rồi Lưu, ho�
 - **Lỗi Zalo không làm gửi lặp Telegram:** Bull chỉ gửi lại job Zalo.
 - **Tin dài:** tin quá 2000 ký tự được tách thành nhiều tin, mỗi tin có tiền tố `(i/n)`. Chỗ cắt ưu tiên ở xuống dòng, rồi đến khoảng trắng.
 - **Giới hạn tốc độ:** mỗi tiến trình gửi cách nhau ít nhất `min_interval_ms` (mặc định 1 giây). Tài liệu Zalo không nêu giới hạn tốc độ.
-- **Định dạng:** không gửi `parse_mode`. Nội dung giống tin Telegram nhưng không có ký tự thoát Markdown (vd `nv_kho`, không phải `nv\_kho`).
+- **Định dạng:** không gửi `parse_mode`. Chế độ `basic` dùng mẫu riêng (mục 7a); `important` / `all` dùng nội dung tin Telegram nhưng
+  không có ký tự thoát Markdown (vd `nv_kho`, không phải `nv\_kho`).
 
 Xử lý từng mã lỗi (quyết định 22/12/2026):
 
@@ -212,7 +253,8 @@ Theo trang https://bot.zaloplatforms.com/docs/authorize/, mã bot **không hết
 | Tệp | Nội dung |
 |---|---|
 | `modules/xeca-khovan/providers/zalo-bot.js` | Bộ gửi `xeca-zalo-bot`: gọi Bot API, tách tin, phân loại lỗi, gửi lại, giới hạn tốc độ, che mã bot trong lỗi |
-| `modules/xeca-khovan/lib/zalo.js` | Thiết lập, lọc tin quan trọng, gửi, đếm theo tháng, cảnh báo 429 / 401, xếp job cho tin gửi thẳng |
+| `modules/xeca-khovan/lib/zalo.js` | Thiết lập, lọc tin theo chế độ, gửi, đếm theo tháng, cảnh báo 429 / 401, xếp job cho tin gửi thẳng |
+| `modules/xeca-khovan/lib/zalo-basic.js` | Mẫu tin chế độ `basic` |
 | `modules/xeca-khovan/lib/notifier.js` | Kênh `zalo`; tin chốt bảng kê và `alertAdmins` xếp job Zalo; `claimAlert` nhận chu kỳ riêng |
 | `modules/xeca-khovan/lib/queues.js` | `NOTIFY_ADAPTERS` thêm `zalo` (chỉ xếp khi đã bật) |
 | `modules/xeca-khovan/lib/reminders.js` | Nhắc 15 phút và nhắc vận hành chưa đọc xếp job Zalo |
@@ -220,13 +262,15 @@ Theo trang https://bot.zaloplatforms.com/docs/authorize/, mã bot **không hết
 | `modules/xeca-khovan/views/settings.pug` | Khung "Nhóm Zalo vận hành" |
 | `modules/xeca-khovan/index.js` | Thiết lập, bản ghi provider mặc định, đăng ký provider và model |
 | `scripts/xk/zalo-bot-thu.js` | Script kiểm khả thi `me` / `nhom` / `gui` |
-| `modules/xeca-khovan/test/test_zalo.js` | 33 kiểm thử với máy chủ Zalo giả (không gọi Zalo thật) |
+| `modules/xeca-khovan/test/test_zalo.js` | 43 kiểm thử với máy chủ Zalo giả (không gọi Zalo thật) |
 
 ## 14. Kiểm thử
 
 `node --test modules/xeca-khovan/test/test_zalo.js` dùng một máy chủ HTTP cục bộ đóng vai Zalo. Các trường hợp:
 - tắt thiết lập thì không xếp job và không gửi;
 - bật thì `zalo` là job riêng;
+- mặc định `basic`; từng mẫu `basic` (yêu cầu mới chặng 1 có / không có số kiện, chặng 2, đơn sửa, b9, b12 có / không chênh lệch, b18 có /
+  không số kiện, từ chối, giao không được, trả về kho), không lộ tên / số điện thoại người nhận; ở `basic` không tin nào khác tới Zalo;
 - lọc theo `important` / `all`; chỉ gửi tin có mục tiêu nhóm XECA;
 - nội dung giống Telegram nhưng không có ký tự thoát Markdown;
 - tách tin dài (mỗi tin ≤ 2000 ký tự, đánh số, không mất chữ);
@@ -237,7 +281,7 @@ Theo trang https://bot.zaloplatforms.com/docs/authorize/, mã bot **không hết
 - đếm tin theo tháng; 429 cảnh báo một lần mỗi ngày và không vào nhóm Zalo; 401 cảnh báo mã bot;
 - cảnh báo Quản trị và nhắc 15 phút xếp job Zalo riêng với `jobId` cố định.
 
-Toàn bộ bộ kiểm thử module trên máy phát triển ngày 22/12/2026: 427 kiểm thử, đạt 419. 6 kiểm thử lỗi do môi trường (bộ in Aspose không
+Toàn bộ bộ kiểm thử module trên máy phát triển ngày 22/12/2026: 437 kiểm thử, đạt 429. 6 kiểm thử lỗi do môi trường (bộ in Aspose không
 chạy trên máy Mac, thiếu `config/dev.js`); các kiểm thử này cũng lỗi y như vậy trước khi sửa.
 
 Chưa thử trên lab: bật thiết lập với bot thật và nhóm thử, rồi làm một đơn chặng 1 đi qua các bước có tin quan trọng.

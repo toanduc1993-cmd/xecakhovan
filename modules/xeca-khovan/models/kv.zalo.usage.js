@@ -60,7 +60,7 @@ class KvZaloUsage extends Model {
         if (group && !/^[A-Za-z0-9_-]{5,64}$/.test(group)){
             throw new KvError(CODES.VALIDATION, 'chat.id nhóm Zalo chỉ gồm chữ, số, dấu - và _ (vd zgr-…), lấy bằng scripts/xk/zalo-bot-thu.js nhom');
         }
-        const events = input.ops_events === 'all' ? 'all' : 'important';
+        const events = zalo.eventsOf(input.ops_events);
         const enabled = input.enabled === true || input.enabled === 'true';
         if (enabled && !group) throw new KvError(CODES.VALIDATION, 'Nhập chat.id nhóm Zalo trước khi bật');
         const before = await zalo.config(this.db);
