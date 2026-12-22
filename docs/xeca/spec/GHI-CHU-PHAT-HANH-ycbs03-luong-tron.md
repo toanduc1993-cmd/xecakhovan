@@ -1,16 +1,23 @@
 # Ghi chú phát hành — bản sửa "luồng đúng tròn" chặng 1
 
-**Ngày soạn:** 22/12/2026 · **Trạng thái:** anh Toàn duyệt 22/12/2026; đã đẩy ba nhánh và gắn **nhãn thử**; **chưa triển khai**, chưa gắn nhãn chính thức.
+**Ngày soạn:** 22/12/2026 · **Trạng thái:** anh Toàn duyệt 22/12/2026; lab thử `rc.1` đạt bốn ca ngày 22/12 (mục 8a); đã gắn **nhãn thử `rc.2`**; **chưa triển khai chính thức**, chưa gắn nhãn chính thức — chờ lab lên `rc.2` và thử lại nhanh ca 2.
 **Người quyết định thiết kế:** anh Toàn (phụ trách sản phẩm XECA), chốt ngày 22/12/2026.
 **Hạn:** lên chính thức **trước 31/12/2026**.
 
 | Thành phần | Nhánh | Tách từ | **Nhãn thử (lấy nhãn này lên lab)** | Nhãn chính thức (chưa gắn) |
 |---|---|---|---|---|
-| XECA Kho vận (kho `xecakhovan`) | `sua-loi/ycbs03-luong-tron` | nhãn `ycbs03` | **`ycbs03.1-rc.1`** | `ycbs03.1` |
-| Gói tích hợp Lilog (kho `integ-XECA`) | `sua-loi/2.1.2` | nhãn `v2.1.0` | **`v2.1.2-rc.1`** | `v2.1.2` |
+| XECA Kho vận (kho `xecakhovan`) | `sua-loi/ycbs03-luong-tron` | nhãn `ycbs03` | **`ycbs03.1-rc.2`** (commit `301e7382`; `rc.1` đã thử lab 22/12) | `ycbs03.1` |
+| Gói tích hợp Lilog (kho `integ-XECA`) | `sua-loi/2.1.2` | nhãn `v2.1.0` | **`v2.1.2-rc.2`** (`rc.1` đã thử lab 22/12) | `v2.1.2` |
 | Ứng dụng tài xế (kho `App-drive`) | `sua-loi/1.1.2` | nhãn `v1.1.1` | **`v1.1.2-rc.1`** (1.1.2, số dựng 9) | `v1.1.2` |
 
-Nhãn chính thức gắn trên đúng commit của nhãn thử sau khi lab thử đạt và anh Toàn duyệt.
+Nhãn chính thức gắn trên đúng commit của nhãn thử `rc.2` sau khi lab thử đạt và anh Toàn duyệt.
+
+**`rc.2` khác `rc.1`:** (1) theo nhận xét của anh Quân, ba chỗ bắt lỗi rồi bỏ qua im lặng nay ghi nhật ký mức lỗi — gói lúc ghi
+`xeca_link.request_lines` và lúc gửi thông báo cảnh báo báo xuất kho (kèm mã vận đơn, mã yêu cầu XECA); XECA lúc không hoàn về được điểm
+lưu sau khi cấp tờ khai lỗi (kèm mã yêu cầu, mã đơn). (2) Riêng gói: chữ trên màn "Vận đơn gửi XECA" — dòng nhắc dưới nút "Xuất kho XECA"
+ghi "Xuất được từ khi đối tác xác nhận. Xuất bằng chức năng xuất kho thường thì hệ thống tự báo XECA khi phiếu xuất đủ."; phiếu đã xuất một
+phần bằng chức năng thường ghi "Đã xuất một phần (x/y dòng) — xuất đủ thì tự báo XECA" thay cho "Chưa xuất". Không đổi hành vi nào khác,
+không có migration mới. Tài liệu này được cập nhật sau commit của nhãn `ycbs03.1-rc.2` (nhãn nằm trên commit mã, tài liệu nằm trên nhánh).
 
 Đặc tả đầy đủ: [SPEC-ycbs03-luong-tron-chang-1.md](SPEC-ycbs03-luong-tron-chang-1.md).
 
@@ -81,7 +88,23 @@ nào (đơn đang từ "Đối tác đã xác nhận" tới "Tài xế XECA đã
 - **1.1.0 và 1.1.1** (đang dùng): máy chủ mới nhận bình thường. Ứng dụng cũ vẫn tự đòi một ảnh ở ô **"Ảnh tờ khai đã ký"** trước khi cho
   bấm xác nhận — tài xế **chụp một ảnh bất kỳ của lô hàng vào ô đó** là đi tiếp được, không cần tờ khai giấy.
 
+### Việc ghi nhận cho ứng dụng 1.1.2 / đợt sau (thấy khi thử lab 22/12 với ứng dụng 1.1.1; không chặn bản này)
+
+1. Màn chi tiết đơn **không tự tải lại** sau khi kho báo xuất: màn đang mở vẫn ghi "Chưa có tờ khai — chờ thủ kho in trên Lilog" và một dòng
+   số yêu cầu; phải ra danh sách kéo tải lại mới thấy tờ khai và số theo lô.
+2. Gợi ý "Chuyển sang <tài xế XECA> để **Xác nhận biên bản chênh lệch** tại bến" hiện cả khi không có chênh lệch (máy chủ liệt kê thao tác
+   theo trạng thái đơn, không theo việc có biên bản hay không).
+3. **Dải nhắc việc** cuối màn hình che nút chụp ảnh và ô mã bàn giao (phải cuộn mới chạm được), và vẫn nhắc việc của một đơn đã qua bước đó.
+4. Tin **"tài xế XECA nhận việc"** không về Lilog khi thiết lập `xeca-khovan.lilog.driver_events` tắt (mặc định tắt): vận đơn trên Lilog
+   vẫn ghi "đã xác nhận", ô giờ tài xế nhận việc trống. Với bản này không ảnh hưởng luồng (báo xuất kho không còn chờ tài xế nhận việc);
+   cần quyết định bật thiết lập hay bỏ dòng hiển thị đó.
+
 ## 6. Xử lý ba đơn đang kẹt
+
+> **Lưu ý: gói KHÔNG tự gửi báo xuất kho cho ba đơn này.** Việc tự gửi chỉ áp dụng cho phiếu **chưa có lần báo nào**; ba đơn kẹt đã có một
+> lần báo (sai, bị XECA từ chối) được lưu trên vận đơn, nên sau khi lên bản mới **thủ kho phải bấm "Gửi lại báo xuất kho"** cho từng đơn.
+> **Làm một đơn trước** (đề nghị KV1-261215-00038): bấm gửi lại, kiểm trên web XECA thấy đúng số theo từng lô như bước 2 dưới đây và có số
+> tờ khai điện tử, **rồi mới làm hai đơn còn lại**. Số sai thì dừng, không bấm tiếp, báo đội kỹ thuật.
 
 Làm **sau khi** cả XECA và gói 2.1.2 đã lên chính thức và migration đã chạy. Ba đơn: KV1-261215-00038, KV1-261215-00039, KV1-261217-00043.
 
@@ -143,6 +166,32 @@ Ghi nhận thêm (có từ trước, không do bản này): sau bước 9 không
 chênh lệch tại bến" vì máy chủ liệt kê thao tác đó theo trạng thái đơn chứ không theo việc có biên bản hay không. Không chặn gì; nên sửa ở đợt sau.
 
 **Chưa kiểm được:** ứng dụng trên điện thoại thật (mới thử trên máy ảo). Khối lượng 979,6 kg và 1.018 kg trong kiểm thử dùng khối lượng đơn vị **giả định** khớp tổng; đơn 00043 dùng số giả định.
+
+## 8a. Kết quả thử trên lab (22/12/2026)
+
+Lab chạy XECA `ycbs03.1-rc.1`, gói `v2.1.2-rc.1`, migration đã chạy; ứng dụng tài xế **1.1.1 (số dựng 8)** trên máy ảo Android; mặt hàng
+STB3 hai lô (2433, 3803); kho trung chuyển Xeca Sao Nghệ. Thiết lập lab: `auto_ship_report` bật, `require_driver_accepted` tắt.
+
+| Ca | Mã đơn (vận đơn / phiếu) | Kết quả | Điều đã thấy |
+|---|---|---|---|
+| 1 — tái hiện sự cố | KV1-261222-00051 (TO.2612.0082 / TRF.2612.0028), 5 chai | Đạt | Xuất kho thường hai đợt (lô 3803: 3, lô 2433: 2), nhập tay vào kho trung chuyển, rồi đối tác xác nhận: gói tự gửi báo xuất kho cùng giây, XECA nhận, cấp tờ khai điện tử TK-KV1-261222-00051, đúng lô 2433: 2 và lô 3803: 3. Ứng dụng 1.1.1 đi bước 7 → 11; bước 12 trên web. Lilog không nhập lại: tồn kho trung chuyển trước 7, sau 7. Dòng cước 6 kg |
+| 2 — xuất trước khi tài xế nhận việc | KV1-261222-00052 (TO.2612.0083 / TRF.2612.0029), 4 chai | Đạt | Xuất 1 / 4: sau 45 giây chưa có báo. Xuất nốt 3: 2 giây sau có lần báo 1, XECA nhận khi đơn còn "Sao Nghệ đã xác nhận", cấp tờ khai. Đi bước 4 → 12; Lilog nhập đúng một lần, tồn 7 → 11. Dòng cước 4,8 kg |
+| 3 — luồng chuẩn, nhiều lô | KV1-261222-00053 (TO.2612.0084 / TRF.2612.0030), 433 chai | Đạt | Tài xế XECA nhận việc rồi bấm "Xuất kho XECA": lô 2433: 431, lô 3803: 2 (phiếu tách dòng). Bước 7 → 12: nhập đủ cả hai lô (tồn 11 → 444), không báo thiếu. Dòng cước 519,6 kg |
+| 4 — tờ khai không in | cả ba đơn | Đạt | Ca 1, ca 2 không in lần nào vẫn đi hết bước 7 → 12. Ca 3 bấm "In tờ khai" một lần: số tờ khai vẫn TK-KV1-261222-00053, lần sửa 0 |
+
+Cả ba phiếu "Hoàn thành", ba vận đơn "Đã nhập kho Sao Nghệ", không có lỗi, không ghi thiếu hàng. Ứng dụng 1.1.1 không bị chặn ở bước nào
+(bước 7 chụp một ảnh vào ô "Ảnh tờ khai đã ký").
+
+Chưa làm đúng đề bài: ca 1 không bấm "Gửi lại báo xuất kho" vì hàng vận đơn không hiện nút (nút chỉ hiện khi XECA chưa nhận lần báo) — lần
+báo do hệ thống tự gửi. Đường "Gửi lại báo xuất kho" đã thử trên bản thử cặp (kịch bản 1, mục 8), chưa thử trên lab.
+
+Ghi nhận trên lab, không tính lỗi mới: nút "Chốt chênh lệch" hiện trên đơn vừa xác nhận và đơn đã nhập kho; "Xuất kho XECA" hỏi lại bằng hộp
+thoại của trình duyệt (cả hai thuộc nhóm sửa lỗi lab 03/12 của 2.1.1, không có trong 2.1.2). Dòng nhắc "Bấm khi tài xế XECA đã nhận việc" và
+chữ "Chưa xuất" trên phiếu xuất một phần: đã sửa ở `v2.1.2-rc.2`. Các điểm của ứng dụng: xem mục 5.
+
+**`rc.2` chưa thử trên lab.** Kiểm thử trên máy với `rc.2`: gói 319 ca — 317 đạt, 0 trượt, 2 bỏ qua có sẵn; XECA đơn vị 398 ca — 397 đạt,
+0 trượt, 1 bỏ qua có sẵn; XECA tích hợp chạy tuần tự 77 ca đạt (chạy song song thì nhóm đối soát tháng lúc đạt lúc trượt do dùng chung cơ sở
+dữ liệu thử — chưa truy nguyên nhân, không liên quan phần sửa). Trước khi gắn nhãn chính thức: lab lên `rc.2`, thử lại nhanh ca 2.
 
 ## 9. Kiểm thử cũ đã phải sửa
 

@@ -1,6 +1,6 @@
 # Đặc tả — "luồng đúng tròn" chặng 1 (bước 6 – bước 12)
 
-**Ngày:** 22/12/2026 · **Quyết định thiết kế:** anh Toàn, 22/12/2026 · **Nhãn thử:** `ycbs03.1-rc.1` (XECA), `v2.1.2-rc.1` (gói), `v1.1.2-rc.1` (ứng dụng) · **Triển khai:** [GHI-CHU-PHAT-HANH-ycbs03-luong-tron.md](GHI-CHU-PHAT-HANH-ycbs03-luong-tron.md)
+**Ngày:** 22/12/2026 · **Quyết định thiết kế:** anh Toàn, 22/12/2026 · **Nhãn thử:** `ycbs03.1-rc.2` (XECA), `v2.1.2-rc.2` (gói), `v1.1.2-rc.1` (ứng dụng) · **Triển khai:** [GHI-CHU-PHAT-HANH-ycbs03-luong-tron.md](GHI-CHU-PHAT-HANH-ycbs03-luong-tron.md)
 
 Tài liệu này **thay thế** các đoạn sau ở những chỗ nói khác: SPEC-ycbs01-giai-doan-1.md §5.3 (bước 7: in tờ khai, ảnh tờ khai đã ký),
 SPEC-ycbs03-goi-H-van-don-cho-xac-nhan.md bước 4.3 (XECA chỉ nhận báo xuất kho ở bước 6), SPEC-ycbs03-goi-J-bao-thieu-buoc-7.md (thủ kho
