@@ -53,13 +53,11 @@ describe('Quy tắc nhắc và cảnh báo (YCBS-01 §9.3)', () => {
         assert.deepEqual(rules(req, '2026-10-01T12:00:00+07:00'), ['assign_remind', 'assign_alert']);
     });
 
-    it('should alert XECA and BTCOM 15 minutes after the shipped report when no tờ khai is printed (b7)', () => {
+    // Bản "luồng đúng tròn" (22/12/2026): tờ khai điện tử cấp ngay khi nhận báo xuất kho, in là tuỳ chọn — bỏ nhắc "chưa in tờ khai 15 phút".
+    it('should NOT remind about an unprinted tờ khai any more (b7)', () => {
         const req = {leg: 1, status: 'hn_accepted', shipped_at: '2026-10-01T08:00:00+07:00', shipped_report_no: 1, has_tokhai: false, meta: {}};
-        assert.deepEqual(rules(req, '2026-10-01T08:14:00+07:00'), []);
-        const [d] = sla.evaluate(req, new Date('2026-10-01T08:15:00+07:00'));
-        assert.equal(d.rule, 'tokhai_15m');
-        assert.deepEqual(d.targets, ['xeca', 'btcom']);
-        assert.deepEqual(rules(Object.assign({}, req, {has_tokhai: true}), '2026-10-01T09:00:00+07:00'), []);
+        assert.deepEqual(rules(req, '2026-10-01T08:15:00+07:00'), []);
+        assert.deepEqual(rules(req, '2026-10-01T12:00:00+07:00'), []);
     });
 
     it('should alert 30 minutes past the pickup appointment (b8) and after 18 continuous hours in transit (b10)', () => {
