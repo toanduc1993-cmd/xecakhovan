@@ -1,12 +1,12 @@
 # Ghi chú phát hành — nhóm Zalo vận hành (ycbs03.2)
 
-**Ngày soạn:** 22/12/2026 · **Trạng thái:** xong mã, chưa đẩy, **chưa gắn nhãn** — chờ anh Toàn duyệt để đẩy nhánh và gắn nhãn thử `ycbs03.2-rc.1`.
+**Ngày soạn:** 22/12/2026 · **Trạng thái:** đã gắn nhãn chính thức `ycbs03.2` (24/12/2026). Mã giống hệt nhãn thử `ycbs03.2-rc.1` (922321d5), chỉ khác tài liệu. Thử trên lab 24/12/2026 đạt (mục 8): 12 tin tới nhóm "Test bot zalo", anh Toàn xác nhận nội dung đúng; lab để ở trạng thái tắt.
 **Người quyết định:** anh Toàn (phụ trách sản phẩm XECA).
 Đặc tả đầy đủ: [SPEC-zalo-bot-nhom.md](SPEC-zalo-bot-nhom.md).
 
 | Thành phần | Nhánh | Đặt trên | Nhãn thử (lấy nhãn này lên lab) | Nhãn chính thức |
 |---|---|---|---|---|
-| XECA Kho vận (kho `xecakhovan`) | `tinh-nang/zalo-bot` | nhãn chính thức `ycbs03.1` | `ycbs03.2-rc.1` (chưa gắn) | `ycbs03.2` (chưa gắn) |
+| XECA Kho vận (kho `xecakhovan`) | `tinh-nang/zalo-bot` | nhãn chính thức `ycbs03.1` | `ycbs03.2-rc.1` (gắn 22/12/2026, 922321d5) | `ycbs03.2` (gắn 24/12/2026) |
 | Gói tích hợp Lilog (kho `integ-XECA`) | — | — | **không đổi**, giữ `v2.1.2` | — |
 | Ứng dụng tài xế (kho `App-drive`) | — | — | **không đổi**, giữ `v1.1.2` | — |
 
