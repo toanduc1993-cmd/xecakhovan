@@ -279,7 +279,7 @@ function jsonCall(method){
  * Trả kèm error.details như jsonCall.
  */
 const WEB_CALLS = {
-    'kv.request': ['exchanges', 'stock'],
+    'kv.request': ['exchanges', 'stock', 'set_driver_phone'],
     'kv.document': ['list'],
     'kv.tariff': ['list', 'save'],
     'kv.statement': ['list', 'summary', 'lines', 'close', 'confirm', 'feedback', 'adjust'],

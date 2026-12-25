@@ -210,23 +210,21 @@ block main
         .kt-portlet__body
           .form-group(v-if="needs('sn_driver')")
             label Tài xế xác nhận ({{(hub && hub.partner) || 'đối tác'}})
-            select.form-control(v-model.number="form.input.sn_driver")
+            select.form-control(v-model.number="form.input.sn_driver", @change="form.phone_input = ''")
               option(v-for="d in drivers3pl", :value="d.id") {{d.name}}
             small.kt-font-muted(v-if="!drivers3pl.length") Chưa có tài xế đối tác của kho trung chuyển này (gán ở màn Kho trung chuyển → Người thuộc kho)
-          //- Người nhận tại bến (b3) — nhập khi xác nhận hoặc sửa sau
-          div(v-if="needs('receiver')")
-            .form-group
-              label Người nhận tại bến — họ tên
-              input.form-control(v-model="form.input.receiver.name")
-            .form-group
-              label Số điện thoại
-              input.form-control(v-model="form.input.receiver.phone")
-            .form-group
-              label Giờ hẹn
-              input.form-control(type="datetime-local", v-model="form.receiver_time_local")
-            .form-group
-              label Ghi chú
-              input.form-control(v-model="form.input.receiver.note")
+          //- ycbs03.4: người nhận tại bến = tài xế vừa chọn (hồ sơ), chỉ đọc. Chưa có số thì khai một lần ngay tại đây.
+          div(v-if="needs('sn_driver') && chosenDriver")
+            p#receiver-line(v-if="chosenPhone")
+              b.mr-1 Người nhận tại bến:
+              | {{chosenDriver.name}} · {{chosenPhone}}
+            .form-group#driver-phone(v-else)
+              label Số điện thoại tài xế (chỉ khai một lần)
+              .input-group
+                input.form-control(v-model="form.phone_input", inputmode="tel", placeholder="Ví dụ 0912 345 678")
+                .input-group-append
+                  button.btn.btn-outline-brand(@click="savePhone", :disabled="busy || !form.phone_input") Lưu số
+              small.kt-font-warning Tài xế {{chosenDriver.name}} chưa có số điện thoại — lưu số xong mới xác nhận được.
           div(v-if="needs('weight')")
             .form-group
               label Mã hàng cân mẫu
@@ -310,13 +308,14 @@ block main
             label Ảnh ({{form.input.photos.length}})
             input.form-control(type="file", accept="image/*", @change="upload")
           .kt-font-danger.mb-2(v-for="e in errors") • {{e}}
-          button.btn.btn-brand.mr-2(@click="submit", :disabled="busy") Xác nhận
+          button.btn.btn-brand.mr-2(@click="submit", :disabled="busy || needPhone") Xác nhận
           button.btn.btn-secondary(@click="form.action = null") Huỷ
 block script
   script.
     // Thao tác trên web (YCBS-01). Thao tác của tài xế làm trên app; nhãn dưới cũng dùng cho nhật ký.
     var ACTION_TEXT = {
-      confirm: 'Xác nhận', reject: 'Từ chối', reassign_sn: 'Đổi tài xế đối tác', set_receiver: 'Người nhận tại bến',
+      // ycbs03.4: bỏ nút "Người nhận tại bến" — người nhận là tài xế đối tác được gán (nhãn vẫn còn ở nhật ký).
+      confirm: 'Xác nhận', reject: 'Từ chối', reassign_sn: 'Đổi tài xế đối tác',
       assign_hn: 'Phân công tài xế XECA', stock_in: 'Nhập kho trung chuyển', report_weight_diff: 'Báo lệch khối lượng cân mẫu',
       propose_lot_change: 'Đề xuất đổi lô / báo thiếu', assign_trip: 'Gán vào chuyến giao', unassign_trip: 'Gỡ khỏi chuyến',
       print_px: 'In phiếu xuất kho 03 liên', return_to_warehouse: 'Trả về kho', archive: 'Đã nhận 02 liên',
@@ -324,20 +323,25 @@ block script
       set_packs: 'Tổng số kiện thực giao'
     };
     // Nhãn nhật ký cho thao tác không bấm trên web.
-    var LOG_TEXT = {ingest: 'Nhận đơn từ Lilog', dispatch: 'Báo vận hành', source_update: 'BTCOM sửa đơn', source_cancel: 'BTCOM huỷ đơn',
+    var LOG_TEXT = {set_receiver: 'Người nhận tại bến', ingest: 'Nhận đơn từ Lilog', dispatch: 'Báo vận hành', source_update: 'BTCOM sửa đơn', source_cancel: 'BTCOM huỷ đơn',
       lilog_shipped: 'Kho tổng đã xuất kho', lilog_lot_updated: 'BTCOM sửa lô / hạn dùng', schedule: 'Chốt lịch nhận', accept_hn: 'Tài xế XECA nhận việc',
       decline_hn: 'Tài xế XECA từ chối', pick_up: 'Tài xế XECA nhận hàng (tờ khai đã bàn giao)', report_pickup_diff: 'Báo chênh lệch tại kho tổng',
       request_handover: 'Yêu cầu bàn giao tại bến', receive_handover: 'Nhận hàng tại bến', confirm_diff_report: 'Tài xế XECA xác nhận biên bản',
       start_transit: 'Chở về kho', request_stock_in: 'Yêu cầu nhập kho', system_notify: 'Hệ thống báo nhập kho', receive_px: 'Tài xế nhận phiếu',
       ship: 'Xác nhận xuất kho', deliver: 'Giao bưu điện', delivery_failed: 'Giao không được', complete: 'Hoàn tất giao'};
     var NEEDS = {
-      confirm: ['sn_driver', 'receiver'], reassign_sn: ['sn_driver'], set_receiver: ['receiver'], assign_hn: ['hn_driver', 'hn_arrive_time'],
+      confirm: ['sn_driver'], reassign_sn: ['sn_driver'], assign_hn: ['hn_driver', 'hn_arrive_time'],
       stock_in: ['lines', 'photos'], propose_lot_change: ['lines', 'photos'], assign_trip: ['trip'],
       return_to_warehouse: ['lines', 'photos'], report_weight_diff: ['weight', 'photos'], add_note: ['notes'],
       // YCBS-03 Gói C
       set_packs: ['packs_handover']
     };
     NEEDS.stock_in = NEEDS.stock_in.concat(['packs_received']);
+    function validPhone(raw){
+      var s = String(raw || '').trim().replace(/[\s.\-()]/g, '');
+      if (s.indexOf('+84') === 0) s = '0' + s.slice(3); else if (/^84\d{9,10}$/.test(s)) s = '0' + s.slice(2);
+      return /^\d{9,11}$/.test(s) && !/^(\d)\1+$/.test(s) ? s : '';
+    }
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -354,6 +358,13 @@ block script
       },
       computed: {
         webActions: function(){ return this.actions.filter(function(a){ return ACTION_TEXT[a]; }); },
+        chosenDriver: function(){
+          var id = this.form.input && this.form.input.sn_driver;
+          return id ? this.drivers3pl.find(function(d){ return d.id === id; }) || null : null;
+        },
+        // Cùng quy tắc với máy chủ (lib/contact.js phoneProblem): số sai định dạng coi như chưa có.
+        chosenPhone: function(){ return this.chosenDriver ? validPhone(this.chosenDriver.mobile) : ''; },
+        needPhone: function(){ return this.needs('sn_driver') && !!this.chosenDriver && !this.chosenPhone; },
         qtySteps: function(){ return this.r.leg === 1 ? [7, 9, 12] : [17, 18]; }
       },
       created: function(){ this.load(); },
@@ -438,6 +449,18 @@ block script
             .then(function(){ vm.busy = false; });
         },
         needs: function(k){ return (NEEDS[this.form.action] || []).indexOf(k) >= 0; },
+        /** Khai số tài xế đối tác (ycbs03.4) — máy chủ kiểm quyền: vận hành đối tác chỉ khai khi đang trống, tài xế thuộc kho mình. */
+        savePhone: function(){
+          var vm = this, d = vm.chosenDriver;
+          if (!d) return;
+          vm.busy = true; vm.errors = [];
+          vm.call('kv.request', 'set_driver_phone', [d.id, vm.form.phone_input]).then(function(r){
+            vm.$set(d, 'mobile', r.phone);
+            vm.form.phone_input = '';
+            toastr.success('Đã lưu số của tài xế ' + r.name);
+          }).catch(function(e){ vm.errors = (e.details && e.details.length) ? e.details : [e.message]; })
+            .finally(function(){ vm.busy = false; });
+        },
         open: function(a){
           var vm = this;
           vm.errors = [];
@@ -451,14 +474,14 @@ block script
             });
           }
           var c = vm.counterpart || {};
-          if ((NEEDS[a] || []).indexOf('receiver') >= 0) input.receiver = {name: c.name || '', phone: c.phone || '', note: c.note || ''};
           if (a === 'report_weight_diff') input.weight_report = {product_code: vm.lines.length ? vm.lines[0].product_code : '', sample_qty: null, sample_kg: null};
           if (a === 'assign_trip') vm.loadTrips();
           // YCBS-03 Gói C: điền sẵn số đang có.
           if (a === 'set_packs') input.handover_packs = vm.packs && vm.packs.handover != null ? vm.packs.handover : null;
           if (a === 'stock_in') input.packs_received = vm.packs && vm.packs.enabled ? vm.packs.expected : null;
           // b5: điền sẵn giờ có mặt = giờ đối tác chốt (b4) − 30 phút.
-          vm.form = {action: a, input: input, hn_arrive_local: a === 'assign_hn' ? vm.arriveBefore(30) : '',
+          if (a === 'confirm' || a === 'reassign_sn') input.sn_driver = a === 'reassign_sn' ? null : (vm.r.sn_driver || null);
+          vm.form = {action: a, input: input, phone_input: '', hn_arrive_local: a === 'assign_hn' ? vm.arriveBefore(30) : '',
             receiver_time_local: c.time ? vm.localInput(c.time) : (vm.r.pickup_time ? vm.localInput(vm.r.pickup_time) : '')};
         },
         /** Giờ đối tác chốt (pickup_time) trừ [minutes] phút, dạng datetime-local theo giờ máy người dùng; chưa chốt thì rỗng. */
