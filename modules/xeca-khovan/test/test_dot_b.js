@@ -2,6 +2,7 @@
  * Đợt B (giao diện mới ứng dụng tài xế 1.3.0, duyệt 24/12/2026) — phần máy chủ, kiểm thử đơn vị (không cần cơ sở dữ liệu):
  *   B8 bước 10 tự động (lib/auto-transit.js): thiết lập mặc định tắt, ghi mốc bước 10 trong giao dịch bước 9, "Bắt đầu" tới muộn là đã làm (Q3);
  *   Q2 nhắc "đang về kho quá lâu": ngưỡng theo thiết lập (chưa đặt: 18 giờ như cũ; bật bước 10 tự động: 24 giờ);
+ *   B9 trường thêm cho "Việc của tôi": tên hàng, số mặt hàng theo mã hàng, giờ xong của chính tài xế, tên điểm bàn giao tại bến.
  * Phần ghi thật trong transition.act chạy trên cặp bản thử 3713 / 3717 (báo cáo đợt B).
  */
 const {describe, it} = require('node:test');
@@ -110,6 +111,47 @@ describe('Đợt B — Q2 nhắc "đang về kho quá lâu" theo thiết lập',
         const r = sla.RULES.find(x => x.id === 'transit_18h');
         assert.equal(r.limit_ms, 18 * H);
         assert.equal(r.text, 'Đang về kho quá 18 giờ');
+    });
+});
+
+describe('Đợt B — B9 trường thêm cho "Việc của tôi" (chỉ thêm)', () => {
+    const KvRequest = require('../models/kv.request');
+    const lines = [
+        {request: 'r1', product_code: 'NRC36', product_name: 'Nước rửa chén 3,6kg', qty: 19, weight: 70},
+        {request: 'r1', product_code: 'NRC36', product_name: 'Nước rửa chén 3,6kg', qty: 108, weight: 390},
+        {request: 'r1', product_code: 'NRC36', product_name: 'Nước rửa chén 3,6kg', qty: 73, weight: 260},
+        {request: 'r1', product_code: 'ST900', product_name: 'Sữa tắm 900ml', qty: 60, weight: 60},
+        {request: 'r1', product_code: 'NRC75', product_name: 'Nước rửa chén 750g', qty: 180, weight: 135},
+        ...['A', 'B', 'C', 'D', 'E'].map((c, i) => ({request: 'r2', product_code: c, product_name: `Hàng ${c}`, qty: 1, weight: i})),
+    ];
+    const pool = {query: async (sql, p) => {
+        if (/FROM kv_request_line/.test(sql)) return {rows: lines.filter(l => p[0].includes(l.request))};
+        if (/FROM kv_checkpoint/.test(sql)){
+            assert.equal(p[1], 42, 'chỉ thao tác của chính tài xế');
+            return {rows: [{request: 'r1', at: new Date('2026-12-25T09:30:00+07:00')}]};
+        }
+        if (/FROM kv_hub/.test(sql)) return {rows: [{id: 'h1', code: 'SN', name: 'Sao Nghệ', partner: 'Sao Nghệ', station_name: 'Bến xe Nước Ngầm'}]};
+        throw new Error(sql);
+    }};
+
+    it('should name the heaviest product, count products by code (not lots), list at most 5 names, and the driver\'s last action time', async () => {
+        const m = await KvRequest.prototype._jobExtras.call({pool}, [{id: 'r1'}, {id: 'r2'}, {id: 'r3'}], 42);
+        assert.deepEqual(m.get('r1'), {main_product: 'Nước rửa chén 3,6kg', product_count: 3,
+            product_names: ['Nước rửa chén 3,6kg', 'Nước rửa chén 750g', 'Sữa tắm 900ml'], my_done_at: '2026-12-25T02:30:00.000Z'});
+        assert.equal(m.get('r2').product_count, 5);
+        assert.deepEqual(m.get('r2').product_names, ['Hàng E', 'Hàng D', 'Hàng C', 'Hàng B', 'Hàng A']);
+        assert.equal(m.get('r2').my_done_at, null);
+        assert.deepEqual(m.get('r3'), {main_product: null, product_count: 0, product_names: [], my_done_at: null});
+    });
+
+    it('should add station_name to the hub (list and detail), keeping code / name / partner', async () => {
+        const m = await KvRequest.prototype._hubsOf.call({pool}, [{hub: 'h1'}]);
+        assert.deepEqual(m.get('h1'), {code: 'SN', name: 'Sao Nghệ', partner: 'Sao Nghệ', station_name: 'Bến xe Nước Ngầm'});
+    });
+
+    it('should skip the queries when there is nothing to list', async () => {
+        const none = {query: async () => { throw new Error('không được gọi'); }};
+        assert.equal((await KvRequest.prototype._jobExtras.call({pool: none}, [], 1)).size, 0);
     });
 });
 

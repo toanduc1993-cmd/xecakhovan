@@ -284,6 +284,7 @@ class KvRequest extends Model {
         const granted = transition.grantedFn(this.db, u);
         const hubOf = await this._hubsOf(rows);
         const packsOf = await this._packsTotals(rows);
+        const extras = await this._jobExtras(rows, u.party_id);
         return rows.map(r => {
             normalizeDates(r, ['requested_date']);
             const roles = access.assignedRoles(u, r, r.trip ? tripDriver.get(r.trip) : null);
@@ -295,6 +296,10 @@ class KvRequest extends Model {
                 my_roles: roles, actions: sm.availableActions(r, access.DRIVER_ROLES, def => access.canAct(def, granted, roles)), updated_at: r.updated_at,
                 hub, bus_trip: r.bus_trip, receiver_time: r.receiver_time,
                 ...(packsOf ? {packs_total: packsOf.get(r.id) ?? null} : {}),
+                // Đợt B (B9) — chỉ thêm: kho tổng đã báo xuất chưa / đang chờ kho sửa phiếu sau báo thiếu (ứng dụng chưa mở màn đếm),
+                // tên hàng cho thẻ đơn và ô tìm, giờ thao tác cuối của chính tài xế ("Đã xong hôm nay").
+                shipped_report_no: Number(r.shipped_report_no || 0), shortage_pending: shortage.pending(r),
+                ...(extras.get(r.id) || {main_product: null, product_count: 0, product_names: [], my_done_at: null}),
             };
         });
     }
@@ -314,12 +319,41 @@ class KvRequest extends Model {
         }));
     }
 
-    /** Kho trung chuyển (mã, tên, đối tác) của các yêu cầu — hiển thị tên đối tác cụ thể (ADR XK-0006). */
+    /**
+     * Đợt B (B9): theo yêu cầu — mặt hàng nặng nhất (main_product), số mặt hàng đếm theo mã hàng, không theo lô (product_count),
+     * tối đa 5 tên hàng nặng trước (product_names), giờ thao tác cuối của chính tài xế (my_done_at).
+     */
+    async _jobExtras(rows, partyId){
+        const ids = rows.map(r => r.id).filter(Boolean);
+        if (!ids.length) return new Map();
+        const lines = (await this.pool.query(
+            'SELECT request, product_code, product_name, qty, weight FROM kv_request_line WHERE request = ANY($1) ORDER BY sort_order, id', [ids])).rows;
+        const done = partyId ? (await this.pool.query(
+            'SELECT request, MAX(server_time) AS at FROM kv_checkpoint WHERE request = ANY($1) AND actor_party = $2 GROUP BY request',
+            [ids, partyId])).rows : [];
+        const doneAt = new Map(done.map(d => [d.request, d.at]));
+        return new Map(ids.map(id => {
+            const products = new Map();
+            for (const l of lines.filter(x => x.request === id)){
+                const key = l.product_code || l.product_name || '';
+                const p = products.get(key) || {name: l.product_name || l.product_code || '', weight: 0, qty: 0};
+                p.weight += Number(l.weight) || 0;
+                p.qty += Number(l.qty) || 0;
+                products.set(key, p);
+            }
+            const ranked = [...products.values()].sort((a, b) => (b.weight - a.weight) || (b.qty - a.qty));
+            const at = doneAt.get(id);
+            return [id, {main_product: ranked.length ? ranked[0].name : null, product_count: ranked.length,
+                product_names: ranked.slice(0, 5).map(p => p.name), my_done_at: at ? new Date(at).toISOString() : null}];
+        }));
+    }
+
+    /** Kho trung chuyển (mã, tên, đối tác) của các yêu cầu — hiển thị tên đối tác cụ thể (ADR XK-0006). Đợt B (B9): thêm tên điểm bàn giao tại bến. */
     async _hubsOf(rows){
         const ids = [...new Set(rows.map(r => r.hub).filter(Boolean))];
         if (!ids.length) return new Map();
-        const rs = await this.pool.query('SELECT id, code, name, partner FROM kv_hub WHERE id = ANY($1)', [ids]);
-        return new Map(rs.rows.map(h => [h.id, {code: h.code, name: h.name, partner: h.partner}]));
+        const rs = await this.pool.query('SELECT id, code, name, partner, station_name FROM kv_hub WHERE id = ANY($1)', [ids]);
+        return new Map(rs.rows.map(h => [h.id, {code: h.code, name: h.name, partner: h.partner, station_name: h.station_name || null}]));
     }
 
     /**
