@@ -9,6 +9,7 @@ const sla = require('./lib/sla');
 const calendar = require('./lib/calendar');
 const billing = require('./lib/billing');
 const accounts = require('./lib/accounts');
+const zaloDaily = require('./lib/zalo-daily');
 
 const DEAD_AFTER_MS = 24 * 3600 * 1000; // YCBS-01 §11.1: tự gửi lại tối đa 24 giờ rồi báo nhóm XECA
 const STATEMENT_REFRESH_MS = 2 * 60 * 1000; // YCBS-03 §3.3 mục 1: trong 5 phút
@@ -52,6 +53,13 @@ async function runDaily(db, now = new Date()){
     const locked = await accounts.lockInactive(db, now);
     const statements = await billing.monthlyJob(db, now);
     return {locked, statements};
+}
+
+const ZALO_SUMMARY = 'zalo_summary';
+/** Job của hàng đợi kv-daily: {kind: 'zalo_summary'} -> tin tổng hợp 12:00; còn lại (job 01:30, data rỗng) -> runDaily. */
+async function runDailyJob(db, job, now = new Date()){
+    if (job && job.data && job.data.kind === ZALO_SUMMARY) return zaloDaily.run(db, now);
+    return runDaily(db, now);
 }
 
 /** Mỗi 2 phút: làm mới bảng tổng hợp không chặn người đọc, cập nhật bảng kê Tạm tính của tháng hiện tại (YCBS-03 §3.3 mục 1). */
@@ -126,10 +134,14 @@ function listen(db){
         .catch(err => log.error({err: err.message}, 'kv outbox sweep schedule failed'));
 
     const dailyQ = db.queue(Q.DAILY);
-    dailyQ.process(async () => runDaily(db));
+    dailyQ.process(async job => runDailyJob(db, job));
     // 01:30 giờ Việt Nam mỗi ngày.
     dailyQ.add({}, {repeat: {cron: '30 1 * * *', tz: 'Asia/Ho_Chi_Minh'}, jobId: 'kv-daily', removeOnComplete: 10, removeOnFail: 10})
         .catch(err => log.error({err: err.message}, 'kv daily schedule failed'));
+    // 12:00 giờ Việt Nam mỗi ngày: tin tổng hợp vào nhóm Zalo vận hành (lib/zalo-daily.js; tắt thì job chạy rồi bỏ qua).
+    // Hai máy cùng add: Bull giữ một lịch lặp (cùng khoá jobId + cron); chỉ một tin mỗi ngày do zalo-daily giành quyền trong CSDL.
+    dailyQ.add({kind: ZALO_SUMMARY}, zaloDaily.JOB_OPTS)
+        .catch(err => log.error({err: err.message}, 'kv zalo daily summary schedule failed'));
 
     // Kỳ tạm tính: lượt vừa ghi ở b18 có trong bảng kê trong vòng 5 phút (YCBS-03 §3.3 mục 1). jobId cố định -> một bản chạy.
     const refreshQ = db.queue(Q.STATEMENT_REFRESH);
@@ -138,4 +150,4 @@ function listen(db){
         .catch(err => log.error({err: err.message}, 'kv statement refresh schedule failed'));
 }
 
-module.exports = {listen, runSla, runDaily, runStatementRefresh, sweepOutbox, onOutboxFailed, DEAD_AFTER_MS, STATEMENT_REFRESH_MS};
+module.exports = {listen, runSla, runDaily, runDailyJob, ZALO_SUMMARY, runStatementRefresh, sweepOutbox, onOutboxFailed, DEAD_AFTER_MS, STATEMENT_REFRESH_MS};

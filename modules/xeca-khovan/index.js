@@ -18,6 +18,7 @@ const driverEvents = require('./lib/driver-events');
 const shortage = require('./lib/shortage');
 const packs = require('./lib/packs');
 const zalo = require('./lib/zalo');
+const zaloDaily = require('./lib/zalo-daily');
 // Phông chứng từ phục vụ cho trang in biên bản chênh lệch (views/bbcl.pug) — chỉ các tệp này (YCBS-03 gói A).
 const FONT_DIR = path.join(__dirname, 'print-templates', 'fonts');
 const FONT_FILES = ['Tinos-Regular.ttf', 'Tinos-Bold.ttf', 'Tinos-Italic.ttf', 'Tinos-BoldItalic.ttf'];
@@ -106,6 +107,14 @@ root.install = async function(db){
             description: 'basic (mặc định) = yêu cầu mới / sửa từ BTCOM và xác nhận của đối tác, mẫu ngắn riêng; important = tin quan trọng ' +
                 'như Telegram; all = như nhóm Telegram. Chi tiết: SPEC-zalo-bot-nhom',
             _value: zalo.DEFAULT_EVENTS},
+        // Tin tổng hợp hằng ngày 12:00 (lib/zalo-daily.js, ycbs03.3): bật riêng, cần cả xeca-khovan.zalo.enabled. Đổi trên màn Quản trị.
+        {id: zaloDaily.SETTINGS.ENABLED, name: 'Tin tổng hợp đơn chưa xong 12:00 vào nhóm Zalo',
+            description: 'true = mỗi ngày 12:00 giờ Việt Nam gửi một tin tổng hợp đơn chưa xong vào nhóm Zalo vận hành (cần bật gửi nhóm Zalo). ' +
+                'Mặc định false',
+            _value: 'false'},
+        {id: zaloDaily.SETTINGS.SENT, name: 'Tin tổng hợp Zalo — lượt gửi gần nhất',
+            description: 'Hệ thống tự ghi (<ngày>:sent | failed | sending:<mã>) để mỗi ngày chỉ một tin khi chạy nhiều máy. Không sửa tay',
+            _value: '-'},
         {id: 'xeca-khovan.zalo.provider', name: 'Service Provider bot Zalo', description: 'ID bản ghi System → Service Providers (class xeca-zalo-bot)',
             _value: 'xeca-zalo-bot'},
     ];
@@ -267,7 +276,7 @@ const WEB_CALLS = {
     'kv.statement': ['list', 'summary', 'lines', 'close', 'confirm', 'feedback', 'adjust'],
     'kv.holiday': ['list', 'set_year'],
     'kv.owner': ['list', 'save'],
-    'kv.zalo.usage': ['status', 'save', 'test_send'],
+    'kv.zalo.usage': ['status', 'save', 'test_send', 'test_summary'],
 };
 async function modelCall(req, res){
     try {

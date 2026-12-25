@@ -36,8 +36,10 @@ const IMPORTANT_ACTIONS = new Set([
     'outbox_dead', // cảnh báo hệ thống: gửi Lilog thất bại, phải xử lý tay
 ]);
 const IMPORTANT_STATUSES = new Set([S.REJECTED, S.CANCELLED, S.RETURNED]);
+// Tin tổng hợp hằng ngày 12:00 (lib/zalo-daily.js, ycbs03.3) — có thiết lập bật / tắt riêng.
+const DAILY_KIND = 'daily_summary';
 // Tin dựng sẵn (không theo một lần đổi trạng thái): đều thuộc nhóm quan trọng.
-const TEXT_KINDS = new Set(['escalate', 'ops_remind', 'statement', 'admin_alert']);
+const TEXT_KINDS = new Set(['escalate', 'ops_remind', 'statement', 'admin_alert', DAILY_KIND]);
 
 function isImportant(n){
     if (!n) return false;
@@ -73,10 +75,12 @@ async function config(db){
 
 /**
  * Tin [n] có cần gửi vào nhóm Zalo theo thiết lập [cfg] không (chỉ những tin đang vào nhóm Telegram XECA).
- * 'basic': chỉ yêu cầu mới / sửa và xác nhận của đối tác — tin dựng sẵn (nhắc, bảng kê, cảnh báo) không gửi.
+ * 'basic': chỉ yêu cầu mới / sửa và xác nhận của đối tác — tin dựng sẵn (nhắc, bảng kê, cảnh báo) không gửi,
+ * trừ tin tổng hợp hằng ngày (DAILY_KIND): đi qua ở mọi chế độ, bật / tắt bằng thiết lập riêng (lib/zalo-daily.js).
  */
 function wants(cfg, n, targets){
     if (!cfg.enabled || !cfg.group) return false;
+    if (n.zalo_kind === DAILY_KIND) return true;
     if (!n.zalo_kind && !(targets || []).includes('xeca')) return false;
     if (cfg.events === 'basic') return basic.isBasic(n);
     return cfg.events === 'all' || isImportant(n);
@@ -221,5 +225,5 @@ async function enqueueText(db, text, {kind, code, jobId} = {}){
     }
 }
 
-module.exports = {SETTINGS, EVENTS, DEFAULT_EVENTS, eventsOf, BASIC_MONTHLY_QUOTA, IMPORTANT_ACTIONS, TEXT_KINDS, JOB_OPTS, isImportant, config, wants, vnDay, monthKey,
+module.exports = {SETTINGS, EVENTS, DEFAULT_EVENTS, eventsOf, BASIC_MONTHLY_QUOTA, IMPORTANT_ACTIONS, TEXT_KINDS, DAILY_KIND, JOB_OPTS, isImportant, config, wants, vnDay, monthKey,
     record, usage, alertFor, bot, send, enqueueText};

@@ -98,6 +98,9 @@ node scripts/xk/zalo-bot-thu.js gui <chat.id> "Tin thử XECA Kho vận"
 - `chat.id` của nhóm có dạng `zgr-…`. Nhóm thử "Test bot zalo" có chat.id là `zgr-c4267cfa93947aca2385`.
 - `nhom` gọi `getUpdates`. Mỗi lần gọi Zalo trả **một** sự kiện, không có số thứ tự để đánh dấu đã đọc, nên tin đã nhận có thể không
   được trả lại ở lần chạy sau. Không thấy nhóm thì nhắc tên bot lại rồi chạy lại.
+- **Thử ngày 25/12/2026:** Zalo **không giữ** tin cho lần đọc sau. Bot chỉ nhận tin nhắc tên được gửi **trong lúc** đang có một lượt
+  `getUpdates` mở. Chạy `nhom` sau khi đã nhắc tên thì ra 0 sự kiện. Cách làm: mở lượt chờ trước (`nhom 50`, chạy lặp vài phút), rồi
+  mới nhắc tên bot trong nhóm.
 - Bot đang đặt webhook thì `getUpdates` không chạy. Giai đoạn 1 không dùng webhook.
 
 **Kết quả thật ngày 22/12/2026:**
@@ -173,12 +176,68 @@ Ngày cần đi: 24/12/2026
 |---|---|
 | b9 nhận hàng tại bến | `[XECA] <mã> — <đối tác> ĐÃ NHẬN HÀNG tại bến · 08:15 23/12/2026` |
 | b12 nhập kho | `[XECA] <mã> — <đối tác> ĐÃ NHẬP KHO · 32,5 kg · 08:15 23/12/2026` — có dòng thiếu / hỏng / hết hạn thì thêm ` · có chênh lệch`. Kg thực nhập = Σ(số thực nhập × kg/đơn vị), cách tính như lượt phí nhập kho (dòng hỏng / hết hạn là 0) |
-| b18 giao bưu điện | `[XECA] <mã> — <đối tác> ĐÃ GIAO BƯU ĐIỆN <tên bưu điện> · 2 kiện · 08:15 23/12/2026` — số kiện đếm ở b18 khi bật số kiện, không thì tổng số lượng giao (`5 đơn vị`) |
+| b18 giao bưu điện | `[XECA] <mã> — <đối tác> ĐÃ GIAO BƯU ĐIỆN <tên bưu điện> · 2 kiện · 08:15 23/12/2026` — số kiện đếm ở b18 khi bật số kiện, không thì tổng số lượng giao (`5 đơn vị`). Tên bưu điện trống hoặc đúng bằng "Bưu điện" (như mọi `drop_point.name` trên chính thức) thì ghi kèm phần cấp xã của địa chỉ (`Bưu điện Xã Vạn An`; nhận "Xã / Phường / Thị trấn / Đặc khu …"); không tách được thì ghi kèm cả địa chỉ (ycbs03.3) |
 | Từ chối (b3 / b15) | `[XECA] <mã> — <đối tác> TỪ CHỐI yêu cầu · Lý do: <lý do> · <giờ>` |
 | Giao bưu điện không được | `[XECA] <mã> — <đối tác> GIAO BƯU ĐIỆN KHÔNG ĐƯỢC · Lý do: <lý do> · <giờ>` |
 | Trả hàng về kho | `[XECA] <mã> — <đối tác> TRẢ HÀNG VỀ KHO · <giờ>` |
 
 Tắt nhóm Zalo: bỏ dấu "Gửi thông báo vào nhóm Zalo" rồi Lưu, hoặc đặt `xeca-khovan.zalo.enabled = false`. Không cần khởi động lại.
+
+### 7b. Tin tổng hợp hằng ngày 12:00 (ycbs03.3, anh Toàn chốt 25/12/2026)
+
+Mỗi ngày đúng 12:00 giờ Việt Nam, kể cả chủ nhật và ngày lễ, gửi **một** tin vào nhóm Zalo vận hành (`lib/zalo-daily.js`).
+
+- **Bật / tắt:** ô "Tin tổng hợp đơn chưa xong lúc 12:00 hằng ngày" trên khung "Nhóm Zalo vận hành". Thiết lập là
+  `xeca-khovan.zalo.daily_summary`, mặc định **tắt**. Tin chỉ gửi khi bật cả ô này lẫn "Gửi thông báo vào nhóm Zalo".
+  Nút "Gửi thử tin tổng hợp" gửi ngay tin theo số đơn lúc bấm, có ghi "(tin thử)", gửi cả khi đang tắt, không đụng lượt 12:00.
+- **Chế độ `basic`:** vẫn chặn mọi tin dựng sẵn khác, nhưng cho riêng loại tin này đi qua (`zalo.DAILY_KIND`). Chế độ
+  `important` và `all` cũng cho đi qua.
+- **Đếm theo trạng thái hiện tại,** không giới hạn ngày tạo:
+
+| Mục | Trạng thái |
+|---|---|
+| 1. XECA chưa giao ra bến | chặng 1 `confirmed`, `scheduled`, `hn_assigned`, `hn_accepted`, `picked_up`. Có đơn `confirmed` thì thêm dòng "(N đơn chờ <đối tác> hẹn giờ)" |
+| 2. <đối tác> chưa nhận tại bến | chặng 1 `awaiting_handover` |
+| 3. Đã nhận ở bến, chưa nhập kho | chặng 1 `handed_over`, `in_transit`, `awaiting_stock_in` |
+| 4. Chưa giao bưu điện | chặng 2 `waiting_confirm`, `confirmed`, `assigned`, `shipped` |
+| Khác (chỉ khi có) | chặng 1 `waiting_confirm` ("N đơn chờ <đối tác> xác nhận"), `handover_refused` ("M đơn bị từ chối tại bến") |
+
+- **Chưa đếm ở mục nào,** dù chưa kết thúc (đã báo anh Toàn ngày 25/12/2026, chờ quyết):
+  - `rejected` ở cả hai chặng: chờ BTCOM gửi lại hoặc huỷ;
+  - chặng 2 `delivered`: chờ biên bản;
+  - chặng 2 `completed`: chờ nhận 02 liên.
+  Kiểm thử đối chiếu với `state-machine.js`. Thêm trạng thái mới mà chưa xếp vào nhóm nào thì kiểm thử báo lỗi.
+- **Mỗi mục ghi:** số đơn, tổng kg (`total_weight`), và 5 số cuối của mã đơn xếp từ cũ đến mới (theo `created_at`). Tối đa 10 mã,
+  sau đó ghi "và N đơn khác". Mục 0 đơn chỉ ghi "0 đơn". Cả bốn mục bằng 0 thì thay bằng một dòng "Không còn đơn tồn" (vẫn gửi).
+- **Tên đối tác** lấy từ các kho trung chuyển đang hoạt động (`kv_hub.partner`); có nhiều đối tác thì ghi "A / B". Không có họ tên,
+  số điện thoại.
+
+```
+[XECA] Đơn chưa xong lúc 12:00 25/12/2026
+1. XECA chưa giao ra bến: 5 đơn · 4.953,3 kg
+   (4 đơn chờ Sao Nghệ hẹn giờ)
+   00046, 00057, 00058, 00059, 00060
+2. Sao Nghệ chưa nhận tại bến: 0 đơn
+3. Đã nhận ở bến, chưa nhập kho: 2 đơn · 1.844 kg
+   00044, 00056
+4. Chưa giao bưu điện: 0 đơn
+```
+
+**Chỉ một tin mỗi ngày** (chính thức chạy 2 máy):
+- **Lịch:** job lặp `{kind: 'zalo_summary'}` trong hàng đợi hằng ngày có sẵn `kv-daily`, cron `0 12 * * *`, múi giờ
+  `Asia/Ho_Chi_Minh`, jobId `kv-zalo-daily-summary`. Hai máy cùng đặt lịch thì Bull chỉ giữ một lịch.
+- **Giành quyền gửi:** trước khi gửi, máy phải giành quyền của ngày bằng **một câu UPDATE có điều kiện** trên thiết lập
+  `xeca-khovan.zalo.daily_sent`, không dùng bảng mới. Giá trị chuyển `'<ngày>:sending:<mã lượt>'` → `'<ngày>:sent'`, hoặc →
+  `'<ngày>:failed'` nếu chưa gửi được đoạn nào. Sau `failed` thì lượt sau giành lại được. Hai máy cùng chạy thì Postgres khoá dòng,
+  chỉ một máy đổi được. Đã thử trên Postgres 16 thật: 10 kết nối giành cùng lúc, 20 vòng, mỗi vòng đúng một máy giành được.
+- **Khởi động lại / Bull chạy lại job:** ngày đã `sent` thì không gửi. Đang `sending` (máy gửi dừng giữa chừng, không biết tin đã
+  tới Zalo chưa) thì cũng **không** gửi lại: thà thiếu một tin còn hơn gửi lặp.
+- **Lỗi tạm thời** (403 / 408 / 503 / mạng) khi chưa gửi được đoạn nào: trả quyền (`failed`) rồi ném lỗi, để Bull gửi lại 3 phút một
+  lần, tối đa 4 lượt. Lỗi không gửi lại được (400 / 401 / 429…): ghi `failed`, không ném.
+- **Giới hạn:** Zalo không có khoá chống trùng. Nếu Zalo đã nhận tin mà phản hồi bị mất (hết thời gian chờ), bộ gửi tự gửi lại
+  (giống mọi tin khác), nên có thể lặp một lần.
+- **Cửa sổ gửi** 12:00:00–12:30:00 giờ Việt Nam. Quá 12:30 mà chưa gửi được thì bỏ, không gửi bù. Máy chủ dừng lúc 12:00 rồi chạy
+  lại trước 12:30 thì Bull chạy job đang chờ, vẫn gửi.
 
 ## 8. Cách gửi và xử lý lỗi
 
@@ -278,16 +337,19 @@ Theo trang https://bot.zaloplatforms.com/docs/authorize/, mã bot **không hết
 |---|---|
 | `modules/xeca-khovan/providers/zalo-bot.js` | Bộ gửi `xeca-zalo-bot`: gọi Bot API, tách tin, phân loại lỗi, gửi lại, giới hạn tốc độ, che mã bot trong lỗi |
 | `modules/xeca-khovan/lib/zalo.js` | Thiết lập, lọc tin theo chế độ, gửi, đếm theo tháng, cảnh báo 429 / 401, xếp job cho tin gửi thẳng |
-| `modules/xeca-khovan/lib/zalo-basic.js` | Mẫu tin chế độ `basic` |
+| `modules/xeca-khovan/lib/zalo-basic.js` | Mẫu tin chế độ `basic`; tên bưu điện kèm xã (`postName`) |
+| `modules/xeca-khovan/lib/zalo-daily.js` | Tin tổng hợp hằng ngày 12:00: đếm, dựng tin, giành quyền gửi của ngày (mục 7b) |
+| `modules/xeca-khovan/worker.js` | Hàng đợi `kv-daily`: job 01:30 cũ và job 12:00 `zalo_summary` |
 | `modules/xeca-khovan/lib/notifier.js` | Kênh `zalo`; tin chốt bảng kê và `alertAdmins` xếp job Zalo; `claimAlert` nhận chu kỳ riêng |
 | `modules/xeca-khovan/lib/queues.js` | `NOTIFY_ADAPTERS` thêm `zalo` (chỉ xếp khi đã bật) |
 | `modules/xeca-khovan/lib/reminders.js` | Nhắc 15 phút và nhắc vận hành chưa đọc xếp job Zalo |
-| `modules/xeca-khovan/models/kv.zalo.usage.js` | Bảng đếm; `status` / `save` / `test_send` cho màn Quản trị |
+| `modules/xeca-khovan/models/kv.zalo.usage.js` | Bảng đếm; `status` / `save` / `test_send` / `test_summary` cho màn Quản trị |
 | `modules/xeca-khovan/views/settings.pug` | Khung "Nhóm Zalo vận hành" |
 | `modules/xeca-khovan/index.js` | Thiết lập, bản ghi provider mặc định, đăng ký provider và model |
 | `scripts/xk/zalo-bot-thu.js` | Script kiểm khả thi `me` / `nhom` / `gui` |
 | `scripts/xk/zalo-thiet-lap.js` | Lệnh thiết lập cho lab / chính thức (mục 10) |
 | `modules/xeca-khovan/test/test_zalo.js` | 50 kiểm thử với máy chủ Zalo giả (không gọi Zalo thật) |
+| `modules/xeca-khovan/test/test_zalo_daily.js` | 40 kiểm thử tin tổng hợp và tên bưu điện, máy chủ Zalo giả |
 
 ## 14. Kiểm thử
 
