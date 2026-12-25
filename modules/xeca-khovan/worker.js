@@ -6,6 +6,7 @@ const outbox = require('./lib/outbox');
 const {notify, notifyOne} = require('./lib/notifier');
 const {handleRemind, handleOpsRemind} = require('./lib/reminders');
 const sla = require('./lib/sla');
+const autoTransit = require('./lib/auto-transit');
 const calendar = require('./lib/calendar');
 const billing = require('./lib/billing');
 const accounts = require('./lib/accounts');
@@ -21,6 +22,7 @@ const STATEMENT_REFRESH_MS = 2 * 60 * 1000; // YCBS-03 §3.3 mục 1: trong 5 ph
  */
 async function runSla(db, now = new Date(), send = notify){
     const holidays = await calendar.holidays(db.pool);
+    const opts = {transitHours: await autoTransit.transitHours(db.pool, await autoTransit.isOn(db.pool))};
     const rs = await db.pool.query(
         `SELECT r.id, r.code, r.leg, r.status, r.meta, r.updated_at, r.shipped_at, r.shipped_report_no, r.pickup_time, r.sn_driver, r.source_code,
                 CASE WHEN r.status = 'rejected' THEN (SELECT c.reason FROM kv_checkpoint c WHERE c.request = r.id AND c.to_status = 'rejected'
@@ -30,7 +32,7 @@ async function runSla(db, now = new Date(), send = notify){
          FROM kv_request r WHERE r.status = ANY($1)`, [sla.SLA_STATUSES]);
     let count = 0;
     for (const req of rs.rows){
-        for (const d of sla.evaluate(req, now, holidays)){
+        for (const d of sla.evaluate(req, now, holidays, opts)){
             const ins = await db.pool.query(
                 `INSERT INTO kv_alert (id, request, rule, milestone, sent_at, created_at, updated_at) VALUES ($1, $2, $3, $4, NOW(), NOW(), NOW())
                  ON CONFLICT (request, rule, milestone) DO NOTHING RETURNING id`,

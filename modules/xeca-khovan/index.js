@@ -19,6 +19,7 @@ const shortage = require('./lib/shortage');
 const packs = require('./lib/packs');
 const zalo = require('./lib/zalo');
 const zaloDaily = require('./lib/zalo-daily');
+const autoTransit = require('./lib/auto-transit');
 // Phông chứng từ phục vụ cho trang in biên bản chênh lệch (views/bbcl.pug) — chỉ các tệp này (YCBS-03 gói A).
 const FONT_DIR = path.join(__dirname, 'print-templates', 'fonts');
 const FONT_FILES = ['Tinos-Regular.ttf', 'Tinos-Bold.ttf', 'Tinos-Italic.ttf', 'Tinos-BoldItalic.ttf'];
@@ -114,6 +115,14 @@ root.install = async function(db){
             _value: 'false'},
         {id: zaloDaily.SETTINGS.SENT, name: 'Tin tổng hợp Zalo — lượt gửi gần nhất',
             description: 'Hệ thống tự ghi (<ngày>:sent | failed | sending:<mã>) để mỗi ngày chỉ một tin khi chạy nhiều máy. Không sửa tay',
+            _value: '-'},
+        // Đợt B (B8, Q2): bước 10 tự động khi tài xế đối tác nhận ở bến; ngưỡng nhắc "đang về kho quá lâu".
+        {id: autoTransit.SETTING, name: 'Tự chuyển "Đang về kho" khi nhận ở bến (bước 10 tự động)',
+            description: 'true = tài xế đối tác nhận hàng ở bến thì hệ thống ghi luôn bước 10, đơn sang "Đang về kho". ' +
+                'false (mặc định) = như trước, tài xế bấm bước 10',
+            _value: 'false'},
+        {id: autoTransit.HOURS_SETTING, name: 'Nhắc "đang về kho quá lâu" sau số giờ',
+            description: 'Số giờ, đếm từ lúc vào "Đang về kho". "-" (mặc định) = 18 giờ khi tắt bước 10 tự động, 24 giờ khi bật',
             _value: '-'},
         {id: 'xeca-khovan.zalo.provider', name: 'Service Provider bot Zalo', description: 'ID bản ghi System → Service Providers (class xeca-zalo-bot)',
             _value: 'xeca-zalo-bot'},

@@ -15,6 +15,7 @@ const MINUTE = 60 * 1000;
 const DAY_WORK = (calendar.WORK_END_H - calendar.WORK_START_H) * HOUR;
 
 const statusAt = r => (r.meta && r.meta.status_at) || r.updated_at;
+const fmtHours = h => String(h).replace('.', ',');
 const shortage = require('./shortage');
 const waitingShortage = mode => r => shortage.pending(r) && !r.meta.shortage.all_zero && r.meta.shortage.mode === mode;
 
@@ -42,7 +43,10 @@ const RULES = [
     {id: 'shortage_wait_auto', working: false, limit_ms: shortage.WAIT_MS.auto, targets: ['xeca', 'btcom'],
         since: r => r.meta.shortage.at, milestone: r => `shortage-${r.meta.shortage.at}`, applies: waitingShortage('auto'),
         text: 'Tài xế XECA báo thiếu tại kho tổng 5 phút, Lilog chưa cập nhật số xuất kho — kiểm lỗi tích hợp'},
+    // Đợt B (Q2): ngưỡng theo thiết lập xeca-khovan.sla.transit_hours (lib/auto-transit.js; chưa đặt: 18 giờ, bật bước 10 tự động: 24 giờ).
+    // Bước 10 tự động: "Đang về kho" bắt đầu ngay lúc nhận ở bến nên đếm từ lúc nhận ở bến. Mã quy tắc giữ nguyên (không nhắc lặp).
     {id: 'transit_18h', working: false, limit_ms: 18 * HOUR, targets: ['xeca', 'hub'],
+        limitOf: o => (o.transitHours || 18) * HOUR, textOf: o => `Đang về kho quá ${fmtHours(o.transitHours || 18)} giờ`,
         applies: r => r.status === S.IN_TRANSIT, text: 'Đang về kho quá 18 giờ'},
     {id: 'two_copies_2d', working: true, limit_ms: 2 * DAY_WORK, targets: ['hub', 'xeca'],
         applies: r => r.leg === LEG.SN_TO_POST && r.status === S.COMPLETED, text: 'Hoàn tất giao 2 ngày làm việc nhưng chưa nhận 02 liên'},
@@ -68,11 +72,13 @@ function vnDay(d){
  * @param {object} req kv_request (+ has_tokhai, missing_expiry_lines do worker nạp)
  * @param {Date} now
  * @param {Set<string>} [holidays]
+ * @param {{transitHours?: number}} [opts] ngưỡng theo thiết lập (worker đọc)
  * @returns {Array<{rule, milestone, text, targets}>}
  */
-function evaluate(req, now, holidays){
+function evaluate(req, now, holidays, opts = {}){
     const due = [];
-    for (const rule of RULES){
+    for (const base of RULES){
+        const rule = base.limitOf ? Object.assign({}, base, {limit_ms: base.limitOf(opts), text: base.textOf(opts)}) : base;
         if (!rule.applies(req)) continue;
         if (rule.daily){
             // Nhắc trong giờ làm việc, mỗi ngày một lần; có limit_ms thì chỉ từ khi quá hạn (vd 02 ngày làm việc kể từ lúc vào trạng thái).

@@ -22,6 +22,7 @@ const queues = require('./queues');
 const auth = require('../auth');
 const {driverHasType} = require('./drivers');
 const driverEvents = require('./driver-events');
+const autoTransit = require('./auto-transit');
 const shortage = require('./shortage');
 const packs = require('./packs');
 
@@ -354,7 +355,10 @@ async function act(db, user, id, action, input = {}, ctx = {}){
         if (!def.from.includes(req.status) && WAITING_B8.includes(action) && req.status === sm.S.PICKED_UP){
             throw new KvError(CODES.WAITING_COUNTERPART, 'Chờ tài xế XECA đồng bộ yêu cầu bàn giao (b8)');
         }
-        if (!def.from.includes(req.status)){
+        // Đợt B (B8): bước 10 tự động — đọc thiết lập chỉ ở hai thao tác liên quan.
+        const autoOn = ['receive_handover', 'start_transit'].includes(action) && await autoTransit.isOn(client);
+        const noop = autoTransit.isNoop(req, action, autoOn);
+        if (!def.from.includes(req.status) && !noop){
             throw new KvError(CODES.INVALID_TRANSITION, `Không thể ${action} khi đang ở "${sm.STATUS_TEXT[req.status] || req.status}"`);
         }
 
@@ -375,6 +379,11 @@ async function act(db, user, id, action, input = {}, ctx = {}){
         }
         if (isPartnerOpsStep(def) && !(scope.hubs || []).includes(req.hub)){
             throw new KvError(CODES.FORBIDDEN_ROLE, 'Bước này do người của đối tác thuộc kho trung chuyển thực hiện (XECA không làm thay — D06)');
+        }
+        // Q3: ứng dụng cũ / hàng đợi ngoại tuyến gửi "Bắt đầu" khi đơn đã tự sang "Đang về kho" — đã làm, không ghi gì thêm.
+        if (noop){
+            await client.query('ROLLBACK');
+            return {id, status: req.status, version: req.version, checkpoint_id: null, duplicate: true, noop: true};
         }
 
         const lines = (await client.query('SELECT * FROM kv_request_line WHERE request = $1 ORDER BY sort_order, id', [id])).rows;
@@ -484,6 +493,10 @@ async function act(db, user, id, action, input = {}, ctx = {}){
                 late_sync: false, photos: [], meta: {}}, []);
         }
 
+        // Đợt B (B8): nhận tại bến xong thì ghi luôn bước 10, chuyển "Đang về kho". Sự kiện / tin nhắn vẫn là của bước 9 (dựng từ cp, updated).
+        const final = autoOn && autoTransit.applies(req, action, toStatus)
+            ? await autoTransit.apply(client, {updated, now, insertCheckpoint, uuid: () => crypto.randomUUID()}) : updated;
+
         if (eventType){
             const linesById = new Map(lines.map(l => [l.id, l]));
             const publicUrl = cp.photos && cp.photos.length ? await loadPublicUrl(client, db.app && db.app.logger) : '';
@@ -503,7 +516,7 @@ async function act(db, user, id, action, input = {}, ctx = {}){
             flags: {expired: cpLines.filter(l => l.stock_in_status === 'expired').length,
                 damaged: cpLines.filter(l => l.stock_in_status === 'damaged').length,
                 missing_expiry: [...(g.line_flags || new Map()).values()].filter(f => f.missing_expiry).length}};
-        result = {id, status: toStatus, version: updated.version, checkpoint_id: cp.id, duplicate: false,
+        result = {id, status: final.status, version: final.version, checkpoint_id: cp.id, duplicate: false,
             print_no: docInfo.print_no, document_id: docInfo.px_id};
     } catch (e){
         await client.query('ROLLBACK').catch(() => {});
