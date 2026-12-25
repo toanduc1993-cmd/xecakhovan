@@ -403,7 +403,11 @@ def(LEG.HN_TO_SN, 'accept_hn', {
     // hoặc hồ sơ vừa sửa ở màn Parties); hồ sơ chưa có số và đơn cũng chưa có người nhận mới chặn.
     guard: (req, input, deps) => {
         const p = deps && deps.sn_profile;
-        if (p && p.phone) return {errors: [], patch: {receiver_name: p.name || null, receiver_phone: p.phone, receiver_changed_at: deps.now.toISOString()}};
+        if (p && p.phone){
+            // Chỉ ghi khi khác thật: dời receiver_changed_at làm ứng dụng báo "Người nhận đã thay đổi" cho tài xế XECA.
+            if (req.receiver_name === (p.name || null) && req.receiver_phone === p.phone) return {errors: []};
+            return {errors: [], patch: {receiver_name: p.name || null, receiver_phone: p.phone, receiver_changed_at: deps.now.toISOString()}};
+        }
         if (req.receiver_name && req.receiver_phone) return {errors: []};
         return {errors: [stationReceiver.acceptMissingText(p)]};
     },

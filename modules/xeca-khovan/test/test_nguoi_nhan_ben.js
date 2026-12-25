@@ -65,6 +65,12 @@ describe('Người nhận tại bến — bước 6 tài xế XECA nhận việc
         const r = run('accept_hn', {sn_driver: 43, receiver_name: 'Lê Văn Hoà', receiver_phone: '0900000001'}, {}, deps({sn_profile: HOA}));
         assert.equal(r.patch.receiver_phone, '0912345678');
     });
+    it('người nhận đã đúng hồ sơ: không ghi lại, không dời "lúc đổi người nhận" (ứng dụng sẽ báo nhầm "Người nhận đã thay đổi")', () => {
+        const r = run('accept_hn', {sn_driver: 43, receiver_name: 'Lê Văn Hoà', receiver_phone: '0912345678'}, {}, deps({sn_profile: HOA}));
+        assert.deepEqual(r.errors, []);
+        assert.equal((r.patch || {}).receiver_changed_at, undefined);
+        assert.equal((r.patch || {}).receiver_phone, undefined);
+    });
     it('hồ sơ chưa có số: đơn đã có người nhận thì vẫn cho; chưa có thì chặn với câu mới', () => {
         assert.deepEqual(run('accept_hn', {sn_driver: 44, receiver_name: 'A', receiver_phone: '0912345678'}, {}, deps({sn_profile: NOPHONE})).errors, []);
         assert.deepEqual(run('accept_hn', {sn_driver: 44}, {}, deps({sn_profile: NOPHONE})).errors,
