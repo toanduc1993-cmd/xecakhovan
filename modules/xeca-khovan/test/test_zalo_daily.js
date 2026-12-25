@@ -390,6 +390,14 @@ describe('Tin "ĐÃ GIAO BƯU ĐIỆN": tên bưu điện', () => {
         assert.match(t, /ĐÃ GIAO BƯU ĐIỆN Bưu điện Nghi Lộc ·/);
         assert.doesNotMatch(t, /Lan|0911222333/);
     });
+    it('địa chỉ đã bắt đầu bằng "Bưu điện …": dùng luôn phần tên đó, không lặp "Bưu điện Bưu điện"', () => {
+        assert.match(deliver({name: 'Bưu điện', address: 'Bưu điện Cửa Lò, Phường Nghi Thủy, Nghệ An'}), /ĐÃ GIAO BƯU ĐIỆN Bưu điện Cửa Lò ·/);
+        assert.match(deliver({name: '', address: 'bưu điện Nghi Lộc, Nghệ An'}), /ĐÃ GIAO BƯU ĐIỆN bưu điện Nghi Lộc ·/);
+        assert.equal(basic.postName({name: 'Bưu điện', address: 'Bưu điện Cửa Lò'.normalize('NFD')}), 'Bưu điện Cửa Lò');
+        assert.doesNotMatch(deliver({name: 'Bưu điện', address: 'Bưu điện Cửa Lò, Nghệ An'}), /Bưu điện Bưu điện/);
+        // Phần đầu chỉ là chữ "Bưu điện" (không có tên): vẫn ghép xã như cũ.
+        assert.match(deliver({name: 'Bưu điện', address: 'Bưu điện, Xã Vạn An, Bắc Ninh'}), /ĐÃ GIAO BƯU ĐIỆN Bưu điện Xã Vạn An ·/);
+    });
     it('địa chỉ dạng Unicode tổ hợp (NFD) vẫn tách được xã', () => {
         assert.equal(basic.communeOf('Thôn 1, Xã Vạn An, Bắc Ninh'.normalize('NFD')), 'Xã Vạn An');
     });
