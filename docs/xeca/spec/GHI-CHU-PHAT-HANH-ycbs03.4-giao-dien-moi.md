@@ -1,14 +1,15 @@
 # Ghi chú phát hành — ycbs03.4: máy chủ cho ứng dụng 1.3.0, người nhận tại bến là tài xế đối tác
 
 **Ngày soạn:** 25/12/2026.
-**Trạng thái:** nhãn thử `ycbs03.4-rc.1`. Đã thử trên cặp bản thử trong máy, **chưa thử trên lab**.
+**Trạng thái:** nhãn thử `ycbs03.4-rc.2` (thay `ycbs03.4-rc.1`, nhãn rc.1 giữ nguyên). Đã thử trên cặp bản thử trong máy, **chưa thử
+trên lab**.
 **Người quyết định:** anh Toàn (phụ trách sản phẩm XECA). Anh Toàn duyệt bản 1.3.0 ngày 25/12/2026. Anh Toàn quyết "người nhận
 tại bến là tài xế đối tác được gán, không nhập tay từng đơn" cùng ngày.
 
 | Thành phần | Nhánh | Đặt trên | Nhãn thử |
 |---|---|---|---|
-| XECA Kho vận (kho `xecakhovan`) | `tinh-nang/giao-dien-moi` | nhãn chính thức `ycbs03.3` (d69ff36d) | `ycbs03.4-rc.1` |
-| Ứng dụng tài xế (kho `App-drive`) | `tinh-nang/giao-dien-moi` | — | `v1.3.0-rc.1` (1.3.0, bản dựng 21) |
+| XECA Kho vận (kho `xecakhovan`) | `tinh-nang/giao-dien-moi` | nhãn chính thức `ycbs03.3` (d69ff36d) | `ycbs03.4-rc.2` |
+| Ứng dụng tài xế (kho `App-drive`) | `tinh-nang/giao-dien-moi` | — | `v1.3.0-rc.2` (1.3.0, bản dựng 22) |
 | Gói tích hợp Lilog (kho `integ-XECA`) | — | — | **không đổi**, giữ `v2.1.2` |
 
 ## 1. Bản này làm gì
@@ -68,6 +69,12 @@ bước 10 tự động, 24 giờ khi bật.
 
 Chỉ thêm trường, không đổi hay bỏ trường cũ. Ứng dụng 1.1.x bỏ qua các trường mới.
 
+### 1.4. Thêm ở rc.2: tên bưu điện không lặp
+
+Tin Zalo ghi tên bưu điện chặng 2. Tên điểm giao trống hoặc đúng bằng "Bưu điện" mà địa chỉ đã bắt đầu bằng "Bưu điện …" thì máy chủ
+dùng luôn phần tên đó, ví dụ "Bưu điện Cửa Lò", không còn ghép thành "Bưu điện Bưu điện Cửa Lò". Ứng dụng 1.3.0 bản dựng 22 dùng cùng
+quy tắc. Các trường hợp khác giữ như rc.1.
+
 ## 2. Thay đổi kỹ thuật
 
 | Hạng mục | Nội dung |
@@ -92,7 +99,7 @@ JOIN tp_driver d ON d.id = hu.party JOIN res_party p ON p.id = d.id
 ORDER BY 1, 3;
 ```
 
-1. Lên mã XECA nhãn `ycbs03.4-rc.1` trên cả hai máy. Gói Lilog giữ nguyên.
+1. Lên mã XECA nhãn `ycbs03.4-rc.2` trên cả hai máy. Gói Lilog giữ nguyên.
 2. Tránh hai khung giờ: **11:45–12:35** (tin tổng hợp Zalo) và **01:20–01:45** (việc hằng ngày 01:30). Lý do như ghi chú
    ycbs03.3.
 3. Khởi động lại máy chủ XECA. Nhật ký phải có dòng `TỔNG KẾT KHỞI ĐỘNG XECA Kho vận: ĐẠT`. Kiểm thiết lập:
@@ -129,6 +136,13 @@ Bản này để tắt. Muốn bật thì đặt `xeca-khovan.flow.auto_start_tr
 
 ## 6. Kiểm thử đã chạy (cặp bản thử trong máy, 25/12/2026)
 
+**rc.2:**
+- **Kiểm thử tự động máy chủ:** 524 kiểm thử, 516 đạt, 6 không đạt, cùng sáu lỗi môi trường như rc.1 (in PDF và `reset_prod_data`
+  của máy thử); không có lỗi mới. Thêm kiểm thử tên bưu điện không lặp.
+- **Chạy chặng 1 và chặng 2 bằng ứng dụng 1.3.0 bản dựng 22:** đạt. Máy chủ vẫn bắt buộc vị trí ở bước giao bưu điện và vẫn giữ
+  quy tắc khoảng cách khi về tới kho.
+
+**rc.1:**
 - **Kiểm thử tự động máy chủ:** 523 kiểm thử, 515 đạt, 6 không đạt. Trên `ycbs03.3`: 487 kiểm thử, 479 đạt, 6 không đạt. Sáu lỗi
   này là cùng các lỗi môi trường in PDF và `reset_prod_data` của máy thử; không có lỗi mới.
 - **Người nhận tại bến:** đạt cả 11 trường hợp:
