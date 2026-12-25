@@ -42,6 +42,8 @@ const INDEXES = {
     kv_owner: [{columns: ['created_at']}],
     // Mỗi (yêu cầu, quy tắc, mốc) chỉ gửi cảnh báo một lần (YCBS-01 §9.3).
     kv_alert: [{columns: ['request', 'rule', 'milestone'], unique: true}, {columns: ['created_at']}],
+    // Nhóm Zalo vận hành: một dòng mỗi tháng (cột month UNIQUE trong model) — SPEC-zalo-bot-nhom.
+    kv_zalo_usage: [{columns: ['created_at']}],
 };
 
 // Bảng tổng hợp đang có là bản cũ (thiếu cột của YCBS-03 gói B, cách tính từ 01/12/2026; thiếu cột số kiện của Gói C) -> sẽ được tạo lại.

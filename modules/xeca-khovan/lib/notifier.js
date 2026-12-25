@@ -1,6 +1,6 @@
 /**
  * Thông báo (ADR XK-0005): nhóm Telegram vận hành (provider 'telegram' của Lilog) + đẩy trên app tài xế
- * (provider 'xeca-fcm', SPEC §6.1). Mỗi adapter là 1 job kv-notify riêng (queues.enqueueNotify) — lỗi tạm thời
+ * (provider 'xeca-fcm', SPEC §6.1) + nhóm Zalo vận hành khi bật (provider 'xeca-zalo-bot', SPEC-zalo-bot-nhom). Mỗi adapter là 1 job kv-notify riêng (queues.enqueueNotify) — lỗi tạm thời
  * chỉ retry đúng adapter đó, không gửi lặp ở kênh đã thành công.
  * Không đưa PII vào nội dung (chỉ mã yêu cầu, bước, trạng thái, người thao tác).
  */
@@ -11,6 +11,7 @@ const queues = require('./queues');
 const access = require('./access');
 const auth = require('../auth');
 const {hubsOfParty} = require('./hubs');
+const zalo = require('./zalo');
 
 const STEP_TEXT = {
     1: 'BTCOM sửa đơn', 2: 'Đơn giao kho mới từ BTCOM', 3: 'Đối tác xác nhận/từ chối', 4: 'Tài xế đối tác chốt lịch',
@@ -312,6 +313,27 @@ const adapters = {
             : null;
         return sendTelegram(db, n.request_id, hub => formatMessage(n, hub, sched), {provider, code: n.code, targets: targetsFor(n)});
     },
+    /**
+     * Nhóm Zalo vận hành (SPEC-zalo-bot-nhom): cùng nội dung tin vào nhóm Telegram XECA (mục tiêu 'xeca'), chữ thường không Markdown;
+     * ops_events = 'basic' (mặc định): mẫu tin riêng ngắn (lib/zalo-basic.js), chỉ yêu cầu mới / sửa và xác nhận của đối tác;
+     * 'important' thì chỉ loại tin quan trọng. Tin dựng sẵn (n.zalo_text — nhắc quá hạn, chốt bảng kê, cảnh báo Quản trị) gửi nguyên văn.
+     */
+    async zalo(db, n, provider){
+        const cfg = await zalo.config(db);
+        if (!cfg.enabled) return {skipped: 'disabled'};
+        if (!zalo.wants(cfg, n, n.zalo_text ? null : targetsFor(n))) return {skipped: 'filtered'};
+        let text = n.zalo_text;
+        if (!text && cfg.events === 'basic'){
+            text = await require('./zalo-basic').basicText(db, n);
+            if (!text) return {skipped: 'filtered'};
+        } else if (!text){
+            const sched = n.request_id && SCHEDULE_STEPS.includes(n.step)
+                ? (await db.pool.query('SELECT pickup_time, hn_arrive_time FROM kv_request WHERE id = $1', [n.request_id])).rows[0]
+                : null;
+            text = formatMessage(n, await hubOfRequest(db, n.request_id), sched);
+        }
+        return zalo.send(db, text, {provider, code: n.code, kind: n.zalo_kind || n.action});
+    },
     async fcm(db, n, provider){
         if (!n.request_id) return {skipped: true}; // cảnh báo SLA / outbox dead: chỉ gửi Telegram vận hành
         const req = (await db.pool.query(
@@ -509,13 +531,17 @@ function statementClosedText(st, deadline){
 async function notifyStatementClosed(db, st, {provider} = {}){
     const billing = require('./billing');
     const calendar = require('./calendar');
+    const text = statementClosedText(st, billing.responseDeadline(st.closed_at || new Date(), await calendar.holidays(db.pool)));
+    // Nhóm Zalo vận hành: job riêng, không phụ thuộc Telegram (SPEC-zalo-bot-nhom).
+    await zalo.enqueueText(db, text, {kind: 'statement', code: st.id,
+        jobId: `kv-zalo-statement-${st.id}-${new Date(st.closed_at || Date.now()).getTime()}`});
     const chats = await statementChats(db, st);
     const tg = chats.length ? (provider || await getProvider(db, SETTING.TELEGRAM)) : null;
     if (!tg){
         db.app.logger.warn({statement: st.id}, 'kv notify: chưa cấu hình provider hoặc nhóm Telegram cho tin chốt bảng kê');
         return {skipped: true};
     }
-    const message = escapeMarkdown(statementClosedText(st, billing.responseDeadline(st.closed_at || new Date(), await calendar.holidays(db.pool))));
+    const message = escapeMarkdown(text);
     const out = {sent: 0, failed: 0};
     for (const chat of chats){
         try {
@@ -532,25 +558,30 @@ async function notifyStatementClosed(db, st, {provider} = {}){
 const ALERT_EVERY_MS = 3600 * 1000;
 const alertSentAt = new Map(); // dự phòng khi không có Redis
 
-/** Giữ chỗ gửi cảnh báo [key] tối đa một lần mỗi giờ (Redis SET NX EX — mọi bản máy chủ dùng chung; không có Redis thì theo tiến trình). */
-async function claimAlert(db, key, now = Date.now()){
+/**
+ * Giữ chỗ gửi cảnh báo [key] tối đa một lần mỗi [everyMs] (mặc định một giờ; Redis SET NX PX — mọi bản máy chủ dùng chung;
+ * không có Redis thì theo tiến trình).
+ */
+async function claimAlert(db, key, now = Date.now(), everyMs = ALERT_EVERY_MS){
     if (db.redis){
-        const ok = await db.redis.set(`kv:alert:${key}`, String(now), 'PX', ALERT_EVERY_MS, 'NX').catch(() => null);
+        const ok = await db.redis.set(`kv:alert:${key}`, String(now), 'PX', everyMs, 'NX').catch(() => null);
         return ok === 'OK';
     }
     const last = alertSentAt.get(key);
-    if (last && now - last < ALERT_EVERY_MS) return false;
+    if (last && now - last < everyMs) return false;
     alertSentAt.set(key, now);
     return true;
 }
 
 /**
  * Cảnh báo hệ thống cho Quản trị (YCBS-03 gói A, quyết định 01/12/2026): chuông trên trang web cho mọi tài khoản đang hoạt động có
- * quyền kv_manage + tin vào nhóm Telegram XECA; mỗi [key] tối đa một lần mỗi giờ. Không đưa thông tin cá nhân vào nội dung.
- * @returns {{skipped?: string, web?: number, telegram?: number}}
+ * quyền kv_manage + tin vào nhóm Telegram XECA (+ nhóm Zalo vận hành khi bật, job riêng); mỗi [key] tối đa một lần mỗi giờ
+ * (everyMs đổi được — hết hạn mức Zalo: một lần mỗi ngày). Không đưa thông tin cá nhân vào nội dung.
+ * @param {{provider?: object, zalo?: boolean}} [opts] zalo: false — không gửi vào nhóm Zalo (cảnh báo về chính bot Zalo)
+ * @returns {{skipped?: string, web?: number, telegram?: number, zalo?: boolean}}
  */
-async function alertAdmins(db, {key, text, url = '/admin/xeca-khovan/settings'}, {provider} = {}){
-    if (!(await claimAlert(db, key))) return {skipped: 'rate_limited'};
+async function alertAdmins(db, {key, text, url = '/admin/xeca-khovan/settings', everyMs}, {provider, zalo: toZalo = true} = {}){
+    if (!(await claimAlert(db, key, Date.now(), everyMs))) return {skipped: 'rate_limited'};
     const admins = (await db.pool.query(
         `SELECT DISTINCT a.id FROM account a JOIN account_role ar ON ar.user_id = a.id JOIN role r ON r.id = ar.role_id
          WHERE a.active AND (',' || replace(COALESCE(r.granted, ''), ' ', '') || ',') LIKE $1`, [`%,${auth.MANAGE.id},%`])).rows;
@@ -571,8 +602,9 @@ async function alertAdmins(db, {key, text, url = '/admin/xeca-khovan/settings'},
             db.app.logger.error({err: e.message, key, chat}, 'kv alert: gửi Telegram lỗi');
         }
     }
+    const z = toZalo ? await zalo.enqueueText(db, message, {kind: 'admin_alert', code: key}) : null;
     db.app.logger.warn({key, web: admins.length, telegram}, 'kv alert: đã cảnh báo Quản trị');
-    return {web: admins.length, telegram};
+    return z && (z.queued || z.sent) ? {web: admins.length, telegram, zalo: true} : {web: admins.length, telegram};
 }
 
 module.exports = {alertAdmins, claimAlert, ALERT_EVERY_MS,

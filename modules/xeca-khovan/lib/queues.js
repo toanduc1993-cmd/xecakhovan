@@ -25,11 +25,12 @@ function enqueueOutbox(db, outboxId, jobId){
 }
 
 /** Mỗi kênh thông báo 1 job (ADR XK-0005): retry độc lập, không gửi lặp ở kênh đã thành công. */
-// system: chuông thông báo trên web cho vận hành (SPEC §6.5).
-const NOTIFY_ADAPTERS = ['telegram', 'fcm', 'system'];
-function enqueueNotify(db, data){
-    if (!db.redis) return Promise.resolve();
-    return Promise.all(NOTIFY_ADAPTERS.map(adapter => db.createJob(Q.NOTIFY, {adapter, n: data},
+// system: chuông thông báo trên web cho vận hành (SPEC §6.5). zalo: nhóm Zalo vận hành (SPEC-zalo-bot-nhom) — chỉ xếp khi đã bật.
+const NOTIFY_ADAPTERS = ['telegram', 'fcm', 'system', 'zalo'];
+async function enqueueNotify(db, data){
+    if (!db.redis) return;
+    const zalo = (await require('./zalo').config(db)).enabled;
+    return Promise.all(NOTIFY_ADAPTERS.filter(a => a !== 'zalo' || zalo).map(adapter => db.createJob(Q.NOTIFY, {adapter, n: data},
         {attempts: 3, backoff: {type: 'exponential', delay: 30000}, removeOnComplete: 100, removeOnFail: 100})));
 }
 

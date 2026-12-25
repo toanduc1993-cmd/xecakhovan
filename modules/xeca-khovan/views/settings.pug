@@ -70,12 +70,53 @@ block main
               input.form-control(v-model="o.telegram_chat", placeholder="chat_id, vd -100…")
               .input-group-append
                 button.btn.btn-outline-brand(@click="saveOwner(o)", :disabled="busy") Lưu
+  //- Nhóm Zalo vận hành (SPEC-zalo-bot-nhom) — chỉ hiện với quyền Quản trị (kv_manage)
+  .row(v-if="zl")
+    .col-lg-6
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Nhóm Zalo vận hành
+              small.kt-font-warning.ml-2 thử nghiệm
+        .kt-portlet__body
+          p.mb-2
+            b Bot: 
+            span(v-if="!zl.provider.exists").kt-font-danger Chưa có Service Provider {{zl.provider.id}} — khởi động lại máy chủ để tạo
+            span(v-else-if="zl.provider.mode !== 'bot'").kt-font-warning {{zl.provider.id}} đang ở mode=log (không gửi Zalo) — đặt mode "bot" và mã bot ở System → Service Providers
+            span(v-else-if="zl.bot && zl.bot.ok").kt-font-success {{zl.bot.name}} · {{zl.bot.account_type}} · {{zl.bot.can_join_groups ? 'vào nhóm được' : 'KHÔNG vào nhóm được'}}
+            span(v-else).kt-font-danger {{zl.bot && zl.bot.error}}
+          p.mb-2
+            b Tin tháng {{zl.usage.month}}: 
+            | {{zl.usage.sent.toLocaleString('vi-VN')}} / {{zl.quota_basic.toLocaleString('vi-VN')}} (hạn mức gói Basic)
+            span(v-if="zl.usage.failed") · {{zl.usage.failed}} lần lỗi
+            span(v-if="!zl.usage.table").kt-font-danger  · chưa có bảng kv_zalo_usage (chạy node scripts/xk/zalo-thiet-lap.js bang)
+          p.mb-2.kt-font-danger(v-if="zl.usage.quota_at") Zalo báo hết hạn mức tin lúc {{time(zl.usage.quota_at)}}
+          p.mb-2.kt-font-muted(v-if="zl.usage.last_error") Lỗi gần nhất ({{time(zl.usage.last_error_at)}}): {{zl.usage.last_error}}
+          .form-group
+            label chat.id nhóm Zalo
+            input.form-control.form-control-sm(v-model="zl.ops_group", placeholder="zgr-…")
+            small.kt-font-muted Lấy bằng node scripts/xk/zalo-bot-thu.js nhom sau khi nhắc tên bot trong nhóm
+          .form-group
+            label Loại tin gửi vào nhóm Zalo
+            select.form-control.form-control-sm(v-model="zl.ops_events")
+              option(value="basic") Cơ bản: yêu cầu mới / sửa từ BTCOM và xác nhận của đối tác (mẫu ngắn)
+              option(value="important") Chỉ tin quan trọng (đơn mới, từ chối, huỷ, chênh lệch, hết hạn / hỏng, trả về kho, quá hạn, bảng kê, cảnh báo)
+              option(value="all") Mọi tin như nhóm Telegram vận hành
+          .form-group
+            label.kt-checkbox
+              input(type="checkbox", v-model="zl.enabled")
+              | Gửi thông báo vào nhóm Zalo
+              span
+        .kt-portlet__foot
+          button.btn.btn-sm.btn-brand(@click="saveZalo", :disabled="busy") Lưu
+          button.btn.btn-sm.btn-outline-brand.ml-2(@click="testZalo", :disabled="busy") Gửi tin thử
+          small.kt-font-muted.ml-2 Tin thử gửi vào nhóm đã lưu, cả khi chưa bật
 block script
   script.
     var app = new Vue({
       el: '#vueapp',
       data: {
-        tariffs: [], holidays: [], owners: [], year: new Date().getFullYear(), busy: false,
+        tariffs: [], holidays: [], owners: [], zl: null, year: new Date().getFullYear(), busy: false,
         nt: {relation: 'btcom_xeca', price_per_kg: null, valid_from: new Date().toISOString().slice(0, 10)},
         relText: {btcom_xeca: 'BTCOM → XECA', xeca_partner: 'XECA → đối tác'}
       },
@@ -93,11 +134,19 @@ block script
           vm.call('kv.tariff', 'list', []).then(function(r){ vm.tariffs = r; }).catch(function(){});
           vm.call('kv.holiday', 'list', [vm.year]).then(function(r){ vm.holidays = r; }).catch(function(){});
           vm.call('kv.owner', 'list', []).then(function(r){ vm.owners = r; }).catch(function(){});
+          vm.call('kv.zalo.usage', 'status', []).then(function(r){ vm.zl = r; }).catch(function(){ vm.zl = null; });
         },
         run: function(p){ var vm = this; vm.busy = true; return p.then(function(){ toastr.success('Đã lưu'); vm.load(); }).catch(vm.err).then(function(){ vm.busy = false; }); },
         saveTariff: function(){ this.run(this.call('kv.tariff', 'save', [this.nt])); },
         saveHolidays: function(){ this.run(this.call('kv.holiday', 'set_year', [this.year, this.holidays])); },
         saveOwner: function(o){ this.run(this.call('kv.owner', 'save', [o.owner, o.telegram_chat])); },
+        saveZalo: function(){ this.run(this.call('kv.zalo.usage', 'save', [{enabled: this.zl.enabled, ops_group: this.zl.ops_group, ops_events: this.zl.ops_events}])); },
+        testZalo: function(){
+          var vm = this; vm.busy = true;
+          vm.call('kv.zalo.usage', 'test_send', []).then(function(r){ (r.sent ? toastr.success : toastr.warning)(r.message); vm.load(); })
+            .catch(vm.err).then(function(){ vm.busy = false; });
+        },
+        time: function(d){ return d ? new Date(d).toLocaleString('vi-VN', {timeZone: 'Asia/Ho_Chi_Minh'}) : ''; },
         day: function(d){ return d ? String(d).slice(0, 10) : ''; }
       }
     });
