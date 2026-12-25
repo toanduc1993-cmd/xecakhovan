@@ -60,12 +60,13 @@ class KvHub extends Model {
         return rs.rows;
     }
 
-    /** Người thuộc kho trung chuyển (SPEC §2c): [{party, name, username}]. */
+    /** Người thuộc kho trung chuyển (SPEC §2c): [{party, name, username, mobile, is_driver}] — số / cờ tài xế: ycbs03.4. */
     async members(hub){
         const rs = await this.pool.query(
-            `SELECT hu.party, p.name, string_agg(DISTINCT a.username, ', ') AS username
+            `SELECT hu.party, p.name, p.mobile, string_agg(DISTINCT a.username, ', ') AS username,
+                    EXISTS (SELECT 1 FROM tp_driver d WHERE d.id = hu.party) AS is_driver
              FROM kv_hub_user hu JOIN res_party p ON p.id = hu.party LEFT JOIN account a ON a.party_id = hu.party AND a.active
-             WHERE hu.hub = $1 GROUP BY hu.party, p.name ORDER BY p.name`, [hub]);
+             WHERE hu.hub = $1 GROUP BY hu.party, p.name, p.mobile ORDER BY p.name`, [hub]);
         return rs.rows;
     }
 

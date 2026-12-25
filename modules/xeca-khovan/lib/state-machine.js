@@ -16,6 +16,7 @@
 const crypto = require('crypto');
 const {distanceMeters} = require('./geo');
 const shortage = require('./shortage');
+const stationReceiver = require('./station-receiver');
 // YCBS-03 Gói J (quyết định 01/12/2026): bước 7 không cho nhập vượt số đã xuất — câu báo nói cách xử lý (ứng dụng hiện tại hiện nguyên câu).
 const OVER_SHIPPED_HINT = 'Chỉ nhận đúng số đã xuất; hàng thừa để lại kho và báo thủ kho xuất bổ sung trên Lilog nếu cần gửi thêm.';
 
@@ -294,8 +295,10 @@ def(LEG.HN_TO_SN, 'confirm', {
         const errors = [];
         if (!input.sn_driver) errors.push('Phải chọn tài xế đối tác nhận hàng tại bến');
         else if (!deps.drivers_ok) errors.push('Người được chọn không phải Tài xế đối tác của kho trung chuyển này (cần quyền b9, cùng kho trung chuyển)');
-        const r = receiverPatch(input, deps);
-        return {errors: errors.concat(r.errors), patch: Object.assign({sn_driver: input.sn_driver}, r.patch)};
+        // Người nhận tại bến = tài xế được chọn (ycbs03.4): lấy từ hồ sơ; input.receiver.name / phone của nơi gọi cũ bị bỏ qua.
+        const r = errors.length ? {errors: [], patch: {}} : driverReceiver(deps);
+        const extra = receiverPatch(withoutNamePhone(input), deps);
+        return {errors: errors.concat(r.errors, extra.errors), patch: Object.assign({sn_driver: input.sn_driver}, extra.patch, r.patch)};
     },
 });
 def(LEG.HN_TO_SN, 'reject', {
@@ -309,10 +312,30 @@ def(LEG.HN_TO_SN, 'reassign_sn', {
         const errors = [];
         if (!input.sn_driver) errors.push('Phải chọn tài xế đối tác mới');
         else if (!deps.drivers_ok) errors.push('Người được chọn không phải Tài xế đối tác của kho trung chuyển này (cần quyền b9, cùng kho trung chuyển)');
-        return {errors, patch: {sn_driver: input.sn_driver, pickup_time: null}};
+        // Đổi tài xế thì thay cả tên lẫn số người nhận, không giữ số của người cũ (ycbs03.4).
+        const r = errors.length ? {errors: [], patch: {}} : driverReceiver(deps);
+        return {errors: errors.concat(r.errors), patch: Object.assign({sn_driver: input.sn_driver, pickup_time: null}, r.patch)};
     },
 });
-// Người nhận tại bến (YCBS-01 §5.1): BTCOM nhập trên Lilog hoặc Vận hành đối tác nhập ở b3; bắt buộc trước b6.
+/**
+ * Người nhận tại bến từ hồ sơ tài xế đối tác (lib/station-receiver.js): deps.sn_profile do transition.js nạp
+ * ({name, phone ('' = chưa có / sai định dạng)}). Chưa có số -> từ chối, câu nói cách khai số.
+ */
+function driverReceiver(deps){
+    const p = deps.sn_profile;
+    if (!p || !p.phone) return {errors: [stationReceiver.missingPhoneText(p)], patch: {}};
+    return {errors: [], patch: {receiver_name: p.name || null, receiver_phone: p.phone, receiver_changed_at: deps.now.toISOString()}};
+}
+/** Bỏ họ tên / số người nhận khỏi input (giữ giờ hẹn, ghi chú) — nguồn duy nhất là hồ sơ tài xế. */
+function withoutNamePhone(input){
+    if (!input || !input.receiver) return input || {};
+    const rest = Object.assign({}, input.receiver);
+    delete rest.name;
+    delete rest.phone;
+    return Object.assign({}, input, {receiver: rest});
+}
+
+// Người nhận tại bến (YCBS-01 §5.1): giờ hẹn, ghi chú. Họ tên / số lấy từ hồ sơ tài xế đối tác (ycbs03.4, driverReceiver).
 function receiverPatch(input, deps){
     const r = input.receiver;
     if (!r) return {errors: [], patch: {}};
@@ -337,7 +360,8 @@ def(LEG.HN_TO_SN, 'set_receiver', {
     step: 3, from: [S.WAITING_CONFIRM, S.CONFIRMED, S.SCHEDULED, S.HN_ASSIGNED], to: null, roles: [ROLE.OPS3], event: null,
     guard: (req, input, deps) => {
         if (!input.receiver) return {errors: ['Thiếu thông tin người nhận tại bến']};
-        return receiverPatch(input, deps);
+        // Đơn đã gán tài xế đối tác: họ tên / số là của tài xế (hồ sơ), không sửa tay ở đây (ycbs03.4).
+        return receiverPatch(req.sn_driver ? withoutNamePhone(input) : input, deps);
     },
 });
 
@@ -375,9 +399,14 @@ def(LEG.HN_TO_SN, 'assign_hn', {
 });
 def(LEG.HN_TO_SN, 'accept_hn', {
     step: 6, from: [S.HN_ASSIGNED], to: S.HN_ACCEPTED, roles: [ROLE.DRV_HN], event: null,
-    // Người nhận tại bến bắt buộc trước b6 (YCBS-01 §5.1).
-    guard: req => ({errors: req.receiver_name && req.receiver_phone ? []
-        : ['Chưa có người nhận tại bến (họ tên, số điện thoại) — báo vận hành đối tác nhập ở bước 3']}),
+    // Người nhận tại bến bắt buộc trước b6 (YCBS-01 §5.1). ycbs03.4: lấy lại từ hồ sơ tài xế đối tác (đơn cũ thiếu người nhận,
+    // hoặc hồ sơ vừa sửa ở màn Parties); hồ sơ chưa có số và đơn cũng chưa có người nhận mới chặn.
+    guard: (req, input, deps) => {
+        const p = deps && deps.sn_profile;
+        if (p && p.phone) return {errors: [], patch: {receiver_name: p.name || null, receiver_phone: p.phone, receiver_changed_at: deps.now.toISOString()}};
+        if (req.receiver_name && req.receiver_phone) return {errors: []};
+        return {errors: [stationReceiver.acceptMissingText(p)]};
+    },
 });
 def(LEG.HN_TO_SN, 'decline_hn', {
     step: 6, from: [S.HN_ASSIGNED], to: S.SCHEDULED, roles: [ROLE.DRV_HN], event: null,

@@ -61,7 +61,8 @@ async function listDrivers(db, type, hub){
     if (!t){
         return (await db.query('SELECT d.id, p.name FROM tp_driver d JOIN res_party p ON p.id = d.id ORDER BY p.name LIMIT 500')).rows;
     }
-    const base = `SELECT DISTINCT d.id, p.name FROM tp_driver d JOIN res_party p ON p.id = d.id
+    // ycbs03.4: kèm số trong hồ sơ (mobile) — hộp Xác nhận hiện "Người nhận tại bến: <tên> · <số>", thiếu thì khai số.
+    const base = `SELECT DISTINCT d.id, p.name, p.mobile FROM tp_driver d JOIN res_party p ON p.id = d.id
              JOIN account a ON a.party_id = d.id AND a.active
              WHERE $1::int IS NULL AND ${HAS_PERM_SQL}`;
     const tail = 'ORDER BY p.name LIMIT 500';

@@ -24,6 +24,7 @@ const {driverHasType} = require('./drivers');
 const driverEvents = require('./driver-events');
 const autoTransit = require('./auto-transit');
 const shortage = require('./shortage');
+const stationReceiver = require('./station-receiver');
 const packs = require('./packs');
 
 const LATE_SYNC_MS = 120 * 1000;
@@ -37,6 +38,8 @@ const PACK_EDIT_ACTIONS = ['set_packs'];
 const REF_STEP = {receive_handover: 7, stock_in: 9, deliver: 17, return_to_warehouse: 17};
 /** Thao tác b9 có thể lên server trước b8 khi cả hai tài xế ngoại tuyến tại bến (URD 8.1). */
 const WAITING_B8 = ['receive_handover', 'refuse_handover'];
+// Bước cần hồ sơ tài xế đối tác (người nhận tại bến, ycbs03.4): 'input' = người vừa chọn, 'req' = người đang gán.
+const SN_PROFILE_ACTIONS = {confirm: 'input', reassign_sn: 'input', accept_hn: 'req'};
 // Cột được phép patch qua guard.
 const PATCHABLE = ['sn_driver', 'hn_driver', 'pickup_time', 'hn_arrive_time', 'trip', 'bus_trip',
     'receiver_name', 'receiver_phone', 'receiver_time', 'receiver_note', 'receiver_changed_at'];
@@ -400,7 +403,10 @@ async function act(db, user, id, action, input = {}, ctx = {}){
             docs = await documents.current(client, id);
         }
         const secret = handoverSecret(db);
+        // ycbs03.4: người nhận tại bến = tài xế đối tác — hồ sơ của người được chọn (b3) hoặc người đang gán (b6).
+        const receiverParty = SN_PROFILE_ACTIONS[action] === 'input' ? input.sn_driver : (SN_PROFILE_ACTIONS[action] ? req.sn_driver : null);
         const deps = {
+            sn_profile: receiverParty ? await stationReceiver.profile(client, receiverParty) : null,
             lines,
             ref_qty: await loadRefQty(client, id, REF_ACTION[action]),
             // Tài xế đối tác phải thuộc kho trung chuyển của yêu cầu (SPEC §2c).

@@ -207,15 +207,18 @@ async function handleUpdated(client, env, user){
     const unassigned = [req.sn_driver, req.hn_driver].filter(Boolean);
     const weight = p.lines ? totalWeight(p.lines) : req.total_weight;
     const hub = p.hub ? await upsertHub(client, p.hub) : null;
+    // ycbs03.4: đơn đã gán tài xế đối tác thì người nhận tại bến là tài xế đó (hồ sơ) — họ tên / số BTCOM gửi không ghi đè
+    // (vế CASE trong câu lệnh đọc sn_driver TRƯỚC khi gỡ). Chưa gán thì vẫn lưu như cũ.
     const rc = receiverCols(p.receiver);
     await client.query(
         `UPDATE kv_request SET status=$2, version=version+1, requested_date=COALESCE($3, requested_date),
             pickup=COALESCE($4, pickup), drop_point=COALESCE($5, drop_point), total_weight=$6, meta=$7,
             source_code=COALESCE($8, source_code), hub=COALESCE($9, hub), group_code=COALESCE($10, group_code),
             v4_order_code=COALESCE($11, v4_order_code),
-            receiver_name=COALESCE($12, receiver_name), receiver_phone=COALESCE($13, receiver_phone),
+            receiver_name=CASE WHEN sn_driver IS NOT NULL THEN receiver_name ELSE COALESCE($12, receiver_name) END,
+            receiver_phone=CASE WHEN sn_driver IS NOT NULL THEN receiver_phone ELSE COALESCE($13, receiver_phone) END,
             receiver_time=COALESCE($14, receiver_time), receiver_note=COALESCE($15, receiver_note),
-            receiver_changed_at=COALESCE($16, receiver_changed_at),
+            receiver_changed_at=CASE WHEN sn_driver IS NOT NULL THEN receiver_changed_at ELSE COALESCE($16, receiver_changed_at) END,
             sn_driver=NULL, hn_driver=NULL, pickup_time=NULL, hn_arrive_time=NULL, trip=NULL, updated_at=NOW() WHERE id=$1`,
         [req.id, to, p.requested_date || null, p.pickup ? JSON.stringify(p.pickup) : null,
             p.drop_point ? JSON.stringify(p.drop_point) : null, weight, JSON.stringify(meta), p.source_code || null, hub,

@@ -11,6 +11,7 @@ const {ingest} = require('../lib/ingest');
 const {KvError, CODES} = require('../lib/errors');
 const {normalizeDates} = require('../lib/dates');
 const {listDrivers, HUB_TYPES} = require('../lib/drivers');
+const stationReceiver = require('../lib/station-receiver');
 const {hubsOfParty} = require('../lib/hubs');
 const documents = require('../lib/documents');
 const tokhaiApi = require('../lib/tokhai-api');
@@ -75,6 +76,8 @@ class KvRequest extends Model {
             // Lilog cấp số / lấy tệp in tờ khai (YCBS-01 §11.2 L5) — tài khoản dịch vụ tích hợp.
             tokhai: auth.INGEST.id,
             drivers: auth.VIEW.id,
+            // ycbs03.4: khai số tài xế đối tác — quyền chi tiết (Quản trị / vận hành đối tác của kho) kiểm trong lib/station-receiver.js.
+            set_driver_phone: auth.VIEW.id,
             me: auth.VIEW.id,
             my_jobs: auth.DRIVER.id,
             exchanges: auth.VIEW.id,
@@ -134,6 +137,9 @@ class KvRequest extends Model {
     /** Chi tiết: yêu cầu + dòng + mốc (kèm số theo dòng) + thao tác khả dụng cho người xem. */
     async detail(id){
         const req = await this.get_visible(id);
+        // ycbs03.4: người nhận tại bến = tài xế đối tác — hồ sơ vừa sửa (kể cả ở màn Parties ngoài mô-đun) thì lấy lại số mới.
+        const freshReceiver = await stationReceiver.refreshRequest(this.pool, id);
+        if (freshReceiver) Object.assign(req, freshReceiver, {receiver_changed_at: new Date().toISOString()});
         const lines = (await this.pool.query(
             'SELECT * FROM kv_request_line WHERE request = $1 ORDER BY sort_order, id', [id])).rows;
         const checkpoints = (await this.pool.query(
@@ -373,6 +379,19 @@ class KvRequest extends Model {
             return listDrivers(this.pool, type, h);
         }
         return listDrivers(this.pool, type || null, hub || null);
+    }
+
+    /**
+     * Khai số điện thoại tài xế đối tác (người nhận tại bến, ycbs03.4) — lưu hồ sơ res_party.mobile, cập nhật đơn đang chờ.
+     * Lịch sử: sys.log ghi ai khai, lúc nào, số trước / sau ĐÃ CHE (không ghi số vào nhật ký).
+     */
+    async set_driver_phone(party, phone){
+        const granted = transition.grantedFn(this.db, this.user);
+        const who = {isAdmin: !!this.db.app.auth.user_can(this.user, auth.MANAGE.id),
+            isPartnerOps: !!granted('kv_b03_confirm'), partyId: this.user && this.user.party_id};
+        const r = await stationReceiver.declarePhone(this.pool, who, party, phone);
+        await this.db.log(this.user && this.user.username, 'Khai số điện thoại tài xế đối tác', 'kv.driver.phone', r.log);
+        return {party: r.party, name: r.name, phone: r.phone, updated_requests: r.updated_requests};
     }
 
     async act(id, action, input, ctx){

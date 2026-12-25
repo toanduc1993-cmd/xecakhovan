@@ -123,7 +123,8 @@ describe('KvRequest chặng 1 — guard', () => {
     });
 
     it('should require the station receiver before the XECA driver accepts (b6)', () => {
-        assert.match(run(1, 'accept_hn', {}, {}).errors[0], /người nhận tại bến/);
+        // ycbs03.4: thiếu cả người nhận lẫn số trong hồ sơ tài xế đối tác -> câu nói cách khai số.
+        assert.match(run(1, 'accept_hn', {}, {}).errors[0], /chưa có số điện thoại — báo vận hành đối tác khai số/);
         assert.deepEqual(run(1, 'accept_hn', {receiver_name: 'Anh Tú', receiver_phone: '0912345678'}, {}).errors, []);
     });
 
