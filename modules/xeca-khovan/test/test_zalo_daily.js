@@ -97,7 +97,7 @@ const text = (rows, partners = ['Sao Nghệ'], now = NOON) => daily.summaryText(
 const section = (t, i) => t.split('\n').find(l => l.startsWith(`${i}. `));
 
 describe('Tin tổng hợp: bốn mục theo trạng thái hiện tại', () => {
-    it('mỗi trạng thái của state-machine.js thuộc đúng một nhóm: mục 1–4, "Khác", chưa đếm (đã báo anh Toàn) hoặc đã kết thúc', () => {
+    it('mỗi trạng thái của state-machine.js thuộc đúng một nhóm: mục 1–4, "Khác", để ngoài tin (anh Toàn chốt) hoặc đã kết thúc', () => {
         // Trạng thái có thể có của mỗi chặng: from / to của các thao tác ĐỔI trạng thái (add_note nhận mọi trạng thái của cả hai chặng nên
         // không tính) + waiting_confirm (ingest) + cancelled (Lilog huỷ).
         const FINISHED = {[LEG.HN_TO_SN]: [S.CLOSED, S.CANCELLED], [LEG.SN_TO_POST]: [S.RETURNED, S.ARCHIVED, S.CANCELLED]};
@@ -111,7 +111,7 @@ describe('Tin tổng hợp: bốn mục theo trạng thái hiện tại', () => 
             }
             const groups = [
                 ...daily.SECTIONS.filter(s => s.leg === leg).map(s => s.statuses),
-                leg === daily.OTHER.leg ? [daily.OTHER.waiting, daily.OTHER.refused] : [],
+                leg === daily.OTHER.leg ? [daily.OTHER.waiting, daily.OTHER.refused, daily.OTHER.rejected] : [daily.OTHER.rejected],
                 daily.NOT_COUNTED[leg] || [],
                 FINISHED[leg],
             ];
@@ -148,10 +148,18 @@ describe('Tin tổng hợp: bốn mục theo trạng thái hiện tại', () => 
         assert.match(section(t, 4), /: 2 đơn · /);
     });
 
-    it('trạng thái không thuộc mục nào và đã kết thúc: không đếm (cả bốn mục 0 → "Không còn đơn tồn")', () => {
-        const rows = [R(1, S.CLOSED), R(1, S.CANCELLED), R(1, S.REJECTED), R(2, S.DELIVERED), R(2, S.COMPLETED), R(2, S.ARCHIVED),
-            R(2, S.RETURNED), R(2, S.REJECTED), R(2, S.CANCELLED)];
+    it('đã kết thúc và chặng 2 delivered / completed: để ngoài tin (cả bốn mục 0 → "Không còn đơn tồn")', () => {
+        const rows = [R(1, S.CLOSED), R(1, S.CANCELLED), R(2, S.DELIVERED), R(2, S.COMPLETED), R(2, S.ARCHIVED),
+            R(2, S.RETURNED), R(2, S.CANCELLED)];
         assert.equal(text(rows), '[XECA] Đơn chưa xong lúc 12:00 25/12/2026\nKhông còn đơn tồn');
+    });
+
+    it('đơn bị từ chối, cả hai chặng: vào dòng "Khác" — "N đơn bị từ chối, chờ BTCOM xử lý"', () => {
+        const t = text([R(1, S.REJECTED), R(2, S.REJECTED), R(2, S.REJECTED)]);
+        assert.equal(t, '[XECA] Đơn chưa xong lúc 12:00 25/12/2026\nKhông còn đơn tồn\nKhác: 3 đơn bị từ chối, chờ BTCOM xử lý');
+        assert.equal(text([R(1, S.WAITING_CONFIRM), R(1, S.HANDOVER_REFUSED), R(2, S.REJECTED), R(2, S.SHIPPED)]).split('\n').pop(),
+            'Khác: 1 đơn chờ Sao Nghệ xác nhận, 1 đơn bị từ chối tại bến, 1 đơn bị từ chối, chờ BTCOM xử lý');
+        assert.match(section(text([R(2, S.REJECTED), R(2, S.SHIPPED)]), 4), /: 1 đơn · /);
     });
 
     it('chỉ đọc đơn của các trạng thái được đếm, không giới hạn ngày tạo, cũ → mới', async () => {
@@ -161,8 +169,8 @@ describe('Tin tổng hợp: bốn mục theo trạng thái hiện tại', () => 
         const {q, p} = db.sql[0];
         assert.match(q, /ORDER BY r\.created_at, r\.code$/);
         assert.doesNotMatch(q, /created_at\s*[<>]=?|INTERVAL|NOW\(\)/i);
-        assert.ok(!p[0].includes(S.CLOSED) && !p[0].includes(S.REJECTED) && p[0].includes(S.HANDOVER_REFUSED) && p[0].includes(S.WAITING_CONFIRM));
-        assert.ok(!p[1].includes(S.DELIVERED) && p[1].includes(S.WAITING_CONFIRM));
+        assert.ok(!p[0].includes(S.CLOSED) && p[0].includes(S.REJECTED) && p[0].includes(S.HANDOVER_REFUSED) && p[0].includes(S.WAITING_CONFIRM));
+        assert.ok(!p[1].includes(S.DELIVERED) && !p[1].includes(S.COMPLETED) && p[1].includes(S.REJECTED) && p[1].includes(S.WAITING_CONFIRM));
         // Không đọc họ tên, số điện thoại, địa chỉ người nhận.
         assert.doesNotMatch(q, /receiver|drop_point|contact|phone/i);
     });
@@ -271,6 +279,15 @@ describe('Tin tổng hợp: gửi đúng một tin mỗi ngày (máy chủ Zalo 
         assert.equal(srv.sends().length, 2);
     });
 
+    it('hai máy lệch đồng hồ (11:59:59 và 12:00:01) cùng chạy: chỉ một tin, cùng lượt của ngày 25/12', async () => {
+        const db = fakeDb();
+        const rs = await Promise.all([daily.run(db, new Date('2026-12-25T04:59:59Z'), {provider: bot()}),
+            daily.run(db, new Date('2026-12-25T05:00:01Z'), {provider: bot()})]);
+        assert.equal(srv.sends().length, 1);
+        assert.deepEqual(rs.map(r => r.day), ['2026-12-25', '2026-12-25']);
+        assert.equal(db.settings['xeca-khovan.zalo.daily_sent'], '2026-12-25:sent');
+    });
+
     it('hai máy cùng chạy job lúc 12:00: chỉ một tin', async () => {
         const db = fakeDb();
         const rs = await Promise.all([daily.run(db, NOON, {provider: bot()}), daily.run(db, NOON, {provider: bot()}),
@@ -309,9 +326,9 @@ describe('Tin tổng hợp: gửi đúng một tin mỗi ngày (máy chủ Zalo 
         assert.equal(srv.sends().length, 1);
     });
 
-    it('ranh giới giờ Việt Nam: trước 12:00 và sau 12:30 không gửi (không gửi bù); 12:00:00 và 12:30:00 gửi', async () => {
-        const cases = [['2026-12-25T04:59:59Z', false], ['2026-12-25T05:00:00Z', true], ['2026-12-25T05:30:00Z', true],
-            ['2026-12-25T05:30:01Z', false], ['2026-12-25T12:00:00Z', false]];
+    it('ranh giới giờ Việt Nam: cửa sổ 11:55:00–12:30:00 (đồng hồ hai máy lệch vài giây); ngoài cửa sổ không gửi, không gửi bù', async () => {
+        const cases = [['2026-12-25T04:54:59Z', false], ['2026-12-25T04:55:00Z', true], ['2026-12-25T04:59:59Z', true],
+            ['2026-12-25T05:00:00Z', true], ['2026-12-25T05:30:00Z', true], ['2026-12-25T05:30:01Z', false], ['2026-12-25T12:00:00Z', false]];
         for (const [iso, ok] of cases){
             srv.reset();
             const r = await daily.run(fakeDb(), new Date(iso), {provider: bot()});

@@ -200,13 +200,10 @@ Mỗi ngày đúng 12:00 giờ Việt Nam, kể cả chủ nhật và ngày lễ
 | 2. <đối tác> chưa nhận tại bến | chặng 1 `awaiting_handover` |
 | 3. Đã nhận ở bến, chưa nhập kho | chặng 1 `handed_over`, `in_transit`, `awaiting_stock_in` |
 | 4. Chưa giao bưu điện | chặng 2 `waiting_confirm`, `confirmed`, `assigned`, `shipped` |
-| Khác (chỉ khi có) | chặng 1 `waiting_confirm` ("N đơn chờ <đối tác> xác nhận"), `handover_refused` ("M đơn bị từ chối tại bến") |
+| Khác (chỉ khi có) | chặng 1 `waiting_confirm` ("N đơn chờ <đối tác> xác nhận"), `handover_refused` ("M đơn bị từ chối tại bến"); `rejected` cả hai chặng ("K đơn bị từ chối, chờ BTCOM xử lý") |
 
-- **Chưa đếm ở mục nào,** dù chưa kết thúc (đã báo anh Toàn ngày 25/12/2026, chờ quyết):
-  - `rejected` ở cả hai chặng: chờ BTCOM gửi lại hoặc huỷ;
-  - chặng 2 `delivered`: chờ biên bản;
-  - chặng 2 `completed`: chờ nhận 02 liên.
-  Kiểm thử đối chiếu với `state-machine.js`. Thêm trạng thái mới mà chưa xếp vào nhóm nào thì kiểm thử báo lỗi.
+- **Để ngoài tin,** dù chưa kết thúc (anh Toàn chốt ngày 25/12/2026): chặng 2 `delivered` (chờ biên bản) và `completed` (chờ nhận
+  02 liên). Kiểm thử đối chiếu với `state-machine.js`. Thêm trạng thái mới mà chưa xếp vào nhóm nào thì kiểm thử báo lỗi.
 - **Mỗi mục ghi:** số đơn, tổng kg (`total_weight`), và 5 số cuối của mã đơn xếp từ cũ đến mới (theo `created_at`). Tối đa 10 mã,
   sau đó ghi "và N đơn khác". Mục 0 đơn chỉ ghi "0 đơn". Cả bốn mục bằng 0 thì thay bằng một dòng "Không còn đơn tồn" (vẫn gửi).
 - **Tên đối tác** lấy từ các kho trung chuyển đang hoạt động (`kv_hub.partner`); có nhiều đối tác thì ghi "A / B". Không có họ tên,
@@ -236,8 +233,9 @@ Mỗi ngày đúng 12:00 giờ Việt Nam, kể cả chủ nhật và ngày lễ
   lần, tối đa 4 lượt. Lỗi không gửi lại được (400 / 401 / 429…): ghi `failed`, không ném.
 - **Giới hạn:** Zalo không có khoá chống trùng. Nếu Zalo đã nhận tin mà phản hồi bị mất (hết thời gian chờ), bộ gửi tự gửi lại
   (giống mọi tin khác), nên có thể lặp một lần.
-- **Cửa sổ gửi** 12:00:00–12:30:00 giờ Việt Nam. Quá 12:30 mà chưa gửi được thì bỏ, không gửi bù. Máy chủ dừng lúc 12:00 rồi chạy
-  lại trước 12:30 thì Bull chạy job đang chờ, vẫn gửi.
+- **Cửa sổ gửi** 11:55:00–12:30:00 giờ Việt Nam, lịch chạy vẫn 12:00. Mở sớm 5 phút vì đồng hồ hai máy lệch vài giây: trước đây
+  job chạy lúc 11:59:59 bị bỏ cả ngày (anh Toàn 25/12/2026). Quá 12:30 mà chưa gửi được thì bỏ, không gửi bù. Máy chủ dừng lúc
+  12:00 rồi chạy lại trước 12:30 thì Bull chạy job đang chờ, vẫn gửi.
 
 ## 8. Cách gửi và xử lý lỗi
 
@@ -349,7 +347,7 @@ Theo trang https://bot.zaloplatforms.com/docs/authorize/, mã bot **không hết
 | `scripts/xk/zalo-bot-thu.js` | Script kiểm khả thi `me` / `nhom` / `gui` |
 | `scripts/xk/zalo-thiet-lap.js` | Lệnh thiết lập cho lab / chính thức (mục 10) |
 | `modules/xeca-khovan/test/test_zalo.js` | 50 kiểm thử với máy chủ Zalo giả (không gọi Zalo thật) |
-| `modules/xeca-khovan/test/test_zalo_daily.js` | 40 kiểm thử tin tổng hợp và tên bưu điện, máy chủ Zalo giả |
+| `modules/xeca-khovan/test/test_zalo_daily.js` | 42 kiểm thử tin tổng hợp và tên bưu điện, máy chủ Zalo giả |
 
 ## 14. Kiểm thử
 

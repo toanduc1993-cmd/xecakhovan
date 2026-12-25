@@ -7,7 +7,7 @@
  * gửi của ngày trước bằng một câu UPDATE có điều kiện trên thiết lập xeca-khovan.zalo.daily_sent (không thêm bảng):
  *   '<ngày>:sending:<mã lượt>' -> '<ngày>:sent' (gửi được) | '<ngày>:failed' (chưa gửi được đoạn nào — lượt sau giành lại được).
  * Đang 'sending' (máy gửi dừng giữa chừng, không biết tin đã tới Zalo chưa) thì KHÔNG gửi lại: thà thiếu một tin còn hơn gửi lặp.
- * Quá 12:30 mà chưa gửi được thì bỏ, không gửi bù.
+ * Cửa sổ gửi 11:55–12:30 (lịch vẫn 12:00; hai máy lệch đồng hồ vài giây — anh Toàn 25/12/2026). Quá 12:30 chưa gửi được thì bỏ, không gửi bù.
  *
  * Bật / tắt riêng (xeca-khovan.zalo.daily_summary, mặc định false) và cần cả "Gửi thông báo vào nhóm Zalo" (xeca-khovan.zalo.enabled).
  * Chế độ 'basic' vẫn cho loại tin này đi qua (lib/zalo.js wants). Không có họ tên, số điện thoại — chỉ mã đơn, số đơn, kg.
@@ -26,9 +26,11 @@ const SETTINGS = {
 };
 const CRON = '0 12 * * *';
 const TZ = 'Asia/Ho_Chi_Minh';
-const WINDOW = {from: 12 * 3600, to: 12 * 3600 + 30 * 60}; // giây trong ngày, giờ Việt Nam: 12:00:00 → 12:30:00
+// Giây trong ngày, giờ Việt Nam: 11:55:00 → 12:30:00. Lịch chạy 12:00; mở sớm 5 phút vì đồng hồ hai máy lệch vài giây (job chạy lúc
+// 11:59:59 trước đây bị bỏ cả ngày).
+const WINDOW = {from: 11 * 3600 + 55 * 60, to: 12 * 3600 + 30 * 60};
 const MAX_CODES = 10;
-// Bull: gửi lại sau lỗi tạm thời (Zalo 403 / 408 / 503 / mạng) — 3 phút một lần, vẫn trong cửa sổ 12:00–12:30.
+// Bull: gửi lại sau lỗi tạm thời (Zalo 403 / 408 / 503 / mạng) — 3 phút một lần, vẫn trong cửa sổ 11:55–12:30.
 const JOB_OPTS = {repeat: {cron: CRON, tz: TZ}, jobId: 'kv-zalo-daily-summary', attempts: 4, backoff: {type: 'fixed', delay: 3 * 60 * 1000},
     removeOnComplete: 10, removeOnFail: 10};
 
@@ -44,13 +46,16 @@ const SECTIONS = [
     {leg: LEG.HN_TO_SN, statuses: [S.HANDED_OVER, S.IN_TRANSIT, S.AWAITING_STOCK_IN], label: () => 'Đã nhận ở bến, chưa nhập kho'},
     {leg: LEG.SN_TO_POST, statuses: [S.WAITING_CONFIRM, S.CONFIRMED, S.ASSIGNED, S.SHIPPED], label: () => 'Chưa giao bưu điện'},
 ];
-/** Dòng cuối "Khác" (chỉ khi có): chặng 1 chờ đối tác xác nhận / bị từ chối tại bến. */
-const OTHER = {leg: LEG.HN_TO_SN, waiting: S.WAITING_CONFIRM, refused: S.HANDOVER_REFUSED};
 /**
- * Trạng thái CHƯA kết thúc nhưng không thuộc mục nào (đã báo anh Toàn 25/12/2026, chờ quyết): chặng 1 rejected (chờ BTCOM gửi lại / huỷ);
- * chặng 2 rejected, delivered (chờ biên bản), completed (chờ nhận 02 liên). Kiểm thử đối chiếu với state-machine.js.
+ * Dòng cuối "Khác" (chỉ khi có): chặng 1 chờ đối tác xác nhận / bị từ chối tại bến; đối tác từ chối yêu cầu ở CẢ HAI chặng (chờ BTCOM
+ * gửi lại hoặc huỷ — anh Toàn 25/12/2026).
  */
-const NOT_COUNTED = {[LEG.HN_TO_SN]: [S.REJECTED], [LEG.SN_TO_POST]: [S.REJECTED, S.DELIVERED, S.COMPLETED]};
+const OTHER = {leg: LEG.HN_TO_SN, waiting: S.WAITING_CONFIRM, refused: S.HANDOVER_REFUSED, rejected: S.REJECTED};
+/**
+ * Trạng thái CHƯA kết thúc nhưng để ngoài tin (anh Toàn 25/12/2026): chặng 2 delivered (chờ biên bản), completed (chờ nhận 02 liên).
+ * Kiểm thử đối chiếu với state-machine.js.
+ */
+const NOT_COUNTED = {[LEG.SN_TO_POST]: [S.DELIVERED, S.COMPLETED]};
 
 const VN_PARTS = new Intl.DateTimeFormat('en-GB', {timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'});
 /** Số giây từ 00:00 giờ Việt Nam. */
@@ -63,8 +68,8 @@ const inWindow = (now = new Date()) => {
     return s >= WINDOW.from && s <= WINDOW.to;
 };
 
-const leg1 = SECTIONS.filter(s => s.leg === LEG.HN_TO_SN).flatMap(s => s.statuses).concat([OTHER.waiting, OTHER.refused]);
-const leg2 = SECTIONS.filter(s => s.leg === LEG.SN_TO_POST).flatMap(s => s.statuses);
+const leg1 = SECTIONS.filter(s => s.leg === LEG.HN_TO_SN).flatMap(s => s.statuses).concat([OTHER.waiting, OTHER.refused, OTHER.rejected]);
+const leg2 = SECTIONS.filter(s => s.leg === LEG.SN_TO_POST).flatMap(s => s.statuses).concat([OTHER.rejected]);
 
 /** Đơn đang ở các trạng thái được đếm (cũ → mới) + tên đối tác của các kho trung chuyển đang hoạt động. */
 async function load(db){
@@ -122,10 +127,12 @@ function summaryText({rows, partners}, now = new Date(), {test = false} = {}){
     const of = st => rows.filter(r => Number(r.leg) === OTHER.leg && r.status === st).length;
     const waiting = of(OTHER.waiting);
     const refused = of(OTHER.refused);
-    if (waiting || refused){
+    const rejected = rows.filter(r => r.status === OTHER.rejected).length; // cả hai chặng
+    if (waiting || refused || rejected){
         const bits = [];
         if (waiting) bits.push(`${waiting} đơn chờ ${p} xác nhận`);
         if (refused) bits.push(`${refused} đơn bị từ chối tại bến`);
+        if (rejected) bits.push(`${rejected} đơn bị từ chối, chờ BTCOM xử lý`);
         out.push(`Khác: ${bits.join(', ')}`);
     }
     return out.join('\n');
@@ -159,7 +166,7 @@ async function mark(db, day, token, state){
 }
 
 /**
- * Job 12:00 (kv-daily, kind 'zalo_summary'). Không gửi khi: tắt (riêng hoặc cả nhóm Zalo), chưa có chat.id, ngoài 12:00–12:30,
+ * Job 12:00 (kv-daily, kind 'zalo_summary'). Không gửi khi: tắt (riêng hoặc cả nhóm Zalo), chưa có chat.id, ngoài 11:55–12:30,
  * ngày này đã có lượt gửi / đang gửi. Lỗi tạm thời khi chưa gửi được đoạn nào: trả quyền ('failed') rồi ném lại để Bull gửi lại.
  * @param {{provider?: object}} [opts] provider: bộ gửi Zalo (kiểm thử); mặc định theo System → Service Providers
  */
