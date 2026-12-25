@@ -32,6 +32,25 @@ const kg = v => packs.fmt(v == null ? 0 : v) || '0';
 const nameOf = p => (p && typeof p === 'object' && p.name ? String(p.name).trim() : '');
 const addrOf = p => (p && typeof p === 'object' && p.address ? String(p.address).trim() : '');
 
+const GENERIC_POST = 'bưu điện';
+// Phần địa chỉ là cấp xã: "Xã …", "Phường …", "Thị trấn …", "Đặc khu …" (cả dạng viết tắt "X.", "P.", "TT.").
+const COMMUNE = /^(xã|phường|thị trấn|đặc khu|x\.|p\.|tt\.)\s*\S/iu;
+/** Phần cấp xã của [address] (tách theo dấu phẩy); không có thì ''. */
+function communeOf(address){
+    return String(address || '').normalize('NFC').split(',').map(x => x.trim()).find(x => COMMUNE.test(x)) || '';
+}
+/**
+ * Tên bưu điện trong tin giao bưu điện (anh Toàn 25/12/2026): trên chính thức mọi drop_point.name đều là "Bưu điện" — tên trống hoặc đúng
+ * bằng "Bưu điện" thì ghi kèm xã lấy từ địa chỉ ("Bưu điện Xã Vạn An"); không tách được xã thì ghi kèm cả địa chỉ.
+ */
+function postName(p){
+    const name = nameOf(p);
+    if (name && name.normalize('NFC').toLowerCase() !== GENERIC_POST) return name;
+    const addr = addrOf(p);
+    const where = communeOf(addr) || addr;
+    return where ? `Bưu điện ${where}` : (name || '(chưa có tên)');
+}
+
 const NEW_ACTIONS = {ingest: 'Yêu cầu mới từ BTCOM', source_update: 'Yêu cầu SỬA từ BTCOM'};
 const PARTNER_ACTIONS = ['receive_handover', 'stock_in', 'deliver', 'reject', 'delivery_failed', 'return_to_warehouse'];
 const BASIC_ACTIONS = new Set([...Object.keys(NEW_ACTIONS), ...PARTNER_ACTIONS]);
@@ -88,7 +107,7 @@ function partnerText(n, req, {cp, lines, cpLines, packsOn}){
         const amount = packsOn && counted != null
             ? `${counted} kiện`
             : `${packs.fmt(cpLines.reduce((t, l) => t + Number(l.qty || 0), 0)) || '0'} đơn vị`;
-        return `${head} ĐÃ GIAO BƯU ĐIỆN ${nameOf(req.drop_point) || '(chưa có tên)'} · ${amount}${tail}`;
+        return `${head} ĐÃ GIAO BƯU ĐIỆN ${postName(req.drop_point)} · ${amount}${tail}`;
     }
     case 'reject':
         return `${head} TỪ CHỐI yêu cầu · ${reason}${tail}`;
@@ -123,4 +142,4 @@ async function basicText(db, n){
     return partnerText(n, req, {cp, lines, cpLines, packsOn});
 }
 
-module.exports = {BASIC_ACTIONS, NEW_ACTIONS, isBasic, basicText, newRequestText, partnerText, amountLine, vnDate, vnTime};
+module.exports = {BASIC_ACTIONS, NEW_ACTIONS, isBasic, basicText, newRequestText, partnerText, amountLine, vnDate, vnTime, communeOf, postName};
