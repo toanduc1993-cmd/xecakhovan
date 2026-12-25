@@ -171,3 +171,36 @@ describe('Đợt B — hai thiết lập mới có trên màn Quản trị, mặ
         assert.equal(await at.transitHours(settings({[at.HOURS_SETTING]: '-'}), true), 24);
     });
 });
+
+describe('Đợt B đặt lên ycbs03.3 — giữ cả tin tổng hợp Zalo 12:00 lẫn bước 10 tự động', () => {
+    it('should register all four settings on install (two of the daily Zalo summary, two of step 10)', async () => {
+        const written = [];
+        const mod = require('../index');
+        const zaloDaily = require('../lib/zalo-daily');
+        const db = {getModel: () => ({write: async s => { written.push(s); }}), pool: {query: async () => ({rows: [], rowCount: 0})},
+            app: {logger: {info() {}, warn() {}, error() {}}}, hasModel: () => false};
+        await mod.install(db).catch(() => {});
+        const byId = Object.fromEntries(written.map(s => [s.id, s]));
+        assert.equal(byId[zaloDaily.SETTINGS.ENABLED]._value, 'false');
+        assert.equal(byId[zaloDaily.SETTINGS.SENT]._value, '-');
+        assert.equal(byId[at.SETTING]._value, 'false');
+        assert.equal(byId[at.HOURS_SETTING]._value, '-');
+    });
+
+    it('should keep the 12:00 zalo_summary job in the worker and pass transitHours to the SLA scan', async () => {
+        const worker = require('../worker');
+        const added = [];
+        worker.listen({redis: {}, app: {logger: {info() {}, warn() {}, error() {}}}, queue: name => ({name, on() {},
+            process() {}, add: async data => { added.push({name, data}); }})});
+        assert.equal(added.filter(a => a.name === 'kv-daily' && a.data && a.data.kind === worker.ZALO_SUMMARY).length, 1);
+        assert.equal(added.filter(a => a.name === 'kv-daily' && !(a.data && a.data.kind)).length, 1, 'job 01:30 vẫn còn');
+        const orig = at.transitHours;
+        const seen = [];
+        at.transitHours = async (pool, on) => { seen.push(on); return 24; };
+        try {
+            const db = {pool: {query: async () => ({rows: [], rowCount: 0})}, app: {logger: {info() {}, warn() {}, error() {}}}};
+            await worker.runSla(db, new Date(), async () => {});
+        } finally { at.transitHours = orig; }
+        assert.equal(seen.length, 1, 'quét nhắc có đọc ngưỡng "đang về kho"');
+    });
+});
